@@ -150,6 +150,11 @@ async def supplier_deactivate(request: Request, supplier_key: str):
     return await _supplier_action(request, supplier_key, service.deactivate_supplier)
 
 
+@router.post("/suppliers/{supplier_key}/reactivate", name="inventory_supplier_reactivate")
+async def supplier_reactivate(request: Request, supplier_key: str):
+    return await _supplier_action(request, supplier_key, service.reactivate_supplier)
+
+
 @router.post("/suppliers/{supplier_key}/delete", name="inventory_supplier_delete")
 async def supplier_delete(request: Request, supplier_key: str):
     return await _supplier_action(request, supplier_key, service.delete_supplier)

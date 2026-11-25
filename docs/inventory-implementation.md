@@ -6,6 +6,8 @@ The user approved Todoist endpoint tasks plus `specs/` as authority because `api
 
 ## Deployment
 
+Supplier reactivation (UC-32 AC-13/14, added 26/11/2026) uses `POST /api/v1/inventory/staff/suppliers/{supplier_key}/reactivate` with `confirm=yes`, the same Employee/Origin guards and redirect as deactivation. The supplier list shows "Hợp tác lại" only for inactive suppliers. The transaction locks the existing supplier and restores `ACTIVE`, retaining its details and receipt references; an already active supplier returns 409. See [sequence](sequence/inventory-supplier-reactivate.md). This adds one endpoint to the original 15; no migration is needed.
+
 Install the updated Poetry lockfile and configure `DATABASE_URL` and `REDIS_URL` from the environment. `tzdata` supplies the IANA Asia/Ho_Chi_Minh display timezone on Windows. Stored timestamps remain timezone-aware UTC. Existing deployments must apply `infra/postgres/inventory-support.sql` once before using the new endpoints; fresh Docker Compose databases load it automatically after `init.sql` and `seed.sql`.
 
 The migration adds two bounded natural-ID sequences and a unique normalized supplier-name index. Its watermark initialization preserves already allocated sequence values and advances past seeded IDs. Existing case/trim-duplicate supplier names cause index creation to fail; resolve such legacy duplicates before applying the migration. Sequence gaps on rollback are intentional; IDs are never reused after deletion. The four-digit code range has a hard limit of 9999.

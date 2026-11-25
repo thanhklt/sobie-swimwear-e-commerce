@@ -171,6 +171,13 @@ _DEACTIVATE_SUPPLIER = text(
     WHERE supplier_key = :supplier_key
     """
 )
+_REACTIVATE_SUPPLIER = text(
+    """
+    UPDATE inventory.supplier
+    SET supplier_status = 'ACTIVE'
+    WHERE supplier_key = :supplier_key
+    """
+)
 _SUPPLIER_HAS_RECEIPTS = text(
     """
     SELECT EXISTS (
@@ -498,6 +505,11 @@ async def update_supplier(
 async def deactivate_supplier(db: AsyncSession, supplier_key: UUID) -> None:
     """Chuyển trạng thái nhà cung cấp sang INACTIVE (service giữ khóa dòng)."""
     await db.exec(_DEACTIVATE_SUPPLIER, params={"supplier_key": supplier_key})
+
+
+async def reactivate_supplier(db: AsyncSession, supplier_key: UUID) -> None:
+    """Chuyển nhà cung cấp về ACTIVE; service giữ khóa dòng."""
+    await db.exec(_REACTIVATE_SUPPLIER, params={"supplier_key": supplier_key})
 
 
 async def supplier_has_receipts(db: AsyncSession, supplier_key: UUID) -> bool:

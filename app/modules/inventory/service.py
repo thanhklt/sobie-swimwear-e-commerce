@@ -116,6 +116,14 @@ async def deactivate_supplier(supplier_key: UUID) -> None:
         await repository.deactivate_supplier(db, supplier_key)
 
 
+async def reactivate_supplier(supplier_key: UUID) -> None:
+    async with _database() as db:
+        supplier = await _supplier(db, supplier_key, lock=True)
+        if supplier["supplier_status"] != "INACTIVE":
+            raise InventoryError("Nhà cung cấp đang hợp tác", status_code=409)
+        await repository.reactivate_supplier(db, supplier_key)
+
+
 async def delete_supplier(supplier_key: UUID) -> None:
     async with _database() as db:
         await _supplier(db, supplier_key, lock=True)

@@ -17,6 +17,7 @@
       <tr><td>{{ supplier.supplier_id }}</td><td>{{ supplier.supplier_name }}</td><td>{{ supplier.supplier_phone_number }}</td><td>{{ supplier.supplier_email or '' }}</td><td>{{ supplier.supplier_address or '' }}</td><td>{{ status_labels[supplier.supplier_status] }}</td><td>
         <a href="{{ prefix }}/suppliers/{{ supplier.supplier_key }}/edit">Sửa</a>
         {% if supplier.supplier_status == 'ACTIVE' %}<form method="post" action="{{ prefix }}/suppliers/{{ supplier.supplier_key }}/deactivate"><button name="confirm" value="yes">Ngừng hợp tác</button></form>{% endif %}
+        {% if supplier.supplier_status == 'INACTIVE' %}<form method="post" action="{{ prefix }}/suppliers/{{ supplier.supplier_key }}/reactivate"><button name="confirm" value="yes">Hợp tác lại</button></form>{% endif %}
         <form method="post" action="{{ prefix }}/suppliers/{{ supplier.supplier_key }}/delete"><button name="confirm" value="yes">Xóa</button></form>
       </td></tr>
     {% else %}<tr><td colspan="7">Không tìm thấy nhà cung cấp</td></tr>{% endfor %}

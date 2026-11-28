@@ -12,7 +12,7 @@ from pathlib import Path
 from app.modules.catalog.router import router as catalog_router
 
 from app.error.handlers import register_error_handlers
-from app.shared.web.session import SessionMiddleware
+from app.security.session import SessionMiddleware
 
 version = "v1"
 

@@ -19,12 +19,18 @@ _WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 class SessionMiddleware(BaseHTTPMiddleware):
     def __init__(
-        self, app: ASGIApp, *, api_prefix: str, origin_exempt_paths: Set[str] = frozenset()
+        self,
+        app: ASGIApp,
+        *,
+        api_prefix: str,
+        origin_exempt_paths: Set[str] = frozenset(),
+        public_path_prefixes: tuple[str, ...] = (),
     ) -> None:
         super().__init__(app)
         self.portal_prefix = f"{api_prefix}/identity/portal"
         # Chỉ dành cho request máy-máy không có Origin (ví dụ webhook SePay).
         self.origin_exempt_paths = origin_exempt_paths
+        self.public_path_prefixes = public_path_prefixes
 
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
@@ -41,6 +47,12 @@ class SessionMiddleware(BaseHTTPMiddleware):
             and not has_allowed_origin(request)
         ):
             return origin_rejected()
+
+        # Static assets do not require session lookup or renewal.
+        if path.startswith(self.public_path_prefixes):
+            request.state.auth_portal = SessionPortal.STOREFRONT
+            request.state.auth_session = None
+            return await call_next(request)
 
         if path == self.portal_prefix or path.startswith(f"{self.portal_prefix}/"):
             cookie_name, portal = PORTAL_SESSION_COOKIE, SessionPortal.PORTAL

@@ -46,7 +46,7 @@ app.state.identity = build_identity_services(
     session_factory, redis=get_redis, send_email=notification_facade.send_email
 )
 app.state.shopping_session_factory = session_factory
-app.add_middleware(SessionMiddleware, api_prefix=API_PREFIX)
+app.add_middleware(SessionMiddleware, api_prefix=API_PREFIX, public_path_prefixes=("/static/",))
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"
 register_templates("identity", identity_dir / "templates")

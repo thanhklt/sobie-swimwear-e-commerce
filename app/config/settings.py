@@ -17,13 +17,13 @@ class Settings(BaseSettings):
     SHIPPING_FEE: str
     SEPAY_API_KEY: str
 
-    REDIS_URL: str
-    SMTP_HOST: str
+    REDIS_URL: str = ""
+    SMTP_HOST: str = ""
     SMTP_PORT: int = Field(default=587, ge=1, le=65535)
     SMTP_SECURITY: Literal["starttls", "ssl"] = "starttls"
-    SMTP_USERNAME: str
-    SMTP_PASSWORD: str
-    SMTP_FROM: str
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = Field(default="", repr=False)
+    SMTP_FROM: str = ""
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = Field(default="", repr=False)
     GOOGLE_REDIRECT_URI: str = ""

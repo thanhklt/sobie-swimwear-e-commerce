@@ -28,11 +28,11 @@ services:
     command: >
       redis-server
       --appendonly yes
-      --requirepass ${REDDIS_PASSWORD:-my_redis_password}
+      --requirepass ${REDIS_PASSWORD:-my_redis_password}
     volumes:
       - redisdb:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDDIS_PASSWORD:-my_redis_password}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-my_redis_password}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3

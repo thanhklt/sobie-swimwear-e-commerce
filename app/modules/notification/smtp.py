@@ -11,7 +11,7 @@ from app.config.settings import Config
 def _send_message(email: str, subject: str, body: str) -> None:
     if not Config.SMTP_HOST or not Config.SMTP_FROM:
         raise RuntimeError("SMTP_HOST and SMTP_FROM are required for registration")
-    if bool(Config.SMTP_USERNAME) != (Config.SMTP_PASSWORD is not None):
+    if bool(Config.SMTP_USERNAME) != bool(Config.SMTP_PASSWORD):
         raise RuntimeError("SMTP credentials must be configured together")
 
     message = EmailMessage()

@@ -15,6 +15,7 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from app.database.transaction import transaction
 from app.modules.identity import repository
 from app.modules.identity.exceptions import (
     InvalidShippingAddressError,
@@ -23,7 +24,6 @@ from app.modules.identity.exceptions import (
 from app.modules.identity.models import ShippingAddress
 from app.modules.identity.schemas import ShippingAddressCreate, ShippingAddressView
 from app.modules.identity.session import AuthenticatedSession, Role, SessionPortal
-from app.shared.database.transaction import transaction
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -41,7 +41,7 @@ async def authenticate_session(
     if not token:
         return None
 
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     allowed_roles, lifetime = _SESSION_POLICIES[portal]
     seen_at = datetime.now(UTC)

@@ -1,6 +1,6 @@
-# UC-37 — GET /admin/dashboard
+# R01 · UC-37 — GET /api/v1/reporting/staff/dashboard
 
-Route phục vụ cả khi mở dashboard và khi lọc theo kỳ. Hai tham số `start_date` và `end_date` nhận ngày dạng `dd/mm/yyyy` hoặc `YYYY-MM-DD`. Khoảng ngày bao gồm cả ngày cuối theo `Asia/Ho_Chi_Minh`.
+Route dùng phiên của portal quản trị và chỉ cho Nhân viên truy cập. Ngày nhận dạng `dd/mm/yyyy` hoặc `YYYY-MM-DD`. Khi lọc khoảng ngày, gửi `from_date` và `to_date` với `from_date` nhỏ hơn `to_date`. Nút **Hôm nay** và **Hôm qua** gửi riêng `report_date` để xem một ngày. Khi bỏ các tham số ngày, dashboard lấy tháng hiện tại. Kỳ bao gồm cả ngày cuối theo `Asia/Ho_Chi_Minh`.
 
 ```mermaid
 sequenceDiagram
@@ -12,15 +12,16 @@ sequenceDiagram
     participant Inventory as Inventory service → repository
     participant Catalog as Catalog service → repository
     participant DB as PostgreSQL
+    participant Static as Ảnh sản phẩm cục bộ
 
-    Employee->>Session: GET /admin/dashboard, có thể kèm bộ lọc
+    Employee->>Session: GET /api/v1/reporting/staff/dashboard (from_date và to_date hoặc report_date)
     Session->>Route: Phiên của portal quản trị
     Route->>Route: Kiểm tra vai trò Nhân viên và khoảng ngày
     alt Phiên hoặc vai trò không hợp lệ
         Route-->>Employee: Xử lý từ chối qua handler dùng chung
     else Khoảng ngày sai và request HTMX
-        Route-->>Employee: Cập nhật vùng lỗi, giữ kết quả kỳ trước
-    else Kỳ hợp lệ hoặc tải lại trang với kỳ trước
+        Route-->>Employee: HTTP 400, mảnh thông báo ở vùng lỗi, giữ kết quả kỳ trước
+    else Kỳ hợp lệ hoặc cần lấy lại kết quả kỳ trước cho trang đầy đủ
         Route->>Report: get_dashboard(kỳ báo cáo)
         Report->>Ordering: get_sales_stats(kỳ) lấy số liệu bán theo ngày giao và số đơn theo ngày tạo
         Ordering->>DB: Đọc dữ liệu đơn
@@ -34,7 +35,19 @@ sequenceDiagram
         Catalog->>DB: Đọc sản phẩm và biến thể
         DB-->>Catalog: Thông tin biến thể
         Catalog-->>Report: Thông tin hiển thị
-        Report-->>Route: Sáu chỉ số, gồm Top 10 theo sản phẩm
-        Route-->>Employee: HTML đầy đủ hoặc mảnh HTMX, no-store
+        Report->>Catalog: get_product_thumbnails(mã sản phẩm Top 3 và tồn thấp)
+        Catalog->>DB: Đọc ảnh thứ tự 1 theo mã sản phẩm
+        DB-->>Catalog: URL ảnh đại diện
+        Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
+        Report-->>Route: Sáu chỉ số, gồm Top 3 theo sản phẩm
+        alt Khoảng ngày hợp lệ hoặc dùng mặc định
+            Route-->>Employee: HTTP 200, HTML đầy đủ hoặc mảnh HTMX, no-store
+        else Khoảng ngày sai trên trang đầy đủ
+            Route-->>Employee: HTTP 400, trang kèm lỗi và kết quả kỳ trước nếu có, no-store
+        end
+    end
+    opt HTML có ảnh sản phẩm cục bộ
+        Employee->>Static: GET /static/images/products/{tên tệp}
+        Static-->>Employee: Nội dung ảnh hoặc HTTP 404
     end
 ```

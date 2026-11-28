@@ -6,6 +6,14 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
+class OrderLine:
+    variant_key: UUID
+    quantity: int
+    unit_price: int
+    product_promotion_key: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class SalesStats:
     revenue: int
     cost_of_goods: int

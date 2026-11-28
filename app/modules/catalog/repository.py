@@ -17,8 +17,29 @@ from uuid import UUID
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.modules.catalog.models import Product, ProductVariant
+from app.modules.catalog.models import GalleryImage, Product, ProductVariant
 from app.modules.catalog.schemas import VariantSummary
+
+
+async def lock_products_and_variants(
+    db: AsyncSession, variant_keys: set[UUID]
+) -> set[UUID]:
+    parent_keys = select(ProductVariant.variant_product_key).where(
+        ProductVariant.variant_key.in_(variant_keys)
+    )
+    await db.exec(
+        select(Product.product_key)
+        .where(Product.product_key.in_(parent_keys))
+        .order_by(Product.product_key)
+        .with_for_update()
+    )
+    variants = await db.exec(
+        select(ProductVariant.variant_key)
+        .where(ProductVariant.variant_key.in_(variant_keys))
+        .order_by(ProductVariant.variant_key)
+        .with_for_update()
+    )
+    return set(variants)
 
 
 async def get_variants(
@@ -46,3 +67,15 @@ async def get_variants(
         )
         for variant_key, sku, product_code, product_name, sell_price in result
     }
+
+
+async def get_product_thumbnails(
+    db: AsyncSession, product_codes: set[str]
+) -> dict[str, str]:
+    statement = (
+        select(Product.product_id, GalleryImage.gallery_url)
+        .select_from(Product)
+        .join(GalleryImage, GalleryImage.gallery_product_key == Product.product_key)
+        .where(Product.product_id.in_(product_codes), GalleryImage.gallery_order_no == 1)
+    )
+    return {code: url for code, url in await db.exec(statement)}

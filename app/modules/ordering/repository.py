@@ -17,7 +17,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.ordering.models import Order, OrderDetail, OrderStatusHistory
-from app.modules.ordering.schemas import SalesStats, VariantSales
+from app.modules.ordering.schemas import OrderLine, SalesStats, VariantSales
 
 _BESTSELLER_ORDER_STATUSES = (
     "PENDING",
@@ -26,6 +26,25 @@ _BESTSELLER_ORDER_STATUSES = (
     "SHIPPING",
     "DELIVERED",
 )
+
+
+async def insert_order_details(
+    db: AsyncSession, order_key: UUID, lines: list[OrderLine], costs: dict[UUID, int]
+) -> None:
+    db.add_all(
+        [
+            OrderDetail(
+                order_detail_order_key=order_key,
+                order_detail_variant_key=line.variant_key,
+                order_detail_quantity=line.quantity,
+                order_detail_unit_price=line.unit_price,
+                order_detail_product_promotion_key=line.product_promotion_key,
+                order_detail_cost_price=costs[line.variant_key],
+            )
+            for line in lines
+        ]
+    )
+    await db.flush()
 
 
 async def get_sales_stats(

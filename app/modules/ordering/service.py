@@ -14,8 +14,21 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.modules.inventory import service as inventory
 from app.modules.ordering import repository
-from app.modules.ordering.schemas import SalesStats, VariantSales
+from app.modules.ordering.schemas import OrderLine, SalesStats, VariantSales
+
+
+# UC-19 bước 6 và UC-20 bước 3 — Lưu giá vốn tại thời điểm trừ tồn để báo cáo UC-37.
+async def add_order_details(
+    db: AsyncSession, order_key: UUID, lines: list[OrderLine]
+) -> None:
+    """Gọi sau khi tạo đầu đơn và kiểm tra Catalog, trong cùng transaction đặt hàng."""
+    quantities = {line.variant_key: line.quantity for line in lines}
+    if not quantities or len(quantities) != len(lines):
+        raise ValueError("Đơn phải có ít nhất một dòng hàng và không trùng biến thể.")
+    costs = await inventory.decrease_stock(db, quantities)
+    await repository.insert_order_details(db, order_key, lines, costs)
 
 
 # UC-37 Xem dashboard — Main Flow 3.1–3.4, AC-1–AC-3 và AC-9

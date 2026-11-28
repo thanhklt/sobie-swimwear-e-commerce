@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tổng quan bán hàng · Sobie Swimwear</title>
+  <style>{% include 'reporting/dashboard.css' %}</style>
+</head>
+<body hx-history="false">
+  {% set dashboard_url = request.url_for('reporting_dashboard').path %}
+  <a class="skip-link" href="#main-content">Đến nội dung báo cáo</a>
+  <div class="workspace">
+    <aside class="sidebar">
+      <a class="brand" href="{{ dashboard_url }}" aria-label="Sobie Swimwear, tổng quan">
+        SOBIE
+      </a>
+      <nav class="portal-nav" aria-label="Điều hướng quản trị">
+        <a class="portal-item" href="#tong-quan" data-report-link aria-current="page"><span class="portal-icon" aria-hidden="true">⌂</span>Tổng quan</a>
+        <section class="portal-group" aria-labelledby="portal-sales">
+          <h2 id="portal-sales">Bán hàng</h2>
+          <ul>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">≡</span>Đơn hàng</span></li>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▦</span>Sản phẩm</span></li>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">◇</span>Khuyến mãi</span></li>
+          </ul>
+        </section>
+        <section class="portal-group" aria-labelledby="portal-receiving">
+          <h2 id="portal-receiving">Kho &amp; nhập hàng</h2>
+          <ul>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▣</span>Nhà cung cấp</span></li>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▤</span>Phiếu nhập</span></li>
+          </ul>
+        </section>
+        <section class="portal-group" aria-labelledby="portal-accounts">
+          <h2 id="portal-accounts">Tài khoản</h2>
+          <ul>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">♧</span>Khách hàng</span></li>
+            <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">♙</span>Nhân viên</span></li>
+          </ul>
+        </section>
+      </nav>
+      <div class="sidebar-footer">Nhân viên</div>
+    </aside>
+
+    <main id="main-content" class="main" tabindex="-1">
+      <div class="content" id="tong-quan">
+        <header class="overview-header">
+          <h1>Tổng quan bán hàng</h1>
+        </header>
+        <nav class="report-tabs" id="dashboard-nav" aria-label="Báo cáo bán hàng">
+          <a href="#tong-quan" data-report-link aria-current="location">Tổng quan</a>
+          <a href="#ban-chay" data-report-link>Sản phẩm bán chạy</a>
+          <a href="#ton-kho" data-report-link>Tồn kho thấp</a>
+          <a href="#nhap-hang" data-report-link>Tiền nhập hàng</a>
+        </nav>
+
+        <section class="period-filter" aria-labelledby="filter-title">
+          <div class="filter-layout">
+            <div class="filter-quick">
+              <h2 class="filter-title" id="filter-title">Kỳ báo cáo</h2>
+              <nav class="quick-periods" aria-label="Chọn nhanh kỳ báo cáo">
+                {% for label, choice in quick_periods %}
+                  {% if choice.start_date == choice.end_date %}
+                    {% set query = 'report_date=' ~ choice.start_date.isoformat() %}
+                  {% else %}
+                    {% set query = 'from_date=' ~ choice.start_date.isoformat() ~ '&to_date=' ~ choice.end_date.isoformat() %}
+                  {% endif %}
+                  <a href="{{ dashboard_url }}?{{ query }}"{% if choice == period %} aria-current="true"{% endif %}>{{ label }}</a>
+                {% endfor %}
+              </nav>
+            </div>
+            <form action="{{ dashboard_url }}" method="get"{% if period.start_date == period.end_date %} data-report-date="{{ period.start_date.isoformat() }}"{% endif %}>
+              {% for id, name, label, value in [('from-date', 'from_date', 'Từ ngày', form_start_date), ('to-date', 'to_date', 'Đến ngày', form_end_date)] %}
+              <div class="date-field">
+                <label for="{{ id }}">{{ label }}</label>
+                <div class="date-control">
+                  <input id="{{ id }}" name="{{ name }}" placeholder="dd/mm/yyyy" value="{{ value }}" {% if date_error %}aria-invalid="true" aria-describedby="dashboard-errors"{% endif %}>
+                  <input class="date-picker" type="date" tabindex="-1" aria-hidden="true">
+                  <button class="date-picker-trigger" type="button" aria-label="Chọn ngày cho ô {{ label }}" hidden><span aria-hidden="true"></span></button>
+                </div>
+              </div>
+              {% endfor %}
+              <input type="hidden" name="previous_start_date" value="{{ period.start_date.isoformat() }}">
+              <input type="hidden" name="previous_end_date" value="{{ period.end_date.isoformat() }}">
+              <button class="report-submit" type="submit">Xem báo cáo <span aria-hidden="true">→</span></button>
+            </form>
+          </div>
+          <div id="dashboard-errors" aria-live="polite">{% if date_error %}{% include 'reporting/_date_error.html' %}{% endif %}</div>
+          {% block preview_periods %}{% endblock %}
+        </section>
+
+        {% include 'reporting/_dashboard.html' %}
+      </div>
+    </main>
+  </div>
+  <script>{% include 'reporting/dashboard.js' %}</script>
+  <script>{% include 'reporting/status-chart.js' %}</script>
+</body>
+</html>

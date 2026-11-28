@@ -3,7 +3,7 @@
 AC-4 và AC-6 sử dụng ngưỡng tồn kho 5 theo dữ liệu nghiệm thu của UC-37.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -13,8 +13,12 @@ IN_NOVEMBER = datetime(2026, 11, 20, 10, tzinfo=UTC)
 
 
 def _request_dashboard(client, path, period, *, htmx=False, previous_period=None):
-    start_date, end_date = period
-    params = {"start_date": start_date, "end_date": end_date}
+    from_date, to_date = period
+    params = {
+        name: value
+        for name, value in (("from_date", from_date), ("to_date", to_date))
+        if value is not None
+    }
     if previous_period:
         params["previous_start_date"], params["previous_end_date"] = previous_period
     return client.get(
@@ -25,8 +29,8 @@ def _request_dashboard(client, path, period, *, htmx=False, previous_period=None
     )
 
 
-def _dashboard(response):
-    assert response.status_code == 200
+def _dashboard(response, *, status_code=200):
+    assert response.status_code == status_code
     assert response.headers["content-type"].startswith("text/html")
     view = response.context["dashboard"]
     return {
@@ -72,10 +76,75 @@ def test_uc37_ac1_revenue_and_gross_profit(employee_dashboard):
         unit_price=300_000,
     )
 
-    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    response = _request_dashboard(client, path, NOVEMBER)
+    report = _dashboard(response)
 
     assert report["revenue"] == 400_000
     assert report["gross_profit"] == 160_000
+    assert 'name="from_date"' in response.text and 'name="to_date"' in response.text
+    assert "400.000" in response.text and "160.000" in response.text
+
+
+# UC-34 AC-1–AC-3 và UC-37 AC-1 — Luồng từ nhập hàng đến lợi nhuận trên dashboard.
+@pytest.mark.parametrize(
+    ("stock", "incoming", "unit_cost", "expected_cost"),
+    [(2, 2, 210_000, 205_000), (0, 2, 210_000, 210_000), (1, 1, 200_001, 200_001)],
+    ids=["weighted-average", "empty-stock", "round-half-up"],
+)
+def test_uc37_ac1_displays_cost_captured_at_checkout(
+    employee_dashboard, stock, incoming, unit_cost, expected_cost
+):
+    from app.modules.inventory import service as inventory
+    from app.modules.ordering import service as ordering
+    from app.modules.ordering.schemas import OrderLine
+    from app.shared.database.engine import session_factory
+    from app.shared.database.transaction import transaction
+
+    client, data, path = employee_dashboard
+    variant, _ = data.product("Áo bơi A", stock=stock, cost_price=200_000)
+    supplier = data.supplier()
+    first_receipt = data.receipt(
+        supplier, variant, "DRAFT", incoming * unit_cost, IN_NOVEMBER, quantity=incoming
+    )
+    repricing_receipt = data.receipt(supplier, variant, "DRAFT", 300_000, IN_NOVEMBER)
+    order = data.order("PENDING", IN_NOVEMBER, subtotal=300_000)
+
+    async def receive_and_sell():
+        async with session_factory() as db:
+            await inventory.confirm_goods_receipt(db, first_receipt)
+            with pytest.raises(ValueError, match="trạng thái Nháp"):
+                await inventory.confirm_goods_receipt(db, first_receipt)
+            async with transaction(db):
+                await ordering.add_order_details(db, order, [OrderLine(variant, 1, 300_000)])
+            await inventory.confirm_goods_receipt(db, repricing_receipt)
+
+    data.portal.call(receive_and_sell)
+    data._execute(
+        """
+        WITH delivered AS (
+            UPDATE ordering."order" SET order_status = 'DELIVERED'
+            WHERE order_key = $1 RETURNING order_key
+        )
+        INSERT INTO ordering.order_status_history (order_status_history_order_key,
+            order_status_history_to_value, order_status_history_source, order_status_history_changed_time)
+        SELECT order_key, 'DELIVERED', 'SHIPPING_SIMULATOR', $2 FROM delivered
+        """,
+        order,
+        IN_NOVEMBER,
+    )
+    assert data._value(
+        "SELECT stock_quantity FROM inventory.stock WHERE stock_variant_key = $1", variant
+    ) == stock + incoming
+    assert data._value(
+        "SELECT stock_cost_price FROM inventory.stock WHERE stock_variant_key = $1", variant
+    ) > expected_cost
+    assert data._value(
+        "SELECT order_detail_cost_price FROM ordering.order_detail WHERE order_detail_order_key = $1", order
+    ) == expected_cost
+
+    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    assert report["revenue"] == 300_000
+    assert report["gross_profit"] == 300_000 - expected_cost
 
 
 # UC-37 Xem dashboard — AC-2: Số đơn theo trạng thái
@@ -88,8 +157,11 @@ def test_uc37_ac2_order_count_by_status(employee_dashboard):
     data.order("CANCELLED", IN_NOVEMBER)
     data.order("CONFIRMED", datetime(2026, 10, 20, tzinfo=UTC))
 
-    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    response = _request_dashboard(client, path, NOVEMBER)
+    report = _dashboard(response)
 
+    assert '<h2 id="status-title">Đơn theo trạng thái</h2>' in response.text
+    assert 'href="#don-hang"' not in response.text
     assert report["orders_by_status"] == {
         "PENDING": 3,
         "CONFIRMED": 0,
@@ -108,18 +180,7 @@ def test_uc37_ac2_order_count_by_status(employee_dashboard):
         ([("A", 6), ("B", 8), ("C", 2)], [("B", 8), ("A", 6), ("C", 2)]),
         (
             list(zip("ABCDEFGHIJK", range(1, 12), strict=True)),
-            [
-                ("K", 11),
-                ("J", 10),
-                ("I", 9),
-                ("H", 8),
-                ("G", 7),
-                ("F", 6),
-                ("E", 5),
-                ("D", 4),
-                ("C", 3),
-                ("B", 2),
-            ],
+            [("K", 11), ("J", 10), ("I", 9)],
         ),
     ],
     ids=["three-products", "eleven-products"],
@@ -139,21 +200,64 @@ def test_uc37_ac3_bestsellers_sorted_and_limited(employee_dashboard, sales, expe
         subtotal=sum(quantity for _, quantity in sales) * 200_000,
     )
 
-    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    response = _request_dashboard(client, path, NOVEMBER)
+    assert _dashboard(response)["top_products"] == expected
+    assert '<h2 id="bestsellers-title">Top 3 sản phẩm bán chạy</h2>' in response.text
+    assert '<table aria-labelledby="bestsellers-title">' in response.text
+    assert '>Số thứ tự</th>' in response.text
+    assert response.text.count('class="rank-quantity"') == len(expected)
 
-    assert report["top_products"] == expected
+
+# UC-37 — AC-3: ảnh đại diện của sản phẩm bán chạy.
+def test_uc37_ac3_ranking_shows_primary_product_image(employee_dashboard):
+    client, data, path = employee_dashboard
+    with_image, _ = data.product("Áo bơi A", variant_status="INACTIVE")
+    without_image, _ = data.product("Áo bơi B")
+    primary = "/static/images/products/sp-0001-1.jpg"
+    secondary = "/static/images/products/sp-0002-2.jpg"
+    data.product_photo(with_image, 1, primary)
+    data.product_photo(with_image, 2, secondary)
+    data.order(
+        "DELIVERED",
+        IN_NOVEMBER,
+        delivered_at=IN_NOVEMBER,
+        lines=[(with_image, 2, 120_000), (without_image, 1, 120_000)],
+        subtotal=600_000,
+    )
+
+    response = _request_dashboard(client, path, NOVEMBER)
+    assert _dashboard(response)["top_products"] == [("Áo bơi A", 2), ("Áo bơi B", 1)]
+    assert [item.image_url for item in response.context["dashboard"].top_products] == [
+        primary,
+        None,
+    ]
+    assert f'src="{primary}"' in response.text
+    assert secondary not in response.text
+    assert response.text.count('class="product-thumbnail-placeholder"') == 2
+
+    image = client.get(primary)
+    assert image.status_code == 200
+    assert image.headers["Content-Type"] == "image/jpeg"
+    assert image.headers["Cache-Control"] == "public, max-age=31536000, immutable"
 
 
 # UC-37 Xem dashboard — AC-4: Tồn kho thấp
 def test_uc37_ac4_low_stock_includes_threshold(employee_dashboard):
     client, data, path = employee_dashboard
-    _, sku_x = data.product("X", stock=3)
+    variant_x, sku_x = data.product("X", stock=3)
     _, sku_y = data.product("Y", stock=5)
     data.product("Z", stock=6)
+    thumbnail = "/static/images/products/sp-0001-1.jpg"
+    data.product_photo(variant_x, 1, thumbnail)
 
-    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    response = _request_dashboard(client, path, NOVEMBER)
+    report = _dashboard(response)
 
     assert dict(report["low_stock"]) == {sku_x: 3, sku_y: 5}
+    assert '<table aria-labelledby="stock-title">' in response.text
+    assert [item.image_url for item in response.context["dashboard"].low_stock] == [thumbnail, None]
+    assert f'src="{thumbnail}"' in response.text
+    assert response.text.count('class="product-thumbnail-placeholder"') == 2
 
 
 # UC-37 Xem dashboard — AC-5: Tiền nhập hàng theo nhà cung cấp
@@ -170,9 +274,12 @@ def test_uc37_ac5_purchase_totals_only_include_confirmed_receipts_created_in_per
         supplier, variant, "CONFIRMED", 2_000_000, datetime(2026, 10, 30, tzinfo=UTC)
     )
 
-    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    response = _request_dashboard(client, path, NOVEMBER)
+    report = _dashboard(response)
 
     assert report["purchase_totals"] == [("NCC-0001", "Nhà cung cấp X", 5_000_000)]
+    assert '<table aria-labelledby="purchase-title">' in response.text
+    assert '>Tổng tiền nhập</th>' in response.text
 
 
 # UC-37 Xem dashboard — AC-6: Kỳ không có dữ liệu
@@ -181,7 +288,8 @@ def test_uc37_ac6_empty_period_still_reports_low_stock(employee_dashboard):
     _, sku_x = data.product("X", stock=3)
     data.product("Y", stock=6)
 
-    report = _dashboard(_request_dashboard(client, path, NOVEMBER))
+    response = _request_dashboard(client, path, NOVEMBER)
+    report = _dashboard(response)
 
     assert report["revenue"] == report["gross_profit"] == 0
     assert len(report["orders_by_status"]) == 7
@@ -189,13 +297,21 @@ def test_uc37_ac6_empty_period_still_reports_low_stock(employee_dashboard):
     assert not report["top_products"]
     assert not report["purchase_totals"]
     assert dict(report["low_stock"]) == {sku_x: 3}
+    assert sku_x in response.text
+    assert "Chưa có sản phẩm giao thành công trong kỳ" in response.text
 
 
 # UC-37 Xem dashboard — AC-7: Khoảng thời gian không hợp lệ
 @pytest.mark.parametrize(
     "invalid_period",
-    [("2026-12-02", "2026-12-01"), ("2026-12-01", "2026-12-01")],
-    ids=["reversed-dates", "equal-dates"],
+    [
+        ("2026-12-02", "2026-12-01"),
+        ("2026-12-01", "2026-12-01"),
+        ("2026-12-01", None),
+        (None, "2026-12-31"),
+        ("31/11/2026", "01/12/2026"),
+    ],
+    ids=["reversed-dates", "equal-dates", "missing-to", "missing-from", "invalid-date"],
 )
 def test_uc37_ac7_invalid_period_preserves_report(employee_dashboard, invalid_period):
     client, data, path = employee_dashboard
@@ -212,6 +328,7 @@ def test_uc37_ac7_invalid_period_preserves_report(employee_dashboard, invalid_pe
 
     invalid = _request_dashboard(client, path, invalid_period, htmx=True)
 
+    assert invalid.status_code == 400
     assert "ngày bắt đầu phải nhỏ hơn ngày kết thúc" in invalid.text.casefold()
     assert invalid.headers["HX-Retarget"] == "#dashboard-errors"
     assert "dashboard" not in invalid.context
@@ -220,7 +337,7 @@ def test_uc37_ac7_invalid_period_preserves_report(employee_dashboard, invalid_pe
         client, path, invalid_period, previous_period=NOVEMBER
     )
     assert "ngày bắt đầu phải nhỏ hơn ngày kết thúc" in full_page.text.casefold()
-    assert _dashboard(full_page) == previous_result
+    assert _dashboard(full_page, status_code=400) == previous_result
 
 
 # UC-37 Xem dashboard — AC-8: Vai trò không được phép
@@ -260,3 +377,82 @@ def test_uc37_ac9_delivery_date_sets_reporting_month(employee_dashboard):
     assert december["revenue"] == 400_000
     assert december["gross_profit"] == 160_000
     assert december["top_products"] == [("A", 2)]
+
+
+# UC-37 AC-11 — Các kỳ nhanh lấy ngày địa phương và dùng đúng ranh giới kỳ lịch.
+@pytest.mark.parametrize(
+    ("utc_now", "expected"),
+    [
+        (
+            datetime(2026, 11, 27, 17, 30, tzinfo=UTC),
+            [
+                ("2026-11-28", "2026-11-28"),
+                ("2026-11-27", "2026-11-27"),
+                ("2026-11-21", "2026-11-27"),
+                ("2026-10-01", "2026-10-31"),
+                ("2026-07-01", "2026-09-30"),
+            ],
+        ),
+        (
+            datetime(2026, 12, 31, 17, 30, tzinfo=UTC),
+            [
+                ("2027-01-01", "2027-01-01"),
+                ("2026-12-31", "2026-12-31"),
+                ("2026-12-25", "2026-12-31"),
+                ("2026-12-01", "2026-12-31"),
+                ("2026-10-01", "2026-12-31"),
+            ],
+        ),
+        (
+            datetime(2024, 2, 29, 17, 30, tzinfo=UTC),
+            [
+                ("2024-03-01", "2024-03-01"),
+                ("2024-02-29", "2024-02-29"),
+                ("2024-02-23", "2024-02-29"),
+                ("2024-02-01", "2024-02-29"),
+                ("2023-10-01", "2023-12-31"),
+            ],
+        ),
+    ],
+    ids=["local-date", "year-boundary", "leap-month"],
+)
+def test_uc37_ac11_renders_quick_period_options(employee_dashboard, monkeypatch, utc_now, expected):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return utc_now.astimezone(tz)
+
+    monkeypatch.setattr("app.modules.reporting.router.datetime", FixedClock)
+    client, data, path = employee_dashboard
+    variant, _ = data.product("Áo bơi A")
+    # 17:00 UTC là đầu ngày theo giờ Việt Nam.
+    midnight = utc_now.replace(minute=0)
+    for delivered_at, quantity in ((midnight, 2), (midnight - timedelta(seconds=1), 1)):
+        data.order(
+            "DELIVERED",
+            delivered_at,
+            delivered_at=delivered_at,
+            lines=[(variant, quantity, 120_000)],
+            subtotal=quantity * 200_000,
+        )
+    response = client.get(path)
+
+    assert response.status_code == 200
+    choices = response.context["quick_periods"]
+    assert [label for label, _ in choices] == [
+        "Hôm nay", "Hôm qua", "7 ngày trước", "Tháng trước", "Quý trước"
+    ]
+    assert ">Tháng hiện tại</a>" not in response.text
+    assert [(choice.start_date.isoformat(), choice.end_date.isoformat()) for _, choice in choices] == expected
+    for (label, period), (day, _), quantity in zip(choices[:2], expected[:2], [2, 1]):
+        link = f"{path}?report_date={day}"
+        assert f'href="{link}">{label}</a>' in response.text
+        daily = client.get(link)
+        assert _dashboard(daily)["top_products"] == [("Áo bơi A", quantity)]
+        assert daily.context["period"] == period
+        assert f'href="{link}" aria-current="true">{label}</a>' in daily.text
+        invalid = _request_dashboard(client, path, (day, day), previous_period=(day, day))
+        assert _dashboard(invalid, status_code=400) == _dashboard(daily)
+
+    for start, end in expected[2:]:
+        assert f'href="{path}?from_date={start}&amp;to_date={end}"' in response.text

@@ -1,0 +1,174 @@
+{% macro vnd(amount) -%}{{ '{:,}'.format(amount).replace(',', '.') }} <span class="currency">₫</span>{%- endmacro %}
+{% macro product_thumbnail(image_url) -%}
+  <span class="product-thumbnail" aria-hidden="true">
+    <span class="product-thumbnail-placeholder">▧</span>
+    {% if image_url %}
+    <img src="{{ image_url }}" alt="" width="56" height="56" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+    {% endif %}
+  </span>
+{%- endmacro %}
+{% macro metric(label, value, is_money=false) -%}
+  <article class="metric-card">
+    <h2>{{ label }}</h2>
+    <strong class="metric-value{% if is_money and value < 0 %} negative{% endif %}">{% if is_money %}{{ vnd(value) }}{% else %}{{ value }}{% endif %}</strong>
+  </article>
+{%- endmacro %}
+
+{% set order_total = dashboard.orders_by_status.values() | sum %}
+{% set palette = {
+  'PENDING': '#617985',
+  'CONFIRMED': '#0E5165',
+  'AWAITING_PICKUP': '#5086A2',
+  'SHIPPING': '#3A63A1',
+  'DELIVERED': '#007683',
+  'DELIVERY_FAILED': '#BD741A',
+  'CANCELLED': '#A12631'
+} %}
+{% set chart = namespace(offset=0, slices=[]) %}
+{% if order_total %}
+  {% for status in order_status_labels %}
+    {% set count = dashboard.orders_by_status[status] %}
+    {% if count %}
+      {% set before = chart.offset %}
+      {% set chart.offset = chart.offset + count %}
+      {% set chart.slices = chart.slices + [palette[status] ~ ' ' ~ (100 * before / order_total) ~ '% ' ~ (100 * chart.offset / order_total) ~ '%'] %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+<div id="dashboard-results">
+  {% if date_error %}
+  <div class="period-caption"><span class="period-dot" aria-hidden="true"></span>Kỳ đang hiển thị <strong>{{ period.start_date.strftime('%d/%m/%Y') }} – {{ period.end_date.strftime('%d/%m/%Y') }}</strong></div>
+  {% endif %}
+  <section class="metrics" aria-label="Chỉ số tổng quan">
+    {{ metric('Doanh thu', dashboard.revenue, true) }}
+    {{ metric('Lợi nhuận gộp', dashboard.gross_profit, true) }}
+    {{ metric('Đơn tạo trong kỳ', order_total) }}
+    {{ metric('SKU tồn kho thấp', dashboard.low_stock | length) }}
+  </section>
+
+  <div class="panels">
+    <section class="panel" id="don-hang" aria-labelledby="status-title">
+      <header class="panel-title"><h2 id="status-title">Đơn theo trạng thái</h2></header>
+      <div class="status-chart">
+        <div class="ring"{% if chart.slices %} style="--segments: conic-gradient({{ chart.slices | join(', ') }})"{% endif %} aria-hidden="true">
+          <div class="ring-center"><strong>{{ order_total }}</strong><span>Tổng đơn</span></div>
+        </div>
+        <ul class="legend" aria-label="Tổng {{ order_total }} đơn. Số đơn theo từng trạng thái">
+          {% for status, label in order_status_labels.items() %}
+            {% set count = dashboard.orders_by_status[status] %}
+            <li>
+              <button type="button" class="legend-status" data-order-count="{{ count }}" style="--status-color: {{ palette[status] }}" aria-pressed="false">
+                <span class="legend-dot" aria-hidden="true"></span><span>{{ label }}</span><strong>{{ count }}</strong>
+              </button>
+            </li>
+          {% endfor %}
+        </ul>
+        <svg class="status-connector" aria-hidden="true" focusable="false" hidden>
+          <defs>
+            <marker id="status-connector-tip" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse" overflow="visible">
+              <path class="status-connector-tip-outline" d="M 2 2 L 10 6 L 2 10" />
+              <path class="status-connector-tip" d="M 2 2 L 10 6 L 2 10" />
+            </marker>
+          </defs>
+          <path class="status-connector-line" marker-end="url(#status-connector-tip)" />
+        </svg>
+      </div>
+    </section>
+
+    <section class="panel" id="ban-chay" aria-labelledby="bestsellers-title">
+      <header class="panel-title">
+        <h2 id="bestsellers-title">Top {{ bestseller_limit }} sản phẩm bán chạy</h2>
+        <a class="report-shortcut" href="#ban-chay" data-report-link>Xem chi tiết <span aria-hidden="true">→</span></a>
+      </header>
+      {% if dashboard.top_products %}
+      <div class="table-wrap">
+        <table aria-labelledby="bestsellers-title">
+          <thead><tr>
+            <th scope="col" class="table-index">Số thứ tự</th>
+            <th scope="col">Sản phẩm</th>
+            <th scope="col" class="detail-code">Mã sản phẩm</th>
+            <th scope="col" class="numeric table-value">Số lượng bán</th>
+          </tr></thead>
+          <tbody>
+            {% for item in dashboard.top_products %}
+            <tr>
+              <td class="table-index"><span class="rank">{{ loop.index }}</span></td>
+              <td>
+                <div class="table-product">
+                  {{ product_thumbnail(item.image_url) }}
+                  <div><strong>{{ item.name }}</strong><small class="summary-code">{{ item.code }}</small></div>
+                </div>
+              </td>
+              <td class="detail-code">{{ item.code }}</td>
+              <td class="rank-quantity"><strong>{{ item.quantity }}</strong> <small>chiếc</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<p class="empty-state">Chưa có sản phẩm giao thành công trong kỳ.</p>{% endif %}
+    </section>
+
+    <section class="panel" id="ton-kho" aria-labelledby="stock-title">
+      <header class="panel-title"><h2 id="stock-title">Tồn kho thấp</h2></header>
+      {% if dashboard.low_stock %}
+      <div class="table-wrap">
+        <table aria-labelledby="stock-title">
+          <thead><tr>
+            <th scope="col">Sản phẩm</th>
+            <th scope="col" class="detail-code">SKU</th>
+            <th scope="col" class="numeric table-value">Số lượng tồn</th>
+          </tr></thead>
+          <tbody>
+            {% for item in dashboard.low_stock %}
+            <tr>
+              <td>
+                <div class="table-product">
+                  {{ product_thumbnail(item.image_url) }}
+                  <div><strong>{{ item.product_name }}</strong><small class="summary-code">{{ item.sku }}</small></div>
+                </div>
+              </td>
+              <td class="detail-code">{{ item.sku }}</td>
+              <td class="numeric"><span class="stock-badge{% if item.quantity == 0 %} stock-zero{% endif %}">{{ item.quantity }} chiếc</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if dashboard.low_stock | length > 1 %}
+      <a class="report-shortcut stock-shortcut" href="#ton-kho" data-report-link>Xem thêm <span aria-hidden="true">→</span></a>
+      {% endif %}
+      {% else %}<p class="empty-state">Hiện tại không có sản phẩm nào ở mức tồn kho thấp</p>{% endif %}
+    </section>
+
+    <section class="panel" id="nhap-hang" aria-labelledby="purchase-title">
+      <header class="panel-title"><h2 id="purchase-title">Tiền nhập theo nhà cung cấp</h2></header>
+      {% if dashboard.purchase_totals %}
+      <div class="table-wrap">
+        <table aria-labelledby="purchase-title">
+          <thead><tr>
+            <th scope="col">Nhà cung cấp</th>
+            <th scope="col" class="detail-code">Mã nhà cung cấp</th>
+            <th scope="col" class="numeric table-value">Tiền nhập</th>
+          </tr></thead>
+          <tbody>
+            {% for item in dashboard.purchase_totals %}
+            <tr>
+              <td><strong>{{ item.supplier_name }}</strong><small class="summary-code">{{ item.supplier_code }}</small></td>
+              <td class="detail-code">{{ item.supplier_code }}</td>
+              <td class="numeric"><strong>{{ vnd(item.amount) }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr>
+            <th scope="row">Tổng tiền nhập</th>
+            <td class="detail-code"></td>
+            <td class="numeric"><strong>{{ vnd(dashboard.purchase_totals | sum(attribute='amount')) }}</strong></td>
+          </tr></tfoot>
+        </table>
+      </div>
+      {% else %}<p class="empty-state">Chưa có phiếu nhập đã xác nhận được lập trong kỳ.</p>{% endif %}
+    </section>
+  </div>
+</div>

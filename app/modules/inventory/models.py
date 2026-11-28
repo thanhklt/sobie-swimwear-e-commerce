@@ -1,4 +1,4 @@
-"""Ánh xạ các cột tồn kho, phiếu nhập và nhà cung cấp dùng cho UC-37."""
+"""Ánh xạ các cột tồn kho, phiếu nhập và nhà cung cấp dùng cho nhập hàng và báo cáo."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -30,6 +30,19 @@ class GoodsReceipt(SQLModel, table=True):
     )
 
 
+class GoodsReceiptDetail(SQLModel, table=True):
+    __tablename__ = "goods_receipt_detail"
+    __table_args__ = {"schema": "inventory"}
+
+    goods_receipt_detail_key: UUID = Field(primary_key=True)
+    goods_receipt_detail_goods_receipt_key: UUID = Field(
+        foreign_key="inventory.goods_receipt.goods_receipt_key"
+    )
+    goods_receipt_detail_variant_key: UUID
+    goods_receipt_detail_quantity: int
+    goods_receipt_detail_unit_price: Decimal = Field(max_digits=12, decimal_places=0)
+
+
 class Stock(SQLModel, table=True):
     __tablename__ = "stock"
     __table_args__ = {"schema": "inventory"}
@@ -37,3 +50,4 @@ class Stock(SQLModel, table=True):
     stock_key: UUID = Field(primary_key=True)
     stock_variant_key: UUID
     stock_quantity: int
+    stock_cost_price: Decimal = Field(max_digits=12, decimal_places=0)

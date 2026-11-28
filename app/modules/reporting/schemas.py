@@ -16,10 +16,27 @@ class ReportPeriod:
     end_date: date
 
     @classmethod
-    def current_month(cls) -> "ReportPeriod":
-        today = datetime.now(REPORTING_TIME_ZONE).date()
+    def current_month(cls, today: date | None = None) -> "ReportPeriod":
+        today = today or datetime.now(REPORTING_TIME_ZONE).date()
         final_day = monthrange(today.year, today.month)[1]
         return cls(today.replace(day=1), today.replace(day=final_day))
+
+    @classmethod
+    def quick_choices(cls, today: date) -> tuple[tuple[str, "ReportPeriod"], ...]:
+        yesterday = today - timedelta(days=1)
+        previous_month_end = today.replace(day=1) - timedelta(days=1)
+        quarter_start_month = ((today.month - 1) // 3) * 3 + 1
+        previous_quarter_end = today.replace(month=quarter_start_month, day=1) - timedelta(days=1)
+        previous_quarter_start = previous_quarter_end.replace(
+            month=previous_quarter_end.month - 2, day=1
+        )
+        return (
+            ("Hôm nay", cls(today, today)),
+            ("Hôm qua", cls(yesterday, yesterday)),
+            ("7 ngày trước", cls(today - timedelta(days=7), yesterday)),
+            ("Tháng trước", cls(previous_month_end.replace(day=1), previous_month_end)),
+            ("Quý trước", cls(previous_quarter_start, previous_quarter_end)),
+        )
 
     def utc_bounds(self) -> tuple[datetime, datetime]:
         start = datetime.combine(self.start_date, time.min, REPORTING_TIME_ZONE)
@@ -34,6 +51,7 @@ class TopProduct:
     code: str
     name: str
     quantity: int
+    image_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +59,7 @@ class LowStock:
     sku: str
     product_name: str
     quantity: int
+    image_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

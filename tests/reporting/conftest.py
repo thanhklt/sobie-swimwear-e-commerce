@@ -41,7 +41,9 @@ def dashboard_app(monkeypatch, reporting_test_url):
 
 @pytest.fixture
 def dashboard_path(dashboard_app):
-    path = environ.get("UC37_TEST_DASHBOARD_PATH", "/admin/dashboard")
+    path = environ.get(
+        "UC37_TEST_DASHBOARD_PATH", "/api/v1/reporting/staff/dashboard"
+    )
     scope = {"type": "http", "method": "GET", "path": path, "app": dashboard_app}
     if not any(route.matches(scope)[0] is Match.FULL for route in dashboard_app.routes):
         pytest.fail(f"UC-37 chưa đăng ký GET {path} trên ứng dụng.", pytrace=False)
@@ -176,7 +178,7 @@ class DashboardData:
         )
         client.cookies.set(cookie, token)
 
-    def product(self, name, *, stock=20, variant_status="ACTIVE"):
+    def product(self, name, *, stock=20, cost_price=90_000, variant_status="ACTIVE"):
         product_code = f"SP-{self.next_product:04d}"
         self.next_product += 1
         sku = f"{product_code}-DO-M"
@@ -203,12 +205,24 @@ class DashboardData:
         self._execute(
             """
             INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
-            VALUES ($1, $2, 90000)
+            VALUES ($1, $2, $3)
             """,
             variant_key,
             stock,
+            cost_price,
         )
         return variant_key, sku
+
+    def product_photo(self, variant_key, order_no, url):
+        self._execute(
+            """
+            INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)
+            SELECT variant_product_key, $2, $3 FROM catalog.variant WHERE variant_key = $1
+            """,
+            variant_key,
+            order_no,
+            url,
+        )
 
     def add_large_variant(self, source_variant_key):
         return self._value(
@@ -310,10 +324,12 @@ class DashboardData:
                 delivered_at,
             )
 
-    def receipt(self, supplier_key, variant_key, status, total, created_at):
+        return order_key
+
+    def receipt(self, supplier_key, variant_key, status, total, created_at, *, quantity=1):
         code = f"PN-{self.next_receipt:04d}"
         self.next_receipt += 1
-        self._execute(
+        return self._value(
             """
             WITH receipt AS (
                 INSERT INTO inventory.goods_receipt (goods_receipt_id, goods_receipt_supplier_key,
@@ -324,7 +340,8 @@ class DashboardData:
             INSERT INTO inventory.goods_receipt_detail (goods_receipt_detail_goods_receipt_key,
                 goods_receipt_detail_variant_key, goods_receipt_detail_quantity,
                 goods_receipt_detail_unit_price, goods_receipt_detail_total_price)
-            SELECT goods_receipt_key, $7, 1, $5, $5 FROM receipt
+            SELECT goods_receipt_key, $7, $8::integer, $5 / $8::integer, $5 FROM receipt
+            RETURNING goods_receipt_detail_goods_receipt_key
             """,
             code,
             supplier_key,
@@ -333,6 +350,7 @@ class DashboardData:
             total,
             created_at,
             variant_key,
+            quantity,
         )
 
     def seed_lookups(self):

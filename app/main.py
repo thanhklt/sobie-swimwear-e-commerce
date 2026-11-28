@@ -4,14 +4,25 @@ Module: identity, catalog, shopping, ordering, payment, promotion, inventory, sh
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from app.error.handlers import register_error_handlers
 from app.modules.reporting.router import router as reporting_router
 from app.shared.web.session import SessionMiddleware
 
 version = "v1"
+
+
+class ProductImages(StaticFiles):
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 @asynccontextmanager
@@ -30,6 +41,11 @@ app = FastAPI(
 app.add_middleware(SessionMiddleware)
 register_error_handlers(app)
 app.include_router(reporting_router)
+app.mount(
+    "/static/images/products",
+    ProductImages(directory=Path(__file__).resolve().parent / "static" / "images" / "products"),
+    name="product_images",
+)
 
 
 @app.get("/")

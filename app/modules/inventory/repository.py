@@ -14,8 +14,45 @@ from sqlalchemy import func
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.modules.inventory.models import GoodsReceipt, Stock, Supplier
+from app.modules.inventory.models import (
+    GoodsReceipt,
+    GoodsReceiptDetail,
+    Stock,
+    Supplier,
+)
 from app.modules.inventory.schemas import PurchaseTotal
+
+
+async def lock_goods_receipt(db: AsyncSession, receipt_key: UUID) -> GoodsReceipt | None:
+    statement = (
+        select(GoodsReceipt)
+        .where(GoodsReceipt.goods_receipt_key == receipt_key)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return (await db.exec(statement)).one_or_none()
+
+
+async def get_receipt_details(
+    db: AsyncSession, receipt_key: UUID
+) -> list[GoodsReceiptDetail]:
+    statement = (
+        select(GoodsReceiptDetail)
+        .where(GoodsReceiptDetail.goods_receipt_detail_goods_receipt_key == receipt_key)
+        .execution_options(populate_existing=True)
+    )
+    return list((await db.exec(statement)).all())
+
+
+async def lock_stock_rows(db: AsyncSession, variant_keys: set[UUID]) -> dict[UUID, Stock]:
+    statement = (
+        select(Stock)
+        .where(Stock.stock_variant_key.in_(variant_keys))
+        .order_by(Stock.stock_variant_key)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return {row.stock_variant_key: row for row in await db.exec(statement)}
 
 
 async def get_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:

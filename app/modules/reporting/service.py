@@ -21,6 +21,7 @@ from app.modules.reporting.schemas import (
     TopProduct,
 )
 
+DASHBOARD_BESTSELLERS_LIMIT = 3
 HOME_BESTSELLERS_CACHE_KEY = "reporting:home_bestsellers"
 HOME_BESTSELLERS_TTL_SECONDS = 30 * 60
 _HOME_BESTSELLERS_WINDOW = timedelta(hours=168)
@@ -61,15 +62,22 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
             db, set(sales.units_by_variant) | low_stock.keys()
         )
 
-    # AC-3 — Cộng số lượng bán của các biến thể theo sản phẩm trước khi lấy Top 10.
-    units_by_product: Counter[str] = Counter()
-    product_names = {}
-    for variant_key, quantity in sales.units_by_variant.items():
-        variant = variants[variant_key]
-        units_by_product[variant.product_code] += quantity
-        product_names[variant.product_code] = variant.product_name
+        # AC-3 — Cộng số lượng theo sản phẩm trước khi lấy Top 3.
+        units_by_product: Counter[str] = Counter()
+        product_names = {}
+        for variant_key, quantity in sales.units_by_variant.items():
+            variant = variants[variant_key]
+            units_by_product[variant.product_code] += quantity
+            product_names[variant.product_code] = variant.product_name
 
-    ranked = sorted(units_by_product.items(), key=lambda row: (-row[1], row[0]))[:10]
+        ranked = sorted(units_by_product.items(), key=lambda row: (-row[1], row[0]))[
+            :DASHBOARD_BESTSELLERS_LIMIT
+        ]
+        stock_variants = [(variants[key], quantity) for key, quantity in low_stock.items()]
+        product_codes = {code for code, _ in ranked}
+        product_codes.update(variant.product_code for variant, _ in stock_variants)
+        thumbnails = await catalog.get_product_thumbnails(db, product_codes)
+
     return Dashboard(
         revenue=sales.revenue,
         gross_profit=sales.revenue - sales.cost_of_goods,
@@ -78,12 +86,18 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
             for status in ORDER_STATUS_LABELS
         },
         top_products=[
-            TopProduct(code, product_names[code], quantity) for code, quantity in ranked
+            TopProduct(code, product_names[code], quantity, thumbnails.get(code))
+            for code, quantity in ranked
         ],
         low_stock=sorted(
             (
-                LowStock(variants[key].sku, variants[key].product_name, quantity)
-                for key, quantity in low_stock.items()
+                LowStock(
+                    variant.sku,
+                    variant.product_name,
+                    quantity,
+                    thumbnails.get(variant.product_code),
+                )
+                for variant, quantity in stock_variants
             ),
             key=lambda item: (item.quantity, item.sku),
         ),

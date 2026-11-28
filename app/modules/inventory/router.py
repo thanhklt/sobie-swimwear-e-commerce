@@ -17,7 +17,7 @@ from app.modules.identity.session import AuthenticatedSession, Role
 from app.modules.inventory import service
 from app.modules.inventory.schemas import ReceiptInput, SupplierInput
 from app.shared.web.rendering import templates
-from app.shared.web.session import require_roles
+from app.security.session import require_roles
 
 PREFIX = "/api/v1/inventory/staff"
 HEADERS = {"Cache-Control": "no-store", "Vary": "HX-Request"}

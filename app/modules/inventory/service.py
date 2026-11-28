@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.modules.catalog import service as catalog
 from app.modules.inventory import repository
 from app.modules.inventory.schemas import ReceiptInput, ReceiptStatus, SupplierInput
-from app.shared.database.transaction import transaction
+from app.database.transaction import transaction
 
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 20
@@ -37,7 +37,7 @@ class InventoryError(Exception):
 
 @asynccontextmanager
 async def _database():
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     try:
         async with session_factory() as db, transaction(db):

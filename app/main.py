@@ -9,7 +9,7 @@ from fastapi import FastAPI
 
 from app.error.handlers import register_error_handlers
 from app.modules.inventory.router import router as inventory_router
-from app.shared.web.session import SessionMiddleware
+from app.security.session import SessionMiddleware
 
 version = "v1"
 

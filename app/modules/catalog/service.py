@@ -37,7 +37,7 @@ async def bump_catalog_version() -> None:
     from redis.asyncio import Redis
     from redis.asyncio.retry import Retry
     from redis.backoff import NoBackoff
-    from app.shared.config.settings import Config
+    from app.config.settings import Config
 
     async with Redis.from_url(Config.REDIS_URL, socket_connect_timeout=1, socket_timeout=1,
                               retry=Retry(NoBackoff(), 0)) as client:

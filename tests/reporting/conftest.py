@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.routing import Match
 
-from app.shared.web.session import PORTAL_SESSION_COOKIE, STOREFRONT_SESSION_COOKIE
+from app.security.session import PORTAL_SESSION_COOKIE, STOREFRONT_SESSION_COOKIE
 
 INIT_SQL = Path(__file__).resolve().parents[2] / "infra" / "postgres" / "init.sql"
 
@@ -27,8 +27,11 @@ def reporting_test_url():
 
 @pytest.fixture
 def dashboard_app(monkeypatch, reporting_test_url):
+    url = make_url(reporting_test_url or "postgresql+asyncpg://localhost/uc37_test")
+    if url.drivername in {"postgresql", "postgres"}:
+        url = url.set(drivername="postgresql+asyncpg")
     monkeypatch.setenv(
-        "DATABASE_URL", reporting_test_url or "postgresql://localhost/uc37_test"
+        "DATABASE_URL", url.render_as_string(hide_password=False)
     )
     for setting in ("SECRET_KEY", "SEPAY_API_KEY"):
         monkeypatch.setenv(setting, token_urlsafe())
@@ -63,7 +66,7 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
             pytrace=False,
         )
 
-    from app.shared.database import engine as database
+    from app.database import engine as database
 
     test_engine = create_async_engine(
         url.set(drivername="postgresql+asyncpg"), hide_parameters=True
@@ -96,24 +99,20 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
                     pytest.fail(
                         f"Database test phải trống, đã có schema {existing_schema!r}."
                     )
-                # pgcrypto phục vụ crypt() trong seed.sql. Fixture tự tạo dữ liệu;
-                # gen_random_uuid() đã có sẵn trong PostgreSQL từ phiên bản 13.
-                schema = INIT_SQL.read_text(encoding="utf-8").replace(
-                    "CREATE EXTENSION IF NOT EXISTS pgcrypto;", "", 1
-                )
+                # Giữ schema trong transaction của fixture để rollback sau từng ca.
+                schema = INIT_SQL.read_text(encoding="utf-8").rstrip()
+                schema = schema.replace("\nBEGIN;\n", "\n", 1).removesuffix("COMMIT;")
                 await driver.execute(schema)
                 return driver
 
             driver = client.portal.call(install_schema)
-            monkeypatch.setattr(
-                database,
-                "session_factory",
-                async_sessionmaker(
-                    connection,
-                    class_=AsyncSession,
-                    join_transaction_mode="create_savepoint",
-                ),
+            session_factory = async_sessionmaker(
+                connection,
+                class_=AsyncSession,
+                join_transaction_mode="create_savepoint",
             )
+            monkeypatch.setattr(database, "session_factory", session_factory)
+            monkeypatch.setattr(dashboard_app.state.identity.sessions, "session_factory", session_factory)
             data = DashboardData(client.portal, driver)
             data.seed_lookups()
             yield client, data
@@ -146,18 +145,16 @@ class DashboardData:
             }[role]
             self.accounts[role] = self._value(
                 """
-                WITH role AS (
-                    INSERT INTO identity.role (role_code, role_name) VALUES ($1, $1) RETURNING role_key
-                )
                 INSERT INTO identity.account (account_id, account_role_key, account_email,
                     account_phone_number, account_hash_password, account_name, account_date_of_birth)
-                SELECT $2, role_key, $3, $4, $5, $1, DATE '1990-01-01' FROM role
+                SELECT $2, role_key, $3, $4, crypt($5, gen_salt('bf', 4)), $1::text, DATE '1990-01-01'
+                FROM identity.role WHERE role_code = $1::text
                 RETURNING account_key
                 """,
                 role,
                 account_id,
                 f"{role}@example.test",
-                f"090000000{len(self.accounts)}",
+                f"091000000{len(self.accounts)}",
                 token_urlsafe(),
             )
         return self.accounts[role]
@@ -181,7 +178,7 @@ class DashboardData:
     def product(self, name, *, stock=20, cost_price=90_000, variant_status="ACTIVE"):
         product_code = f"SP-{self.next_product:04d}"
         self.next_product += 1
-        sku = f"{product_code}-DO-M"
+        sku = f"{product_code}-M"
         variant_key = self._value(
             """
             WITH product AS (
@@ -191,10 +188,10 @@ class DashboardData:
                 FROM catalog.category CROSS JOIN catalog.gender RETURNING product_key
             )
             INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
-                                         variant_color_key, variant_sell_price, variant_status)
-            SELECT $3, product_key, size_key, color_key, 200000, $4
-            FROM product CROSS JOIN catalog.size CROSS JOIN catalog.color
-            WHERE catalog.size.size_name = 'M' AND catalog.color.color_name = 'Đỏ'
+                                         variant_sell_price, variant_status)
+            SELECT $3, product_key, size_key, 200000, $4
+            FROM product CROSS JOIN catalog.size
+            WHERE catalog.size.size_name = 'M'
             RETURNING variant_key
             """,
             product_code,
@@ -233,9 +230,9 @@ class DashboardData:
                 RETURNING size_key
             ), large_variant AS (
                 INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
-                                             variant_color_key, variant_sell_price)
-                SELECT product.product_id || '-DO-L', source.variant_product_key,
-                       large_size.size_key, source.variant_color_key, source.variant_sell_price
+                                             variant_sell_price)
+                SELECT product.product_id || '-L', source.variant_product_key,
+                       large_size.size_key, source.variant_sell_price
                 FROM catalog.variant AS source
                 JOIN catalog.product AS product ON product.product_key = source.variant_product_key
                 CROSS JOIN large_size
@@ -271,7 +268,7 @@ class DashboardData:
                 order_updated_date, order_discount_amount)
             SELECT $1, $2, payment_key, 'Khách', '0900000000', '1', 'Phường', 'TP.HCM', 'Việt Nam',
                 12000, $3, CASE WHEN $4 = 'DELIVERED' THEN 'PAID' ELSE 'UNPAID' END, $4, $5, $6, $7
-            FROM ordering.payment RETURNING order_key
+            FROM ordering.payment WHERE payment_name = 'COD' RETURNING order_key
             """,
             code,
             self.account("customer"),
@@ -358,8 +355,6 @@ class DashboardData:
             INSERT INTO catalog.category (category_name) VALUES ('Đồ bơi');
             INSERT INTO catalog.gender (gender_name) VALUES ('Unisex');
             INSERT INTO catalog.size (size_name) VALUES ('M');
-            INSERT INTO catalog.color (color_name) VALUES ('Đỏ');
-            INSERT INTO ordering.payment (payment_name) VALUES ('COD');
         """)
 
     def supplier(self):

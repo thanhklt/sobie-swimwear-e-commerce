@@ -45,7 +45,7 @@ class BestsellerCacheWriter(Protocol):
 # UC-37 Xem dashboard — Main Flow 3.1–3.6, AC-1–AC-6 và AC-9
 # specs/use-cases/reporting/UC-37-view-dashboard.md
 async def get_dashboard(period: ReportPeriod) -> Dashboard:
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     starts_at, ends_before = period.utc_bounds()
     async with session_factory() as db:
@@ -109,7 +109,7 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
 # specs/use-cases/catalog/UC-09-view-home-page.md
 async def get_home_bestsellers(*, now: datetime | None = None) -> list[HomeBestseller]:
     """Tính Top 15 từ dữ liệu đơn hiện tại để catalog dùng khi cần fallback."""
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     if now is not None and now.utcoffset() is None:
         raise ValueError("Mốc tính bảng xếp hạng phải có múi giờ.")

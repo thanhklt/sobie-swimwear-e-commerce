@@ -6,11 +6,11 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from app.error.handlers import LOGIN_ROUTES
-from app.modules.identity.session import Role, SessionPortal
+from app.modules.identity.facade import Role, SessionPortal
 from app.modules.reporting import service
 from app.modules.reporting.schemas import REPORTING_TIME_ZONE, ReportPeriod
+from app.security.session import STAFF_REPORTING_PREFIX, require_roles
 from app.shared.web.rendering import templates
-from app.shared.web.session import STAFF_REPORTING_PREFIX, require_roles
 
 router = APIRouter(prefix=STAFF_REPORTING_PREFIX)
 _HEADERS = {"Cache-Control": "no-store", "Vary": "HX-Request"}

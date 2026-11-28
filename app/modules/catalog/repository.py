@@ -14,6 +14,7 @@ Không truy vấn bảng của module khác.
 
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -79,3 +80,15 @@ async def get_product_thumbnails(
         .where(Product.product_id.in_(product_codes), GalleryImage.gallery_order_no == 1)
     )
     return {code: url for code, url in await db.exec(statement)}
+
+
+async def find_cart_variants(db, variant_keys):
+    rows = await db.execute(text("""
+        SELECT v.variant_key, v.variant_id, p.product_name,
+               (v.variant_status = 'ACTIVE' AND p.product_status = 'ACTIVE'
+                AND v.variant_sell_price IS NOT NULL) AS sellable
+        FROM catalog.variant v
+        JOIN catalog.product p ON p.product_key = v.variant_product_key
+        WHERE v.variant_key = ANY(:variant_keys)
+    """), {"variant_keys": list(variant_keys)})
+    return {row.variant_key: row for row in rows}

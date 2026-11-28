@@ -10,7 +10,7 @@ Không truy vấn bảng của module khác.
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -86,3 +86,12 @@ async def get_purchase_totals(
     )
     result = await db.exec(statement)
     return [PurchaseTotal(code, name, int(amount)) for code, name, amount in result]
+
+
+async def lock_stock_quantities(db, variant_keys):
+    rows = await db.execute(text("""
+        SELECT stock_variant_key, stock_quantity
+        FROM inventory.stock WHERE stock_variant_key = ANY(:variant_keys)
+        ORDER BY stock_variant_key FOR SHARE
+    """), {"variant_keys": list(variant_keys)})
+    return {row.stock_variant_key: row.stock_quantity for row in rows}

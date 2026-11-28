@@ -17,6 +17,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.modules.inventory import service as inventory
 from app.modules.ordering import repository
 from app.modules.ordering.schemas import OrderLine, SalesStats, VariantSales
+from app.modules.shopping.service import get_checkout_items
 
 
 # UC-19 bước 6 và UC-20 bước 3 — Lưu giá vốn tại thời điểm trừ tồn để báo cáo UC-37.
@@ -45,3 +46,8 @@ async def get_units_sold(
     db: AsyncSession, starts_at: datetime, ends_at: datetime
 ) -> dict[UUID, VariantSales]:
     return await repository.get_units_sold(db, starts_at, ends_at)
+
+
+async def preview_checkout(session_factory, account_key):
+    async with session_factory() as db:
+        return await get_checkout_items(db, account_key)

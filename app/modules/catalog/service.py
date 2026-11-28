@@ -15,7 +15,8 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import repository
-from app.modules.catalog.schemas import VariantSummary
+from app.modules.catalog.home_sample import HOME_PAGE
+from app.modules.catalog.schemas import HomePage, VariantSummary
 
 
 class CatalogVersionCache(Protocol):
@@ -50,3 +51,11 @@ async def get_product_thumbnails(
     if not product_codes:
         return {}
     return await repository.get_product_thumbnails(db, product_codes)
+
+
+async def get_cart_variants(db, variant_keys):
+    return await repository.find_cart_variants(db, variant_keys)
+
+
+def get_home_page() -> HomePage:
+    return HOME_PAGE

@@ -17,10 +17,10 @@ from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.database.transaction import transaction
 from app.modules.catalog import service as catalog
 from app.modules.inventory import repository
 from app.modules.inventory.schemas import PurchaseTotal
-from app.shared.database.transaction import transaction
 
 LOW_STOCK_THRESHOLD = 5
 logger = logging.getLogger(__name__)
@@ -98,3 +98,7 @@ async def get_purchase_totals(
     db: AsyncSession, starts_at: datetime, ends_before: datetime
 ) -> list[PurchaseTotal]:
     return await repository.get_purchase_totals(db, starts_at, ends_before)
+
+
+async def get_stock_for_cart_merge(db, variant_keys):
+    return await repository.lock_stock_quantities(db, variant_keys)

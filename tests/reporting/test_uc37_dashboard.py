@@ -94,11 +94,11 @@ def test_uc37_ac1_revenue_and_gross_profit(employee_dashboard):
 def test_uc37_ac1_displays_cost_captured_at_checkout(
     employee_dashboard, stock, incoming, unit_cost, expected_cost
 ):
+    from app.database.engine import session_factory
+    from app.database.transaction import transaction
     from app.modules.inventory import service as inventory
     from app.modules.ordering import service as ordering
     from app.modules.ordering.schemas import OrderLine
-    from app.shared.database.engine import session_factory
-    from app.shared.database.transaction import transaction
 
     client, data, path = employee_dashboard
     variant, _ = data.product("Áo bơi A", stock=stock, cost_price=200_000)

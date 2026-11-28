@@ -1,1 +1,4 @@
-﻿{% extends "catalog/layout.html" %}{% block catalog %}<h1>{{title}}</h1><p>{{content}}</p>{% endblock %}
+{% extends "catalog/layout.html" %}{% block catalog %}
+<nav class="breadcrumbs" aria-label="Đường dẫn"><a href="{{base}}/home">Trang chủ</a><span aria-hidden="true">/</span><span>{{title}}</span></nav>
+<article class="readable-content"><p class="eyebrow">SOBIE SWIMWEAR</p><h1>{{title}}</h1><p>{{content}}</p></article>
+{% endblock %}

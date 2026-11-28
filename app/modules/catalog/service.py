@@ -3,10 +3,10 @@ from contextlib import asynccontextmanager
 from math import ceil
 
 from sqlalchemy.exc import IntegrityError
-from app.shared.database.engine import session_factory
-from app.shared.database.transaction import transaction
+from app.database.engine import session_factory
+from app.database.transaction import transaction
 from . import repository as repo
-from .schemas import CatalogError, key, name, status, image_url, price
+from .schemas import CatalogError, key, name, status, image_url, price, price_range
 
 UNAVAILABLE = "Chưa hỗ trợ trong phạm vi demo: cần service inventory/ordering/promotion để kiểm tra ràng buộc."
 NOTICE = "Demo catalog: chưa tích hợp tồn kho, khuyến mãi, bán chạy, giỏ hàng và yêu thích."
@@ -79,10 +79,11 @@ async def listing(query, staff=False, category_key=None):
     filters = dict(query)
     filters["q"] = filters.get("q", "").strip()[:100]
     filters["sort"] = filters.get("sort", "newest")
-    if filters["sort"] not in {"newest", "price_asc", "price_desc"}:
+    if filters["sort"] not in {"newest", "price_asc", "price_desc", "name_asc", "name_desc"}:
         raise CatalogError("Sắp xếp không hợp lệ")
     if filters.get("status"):
         status(filters["status"])
+    lower, upper = price_range(filters.get("min_price", ""), filters.get("max_price", "")) if not staff else (None, None)
     try:
         page = max(1, int(filters.get("page", "1")))
     except ValueError:
@@ -99,11 +100,20 @@ async def listing(query, staff=False, category_key=None):
             if value and value not in {str(row["key"]) for row in taxa[kind]}:
                 filters.pop(field + "_key", None)
         items = await repo.products(session, filters, staff)
+        price_filter = None
+        if not staff:
+            prices = [int(item["min_price"]) for item in items if item["min_price"] is not None]
+            domain = prices + [bound for bound in (lower, upper) if bound is not None]
+            price_filter = {"min": min(domain, default=0), "max": max(domain, default=0)}
+            filters["min_price"] = lower if lower is not None else ""
+            filters["max_price"] = upper if upper is not None else ""
+            items = [item for item in items if (lower is None or item["min_price"] >= lower)
+                     and (upper is None or item["min_price"] <= upper)]
         count = len(items)
         pages = ceil(count / (20 if staff else 12))
         page = min(page, pages) if pages else 1
         size = 20 if staff else 12
-        return {"items": items[(page-1)*size:page*size], "filters": filters, "taxa": taxa, "total": count, "pages": pages, "page": page, "staff": staff}
+        return {"items": items[(page-1)*size:page*size], "filters": filters, "taxa": taxa, "total": count, "pages": pages, "page": page, "staff": staff, "price_filter": price_filter}
 
 async def home():
     async with unit() as session:

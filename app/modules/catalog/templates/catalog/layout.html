@@ -1,51 +1,55 @@
 {% extends "base.html" %}
-{% block title %}Sobie · Swimwear{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/catalog.css?v=2">{% endblock %}
+{% from "catalog/components.html" import icon, brand %}
+{% block title %}SOBIE · Đồ bơi cho mọi chuyển động{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/catalog.css?v=5">{% endblock %}
 {% block content %}
 {% set staff_page = '/staff/' in request.url.path %}
-<a class="skip-link" href="#page-content">Đến nội dung chính</a>
-<div class="topbar">SOBIE SWIMWEAR <span>·</span> A little sunshine, every day.</div>
-<header class="site-header">
-  <div class="container header-inner">
-    <a class="brand" href="{{base}}/home" aria-label="Sobie — Trang chủ">sobie<span>SWIMWEAR</span></a>
-    <nav class="main-nav" aria-label="Điều hướng chính">
-      <a href="{{base}}/home" {% if request.url.path.endswith('/home') %}aria-current="page"{% endif %}>Trang chủ</a>
-      <a href="{{base}}/home#categories">Sản phẩm</a>
-      <a href="{{base}}/home#collections">Bộ sưu tập</a>
-      <a href="{{base}}/pages/about">Về Sobie</a>
-    </nav>
-    <a class="portal-link" href="{{base}}/staff/products">{{'Khu vực nhân viên' if staff_page else 'Quản lý cửa hàng'}} <span aria-hidden="true">↗</span></a>
-  </div>
-</header>
-<div class="container search-row">
-  <span class="muted">Đồ bơi cho những ngày đầy nắng</span>
-  <form class="header-search" action="{{base}}/search" role="search">
-    <label class="sr-only" for="site-search">Tìm sản phẩm</label>
-    <input id="site-search" name="q" required maxlength="100" placeholder="Bạn đang tìm gì?" value="{{request.query_params.get('q','')}}">
-    <button aria-label="Tìm kiếm sản phẩm"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
-  </form>
-</div>
+<a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
+<div class="{{'portal-shell' if staff_page else 'storefront-shell'}}" {% if staff_page %}hx-history="false"{% endif %}>
 {% if staff_page %}
-<div class="staff-bar"><nav class="container" aria-label="Quản lý cửa hàng">
-<a href="{{base}}/staff/products" {% if '/staff/products' in request.url.path %}aria-current="page"{% endif %}>Sản phẩm</a>
+<aside class="portal-sidebar">
+<div class="sidebar-brand">{{brand(base)}}<span class="portal-caption">PORTAL NHÂN VIÊN</span></div>
+<details class="portal-menu" open><summary>{{icon('menu')}} Điều hướng quản lý</summary>
+<nav aria-label="Quản lý cửa hàng"><p class="nav-group-label">CATALOG</p>
+<a href="{{base}}/staff/products" {% if '/staff/products' in request.url.path %}aria-current="page"{% endif %}>{{icon('grid')}} Sản phẩm</a>
+<p class="nav-group-label">PHÂN LOẠI / THUỘC TÍNH</p>
 {% for kind,label in [('categories','Danh mục'),('collections','Bộ sưu tập'),('genders','Giới tính'),('colors','Màu'),('sizes','Size')] %}
-<a href="{{base}}/staff/taxonomy/{{kind}}" {% if request.url.path.endswith('/'+kind) %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}
-</nav></div>
+<a href="{{base}}/staff/taxonomy/{{kind}}" {% if request.url.path.endswith('/'+kind) %}aria-current="page"{% endif %}>{{icon('tag')}} {{label}}</a>{% endfor %}
+</nav></details>
+<a class="sidebar-home" href="{{base}}/home">Xem cửa hàng {{icon('arrow')}}</a>
+</aside>
+{% else %}
+<header class="site-header"><div class="container header-inner">
+{{brand(base)}}
+<nav class="main-nav" aria-label="Điều hướng chính">
+<a href="{{base}}/home" {% if request.url.path.endswith('/home') %}aria-current="page"{% endif %}>Trang chủ</a>
+<a href="{{base}}/home#categories">Sản phẩm</a><a href="{{base}}/home#collections">Bộ sưu tập</a><a href="{{base}}/pages/about">Giới thiệu</a>
+</nav>
+<form class="header-search" action="{{base}}/search" role="search">
+<label class="sr-only" for="site-search">Tìm sản phẩm</label><input id="site-search" name="q" required maxlength="100" placeholder="Tìm đồ bơi..." value="{{request.query_params.get('q','')}}"><button aria-label="Tìm kiếm">{{icon('search')}}</button>
+</form>
+<div class="header-utilities">
+<button class="icon-button" disabled aria-label="Yêu thích — chưa tích hợp" title="Yêu thích chưa tích hợp">{{icon('heart')}}</button>
+<a class="icon-button" href="{{base}}/staff/products" aria-label="Khu vực nhân viên" title="Khu vực nhân viên">{{icon('user')}}</a>
+<button class="icon-button" disabled aria-label="Giỏ hàng — chưa tích hợp" title="Giỏ hàng chưa tích hợp">{{icon('bag')}}</button>
+</div></div></header>
 {% endif %}
-<div class="container page-content {{'staff-content' if staff_page else ''}}" id="page-content">
-{% if demo %}<div class="demo-label"><span class="status-dot"></span> Chế độ demo <span class="muted">· Nhân viên · Không cần đăng nhập</span></div>{% endif %}
+<div class="{{'portal-main' if staff_page else ''}}">
+{% if staff_page %}<header class="portal-topbar"><div class="breadcrumbs"><a href="{{base}}/staff/products">Quản lý cửa hàng</a><span aria-hidden="true">/</span><span>Catalog</span></div><span class="staff-identity">{{icon('user')}} {{'Nhân viên · Demo' if demo else 'Khu vực nhân viên'}}</span></header>{% endif %}
+<div class="{{'portal-workspace' if staff_page else 'container page-content'}}" id="page-content">
+{% if demo %}<div class="demo-label"><span class="status-dot" aria-hidden="true"></span> Bản demo <span>· Vai trò Nhân viên · Không cần đăng nhập</span></div>{% endif %}
 {% if request.query_params.get('saved') == '1' %}<p class="success" role="status">Đã lưu thành công.</p>{% endif %}
 {% if message %}<p class="error" role="alert">{{message}}</p>{% endif %}
 {% block catalog %}{% endblock %}
 <details class="demo-details"><summary>Thông tin bản demo</summary><p>{{notice}}</p></details>
-</div>
-<footer class="site-footer">
-<div class="container footer-grid">
-<div><a class="brand" href="{{base}}/home">sobie<span>SWIMWEAR</span></a><p>Một chút nắng.<br>Một chút biển. Một chút Sobie.</p></div>
-<div><h2>Khám phá</h2><a href="{{base}}/home#new-arrivals">Sản phẩm mới</a><a href="{{base}}/home#collections">Bộ sưu tập</a></div>
+</div></div>
+{% if not staff_page %}
+<footer class="site-footer"><div class="container footer-grid">
+<div>{{brand(base)}}<p>Đồ bơi cho hiệu suất, phong cách<br>và sự tự tin trong mọi chuyển động.</p></div>
+<div><h2>Khám phá</h2><a href="{{base}}/home#categories">Sản phẩm</a><a href="{{base}}/home#new-arrivals">Mới cập bến</a><a href="{{base}}/home#collections">Bộ sưu tập</a></div>
 <div><h2>Thông tin</h2><a href="{{base}}/pages/about">Giới thiệu</a><a href="{{base}}/pages/policies">Chính sách</a><a href="{{base}}/pages/faq">Câu hỏi thường gặp</a></div>
-<div><h2>Cửa hàng</h2><a href="{{base}}/staff/products">Quản lý sản phẩm <span aria-hidden="true">↗</span></a><p class="muted">Giao diện demo catalog</p></div>
+<div><h2>Cửa hàng</h2><a href="{{base}}/staff/products">Khu vực nhân viên {{icon('arrow')}}</a><div class="payment-info"><span>COD</span><span>QR</span></div><small>Thông tin phương thức thanh toán.<br>Chưa tích hợp trong bản demo.</small></div>
+</div><div class="container footer-bottom"><span>SOBIE SWIMWEAR</span><span>Bơi theo cách của bạn.</span></div></footer>
+{% endif %}
 </div>
-<div class="container footer-bottom">Sobie Swimwear <span>Made for sunny days.</span></div>
-</footer>
 {% endblock %}

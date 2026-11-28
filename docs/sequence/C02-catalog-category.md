@@ -11,11 +11,12 @@ sequenceDiagram
     participant DB as PostgreSQL catalog
     Browser->>Route: GET /api/v1/catalog/categories/{category_key}/products
     Route->>Service: Dữ liệu đầu vào
-    Service->>Service: Validate dữ liệu và nghiệp vụ
+    Service->>Service: Validate min_price/max_price và các tham số
     Service->>Repository: Truy vấn dữ liệu catalog nếu cần
-    Repository->>DB: SELECT parameterized
+    Repository->>DB: SELECT parameterized, ORDER BY tên/giá/ngày và product_id ASC
     DB-->>Repository: Dữ liệu
     Repository-->>Service: Dữ liệu
-    Service-->>Route: Context hoặc lỗi
+    Service->>Service: Lọc giá trên thẻ trước đếm và phân trang
+    Service-->>Route: Context, miền thanh kéo hoặc lỗi
     Route-->>Browser: HTML 200 hoặc 400/404/503
 ```

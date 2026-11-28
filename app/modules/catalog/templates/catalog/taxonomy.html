@@ -1,10 +1,16 @@
-﻿{% extends "catalog/layout.html" %}{% block catalog %}
-<h1>Quản lý {{kind}}</h1>
-<form method="post" action="{{base}}/staff/taxonomy/{{kind}}">
-<label>Tên mới <input name="name" required maxlength="{{255 if kind in ['categories','collections'] else 50}}"></label><button>Thêm</button></form>
-{% for item in items %}<section>
-<form method="post" action="{{base}}/staff/taxonomy/{{kind}}/{{item.key}}/edit" class="actions">
-<label>Tên <input name="name" value="{{item.name}}" required maxlength="{{255 if kind in ['categories','collections'] else 50}}"></label><button>Lưu tên</button></form>
-<form method="post" action="{{base}}/staff/taxonomy/{{kind}}/{{item.key}}/delete" onsubmit="return confirm('Xác nhận xóa mục này?')"><input type="hidden" name="confirm" value="yes"><button>Xóa</button></form>
-</section>{% else %}<p>Chưa có dữ liệu.</p>{% endfor %}
+{% extends "catalog/layout.html" %}
+{% from "catalog/components.html" import taxonomy_nav %}
+{% block catalog %}
+{% set kind_labels = {'categories':'Danh mục','collections':'Bộ sưu tập','genders':'Giới tính','colors':'Màu','sizes':'Size'} %}
+<div class="page-heading"><div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1>{{kind_labels.get(kind,kind)}}</h1><p class="muted">Quản lý danh sách phân loại và thuộc tính sản phẩm.</p></div></div>
+{{taxonomy_nav(base,kind)}}
+<section class="panel"><div class="panel-heading"><h2>Thêm {{kind_labels.get(kind,kind)|lower}}</h2></div>
+<form method="post" action="{{base}}/staff/taxonomy/{{kind}}" class="taxonomy-create actions"><label>Tên mới <span class="required" aria-hidden="true">*</span><input name="name" required maxlength="{{255 if kind in ['categories','collections'] else 50}}" placeholder="Nhập tên {{kind_labels.get(kind,kind)|lower}}"></label><button>Thêm mới</button></form></section>
+<section class="panel"><div class="panel-heading"><h2>Danh sách {{kind_labels.get(kind,kind)|lower}}</h2><span class="muted">{{items|length}} mục</span></div>
+<div class="taxonomy-list">
+{% for item in items %}<div class="taxonomy-row">
+<form method="post" action="{{base}}/staff/taxonomy/{{kind}}/{{item.key}}/edit" class="actions"><label>Tên <input name="name" value="{{item.name}}" required maxlength="{{255 if kind in ['categories','collections'] else 50}}"></label><button class="button-secondary">Lưu tên</button></form>
+<form method="post" action="{{base}}/staff/taxonomy/{{kind}}/{{item.key}}/delete" onsubmit="return confirm('Xác nhận xóa mục này?')"><input type="hidden" name="confirm" value="yes"><button class="button-danger">Xóa</button></form>
+</div>{% else %}<div class="empty-state"><h3>Chưa có dữ liệu</h3><p>Thêm mục đầu tiên bằng biểu mẫu phía trên.</p></div>{% endfor %}
+</div></section>
 {% endblock %}

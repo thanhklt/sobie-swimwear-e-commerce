@@ -1,0 +1,38 @@
+{% from "catalog/components.html" import icon %}
+<aside class="filter-sidebar" aria-labelledby="filter-sidebar-title">
+<h2 id="filter-sidebar-title">{{icon('filter')}} Bộ lọc</h2>
+<form id="catalog-filter-form" class="sidebar-filter-form" method="get">
+{% if filters.q %}<input type="hidden" name="q" value="{{filters.q}}">{% endif %}
+{% if '/search' in request.url.path and filters.get('category_key') %}<input type="hidden" name="category_key" value="{{filters.category_key}}">{% endif %}
+<details class="filter-group" open><summary>Giá <span class="filter-unit">(VND)</span></summary>
+<div class="price-bound-inputs">
+<label><span class="sr-only">Giá tối thiểu (VND)</span><input id="filter-min-price" type="number" name="min_price" inputmode="numeric" min="0" max="999999999999" step="1" value="{{filters.min_price}}" placeholder="{{'{:,.0f}'.format(price_filter.min).replace(',','.')}}"></label>
+<span aria-hidden="true">–</span>
+<label><span class="sr-only">Giá tối đa (VND)</span><input id="filter-max-price" type="number" name="max_price" inputmode="numeric" min="0" max="999999999999" step="1" value="{{filters.max_price}}" placeholder="{{'{:,.0f}'.format(price_filter.max).replace(',','.')}}"></label>
+</div>
+<div class="price-range-slider" id="price-range-slider">
+<div class="price-range-track" aria-hidden="true"><span></span></div>
+<label class="sr-only" for="price-range-min">Kéo giá tối thiểu (VND)</label><input id="price-range-min" type="range" min="{{price_filter.min}}" max="{{price_filter.max}}" step="1" value="{{filters.min_price if filters.min_price != '' else price_filter.min}}" {% if price_filter.min == price_filter.max %}disabled{% endif %}>
+<label class="sr-only" for="price-range-max">Kéo giá tối đa (VND)</label><input id="price-range-max" type="range" min="{{price_filter.min}}" max="{{price_filter.max}}" step="1" value="{{filters.max_price if filters.max_price != '' else price_filter.max}}" {% if price_filter.min == price_filter.max %}disabled{% endif %}>
+</div>
+<div class="price-range-labels"><span>{{'{:,.0f}'.format(price_filter.min).replace(',','.')}}</span><span>{{'{:,.0f}'.format(price_filter.max).replace(',','.')}}</span></div>
+</details>
+<details class="filter-group" open><summary>Danh mục</summary>
+<nav class="filter-options" aria-label="Lọc theo danh mục">
+{% for category in taxa.categories %}
+<button type="submit" class="filter-category" formaction="{{base}}/categories/{{category.key}}/products" {% if filters.get('category_key') == category.key|string %}aria-current="page"{% endif %}>
+<span class="filter-indicator" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg></span><span>{{category.name}}</span>
+</button>
+{% else %}<p class="muted">Chưa có danh mục.</p>{% endfor %}
+</nav></details>
+{% for field,kind,label in [('gender','genders','Giới tính'),('size','sizes','Size'),('collection','collections','Bộ sưu tập')] %}
+<details class="filter-group"><summary>{{label}}</summary>
+<fieldset class="filter-options"><legend class="sr-only">{{label}} — chọn một giá trị</legend>
+<label class="filter-choice"><input type="radio" name="{{field}}_key" value="" {% if not filters.get(field+'_key') %}checked{% endif %}><span>Tất cả</span></label>
+{% for row in taxa[kind] %}<label class="filter-choice"><input type="radio" name="{{field}}_key" value="{{row.key}}" {% if filters.get(field+'_key') == row.key|string %}checked{% endif %}><span>{{row.name}}</span></label>{% endfor %}
+</fieldset></details>
+{% endfor %}
+<div class="filter-actions"><button>Áp dụng bộ lọc</button><a href="{{request.url.path}}">Xóa bộ lọc</a></div>
+</form>
+</aside>
+<script src="/static/catalog-filters.js?v=1" defer></script>

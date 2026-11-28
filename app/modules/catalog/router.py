@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import RedirectResponse
 
-from app.shared.config.settings import Config
-from app.shared.web.session import require_roles
+from app.config.settings import Config
+from app.security.session import require_roles
 from app.modules.identity.session import Role
 from app.shared.web.rendering import templates
 from . import service

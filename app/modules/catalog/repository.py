@@ -50,7 +50,8 @@ async def products(session, filters, staff=False):
     if staff and filters.get("status"):
         conditions.append("p.product_status=:status")
         params["status"] = filters["status"]
-    order = {"newest": "p.product_created_at DESC", "price_asc": "prices.min_price ASC", "price_desc": "prices.min_price DESC"}[filters.get("sort", "newest")]
+    order = {"newest": "p.product_created_at DESC", "price_asc": "prices.min_price ASC", "price_desc": "prices.min_price DESC",
+             "name_asc": "lower(unaccent(p.product_name)) ASC", "name_desc": "lower(unaccent(p.product_name)) DESC"}[filters.get("sort", "newest")]
     # shortcut: phân trang trong service sau truy vấn, chuyển COUNT/LIMIT sang SQL khi catalog lớn.
     return await rows(session, f"""SELECT p.*, c.category_name, g.gender_name, prices.min_price, prices.max_price,
         (SELECT gallery_url FROM catalog.gallery WHERE gallery_product_key=p.product_key AND gallery_order_no=1) AS image

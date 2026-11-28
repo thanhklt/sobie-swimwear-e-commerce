@@ -15,7 +15,17 @@ CATALOG_DEMO mặc định false: staff dùng require_roles(employee) và portal
 
 ## Có thể thử trực tiếp
 
+### Thay bộ dữ liệu demo
+
+`python infra/postgres/seed_catalog_demo.py` tạo `.artifact/catalog-demo-seed.sql` từ 100 sản phẩm, giá và gallery đã có trong `seed.sql`, không kết nối hay tự ghi database. SQL chỉ cho phép chạy trong database tên `catalog_demo`; khi chạy sẽ xóa dữ liệu ứng dụng cũ của database demo trong một transaction rồi tạo bộ catalog mới. Sao lưu trước khi nạp nếu cần giữ dữ liệu đang thử. Không chạy lại seed gốc trên database đã có dữ liệu.
+
+Bộ mới có 100 sản phẩm ACTIVE, 386 biến thể, 579 ảnh và 8 danh mục; mỗi biến thể có dòng tồn kho ban đầu bằng 0. Schema demo cũ cần cột màu sẽ dùng nhãn trung tính `Theo ảnh (demo)`; schema mới chỉ có size không thêm màu. Không tạo tài khoản hoặc đơn hàng mới; truy cập qua `CATALOG_DEMO=true`.
+
+Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi nạp ngày 28/11/2026, URL ảnh đại diện kiểm tra trả 403; dữ liệu sản phẩm/giá vẫn hiển thị nhưng ảnh bên ngoài có thể chưa tải được.
+
 - Đọc sản phẩm seed trên trang chủ, theo danh mục, tìm tên/mô tả không phân biệt dấu; lọc, sắp xếp giá gốc, phân trang.
+- Lọc khoảng giá bằng hai ô nhập hoặc thanh kéo: `min_price`/`max_price` là VND nguyên, bao gồm biên; lọc theo giá thấp nhất trên thẻ trước khi đếm và phân trang. Một cận trống không giới hạn phía đó. Sắp xếp ở góc phải dùng chung form với sidebar để giữ các tiêu chí lọc.
+- Khi mở trang, chỉ Giá và Danh mục mở sẵn; Giới tính, Size, Bộ sưu tập đóng. Sắp xếp hỗ trợ thêm Tên A–Z/Z–A (không phân biệt dấu và hoa/thường, khóa phụ mã sản phẩm tăng dần). Bán chạy nhất hiển thị nhưng bị khóa với nhãn chưa tích hợp theo quyết định developer, không dùng xếp hạng giả.
 - Xem gallery, mô tả, khoảng giá từ biến thể ACTIVE có giá; chọn/bỏ chọn màu và size.
 - Quản lý năm loại taxonomy; chặn tên trống/trùng và xóa mục đang dùng.
 - Tạo sản phẩm INACTIVE cùng ảnh URL và bộ sưu tập; sửa thông tin và gallery khi sản phẩm chưa có biến thể.

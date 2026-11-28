@@ -29,6 +29,21 @@ def price(value):
         raise CatalogError("Giá phải là số nguyên VND từ 1 đến 999999999999")
     return int(value)
 
+def price_range(minimum, maximum):
+    bounds = []
+    for raw in (minimum, maximum):
+        raw = raw.strip()
+        if not raw:
+            bounds.append(None)
+        elif re.fullmatch(r"[0-9]{1,12}", raw):
+            bounds.append(int(raw))
+        else:
+            raise CatalogError("Khoảng giá phải là số nguyên VND từ 0 đến 999999999999")
+    lower, upper = bounds
+    if lower is not None and upper is not None and lower > upper:
+        raise CatalogError("Giá tối thiểu không được lớn hơn giá tối đa")
+    return lower, upper
+
 def image_url(value):
     value = value.strip()
     try:

@@ -22,7 +22,7 @@ Người dùng chọn một danh mục từ menu, trang chủ hoặc truy cập 
 3. Hệ thống truy vấn danh sách sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) thuộc danh mục đã chọn. Trong danh sách này, nếu có từng sản phẩm không có bất kỳ biến thể `variant_status = ACTIVE` có giá bán hợp lệ (> 0) nào thì hệ thống tự động loại trừ (tạm ẩn) sản phẩm đó theo Exception E4. Việc loại trừ này được thực hiện TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và lấy dữ liệu phân trang. Nếu sau khi loại trừ danh mục không còn sản phẩm Đang bán hợp lệ nào, chuyển sang Alternative Flow 3a.
 4. Hệ thống áp dụng sắp xếp mặc định theo sản phẩm mới nhất (thời gian tạo `product_created_at` giảm dần; trường hợp trùng thời điểm tạo thì sử dụng `product_id` tăng dần làm tiêu chí sắp xếp phụ duy nhất để đảm bảo phân trang tất định).
 5. Hệ thống hiển thị trang 1 với số sản phẩm mỗi trang cố định là 12, kèm điều khiển phân trang (danh sách trang, nút Trước/Sau) và tổng số sản phẩm tìm thấy.
-6. Hệ thống hiển thị bộ lọc gồm 4 tiêu chí: Giới tính, Size, Danh mục, Bộ sưu tập. Mỗi tiêu chí hiển thị danh sách các giá trị tương ứng để người dùng lựa chọn.
+6. Hệ thống hiển thị bộ lọc gồm 4 tiêu chí phân loại: Giới tính, Size, Danh mục, Bộ sưu tập và khoảng giá. Mỗi tiêu chí hiển thị danh sách các giá trị tương ứng để người dùng lựa chọn.
 7. Mỗi sản phẩm trong danh sách được hiển thị dưới dạng thẻ gồm:
    - Ảnh đại diện của sản phẩm (lấy ảnh có thứ tự `gallery_order_no = 1` trong gallery).
    - Tên sản phẩm.
@@ -87,6 +87,14 @@ Người dùng chọn một danh mục từ menu, trang chủ hoặc truy cập 
 
 ## Postconditions
 - Danh sách sản phẩm theo danh mục và bộ lọc được hiển thị cho người dùng; dữ liệu sản phẩm và danh mục trong hệ thống không bị thay đổi.
+
+## Lọc khoảng giá (đã chốt 28/11/2026)
+
+- Developer chấp thuận mở rộng bộ lọc trong phiên Codex: hai tham số GET tùy chọn `min_price`, `max_price`, biểu diễn số nguyên VND từ 0 đến 999999999999. Để trống một cận nghĩa là không giới hạn phía đó; hai cận cùng có giá trị phải thỏa `min_price <= max_price`. Dữ liệu không hợp lệ trả HTTP 400.
+- Lọc theo mức giá thấp nhất đang hiển thị trên thẻ sản phẩm, lấy từ tập biến thể ACTIVE có giá > 0, không phụ thuộc tồn kho. Khi có tích hợp promotion, dùng cùng mức giá sau giảm đã làm tròn ROUND_HALF_UP như thẻ; không tính một mức giá riêng cho bộ lọc. Demo chưa tích hợp promotion dùng giá gốc đang hiển thị.
+- Hai cận đều bao gồm giá trị biên. Kết hợp AND với các bộ lọc hiện có và từ khóa khi tìm kiếm. Lọc trước khi đếm tổng số, tính tổng trang và lấy trang 12 sản phẩm; không thay đổi quy tắc sắp xếp hoặc tie-breaker.
+- Đổi bộ lọc hoặc sắp xếp quay về trang 1; chuyển trang và đổi danh mục giữ khoảng giá. Xóa bộ lọc bỏ cả hai cận.
+- Hai ô nhập và thanh kéo chỉ điều khiển tham số gửi lên server. Miền thanh kéo lấy từ giá thật của tập sản phẩm hợp lệ sau các tiêu chí khác, trước lọc giá; mở rộng miền để giữ cận đã nhập nếu cần. Nếu hai đầu miền bằng nhau thì vô hiệu hóa thanh kéo; vẫn có thể nhập cận bằng ô nhập.
 
 ## Acceptance Criteria
 
@@ -254,6 +262,33 @@ Given: sản phẩm SP-0001 và SP-0002 đều ở trạng thái Đang bán, có
 When: người dùng mở danh mục với sắp xếp mặc định "Mới nhất"
 Then: sản phẩm SP-0001 xuất hiện trước sản phẩm SP-0002 trong danh sách nhờ tie-breaker `product_id ASC`
 
+### AC-28: Lọc giá trên thẻ trước phân trang
+Given: 13 sản phẩm hợp lệ có giá trên thẻ 300.000 VND và một sản phẩm hợp lệ khác có giá 500.000 VND, đều khớp các tiêu chí còn lại
+When: gửi min_price=300000, max_price=300000
+Then: tổng số là 13, trang đầu có 12 sản phẩm và trang hai có 1; sản phẩm 500.000 VND bị loại trước khi đếm
+And: khoảng giá giữ nguyên khi chuyển trang; thay đổi tiêu chí lọc hoặc sắp xếp quay về trang 1
+
+### AC-29: Kiểm tra giá trị cận tại server
+Given: người dùng nhập cận khoảng giá
+When: cận âm, có phần thập phân, không phải số, vượt 999999999999 hoặc min_price lớn hơn max_price
+Then: trả HTTP 400 và không thực hiện lọc với cận không hợp lệ
+And: một cận trống không giới hạn phía đó; cả hai cận trống không áp dụng lọc giá; min_price=0 hợp lệ
+
+### AC-30: Giá biến thể khác không thay đổi giá dùng để lọc
+Given: sản phẩm có giá thấp nhất trên thẻ là 300.000 VND và một size khác có giá 500.000 VND
+When: lọc khoảng 400.000 đến 600.000 VND
+Then: sản phẩm không xuất hiện vì giá trên thẻ nằm ngoài khoảng, dù có một biến thể nằm trong khoảng
+
+### AC-31: Sắp xếp tên A–Z và Z–A
+Given: có sản phẩm hợp lệ khớp các bộ lọc hiện tại với tên khác nhau
+When: chọn Tên A–Z (sort=name_asc) hoặc Tên Z–A (sort=name_desc)
+Then: sắp xếp toàn bộ tập hợp lệ theo lower(unaccent(product_name)) tăng hoặc giảm trước khi phân trang, giữ bộ lọc và khoảng giá; đổi sắp xếp quay về trang 1
+
+### AC-32: Tên trùng sau chuẩn hóa vẫn phân trang ổn định
+Given: các tên khác nhau về dấu hoặc hoa/thường nhưng có cùng lower(unaccent(product_name))
+When: sắp xếp theo tên ở một trong hai chiều
+Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng dần làm khóa phụ, không đảo chiều khóa phụ theo tên
+
 ## Dependencies
 - **Upstream UC:**
   - UC-14 Quản lý sản phẩm (cung cấp sản phẩm và trạng thái Đang bán/Ngừng bán).
@@ -278,13 +313,16 @@ Then: sản phẩm SP-0001 xuất hiện trước sản phẩm SP-0002 trong dan
   - Không cache HTML. HTML được render phía server (FastAPI + Jinja + HTMX) cho mỗi request.
   - HTTP Header trả về: `Cache-Control: private, no-cache`, `Vary: HX-Request`, không dùng `ETag`.
 - **Out of Scope (BR-GIAIDOAN1):**
-  - Mega menu, bộ lọc nâng cao (ngoài 4 tiêu chí: giới tính, size, danh mục, bộ sưu tập).
+  - Mega menu, các bộ lọc nâng cao ngoài giới tính, size, danh mục, bộ sưu tập và khoảng giá đã chốt 28/11/2026.
   - Thêm nhanh sản phẩm vào giỏ hàng trực tiếp từ thẻ sản phẩm.
 
 ### Quyết định đã chốt
+- Tùy chọn Bán chạy nhất chỉ hiển thị ở trạng thái disabled với nhãn chưa tích hợp; chưa mở rộng Reporting/Ordering và không tạo xếp hạng giả (developer chốt 28/11/2026).
+- Bổ sung Tên A–Z và Tên Z–A bằng sort=name_asc/name_desc; so sánh lower(unaccent(product_name)), dùng product_id ASC khi bằng nhau (developer yêu cầu 28/11/2026).
+- Bổ sung khoảng giá theo giá thấp nhất trên thẻ; hai cận bao gồm biên, kiểm tra tại server và lọc trước đếm/phân trang (developer chốt 28/11/2026).
 - Lọc sản phẩm theo 4 tiêu chí: giới tính, size, danh mục, bộ sưu tập (đã chốt 15/11/2026).
 - Sắp xếp mặc định theo sản phẩm mới nhất (`product_created_at` giảm dần) (đã chốt 15/11/2026).
-- Hỗ trợ 3 tiêu chí sắp xếp: Mới nhất (mặc định), Giá tăng dần, Giá giảm dần. Căn cứ sắp xếp theo giá là mức giá bán thực tế thấp nhất hiển thị (giá sau khuyến mãi nếu có) (đã chốt 22/11/2026, UC-10-Q2).
+- Hỗ trợ 5 tiêu chí sắp xếp: Mới nhất (mặc định), Giá tăng dần, Giá giảm dần, Tên A–Z và Tên Z–A. Căn cứ sắp xếp theo giá là mức giá bán thực tế thấp nhất hiển thị (giá sau khuyến mãi nếu có) (đã chốt 22/11/2026, UC-10-Q2).
 - Mỗi tiêu chí lọc chọn tối đa 1 giá trị (single-select). Các tiêu chí khác nhau kết hợp theo điều kiện VÀ (AND) (đã chốt 22/11/2026, UC-10-Q4).
 - Lọc theo size: hiển thị sản phẩm có ít nhất một biến thể thuộc size đã chọn, không xét còn hàng hay hết hàng (đã chốt 22/11/2026, UC-10-Q3; giữ nguyên quy tắc lọc size độc lập với tồn kho, không phụ thuộc vào trạng thái ACTIVE của biến thể cho bộ lọc size). Riêng đối với điều kiện hiển thị nhãn "Hết hàng" trên thẻ sản phẩm, quy tắc Q9 (chốt 23/11/2026) thay thế tập xét cũ: nhãn "Hết hàng" hiển thị khi tất cả biến thể Đang bán (`variant_status = ACTIVE`) có giá hợp lệ (> 0) của sản phẩm đều có tồn kho bằng 0.
 - Thẻ sản phẩm hiển thị ảnh đại diện (`gallery_order_no = 1`), tên, giá thấp nhất theo định dạng `Từ <giá thấp nhất>đ` (hoặc `<giá>đ` nếu các size cùng giá). Nếu có khuyến mãi theo sản phẩm thì hiển thị giá gốc gạch ngang và giá sau giảm `Từ <giá thấp nhất sau giảm>đ` làm tròn số nguyên VND theo `ROUND_HALF_UP` (đã chốt 22/11/2026, UC-10-Q1).
@@ -309,3 +347,5 @@ Then: sản phẩm SP-0001 xuất hiện trước sản phẩm SP-0002 trong dan
 - v7 (2026-11-23): tiếp nhận rà soát logic vòng 3 (Phát hiện #3); bổ sung tiêu chí sắp xếp phụ duy nhất (tie-breaker) `product_id ASC` vào Main Flow 4, Alternative Flow 4a và câu hỏi mở UC-10-Q11 để đảm bảo phân trang tất định (chống lặp/bỏ sót sản phẩm khi bằng giá hoặc bằng ngày tạo).
 - v8 (2026-11-23): developer phê duyệt chốt toàn bộ UC-10-Q9, Q10, Q11; hoàn thiện Main Flow 3, 4, 7, Alternative Flow 4a, 6b và Exception E4; bổ sung AC-24 (tập biến thể ACTIVE tính giá và nhãn hết hàng), AC-25 (tạm ẩn sản phẩm không có biến thể ACTIVE có giá), AC-26 (phân trang tất định không lặp/bỏ sót với 13 sản phẩm cùng giá), AC-27 (tie-breaker khi trùng ngày tạo); gỡ bỏ toàn bộ nhãn [GD]; cập nhật Quyết định đã chốt; chuyển Status sang ready (tổng cộng 27 ACs).
 - v9 (2026-11-23): tinh chỉnh Main 3 & Exception E4 loại trừ từng sản phẩm không đủ điều kiện trước khi tính tổng/phân trang; hoàn thiện AC-25 (fixture hỗn hợp 13 sp hợp lệ + 1 sp bị ẩn, trường hợp tất cả bị ẩn), AC-26 (kiểm chứng cả Giá tăng dần và Giá giảm dần đều giữ tie-breaker product_id ASC, reload nhất quán), cập nhật Given AC-1/2/26/27 đầy đủ điều kiện hợp lệ mới; cập nhật Notes/Quyết định Q3 dẫn chiếu rõ quy tắc Q9 thay thế tập xét nhãn Hết hàng trong khi vẫn bảo lưu quy tắc lọc size không xét tồn.
+- v10 (2026-11-28): developer chấp thuận bổ sung bộ lọc khoảng giá hoạt động thật theo giá trên thẻ; thêm min_price/max_price, quy tắc cận và AC-28..30.
+- v11 (2026-11-28): thêm sắp xếp Tên A–Z/Z–A, giữ bộ lọc và khóa phụ product_id ASC; bổ sung AC-31..32.

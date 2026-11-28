@@ -723,3 +723,12 @@ async def has_receipt_references(
     stmt = _HAS_CONFIRMED_RECEIPT_REFERENCES if confirmed_only else _HAS_ANY_RECEIPT_REFERENCES
     result = await db.exec(stmt, params={"variant_keys": unique_keys})
     return bool(result.scalar_one())
+
+
+async def lock_stock_quantities(db, variant_keys):
+    rows = await db.execute(text("""
+        SELECT stock_variant_key, stock_quantity
+        FROM inventory.stock WHERE stock_variant_key = ANY(:variant_keys)
+        ORDER BY stock_variant_key FOR SHARE
+    """), {"variant_keys": list(variant_keys)})
+    return {row.stock_variant_key: row.stock_quantity for row in rows}

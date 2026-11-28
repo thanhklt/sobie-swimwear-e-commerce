@@ -2,13 +2,16 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
 from app.modules.inventory import service
-from app.shared.web.rendering import templates
+from app.shared.web.rendering import register_templates, templates
+
+register_templates("inventory", Path(__file__).resolve().parents[2] / "app/modules/inventory/templates/inventory")
 
 
 @pytest.mark.parametrize("status", ["INACTIVE", "ACTIVE"])

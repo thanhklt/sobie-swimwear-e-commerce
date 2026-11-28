@@ -2,13 +2,16 @@
 
 import asyncio
 import re
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import service as catalog
-from app.shared.web.rendering import templates
+from app.shared.web.rendering import register_templates, templates
+
+register_templates("inventory", Path(__file__).resolve().parents[2] / "app/modules/inventory/templates/inventory")
 
 
 def test_uc39_ac1_size_only_metadata_and_stock_display():

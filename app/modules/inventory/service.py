@@ -301,3 +301,7 @@ async def restore_stock(db, quantities: dict[UUID, int]) -> None:
 async def has_receipt_references(db, variant_keys: list[UUID], *, confirmed_only: bool = False) -> bool:
     """Catalog holds product locks; plain read avoids receipt/product lock inversion."""
     return await repository.has_receipt_references(db, variant_keys, confirmed_only=confirmed_only)
+
+
+async def get_stock_for_cart_merge(db, variant_keys):
+    return await repository.lock_stock_quantities(db, variant_keys)

@@ -13,6 +13,8 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import repository
+from app.modules.catalog.home_sample import HOME_PAGE
+from app.modules.catalog.schemas import HomePage
 
 CATALOG_VERSION_KEY = "catalog:version"
 CATALOG_CACHE_TTL = 300
@@ -42,3 +44,11 @@ async def bump_catalog_version() -> None:
     async with Redis.from_url(Config.REDIS_URL, socket_connect_timeout=1, socket_timeout=1,
                               retry=Retry(NoBackoff(), 0)) as client:
         await client.incr(CATALOG_VERSION_KEY)
+
+
+async def get_cart_variants(db, variant_keys):
+    return await repository.find_cart_variants(db, variant_keys)
+
+
+def get_home_page() -> HomePage:
+    return HOME_PAGE

@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
 from app.error.exceptions import SessionAccessError
-from app.modules.identity.session import AuthenticatedSession, Role
+from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.inventory import service
 from app.modules.inventory.schemas import ReceiptInput, SupplierInput
 from app.shared.web.rendering import templates

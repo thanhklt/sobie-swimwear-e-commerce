@@ -68,3 +68,15 @@ async def list_inventory_variants(db: AsyncSession, *, q: str = "", category_key
 async def inventory_categories(db: AsyncSession) -> list[dict]:
     result = await db.exec(text("SELECT category_key, category_name FROM catalog.category ORDER BY category_name, category_key"))
     return [dict(row) for row in result.mappings().all()]
+
+
+async def find_cart_variants(db, variant_keys):
+    rows = await db.execute(text("""
+        SELECT v.variant_key, v.variant_id, p.product_name,
+               (v.variant_status = 'ACTIVE' AND p.product_status = 'ACTIVE'
+                AND v.variant_sell_price IS NOT NULL) AS sellable
+        FROM catalog.variant v
+        JOIN catalog.product p ON p.product_key = v.variant_product_key
+        WHERE v.variant_key = ANY(:variant_keys)
+    """), {"variant_keys": list(variant_keys)})
+    return {row.variant_key: row for row in rows}

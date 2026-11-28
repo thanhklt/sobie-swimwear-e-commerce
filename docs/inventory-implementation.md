@@ -32,4 +32,4 @@ The user explicitly requested skipping tests for now. The input-validation AC te
 | UC-35 stock portion | Caller-owned restore, complete existing stock rows, ordered locks, cost preservation, atomic transaction participation | Skipped; order state/history/cache recovery remains Ordering's responsibility |
 | UC-39 AC-1–20 | Current stock, 20-row stable paging, search/category filter, inactive and zero rows, low threshold 5, no costs or manual edits, no-store | Skipped; upstream ordering/shipping workflows outside this change |
 
-No unresolved business assumptions were introduced. Absent Identity login page implementation means the shared session error handler can render a 401 page instead of resolving the future `portal_login` route; Identity login creation remains outside Inventory scope.
+No unresolved business assumptions were introduced. After merging the Identity implementation from main, Inventory uses the public Identity facade and the registered `portal_login` route. Inventory template registration follows the shared module-prefix loader, and staff routes continue to select the portal session cookie.

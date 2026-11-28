@@ -11,7 +11,7 @@ database_url = make_url(Config.DATABASE_URL)
 
 sync_engine = create_engine(
     url=database_url,
-    echo=True
+    hide_parameters=True,
 )
 engine = AsyncEngine(sync_engine)
 session_factory = async_sessionmaker(engine, class_=AsyncSession)

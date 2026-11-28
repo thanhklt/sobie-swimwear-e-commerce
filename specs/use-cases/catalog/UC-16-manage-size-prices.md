@@ -23,7 +23,7 @@ Các nhánh đổi/đặt giá thành công và fixture AC tương ứng chỉ �
 1. Hệ thống hiển thị danh sách tất cả các size hiện có của sản phẩm và giá bán hiện tại tương ứng của từng size (dưới dạng số nguyên VND).
 2. Nhân viên nhập hoặc chỉnh sửa giá bán cho các size trên form, sau đó bấm "Lưu bảng giá".
 3. Hệ thống kiểm tra dữ liệu giá của tất cả các size được sửa: mỗi giá bán phải là số nguyên VND lớn hơn 0 và không vượt giới hạn lưu trữ kiểu `numeric(12,0)` (< 10^12 VND); không cho phép để trống nếu size đó đã có giá trước đó.
-4. Trong cùng một Database Transaction, hệ thống thực hiện khóa bi quan dòng sản phẩm cha: `SELECT product_key FROM catalog.product WHERE product_key = :product_key FOR UPDATE;` trước khi đọc trạng thái hoặc cập nhật giá để chống tương tranh với UC-14 và UC-15. Sau khóa, gọi Service công khai inventory dùng cùng transaction kiểm tra phiếu CONFIRMED của mọi biến thể; nếu có thì từ chối toàn bộ bảng giá theo E6. Nếu chưa có, cập nhật `variant_sell_price` cho tất cả biến thể cùng `variant_product_key` và `variant_size_key` tương ứng giá mới, giữ khóa đến commit/rollback. Nếu lỗi ghi dữ liệu giữa chừng thì rollback toàn bộ (E4).
+4. Trong cùng một Database Transaction, hệ thống thực hiện khóa bi quan dòng sản phẩm cha: `SELECT product_key FROM catalog.product WHERE product_key = :product_key FOR UPDATE;` trước khi đọc trạng thái hoặc cập nhật giá để chống tương tranh với UC-14 và UC-15. Sau khóa, gọi Service công khai inventory dùng cùng transaction kiểm tra phiếu CONFIRMED của mọi biến thể; nếu có thì từ chối toàn bộ bảng giá theo E6. Nếu chưa có, cập nhật `variant_sell_price` cho biến thể duy nhất có `variant_product_key` và `variant_size_key` tương ứng giá mới, giữ khóa đến commit/rollback. Nếu lỗi ghi dữ liệu giữa chừng thì rollback toàn bộ (E4).
 5. Sau khi commit Database Transaction thành công, hệ thống tăng số phiên bản catalog để hủy cache (invalidation) tại Redis (theo quy tắc cache BR-002 / Constraints chung). Nếu làm mới Redis thành công, giá mới hiển thị ngay lập tức trên storefront và giỏ hàng; nếu Redis gặp lỗi kết nối hoặc timeout thì chuyển sang nhánh E5. Hệ thống thông báo cập nhật giá thành công.
 
 ## Alternative Flows
@@ -40,9 +40,9 @@ Các nhánh đổi/đặt giá thành công và fixture AC tương ứng chỉ �
 - **E5. Lỗi làm mới cache Redis sau commit DB:** Tại bước 5, nếu Redis bị lỗi kết nối hoặc timeout khi tăng số phiên bản catalog: hệ thống ghi log cảnh báo, không rollback Database Transaction đã commit, và vẫn thông báo cập nhật giá thành công cho Nhân viên. Storefront có thể hiển thị giá cũ trong tối đa 5 phút (hết TTL dự phòng của cache) hoặc cho đến lần cập nhật catalog tiếp theo tăng version thành công. Các thao tác giỏ hàng (UC-18) và đặt hàng (UC-19) luôn đọc giá hiện hành trực tiếp từ Database (source of truth), bảo đảm không phát sinh đơn hàng theo giá cache cũ.
 
 ## Postconditions
-- Các size được nhập hoặc sửa giá hợp lệ được cập nhật đồng bộ `variant_sell_price` (số nguyên VND > 0) cho mọi biến thể cùng size.
+- Các size được nhập hoặc sửa giá hợp lệ được cập nhật đồng bộ `variant_sell_price` (số nguyên VND > 0) cho biến thể của từng size.
 - Các size chưa có giá mà được để trống tiếp tục giữ giá trị `NULL` ("Chưa có giá"); sản phẩm chưa đủ điều kiện chuyển trạng thái "Đang bán" (UC-14).
-- Mọi biến thể cùng sản phẩm và cùng size (mọi màu của size đó) luôn có cùng `variant_sell_price`; bất biến được bảo đảm trong môi trường tương tranh thông qua khóa `catalog.product FOR UPDATE`.
+- Mỗi sản phẩm × size có duy nhất một biến thể và một variant_sell_price; cập nhật bảng giá vẫn giữ khóa sản phẩm cha đến commit/rollback.
 - Cache catalog tại Redis: được làm mới ngay khi Redis hoạt động bình thường; nếu Redis lỗi sau commit DB, DB vẫn giữ giá mới, ghi log cảnh báo và cache cũ tự hết hạn sau tối đa 5 phút (TTL).
 - Đơn hàng đã tạo trước đó không bị thay đổi đơn giá (đơn giá lịch sử được bảo toàn trong `ordering.order_detail`).
 
@@ -55,16 +55,16 @@ Then: hệ thống lưu thành công trong database
 And: màn hình quản lý giá hiển thị size S giá 300.000đ và size M giá 320.000đ
 And: sản phẩm A vẫn ở trạng thái Ngừng bán (chưa hiển thị công khai trên storefront cho đến khi chuyển Đang bán ở UC-14)
 
-### AC-2: Mọi màu cùng size dùng chung giá bán
-Given: sản phẩm A có biến thể Đỏ×M và Xanh×M, giá size M = 320.000đ
-When: người dùng chọn Đỏ×M rồi Xanh×M trên trang chi tiết
-Then: cả hai đều hiển thị 320.000đ
+### AC-2: Giá hiển thị đúng size
+Given: sản phẩm A có biến thể size M giá 320.000đ
+When: người dùng chọn size M trên trang chi tiết
+Then: giá hiển thị là 320.000đ của biến thể M
 
-### AC-3: Đặt giá ghi đồng bộ cho mọi biến thể cùng size trong transaction
-Given: sản phẩm A có biến thể Đỏ×M, Xanh×M và Đỏ×L
-When: Nhân viên đặt giá size M = 320.000đ và bấm "Lưu bảng giá"
-Then: biến thể Đỏ×M và Xanh×M đều có `variant_sell_price` là 320.000đ trong cùng một transaction
-And: giá của biến thể Đỏ×L không đổi
+### AC-3: Đặt giá chỉ cập nhật size tương ứng
+Given: sản phẩm A có biến thể size M và L, chưa có phiếu CONFIRMED
+When: Nhân viên đặt giá M = 320.000đ
+Then: variant_sell_price của biến thể M được cập nhật trong transaction có khóa sản phẩm
+And: giá biến thể L không đổi
 
 ### AC-4: Giá không hợp lệ (nhỏ hơn hoặc bằng 0, số thập phân, chuỗi ký tự, vượt giới hạn lưu trữ)
 Given: Nhân viên đang sửa giá sản phẩm A
@@ -93,7 +93,7 @@ Then: request bị từ chối theo E6, giá hiện hành và snapshot của X �
 And: không tăng catalog_version; đơn mới không dùng giá 350.000đ bị từ chối này
 
 ### AC-8: Giỏ hàng giữ giá DB sau khi yêu cầu đổi giá bị chặn
-Given: A đã có phiếu CONFIRMED và khách có Đỏ×M trong giỏ với giá DB hiện hành 320.000đ
+Given: A đã có phiếu CONFIRMED và khách có size M trong giỏ với giá DB hiện hành 320.000đ
 When: Nhân viên yêu cầu đổi giá M thành 350.000đ rồi khách mở giỏ hàng
 Then: request đổi giá bị từ chối theo E6; UC-18 đọc giá DB vẫn là 320.000đ và tính lại giỏ theo mức giá hiện hành này
 
@@ -142,23 +142,12 @@ And: dữ liệu trong database giữ đúng giá mới 350.000đ, không bị r
 And: trên storefront, trang chi tiết có thể tiếp tục hiển thị giá cũ 300.000đ cho đến khi hết TTL 5 phút hoặc lần tăng version catalog kế tiếp
 And: khi khách hàng thêm vào giỏ hoặc đặt hàng, hệ thống đọc giá từ database là 350.000đ, không cho phép đặt hàng theo giá cũ 300.000đ
 
-### AC-16: Kiểm soát tương tranh khi đổi giá và tạo biến thể mới diễn ra đồng thời (Shared Parent Product Lock)
-Given: sản phẩm A đang có size M giá 320.000đ (đang có biến thể Đỏ×M); Nhân viên 1 thực hiện đổi giá size M thành 350.000đ (UC-16), đồng thời Nhân viên 2 thực hiện tạo biến thể Xanh×M (UC-15). Cả hai thao tác đều chạy trong Database Transaction riêng và dùng chung giao thức khóa dòng sản phẩm cha `SELECT product_key FROM catalog.product WHERE product_key = :product_key FOR UPDATE;` ngay đầu transaction trước khi đọc/ghi
-When: cả hai thao tác được gửi lên hệ thống và thực thi đồng thời theo thứ tự cấp khóa của từng kịch bản:
-- **Kịch bản A (UC-16 được cấp khóa trước):**
-  1. Transaction UC-16 lấy khóa `FOR UPDATE` trên sản phẩm A trước.
-  2. Transaction UC-15 yêu cầu khóa `FOR UPDATE` trên sản phẩm A và bị chặn chờ (waiting).
-  3. UC-16 cập nhật `variant_sell_price` của size M thành 350.000đ (Đỏ×M thành 350.000đ) và commit transaction (giải phóng khóa).
-  4. UC-15 được cấp khóa, đọc giá hiện hành của size M từ database thấy 350.000đ.
-  5. UC-15 chèn biến thể Xanh×M với giá 350.000đ và commit transaction.
-- **Kịch bản B (UC-15 được cấp khóa trước):**
-  1. Transaction UC-15 lấy khóa `FOR UPDATE` trên sản phẩm A trước.
-  2. Transaction UC-16 yêu cầu khóa `FOR UPDATE` trên sản phẩm A và bị chặn chờ (waiting).
-  3. UC-15 đọc giá hiện tại của size M (320.000đ), chèn biến thể Xanh×M với giá 320.000đ và commit transaction (giải phóng khóa). Lúc này sản phẩm A có 2 biến thể Đỏ×M và Xanh×M đều giá 320.000đ.
-  4. UC-16 nhận được khóa, thực hiện cập nhật toàn bộ biến thể cùng size M của sản phẩm A (bao gồm cả Đỏ×M và Xanh×M vừa tạo) lên giá mới 350.000đ và commit transaction.
-Then: trong cả hai kịch bản, cả hai biến thể Đỏ×M và Xanh×M đều có giá bán thống nhất là 350.000đ; không bị lệch giá giữa các màu
-And: bất biến "mọi màu cùng size dùng chung một giá" luôn được bảo toàn tuyệt đối
-And: PostgreSQL commit thành công trước rồi mới tăng catalog_version ở Redis (Redis không nằm trong transaction SQL, nếu Redis gặp lỗi sau commit thì xử lý theo nhánh E5 như đã chốt)
+### AC-16: Đổi giá và tạo lại size cùng khóa sản phẩm
+Given: A có biến thể M giá 320.000đ, chưa có phiếu CONFIRMED
+When: UC-16 đổi giá M thành 350.000đ đồng thời UC-15 yêu cầu tạo lại M
+Then: hai transaction dùng chung khóa sản phẩm cha trước đối chiếu hoặc cập nhật
+And: dù thứ tự cấp khóa nào, UC-15 bỏ qua M đã tồn tại, không tạo bản ghi thứ hai; UC-16 cập nhật biến thể hiện có thành 350.000đ
+And: chỉ transaction ghi giá tăng catalog_version sau commit; lỗi Redis xử lý theo E5
 
 ### AC-17: Khóa cả đặt giá lần đầu và cập nhật lô sau nhập kho
 Given: A đã có phiếu CONFIRMED, size S giá 300.000đ, M giá 320.000đ; B cũng có phiếu CONFIRMED nhưng size L chưa được đặt giá; tồn kho đã về 0
@@ -168,7 +157,7 @@ And: giá cũ A giữ nguyên, L của B vẫn NULL; bảng giá chỉ xem, requ
 
 ## Dependencies
 - **Internal Services:** inventory kiểm tra phiếu CONFIRMED của mọi biến thể thuộc sản phẩm qua Service công khai trong cùng transaction; hợp đồng tuần tự hóa với xác nhận nhập theo Notes UC-14.
-- **Upstream UC:** UC-02 Đăng nhập (xác thực và phân quyền Nhân viên), UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể màu × size
+- **Upstream UC:** UC-02 Đăng nhập (xác thực và phân quyền Nhân viên), UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể size
 - **Downstream UC:**
   - UC-10 Xem sản phẩm theo danh mục (hiển thị giá thấp nhất theo size)
   - UC-12 Xem chi tiết sản phẩm (hiển thị giá theo size đã chọn)
@@ -179,6 +168,7 @@ And: giá cũ A giữ nguyên, L của B vẫn NULL; bảng giá chỉ xem, requ
 - **External Systems:** Redis (lưu cache catalog và số phiên bản catalog)
 
 ## Notes
+- Đồng bộ ngày 28/11/2026 theo yêu cầu developer: biến thể sản phẩm × size, UNIQUE(product, size), SKU `<mã SP>-<SIZE>`; quyết định này thay thế các quy tắc cũ phụ thuộc màu. Giữ mã AC để bảo toàn tham chiếu.
 - Quyết định UC-14-Q11 (23/11/2026): sau phiếu `CONFIRMED` chỉ được sửa Mô tả, bao gồm khóa mọi đặt/sửa giá. Quyền đổi giá khi ACTIVE chỉ còn áp dụng trước nhập kho xác nhận, ưu tiên hơn Q2 cũ. Kiểm tra qua Service công khai inventory trong cùng transaction sau khóa cha; tuần tự hóa với xác nhận nhập theo hợp đồng Notes UC-14. Không tự cấp ngoại lệ cho sản phẩm đã nhập khi chưa định giá.
 - Tiền tệ luôn biểu diễn bằng số nguyên VND, ánh xạ kiểu `Decimal` trong backend và `numeric(12,0)` trong database, làm tròn `ROUND_HALF_UP` (AGENTS.md, BR-GIAIDOAN1).
 - Thời gian lưu trữ UTC (`timestamptz`).
@@ -187,20 +177,22 @@ And: giá cũ A giữ nguyên, L của B vẫn NULL; bảng giá chỉ xem, requ
 
 ### Quyết định đã chốt
 - UC-14-Q11 (developer chốt tại Codex 23/11/2026): không được đặt hoặc đổi giá sau khi bất kỳ biến thể của sản phẩm có phiếu CONFIRMED; thay thế phạm vi cho phép sửa trước đây, giữ nguyên tính đồng bộ giá và snapshot đơn hàng.
-- Giá bán theo size; mọi màu cùng size dùng chung một giá (đã chốt 15/11/2026).
-- Giữ `variant_sell_price` ở biến thể theo ERD: khi Nhân viên đặt giá cho một size, hệ thống ghi cùng giá cho mọi biến thể cùng sản phẩm và cùng size (đã chốt 15/11/2026, theo data model v1 — ưu tiên ERD). Không còn lệch ERD.
+- Giá bán theo size; mỗi size có duy nhất một biến thể và một giá (đã chốt 15/11/2026).
+- Giữ `variant_sell_price` ở biến thể theo ERD: khi Nhân viên đặt giá cho một size, hệ thống ghi giá cho biến thể duy nhất cùng sản phẩm và size (đã chốt 15/11/2026, theo data model v1 — ưu tiên ERD). Không còn lệch ERD.
 - Đổi giá không ảnh hưởng đơn hàng đã tạo; đơn hàng lưu snapshot `order_detail_unit_price` tại thời điểm đặt (đã chốt 22/11/2026, Q1).
 - Không lưu lịch sử giá; chỉ lưu giá bán hiện hành tại cột `catalog.variant.variant_sell_price` (đã chốt 22/11/2026, Q1).
 - Cho phép đổi giá khi sản phẩm đang ở trạng thái Đang bán (ACTIVE) và chưa có phiếu CONFIRMED; sau khi đổi giá, sản phẩm vẫn giữ trạng thái Đang bán; khi Redis hoạt động bình thường, storefront hiển thị giá mới ngay lập tức; nếu Redis lỗi sau commit DB thì DB giữ giá mới, ghi log cảnh báo và không rollback DB, storefront hiển thị giá mới sau tối đa 5 phút (TTL), giỏ hàng/thanh toán đọc trực tiếp từ DB luôn dùng giá mới (đã chốt 22/11/2026, Q2 và quyết định UC-17-Q6 được developer duyệt 22/11/2026 tại session Codex).
-- Khi tạo thêm biến thể mới ở UC-15 cho size đã có giá, biến thể mới tự động nhận giá của size đó; tại UC-16 lệnh lưu giá luôn cập nhật đồng bộ toàn bộ biến thể cùng sản phẩm và size (đã chốt 22/11/2026, Q3).
+- UC-15 bỏ qua size đã có biến thể, không kế thừa giá sang bản ghi thứ hai. Size mới khởi tạo giá NULL khi sản phẩm INACTIVE; UC-16 đặt giá cho biến thể của size đó.
 - Lưu giá theo lô (toàn bộ các size được nhập/sửa trên form) trong một transaction; giá nhập bắt buộc là số nguyên VND > 0; không cho phép xóa trắng giá về NULL đối với size đã có giá (đã chốt 22/11/2026, Q4).
 - Phân quyền: Chỉ tài khoản vai trò Nhân viên (`employee`) mới có quyền truy cập và chỉnh sửa giá bán; Admin và Khách hàng bị từ chối truy cập (đã chốt 22/11/2026, Q5).
-- Kiểm soát tương tranh liên UC: Áp dụng giao thức dùng chung khóa dòng sản phẩm cha `SELECT product_key FROM catalog.product WHERE product_key = :product_key FOR UPDATE;` trong cùng PostgreSQL transaction giữa UC-14 (quản lý sản phẩm / chuyển trạng thái), UC-15 (tạo / xóa biến thể) và UC-16 (quản lý giá bán theo size) trước khi đọc trạng thái/giá hoặc cập nhật biến thể, giữ khóa đến khi commit/rollback; loại trừ hoàn toàn race condition làm lệch giá giữa các màu cùng size khi tạo biến thể và đổi giá đồng thời (đã chốt theo UC-14-Q8 và phê duyệt liên UC ngày 23/11/2026 tại session Codex).
+- Kiểm soát tương tranh liên UC: Áp dụng giao thức dùng chung khóa dòng sản phẩm cha `SELECT product_key FROM catalog.product WHERE product_key = :product_key FOR UPDATE;` trong cùng PostgreSQL transaction giữa UC-14 (quản lý sản phẩm / chuyển trạng thái), UC-15 (tạo / xóa biến thể) và UC-16 (quản lý giá bán theo size) trước khi đọc trạng thái/giá hoặc cập nhật biến thể, giữ khóa đến khi commit/rollback; loại trừ hoàn toàn race condition tạo biến thể trùng hoặc ghi giá trên dữ liệu cũ khi tạo biến thể và đổi giá đồng thời (đã chốt theo UC-14-Q8 và phê duyệt liên UC ngày 23/11/2026 tại session Codex).
 
 ### Giả định [GD]
 - Không còn giả định mở.
 
 ## History
+- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
+
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt giá theo size, mọi màu cùng size chung giá; ghi chú lệch ERD (`variant_sell_price`)
 - v3 (2026-11-15): theo data model v1 — giữ `variant_sell_price`, đặt giá theo size ghi cho mọi biến thể cùng size; thêm AC-3

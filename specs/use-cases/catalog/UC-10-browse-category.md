@@ -127,7 +127,7 @@ And: giá gốc hiển thị gạch ngang `Từ 300.000đ`
 And: giá sau giảm hiển thị nổi bật `Từ 270.000đ` (300.000đ × 90%, làm tròn `ROUND_HALF_UP`)
 
 ### AC-7: Hiển thị nhãn Hết hàng trên thẻ sản phẩm
-Given: sản phẩm B có 2 biến thể (Đỏ×S và Đỏ×M, đều có `variant_status = ACTIVE` và có giá bán hợp lệ), cả 2 biến thể đều có tồn kho bằng 0 trong kho (`inventory.stock`)
+Given: sản phẩm B có 2 biến thể (size S và size M, đều có `variant_status = ACTIVE` và có giá bán hợp lệ), cả 2 biến thể đều có tồn kho bằng 0 trong kho (`inventory.stock`)
 When: người dùng xem danh sách sản phẩm của danh mục
 Then: thẻ sản phẩm B vẫn hiển thị và có gắn nhãn "Hết hàng" (không bị ẩn)
 And: người dùng vẫn có thể bấm vào thẻ để xem chi tiết sản phẩm
@@ -257,7 +257,7 @@ Then: sản phẩm SP-0001 xuất hiện trước sản phẩm SP-0002 trong dan
 ## Dependencies
 - **Upstream UC:**
   - UC-14 Quản lý sản phẩm (cung cấp sản phẩm và trạng thái Đang bán/Ngừng bán).
-  - UC-15 Quản lý biến thể màu × size (cung cấp liên kết biến thể theo size và trạng thái biến thể `variant_status`).
+  - UC-15 Quản lý biến thể size (cung cấp liên kết biến thể theo size và trạng thái biến thể `variant_status`).
   - UC-16 Quản lý giá bán theo size (cung cấp giá bán `variant_sell_price`).
   - UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính (cung cấp danh mục, bộ sưu tập, giới tính, size cho bộ lọc).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (cung cấp chương trình giảm giá đang hiệu lực).
@@ -300,6 +300,8 @@ Then: sản phẩm SP-0001 xuất hiện trước sản phẩm SP-0002 trong dan
 - Hiện tại không còn giả định hoặc câu hỏi mở nào bị chặn cho UC-10.
 
 ## History
+- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
+
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): thêm lọc theo giới tính, size, danh mục, bộ sưu tập; chốt sắp xếp mặc định mới nhất; thêm AC lọc
 - v3 (2026-11-22): chốt UC-10-Q1 đến UC-10-Q6 (sắp xếp giá tăng/giảm theo giá thực tế sau KM, lọc single-select kết hợp AND, lọc size không xét tồn kho, định dạng hiển thị giá/KM/hết hàng trên thẻ, chuyển danh mục trong bộ lọc); bổ sung ranh giới Service và cache Redis theo catalog version.

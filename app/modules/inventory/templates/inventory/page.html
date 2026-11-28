@@ -1,4 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Kho hàng · Sobie{% endblock %}
-{% block head %}<meta name="htmx-config" content='{"historyRestoreAsHxRequest":false}'>{% endblock %}
+{% block head %}
+<meta name="htmx-config" content='{"historyRestoreAsHxRequest":false}'>
+<meta name="theme-color" content="#081d2a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Roboto+Condensed:wght@700;800;900&display=swap" rel="stylesheet">
+<style>{% include "inventory/styles.css" %}</style>
+{% endblock %}
 {% block content %}{% include "inventory/content.html" %}{% endblock %}

@@ -13,13 +13,13 @@ Khách vãng lai, Khách hàng
 Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, hoặc mở trang giỏ hàng.
 
 ## Preconditions
-- Biến thể (màu × size) tồn tại trong hệ thống.
+- Biến thể (size) tồn tại trong hệ thống.
 
 ## Main Flow
-1. Khách chọn màu, size, số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
+1. Khách chọn size, số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
 2. Hệ thống gọi Service công khai của `catalog` để kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và biến thể có `variant_status = ACTIVE`, rồi gọi Service công khai của `inventory` để lấy tồn kho khả dụng hiện hành; không dùng trạng thái/tồn kho từ cache storefront làm căn cứ. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7; nếu số lượng mới (kể cả cộng dồn với dòng đã có) vượt tồn kho thì áp dụng E1. Chỉ khi hợp lệ mới thêm hoặc cập nhật dòng vào giỏ.
 3. Khách mở trang giỏ hàng.
-4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, màu, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
+4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
 5. Khách đổi số lượng hoặc xóa dòng; hệ thống cập nhật lại thành tiền và tạm tính.
 
 ## Alternative Flows
@@ -125,7 +125,7 @@ Then: Service catalog đọc trạng thái hiện hành của cả sản phẩm 
 And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và khách nhận thông báo dòng không còn được bán
 
 ## Dependencies
-- **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể màu × size, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
+- **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể size, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
 - **Downstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR
 - **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể từ DB; `inventory` cung cấp tồn kho khả dụng hiện hành. Module shopping không truy cập trực tiếp Repository hoặc bảng của hai module này.
 - **External Systems:** Không có
@@ -148,6 +148,8 @@ And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và
 - Dòng hết hàng/ngừng bán vẫn nằm trong giỏ nhưng không tính tiền và không đặt được.
 
 ## History
+- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
+
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): giỏ của Khách hàng đăng nhập lưu trong DB, 1 dòng mỗi biến thể (theo ERD); thêm AC-8
 - v3 (2026-11-20): theo data model v2 — chốt giỏ khách vãng lai lưu ở `localStorage` (2a, 2b); chốt giỏ không lưu giá

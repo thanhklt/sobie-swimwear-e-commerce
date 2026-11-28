@@ -3,7 +3,6 @@
 - catalog.collection
 - catalog.gender
 - catalog.size
-- catalog.color
 - catalog.product
 - catalog.product_collection
 - catalog.variant
@@ -20,10 +19,9 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 _VARIANTS = """
 SELECT v.variant_key, v.variant_id, v.variant_product_key,
        p.product_name, p.product_category_key AS category_key,
-       c.color_name, s.size_name
+       s.size_name
 FROM catalog.variant AS v
 JOIN catalog.product AS p ON p.product_key = v.variant_product_key
-JOIN catalog.color AS c ON c.color_key = v.variant_color_key
 JOIN catalog.size AS s ON s.size_key = v.variant_size_key
 """
 

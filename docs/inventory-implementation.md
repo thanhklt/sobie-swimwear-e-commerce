@@ -6,6 +6,8 @@ The user approved Todoist endpoint tasks plus `specs/` as authority because `api
 
 ## Deployment
 
+After the main merge (28/11/2026), Inventory follows `infra/postgres/init.sql`: a variant is product × size, with SKU `<product_id>-<size>` and no color table/column. Catalog metadata queries and Inventory receipt/stock templates use product name and size only. Inventory UC-33/34/35/39 are aligned with this user-approved change. Catalog UCs, BR, ERD/DBML, module diagram and documentation indexes are aligned with the size-only schema; older changelog entries are retained as history. This change does not migrate existing color-based databases or merge their stock/receipt history.
+
 Supplier reactivation (UC-32 AC-13/14, added 26/11/2026) uses `POST /api/v1/inventory/staff/suppliers/{supplier_key}/reactivate` with `confirm=yes`, the same Employee/Origin guards and redirect as deactivation. The supplier list shows "Hợp tác lại" only for inactive suppliers. The transaction locks the existing supplier and restores `ACTIVE`, retaining its details and receipt references; an already active supplier returns 409. See [sequence](sequence/inventory-supplier-reactivate.md). This adds one endpoint to the original 15; no migration is needed.
 
 Install the updated Poetry lockfile and configure `DATABASE_URL` and `REDIS_URL` from the environment. `tzdata` supplies the IANA Asia/Ho_Chi_Minh display timezone on Windows. Stored timestamps remain timezone-aware UTC. Existing deployments must apply `infra/postgres/inventory-support.sql` once before using the new endpoints; fresh Docker Compose databases load it automatically after `init.sql` and `seed.sql`.

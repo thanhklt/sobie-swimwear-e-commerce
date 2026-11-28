@@ -18,7 +18,7 @@ Khách mở trang "Đơn hàng của tôi".
 ## Main Flow
 1. Hệ thống hiển thị danh sách đơn của khách, mới nhất trước `[GD]`, có phân trang: mã đơn, ngày đặt, tổng thanh toán, phương thức thanh toán, trạng thái đơn, trạng thái thanh toán (đơn QR).
 2. Khách chọn một đơn.
-3. Hệ thống hiển thị chi tiết: các dòng hàng (tên, màu, size, số lượng, đơn giá), tạm tính, mức giảm, phí vận chuyển, tổng thanh toán, thông tin nhận hàng, trạng thái đơn hiện tại.
+3. Hệ thống hiển thị chi tiết: các dòng hàng (tên, size, số lượng, đơn giá), tạm tính, mức giảm, phí vận chuyển, tổng thanh toán, thông tin nhận hàng, trạng thái đơn hiện tại.
 
 ## Alternative Flows
 - **3a. Đơn QR chưa thanh toán, còn hạn:** chỉ hiển thị mã QR và hạn thanh toán khi đơn ở "Chưa xử lý", "Chưa thanh toán" và còn hạn (UC-20); đơn đã hủy không hiển thị QR.
@@ -75,6 +75,8 @@ Then: không có nút "Hủy đơn"
 - Danh sách đơn sắp xếp mới nhất trước, có phân trang.
 
 ## History
+- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
+
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt bộ trạng thái đơn
 - v3 (2026-11-15): "Đang giao" do Nhân viên bàn giao (UC-40), trang giả lập chỉ cập nhật kết quả giao (UC-36); sửa AC-3

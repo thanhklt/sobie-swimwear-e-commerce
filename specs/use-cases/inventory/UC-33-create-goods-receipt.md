@@ -19,7 +19,7 @@ Nhân viên chọn "Lập phiếu nhập" khi cửa hàng nhập hàng từ nhà
 
 ## Main Flow
 1. Nhân viên chọn nhà cung cấp.
-2. Nhân viên thêm các dòng: chọn biến thể (sản phẩm × màu × size), nhập số lượng và đơn giá nhập thực tế.
+2. Nhân viên thêm các dòng: chọn biến thể (sản phẩm × size), nhập số lượng và đơn giá nhập thực tế.
 3. Hệ thống tính thành tiền từng dòng = số lượng × đơn giá nhập thực tế, và tổng tiền phiếu = tổng thành tiền các dòng.
 4. Nhân viên lưu phiếu.
 5. Hệ thống lưu phiếu ở trạng thái "Nháp", kèm nhà cung cấp, Nhân viên lập phiếu, ngày tạo và tổng tiền. Tồn kho và giá vốn chưa thay đổi.
@@ -55,8 +55,8 @@ Nhân viên chọn "Lập phiếu nhập" khi cửa hàng nhập hàng từ nhà
 ## Acceptance Criteria
 
 ### AC-1: Lập phiếu nhập hợp lệ
-Given: nhà cung cấp X đang hợp tác, biến thể "Áo bơi A – Đỏ – M" tồn tại với tồn kho 10
-When: Nhân viên lập phiếu cho X với dòng "Áo bơi A – Đỏ – M", số lượng 20, giá nhập 130.000đ
+Given: nhà cung cấp X đang hợp tác, biến thể "Áo bơi A – M" tồn tại với tồn kho 10
+When: Nhân viên lập phiếu cho X với dòng "Áo bơi A – M", số lượng 20, giá nhập 130.000đ
 Then: phiếu được lưu ở trạng thái "Nháp" với tổng tiền 2.600.000đ
 And: phiếu ghi nhà cung cấp X, Nhân viên lập phiếu và ngày tạo
 And: tồn kho của biến thể vẫn là 10
@@ -72,7 +72,7 @@ When: Nhân viên nhập số lượng 0 hoặc giá nhập âm
 Then: hệ thống báo lỗi tại dòng tương ứng, không lưu
 
 ### AC-4: Trùng biến thể
-Given: phiếu đã có dòng "Áo bơi A – Đỏ – M"
+Given: phiếu đã có dòng "Áo bơi A – M"
 When: Nhân viên thêm dòng thứ hai cùng biến thể
 Then: hệ thống báo lỗi trùng biến thể
 
@@ -177,6 +177,7 @@ And: dữ liệu phiếu, các dòng chi tiết, tồn kho và giá vốn không
 - Không còn giả định chờ quyết định trong UC-33.
 
 ## History
+- 2026-11-28: đồng bộ biến thể sản phẩm × size với schema SQL mới trên main theo yêu cầu developer; bỏ màu trong flow và ví dụ AC, giữ nguyên quy tắc nhập hàng.
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): khớp thông tin phiếu nhập và chi tiết phiếu theo ERD
 - v3 (2026-11-15): chốt chỉ chọn nhà cung cấp "Đang hợp tác"; thêm AC-6

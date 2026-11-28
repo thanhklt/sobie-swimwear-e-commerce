@@ -20,7 +20,7 @@ sequenceDiagram
     participant CatalogRepo as Catalog repository
     Service->>Catalog: metadata / variants / categories (same session)
     Catalog->>CatalogRepo: read Catalog-owned tables only
-    CatalogRepo->>DB: SELECT current metadata / stable filtered page
+    CatalogRepo->>DB: SELECT product name, size, SKU / stable filtered page (no color join)
     Service->>Repo: Catalog selects all-status variants by literal name/category sorted product name then SKU, 20 per page; own stock rows read current quantity only
     Repo->>DB: SELECT Inventory-owned rows
     DB-->>Repo: current rows

@@ -1,6 +1,41 @@
 """Schema đầu vào / đầu ra của module catalog, tách biệt với model lưu trữ."""
 
 from dataclasses import dataclass
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
+
+
+CatalogGroupKind = Literal["danh-muc", "bo-suu-tap"]
+
+
+class ProductDetailParams(BaseModel):
+    product_id: str = Field(pattern=r"^SP-[0-9]{4}$")
+
+
+class CatalogGroupParams(BaseModel):
+    kind: CatalogGroupKind
+    group_key: UUID
+
+    @field_validator("group_key", mode="before")
+    @classmethod
+    def parse_group_key(cls, value: object) -> object:
+        # Giữ các dạng UUID mà URL danh mục và bộ sưu tập đã chấp nhận.
+        return UUID(value) if isinstance(value, str) else value
+
+
+class AccessoryQuery(BaseModel):
+    nhom: str | None = None
+
+    @field_validator("nhom")
+    @classmethod
+    def validate_group(cls, value: str | None) -> str | None:
+        if value is not None and value not in ACCESSORY_GROUPS:
+            raise ValueError("Nhóm phụ kiện không tồn tại.")
+        return value
 
 
 @dataclass(frozen=True)
@@ -51,3 +86,71 @@ class HomePage:
     categories: tuple[HomeCategoryTile, ...]
     collection: HomeCollectionBanner | None
     coupon: HomeCoupon | None
+
+
+@dataclass(frozen=True)
+class ProductLink:
+    product_id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class CatalogProductCard:
+    product_id: str
+    name: str
+    image_url: str | None
+    minimum_price: int | None
+
+
+@dataclass(frozen=True)
+class CatalogGroup:
+    key: UUID
+    name: str
+    kind: CatalogGroupKind
+
+
+@dataclass(frozen=True)
+class ProductVariant:
+    key: UUID
+    size: str
+    price: int | None
+    stock: int
+
+
+class SizeGuide(BaseModel):
+    title: str
+    accent: str = "SOBIE"
+    tag: str = ""
+    intro: str
+    tip: str = ""
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+    measure_label: str = "Cách đo:"
+    measure: str
+    show_fit_note: bool = False
+
+
+class AccessoryEditorial(BaseModel):
+    label: str
+    wash: str
+    care: str
+
+
+@dataclass(frozen=True)
+class ProductDetail:
+    key: UUID
+    product_id: str
+    name: str
+    description: str | None
+    category_key: UUID
+    category: str
+    gender: str
+    traits: tuple[str, ...]
+    images: tuple[str, ...]
+    variants: tuple[ProductVariant, ...]
+    minimum_price: int | None
+    maximum_price: int | None
+    accessories: tuple[ProductLink, ...]
+    related: tuple[CatalogProductCard, ...]
+    size_guide: SizeGuide | None
+    accessory_editorial: AccessoryEditorial | None

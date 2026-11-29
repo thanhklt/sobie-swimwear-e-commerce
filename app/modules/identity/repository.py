@@ -193,6 +193,38 @@ async def set_shipping_address_default(
     return address
 
 
+async def delete_shipping_address(
+    db: AsyncSession, address: ShippingAddress
+) -> None:
+    await db.delete(address)
+    await db.flush()
+
+
+async def update_shipping_address_fields(
+    db: AsyncSession,
+    address: ShippingAddress,
+    *,
+    name: str,
+    phone: str,
+    house_number: str,
+    ward: str,
+    city: str,
+    country: str,
+) -> ShippingAddress:
+    now = datetime.now(UTC)
+    address.shipping_address_name = name
+    address.shipping_address_phone = phone
+    address.shipping_address_house_number = house_number
+    address.shipping_address_ward = ward
+    address.shipping_address_city = city
+    address.shipping_address_country = country
+    address.shipping_address_updated_at = now
+    db.add(address)
+    await db.flush()
+    await db.refresh(address)
+    return address
+
+
 _UPDATE_ACCOUNT_ADDRESS_MIRROR = text(
     """
     UPDATE identity.account

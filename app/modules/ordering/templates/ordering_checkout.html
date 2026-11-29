@@ -1,198 +1,402 @@
 {% extends "ordering_base.html" %}
+{% from "_storefront/order_icons.html" import order_icon %}
 
-{% block ordering_content %}
-<style>
-  .line {
-    display: flex; justify-content: space-between; gap: 1rem;
-    padding: .85rem 0; border-bottom: 1px solid var(--line);
-  }
-  .line:last-of-type { border-bottom: none; }
-  .line-title { margin: 0 0 .2rem; font-weight: 600; }
-  .pay-actions { display: flex; flex-direction: column; gap: .55rem; margin-top: 1rem; }
-  .pay-actions button { width: 100%; padding: .75rem 1rem; }
-  .empty-box { text-align: center; padding: 1.5rem .5rem; }
-  .addr-card {
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 1rem 1.05rem;
-    background: #fff;
-  }
-  .addr-card.is-selected { border-color: var(--sea); box-shadow: 0 0 0 1px rgba(47, 151, 160, 0.25); }
-  .addr-name { margin: 0 0 .35rem; font-weight: 600; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-  .addr-line { margin: 0; font-size: .92rem; }
-  .addr-list { display: flex; flex-direction: column; gap: .65rem; }
-  .addr-item {
-    display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
-    align-items: flex-start;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: .85rem .9rem;
-    background: #fff;
-  }
-  .addr-item.is-active { border-color: var(--lagoon); background: var(--mist); }
-  .addr-item-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
-  .addr-item-actions form { margin: 0; }
-  .addr-item-actions button, .addr-item-actions .btn { padding: .4rem .7rem; font-size: .82rem; }
-  .panel-head {
-    display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
-    align-items: center; margin-bottom: .85rem;
-  }
-  .panel-head h2 { margin: 0; }
-</style>
+{% block storefront_head %}
+<link rel="stylesheet" href="/static/css/storefront-shop.css">
+{% endblock %}
 
-<div class="rise">
-  <h1>Đặt hàng</h1>
-  <p class="page-lead muted">UC-19 COD · UC-20 QR · sổ địa chỉ UC-41 · {{ demo_customer }}</p>
-</div>
+{% block ordering_shell %}
+<div class="co-page rise">
+  <header class="co-head">
+    <a class="co-back" href="/dev/shopping/products?cart=open" aria-label="Quay lại giỏ hàng">‹</a>
+    <h1>Thanh toán</h1>
+  </header>
 
-{% if quote_error %}
-<div class="panel rise">
-  <div class="empty-box">
-    <p style="margin:0 0 .75rem">{{ quote_error }}</p>
-    {% if cart_empty %}
-    <a class="btn" href="/dev/shopping/cart">Thêm vào giỏ</a>
-    {% endif %}
+  {% if quote_error %}
+  <section class="co-card">
+    <div class="co-empty">
+      <p>{{ quote_error }}</p>
+      {% if cart_empty %}
+      <a class="co-btn co-btn--primary" href="/dev/shopping/products">Tiếp tục mua sắm</a>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if new_total %}
+  <div class="banner err" style="width:100%;max-width:none;margin:0 0 1rem">
+    Tổng đơn đã thay đổi. Vui lòng xác nhận lại với
+    <strong>{{ "{:,.0f}".format(new_total|float) }}₫</strong>.
   </div>
-</div>
-{% endif %}
+  {% endif %}
 
-{% if new_total %}
-<div class="banner err" style="width:100%;max-width:none;margin:0 0 1rem">
-  Tổng đã đổi. Xác nhận lại với
-  <strong>{{ "{:,.0f}".format(new_total|float) }}đ</strong>
-  (đã điền expected_total).
-</div>
-{% endif %}
+  {% if quote %}
+  <div class="co-layout">
+    <div class="co-main">
+      <section class="co-card">
+        <h2 class="co-card__title">
+          <span class="co-card__ico" aria-hidden="true">{{ order_icon('pin') }}</span>
+          Địa chỉ giao hàng
+        </h2>
 
-{% if quote %}
-<div class="layout-2 rise">
-  <div>
-    <section class="panel">
-      <h2>Sản phẩm trong đơn</h2>
-      {% for ln in quote.lines %}
-      <article class="line">
-        <div>
-          <p class="line-title">{{ labels.get(ln.variant_key, ln.variant_key) }}</p>
-          <div class="muted">SL {{ ln.quantity }} · {{ "{:,.0f}".format(ln.unit_price) }}đ</div>
-        </div>
-        <div style="font-family:var(--font-display);font-size:1.15rem;white-space:nowrap">
-          {{ "{:,.0f}".format(ln.line_total) }}đ
-        </div>
-      </article>
-      {% endfor %}
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Địa chỉ giao</h2>
-        {% if address_view == "" and selected_address %}
-        <div class="row-actions">
-          <a class="btn secondary" href="/dev/ordering/checkout?view=list&amp;selected={{ selected_address.shipping_address_key }}">Thay đổi</a>
-          <a class="btn secondary" href="/dev/ordering/checkout?view=add&amp;selected={{ selected_address.shipping_address_key }}">Thêm địa chỉ</a>
-        </div>
-        {% elif address_view != "" %}
-        <a class="btn secondary" href="/dev/ordering/checkout{% if selected_address %}?selected={{ selected_address.shipping_address_key }}{% endif %}">Đóng</a>
-        {% endif %}
-      </div>
-
-      {% if address_view == "list" %}
-      <div class="addr-list">
-        {% for addr in addresses %}
-        <article class="addr-item {% if selected_address and addr.shipping_address_key == selected_address.shipping_address_key %}is-active{% endif %}">
-          <div>
-            <p class="addr-name">
-              {{ addr.name }} · {{ addr.phone }}
-              {% if addr.is_default %}<span class="tag ok">Mặc định</span>{% endif %}
-            </p>
-            <p class="addr-line">{{ addr.house_number }}, {{ addr.ward }}, {{ addr.city }}, {{ addr.country }}</p>
+        {% if address_view == "add" or address_view == "edit" %}
+        {% set form_addr = editing_address if address_view == "edit" else none %}
+        <p class="muted" style="margin:0 0 .85rem">
+          {% if address_view == "edit" %}
+          Cập nhật thông tin địa chỉ giao hàng.
+          {% else %}
+          Địa chỉ mới sẽ được lưu vào sổ địa chỉ của bạn.
+          {% endif %}
+        </p>
+        <form method="post"
+              action="{% if address_view == 'edit' %}/dev/ordering/checkout/addresses/edit{% else %}/dev/ordering/checkout/addresses{% endif %}"
+              class="co-add-form" id="co-add-form">
+          <input type="hidden" name="country" value="Việt Nam">
+          {% if address_view == "edit" and form_addr %}
+          <input type="hidden" name="address_key" value="{{ form_addr.shipping_address_key }}">
+          {% endif %}
+          <div class="form-grid">
+            <div>
+              <label for="co-addr-name">Họ tên người nhận</label>
+              <input id="co-addr-name" name="name" required autocomplete="name"
+                     value="{{ form_addr.name if form_addr else '' }}">
+            </div>
+            <div>
+              <label for="co-addr-phone">Điện thoại</label>
+              <input id="co-addr-phone" name="phone" required autocomplete="tel"
+                     value="{{ form_addr.phone if form_addr else '' }}">
+            </div>
+            <div class="form-grid__full">
+              <label for="co-addr-house">Số nhà / đường</label>
+              <input id="co-addr-house" name="house_number" required autocomplete="street-address"
+                     placeholder="Ví dụ: 12 Nguyễn Huệ"
+                     value="{{ form_addr.house_number if form_addr else '' }}">
+            </div>
+            <div>
+              <label for="co-addr-city">Tỉnh / thành phố</label>
+              <select id="co-addr-city" name="city" required
+                      data-initial="{{ form_addr.city if form_addr else '' }}">
+                <option value="">Chọn tỉnh / thành</option>
+                {% for city in vn_cities %}
+                <option value="{{ city }}"{% if form_addr and form_addr.city == city %} selected{% endif %}>{{ city }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label for="co-addr-ward">Phường / xã</label>
+              <select id="co-addr-ward" name="ward" required disabled
+                      data-initial="{{ form_addr.ward if form_addr else '' }}">
+                <option value="">Chọn tỉnh / thành trước</option>
+              </select>
+            </div>
           </div>
-          <div class="addr-item-actions">
-            <a class="btn" href="/dev/ordering/checkout?selected={{ addr.shipping_address_key }}">Chọn</a>
-            {% if not addr.is_default and addresses|length > 1 %}
-            <form method="post" action="/dev/ordering/checkout/addresses/default">
-              <input type="hidden" name="address_key" value="{{ addr.shipping_address_key }}">
-              <button type="submit" class="secondary">Đặt mặc định</button>
-            </form>
+          <div class="co-add-actions">
+            {% if addresses %}
+            <a class="co-btn co-btn--ghost" href="/dev/ordering/checkout?{% if address_view == 'edit' %}addr=1&amp;{% endif %}{% if selected_address %}selected={{ selected_address.shipping_address_key }}{% endif %}">Hủy</a>
             {% endif %}
+            <button type="submit" class="co-btn co-btn--primary">
+              {% if address_view == "edit" %}Lưu thay đổi{% else %}Lưu địa chỉ{% endif %}
+            </button>
           </div>
+        </form>
+        <script>
+        (function () {
+          var wardsByCity = {{ vn_city_wards | tojson }};
+          var cityEl = document.getElementById("co-addr-city");
+          var wardEl = document.getElementById("co-addr-ward");
+          if (!cityEl || !wardEl) return;
+          function fillWards(city, selected) {
+            var wards = wardsByCity[city] || [];
+            wardEl.innerHTML = "";
+            if (!city || !wards.length) {
+              wardEl.disabled = true;
+              var empty = document.createElement("option");
+              empty.value = "";
+              empty.textContent = city ? "Không có phường" : "Chọn tỉnh / thành trước";
+              wardEl.appendChild(empty);
+              return;
+            }
+            wardEl.disabled = false;
+            var placeholder = document.createElement("option");
+            placeholder.value = "";
+            placeholder.textContent = "Chọn phường / xã";
+            wardEl.appendChild(placeholder);
+            wards.forEach(function (w) {
+              var opt = document.createElement("option");
+              opt.value = w;
+              opt.textContent = w;
+              if (selected && selected === w) opt.selected = true;
+              wardEl.appendChild(opt);
+            });
+          }
+          cityEl.addEventListener("change", function () {
+            fillWards(cityEl.value, "");
+          });
+          var initialCity = cityEl.getAttribute("data-initial") || cityEl.value || "";
+          var initialWard = wardEl.getAttribute("data-initial") || "";
+          if (initialCity) fillWards(initialCity, initialWard);
+        })();
+        </script>
+
+        {% elif selected_address %}
+        <div class="co-addr">
+          <div class="co-addr__body">
+            <p class="co-addr__name">
+              {{ selected_address.name }}
+              <span class="co-addr__phone">{{ selected_address.phone }}</span>
+              {% if selected_address.is_default %}
+              <span class="co-tag">Mặc định</span>
+              {% endif %}
+            </p>
+            <p class="co-addr__line">
+              {{ selected_address.house_number }}, {{ selected_address.ward }},
+              {{ selected_address.city }}, {{ selected_address.country }}
+            </p>
+          </div>
+          <button type="button" class="co-btn co-btn--ghost" data-open-addr-modal>Thay đổi</button>
+        </div>
+        {% else %}
+        <p class="muted" style="margin:0 0 1rem">Chưa có địa chỉ giao hàng.</p>
+        <a class="co-btn co-btn--primary" href="/dev/ordering/checkout?view=add">Thêm địa chỉ</a>
+        {% endif %}
+      </section>
+
+      {% if selected_address and address_view == "" %}
+      <section class="co-card">
+        <h2 class="co-card__title">
+          <span class="co-card__ico" aria-hidden="true">{{ order_icon('truck') }}</span>
+          Phương thức vận chuyển
+        </h2>
+        <label class="co-option co-option--ship is-selected">
+          <input type="radio" name="ship_method" value="standard" checked>
+          <span class="co-option__body">
+            <strong>Giao hàng tiêu chuẩn</strong>
+            <span class="muted">{{ shipping_eta }}</span>
+          </span>
+          <span class="co-option__price">{{ "{:,.0f}".format(quote.shipping_fee) }}₫</span>
+        </label>
+      </section>
+
+      <section class="co-card">
+        <h2 class="co-card__title">
+          <span class="co-card__ico" aria-hidden="true">{{ order_icon('card') }}</span>
+          Phương thức thanh toán
+        </h2>
+        <form method="post" id="place-form" class="co-pay-form">
+          <input type="hidden" name="shipping_address_key" value="{{ selected_address.shipping_address_key }}">
+          <input type="hidden" name="expected_total"
+                 value="{% if new_total %}{{ new_total }}{% else %}{{ quote.total_price }}{% endif %}">
+
+          <label class="co-option">
+            <input type="radio" name="pay_method" value="cod" checked>
+            <span class="co-option__body">
+              <strong>Thanh toán khi nhận hàng (COD)</strong>
+              <span class="muted">Thanh toán bằng tiền mặt khi nhận hàng</span>
+            </span>
+          </label>
+          <label class="co-option">
+            <input type="radio" name="pay_method" value="qr">
+            <span class="co-option__body">
+              <strong>Thanh toán online</strong>
+              <span class="muted">Chuyển khoản QR / ví điện tử</span>
+            </span>
+          </label>
+        </form>
+      </section>
+      {% endif %}
+    </div>
+
+    <aside class="co-card co-summary">
+      <h2 class="co-card__title">
+        Đơn hàng của bạn
+        <span class="muted" style="font-weight:500;text-transform:none;font-size:.88rem">
+          ({{ quote.lines|length }} sản phẩm)
+        </span>
+      </h2>
+
+      <div class="co-summary__lines">
+        {% for ln in quote.lines %}
+        {% set meta = line_display.get(ln.variant_key, {}) %}
+        <article class="co-line">
+          {% if meta.image_url %}
+          <img src="{{ meta.image_url }}" alt="" loading="lazy">
+          {% else %}
+          <div class="co-line__ph" aria-hidden="true"></div>
+          {% endif %}
+          <div class="co-line__info">
+            <p class="co-line__name">{{ labels.get(ln.variant_key, ln.variant_key) }}</p>
+            <p class="muted">SL {{ ln.quantity }}</p>
+          </div>
+          <div class="co-line__price">{{ "{:,.0f}".format(ln.line_total) }}₫</div>
         </article>
         {% endfor %}
       </div>
-      <p style="margin:1rem 0 0">
-        <a class="btn secondary" href="/dev/ordering/checkout?view=add{% if selected_address %}&amp;selected={{ selected_address.shipping_address_key }}{% endif %}">Thêm địa chỉ mới</a>
-      </p>
 
-      {% elif address_view == "add" %}
-      <p class="muted" style="margin:0 0 .85rem">Địa chỉ mới được lưu vào sổ (UC-41) và dùng cho đơn này.</p>
-      <form method="post" action="/dev/ordering/checkout/addresses">
-        <div class="form-grid">
-          <div>
-            <label>Họ tên người nhận</label>
-            <input name="name" required>
-          </div>
-          <div>
-            <label>Điện thoại</label>
-            <input name="phone" required>
-          </div>
-          <div>
-            <label>Số nhà / đường</label>
-            <input name="house_number" required>
-          </div>
-          <div>
-            <label>Phường / xã</label>
-            <input name="ward" required>
-          </div>
-          <div>
-            <label>Tỉnh / thành</label>
-            <input name="city" required>
-          </div>
-          <div>
-            <label>Quốc gia</label>
-            <input name="country" required value="Việt Nam">
-          </div>
-        </div>
-        <div class="row-actions" style="margin-top:1rem">
-          <button type="submit">Lưu vào sổ</button>
-        </div>
-      </form>
+      <ul class="co-totals">
+        <li>
+          <span class="muted">Tạm tính</span>
+          <span>{{ "{:,.0f}".format(quote.subtotal) }}₫</span>
+        </li>
+        {% if quote.discount_amount and quote.discount_amount > 0 %}
+        <li>
+          <span class="muted">Giảm giá</span>
+          <span>{{ "{:,.0f}".format(quote.discount_amount) }}₫</span>
+        </li>
+        {% endif %}
+        <li>
+          <span class="muted">Phí vận chuyển</span>
+          <span>{{ "{:,.0f}".format(quote.shipping_fee) }}₫</span>
+        </li>
+        <li class="co-totals__grand">
+          <span>Tổng thanh toán</span>
+          <span>{{ "{:,.0f}".format(quote.total_price) }}₫</span>
+        </li>
+      </ul>
 
-      {% elif selected_address %}
-      <div class="addr-card is-selected">
-        <p class="addr-name">
-          {{ selected_address.name }} · {{ selected_address.phone }}
-          {% if selected_address.is_default %}<span class="tag ok">Mặc định</span>{% endif %}
-        </p>
-        <p class="addr-line">{{ selected_address.house_number }}, {{ selected_address.ward }}, {{ selected_address.city }}, {{ selected_address.country }}</p>
-      </div>
-
-      <form method="post" id="place-form" style="margin-top:1rem">
-        <input type="hidden" name="shipping_address_key" value="{{ selected_address.shipping_address_key }}">
-        <input type="hidden" name="expected_total"
-               value="{% if new_total %}{{ new_total }}{% else %}{{ quote.total_price }}{% endif %}">
-        <div class="pay-actions">
-          <button type="submit" formaction="/dev/ordering/checkout/cod">Đặt COD</button>
-          <button type="submit" class="secondary" formaction="/dev/ordering/checkout/qr">Đặt chuyển khoản QR</button>
-        </div>
-      </form>
-
-      {% else %}
-      <p class="muted" style="margin:0">Chưa có địa chỉ trong sổ. Thêm địa chỉ trước khi đặt hàng.</p>
+      {% if selected_address and address_view == "" %}
+      <button type="submit" form="place-form" class="co-btn co-btn--primary co-place" id="place-btn">
+        Đặt hàng
+      </button>
+      {% elif not selected_address %}
+      <a class="co-btn co-btn--primary co-place" href="/dev/ordering/checkout?view=add">Thêm địa chỉ để đặt hàng</a>
       {% endif %}
-    </section>
+    </aside>
   </div>
 
-  <aside class="panel sticky-side">
-    <h2>Tổng thanh toán</h2>
-    <ul class="totals">
-      <li><span class="muted">Tạm tính</span><span>{{ "{:,.0f}".format(quote.subtotal) }}đ</span></li>
-      <li><span class="muted">Giảm</span><span>{{ "{:,.0f}".format(quote.discount_amount) }}đ</span></li>
-      <li><span class="muted">Ship</span><span>{{ "{:,.0f}".format(quote.shipping_fee) }}đ</span></li>
-      <li class="grand"><span>Tổng</span><span>{{ "{:,.0f}".format(quote.total_price) }}đ</span></li>
-    </ul>
-    <p class="muted" style="margin:.85rem 0 0;font-size:.85rem">
-      Promotion tạm = NoPromotionGateway. Giỏ sẽ được xóa dòng đã đặt sau khi tạo đơn.
-    </p>
-  </aside>
+  {% if addresses and address_view == "" %}
+  <dialog class="co-addr-dialog" id="co-addr-dialog" aria-labelledby="co-addr-dialog-title">
+    <div class="co-addr-modal">
+      <header class="co-addr-modal__head">
+        <h2 id="co-addr-dialog-title">Chọn địa chỉ giao hàng</h2>
+        <button type="button" class="co-addr-modal__close" data-close-addr-modal aria-label="Đóng">
+          {{ order_icon('x') }}
+        </button>
+      </header>
+
+      <div class="co-addr-modal__list" role="radiogroup" aria-label="Danh sách địa chỉ">
+        {% for addr in addresses %}
+        <div class="co-addr-pick-row">
+          <label class="co-addr-pick{% if selected_address and addr.shipping_address_key == selected_address.shipping_address_key %} is-selected{% endif %}">
+            <input form="co-addr-select-form" type="radio" name="selected" value="{{ addr.shipping_address_key }}"
+                   {% if selected_address and addr.shipping_address_key == selected_address.shipping_address_key %}checked{% endif %}
+                   required>
+            <span class="co-addr-pick__body">
+              <span class="co-addr-pick__name">
+                {{ addr.name }} · {{ addr.phone }}
+                {% if addr.is_default %}<span class="co-tag">Mặc định</span>{% endif %}
+              </span>
+              <span class="co-addr-pick__line muted">
+                {{ addr.house_number }}, {{ addr.ward }}, {{ addr.city }}, {{ addr.country }}
+              </span>
+            </span>
+          </label>
+          <div class="co-addr-pick-actions">
+            <a class="co-addr-edit" title="Sửa địa chỉ" aria-label="Sửa địa chỉ"
+               href="/dev/ordering/checkout?view=edit&amp;edit={{ addr.shipping_address_key }}{% if selected_address %}&amp;selected={{ selected_address.shipping_address_key }}{% endif %}">
+              {{ order_icon('pencil') }}
+            </a>
+            <button type="button" class="co-addr-del" title="Xóa địa chỉ" aria-label="Xóa địa chỉ"
+                    data-open-del-addr
+                    data-addr-key="{{ addr.shipping_address_key }}"
+                    data-addr-label="{{ addr.name }} · {{ addr.phone }}">
+              {{ order_icon('trash') }}
+            </button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <footer class="co-addr-modal__foot">
+        <a class="co-addr-modal__add" href="/dev/ordering/checkout?view=add{% if selected_address %}&amp;selected={{ selected_address.shipping_address_key }}{% endif %}">
+          + Thêm địa chỉ mới
+        </a>
+        <form id="co-addr-select-form" method="get" action="/dev/ordering/checkout" class="co-addr-modal__actions">
+          <button type="button" class="co-btn co-btn--ghost" data-close-addr-modal>Hủy</button>
+          <button type="submit" class="co-btn co-btn--primary">Xác nhận</button>
+        </form>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog class="co-del-dialog" id="co-del-dialog" aria-labelledby="co-del-dialog-title">
+    <form method="post" action="/dev/ordering/checkout/addresses/delete" class="co-del-card" id="co-del-form">
+      <input type="hidden" name="address_key" id="co-del-address-key" value="">
+      <input type="hidden" name="selected" value="{% if selected_address %}{{ selected_address.shipping_address_key }}{% endif %}">
+      <h2 id="co-del-dialog-title">Xóa địa chỉ?</h2>
+      <p>Bạn chắc muốn xóa địa chỉ <strong id="co-del-address-label"></strong> khỏi sổ?</p>
+      <div class="co-del-card__actions">
+        <button type="button" class="co-btn co-btn--ghost" data-close-del-addr>Không</button>
+        <button type="submit" class="co-btn co-btn--danger">Xóa</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+
+  <script>
+  (function () {
+    var form = document.getElementById("place-form");
+    if (form) {
+      form.addEventListener("submit", function () {
+        var method = (form.querySelector('input[name="pay_method"]:checked') || {}).value || "cod";
+        form.action = method === "qr"
+          ? "/dev/ordering/checkout/qr"
+          : "/dev/ordering/checkout/cod";
+      });
+    }
+
+    var dialog = document.getElementById("co-addr-dialog");
+    var delDialog = document.getElementById("co-del-dialog");
+    var openBtn = document.querySelector("[data-open-addr-modal]");
+    function openDialog(el) {
+      if (!el) return;
+      if (typeof el.showModal === "function") el.showModal();
+      else el.setAttribute("open", "");
+    }
+    function closeDialog(el) {
+      if (!el) return;
+      if (typeof el.close === "function") el.close();
+      else el.removeAttribute("open");
+    }
+    if (openBtn) openBtn.addEventListener("click", function () { openDialog(dialog); });
+    if (dialog) {
+      dialog.querySelectorAll("[data-close-addr-modal]").forEach(function (btn) {
+        btn.addEventListener("click", function () { closeDialog(dialog); });
+      });
+      dialog.addEventListener("click", function (e) {
+        if (e.target === dialog) closeDialog(dialog);
+      });
+      dialog.querySelectorAll(".co-addr-pick input").forEach(function (input) {
+        input.addEventListener("change", function () {
+          dialog.querySelectorAll(".co-addr-pick").forEach(function (el) {
+            el.classList.toggle("is-selected", el.querySelector("input") === input);
+          });
+        });
+      });
+      dialog.querySelectorAll("[data-open-del-addr]").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          var keyEl = document.getElementById("co-del-address-key");
+          var labelEl = document.getElementById("co-del-address-label");
+          if (keyEl) keyEl.value = btn.getAttribute("data-addr-key") || "";
+          if (labelEl) labelEl.textContent = btn.getAttribute("data-addr-label") || "";
+          openDialog(delDialog);
+        });
+      });
+    }
+    if (delDialog) {
+      delDialog.querySelectorAll("[data-close-del-addr]").forEach(function (btn) {
+        btn.addEventListener("click", function () { closeDialog(delDialog); });
+      });
+      delDialog.addEventListener("click", function (e) {
+        if (e.target === delDialog) closeDialog(delDialog);
+      });
+    }
+    {% if open_address_modal %}
+    openDialog(dialog);
+    {% endif %}
+  })();
+  </script>
+  {% endif %}
 </div>
-{% endif %}
 {% endblock %}

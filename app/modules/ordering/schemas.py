@@ -54,6 +54,18 @@ class OrderQuote:
 
 
 @dataclass(frozen=True, slots=True)
+class OrderLineView:
+    """Một dòng hàng trên đơn (list card / chi tiết UC-21)."""
+
+    variant_key: UUID
+    label: str
+    quantity: int
+    unit_price: Decimal
+    line_total: Decimal
+    image_url: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class OrderView:
     order_key: UUID
     order_code: str
@@ -79,6 +91,15 @@ class OrderView:
     status_history: tuple[StatusHistoryView, ...] = field(default_factory=tuple)
     # Nhãn tiếng Việt hiện UI (code status vẫn giữ trong `status`)
     status_label: str = ""
+    # Địa chỉ snapshot trên đơn
+    customer_house_number: str = ""
+    customer_ward: str = ""
+    customer_city: str = ""
+    customer_country: str = ""
+    # Dòng hàng + tạm tính (UC-21 AC-2)
+    lines: tuple[OrderLineView, ...] = field(default_factory=tuple)
+    subtotal: Decimal = Decimal("0")
+    item_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,3 +108,6 @@ class InvoiceView:
     order_code: str
     created_at: datetime
     snapshot: dict
+    order_status: str = ""
+    payment_status: str = ""
+    status_label: str = ""

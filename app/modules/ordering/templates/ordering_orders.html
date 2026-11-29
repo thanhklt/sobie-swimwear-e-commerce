@@ -1,63 +1,210 @@
 {% extends "ordering_base.html" %}
+{% from "_storefront/order_icons.html" import order_icon %}
+{% from "_storefront/icons.html" import icon %}
 
-{% block ordering_content %}
-<style>
-  .order-list { display: flex; flex-direction: column; gap: .75rem; }
-  .order-card {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: .75rem 1rem;
-    padding: 1rem 1.1rem;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: #fff;
-    text-decoration: none;
-    color: inherit;
-    transition: border-color .18s ease, transform .18s ease;
-  }
-  .order-card:hover { border-color: var(--sea); transform: translateY(-2px); }
-  .order-code {
-    font-family: var(--font-display);
-    font-size: 1.35rem;
-    margin: 0 0 .35rem;
-  }
-  .order-meta { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .45rem; }
-  .order-total {
-    font-family: var(--font-display);
-    font-size: 1.25rem;
-    text-align: right;
-  }
-</style>
+{% block storefront_head %}
+<link rel="stylesheet" href="/static/css/storefront-shop.css">
+{% endblock %}
 
-<div class="rise">
-  <h1>Đơn của tôi</h1>
-  <p class="page-lead muted">UC-21 · {{ demo_customer }} · {{ total }} đơn</p>
-</div>
+{% block ordering_shell %}
+{% macro badge_class(status) -%}
+{%- if status == 'PENDING' -%}pending
+{%- elif status in ['CONFIRMED', 'AWAITING_PICKUP'] -%}processing
+{%- elif status == 'SHIPPING' -%}shipping
+{%- elif status == 'DELIVERED' -%}delivered
+{%- elif status == 'CANCELLED' -%}cancelled
+{%- else -%}failed
+{%- endif -%}
+{%- endmacro %}
 
-<section class="panel rise">
+{% macro badge_icon_svg(status) -%}
+{%- if status == 'DELIVERED' -%}{{ order_icon('check') }}
+{%- elif status == 'SHIPPING' -%}{{ order_icon('truck') }}
+{%- elif status in ['CONFIRMED', 'AWAITING_PICKUP'] -%}{{ order_icon('cog') }}
+{%- elif status == 'PENDING' -%}{{ order_icon('clock') }}
+{%- elif status == 'CANCELLED' -%}{{ order_icon('x') }}
+{%- else -%}{{ order_icon('box') }}
+{%- endif -%}
+{%- endmacro %}
+
+<div class="orders-page rise">
+  <nav class="orders-crumb" aria-label="Breadcrumb">
+    <a href="/dev/shopping">Trang chủ</a>
+    <span aria-hidden="true">›</span>
+    <span>Đơn hàng của tôi</span>
+  </nav>
+
+  <h1 class="orders-title">Đơn hàng của tôi</h1>
+  <p class="page-lead muted">Quản lý và theo dõi tất cả đơn hàng của bạn.</p>
+
+  <form class="orders-toolbar" method="get" action="/dev/ordering/orders" role="search">
+    <input type="hidden" name="status" value="{{ status_tab }}">
+    <label class="orders-search">
+      <span class="orders-search__icon" aria-hidden="true">⌕</span>
+      <input type="search" name="q" value="{{ q }}"
+             placeholder="Tìm theo mã đơn hàng, tên sản phẩm…"
+             aria-label="Tìm đơn hàng">
+    </label>
+    <input type="hidden" name="period" id="orders-period-value" value="{{ period }}">
+    <div class="orders-period" data-period-menu>
+      <button type="button" class="orders-period__btn" aria-haspopup="listbox" aria-expanded="false"
+              aria-controls="orders-period-list" id="orders-period-btn">
+        <span class="orders-period__icon" aria-hidden="true">{{ icon("calendar") }}</span>
+        <span class="orders-period__label" data-period-label>
+          {% if period == '30' %}30 ngày gần đây
+          {% elif period == '90' %}90 ngày gần đây
+          {% elif period == '365' %}1 năm gần đây
+          {% else %}Tất cả thời gian{% endif %}
+        </span>
+        <span class="orders-period__chevron" aria-hidden="true">{{ icon("chevron-down") }}</span>
+      </button>
+      <ul class="orders-period__menu" id="orders-period-list" role="listbox" hidden
+          aria-labelledby="orders-period-btn">
+        <li role="option" data-value="all" class="{% if period == 'all' %}is-selected{% endif %}"
+            aria-selected="{{ 'true' if period == 'all' else 'false' }}">
+          <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar") }}</span>
+          <span>Tất cả thời gian</span>
+          <span class="orders-period__check" aria-hidden="true">{{ icon("check") }}</span>
+        </li>
+        <li role="option" data-value="30" class="{% if period == '30' %}is-selected{% endif %}"
+            aria-selected="{{ 'true' if period == '30' else 'false' }}">
+          <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar-30") }}</span>
+          <span>30 ngày gần đây</span>
+          <span class="orders-period__check" aria-hidden="true">{{ icon("check") }}</span>
+        </li>
+        <li role="option" data-value="90" class="{% if period == '90' %}is-selected{% endif %}"
+            aria-selected="{{ 'true' if period == '90' else 'false' }}">
+          <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar-90") }}</span>
+          <span>90 ngày gần đây</span>
+          <span class="orders-period__check" aria-hidden="true">{{ icon("check") }}</span>
+        </li>
+        <li role="option" data-value="365" class="{% if period == '365' %}is-selected{% endif %}"
+            aria-selected="{{ 'true' if period == '365' else 'false' }}">
+          <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar-year") }}</span>
+          <span>1 năm gần đây</span>
+          <span class="orders-period__check" aria-hidden="true">{{ icon("check") }}</span>
+        </li>
+      </ul>
+    </div>
+  </form>
+  <script>
+  (function () {
+    var root = document.querySelector("[data-period-menu]");
+    if (!root) return;
+    var btn = root.querySelector(".orders-period__btn");
+    var menu = root.querySelector(".orders-period__menu");
+    var input = document.getElementById("orders-period-value");
+    var form = root.closest("form");
+    if (!btn || !menu || !input || !form) return;
+
+    function setOpen(open) {
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      root.classList.toggle("is-open", open);
+    }
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      setOpen(menu.hidden);
+    });
+    menu.querySelectorAll("[data-value]").forEach(function (opt) {
+      opt.addEventListener("click", function () {
+        var val = opt.getAttribute("data-value") || "all";
+        if (input.value !== val) {
+          input.value = val;
+          form.submit();
+          return;
+        }
+        setOpen(false);
+      });
+    });
+    document.addEventListener("click", function (e) {
+      if (!root.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") setOpen(false);
+    });
+  })();
+  </script>
+
+  <nav class="orders-tabs" aria-label="Lọc trạng thái">
+    {% for key, label in tab_labels.items() %}
+    <a href="/dev/ordering/orders?status={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if period and period != 'all' %}&amp;period={{ period }}{% endif %}"
+       class="{% if status_tab == key %}is-active{% endif %}">
+      {{ label }}
+      <span class="count">({{ tab_counts.get(key, 0) }})</span>
+    </a>
+    {% endfor %}
+  </nav>
+
   {% if orders %}
   <div class="order-list">
     {% for o in orders %}
-    <a class="order-card" href="/dev/ordering/orders/{{ o.order_code }}">
-      <div>
-        <p class="order-code">{{ o.order_code }}</p>
-        <div class="order-meta">
-          <span class="tag">{{ o.status_label or o.status }}</span>
-          <span class="tag {% if o.payment_status == 'PAID' %}ok{% else %}warn{% endif %}">
-            {{ o.payment_name }} · {{ o.payment_status }}
-          </span>
-        </div>
-        <div class="muted" style="font-size:.85rem">{{ o.created_at }}</div>
+    <article class="order-card">
+      <div class="order-card__id">
+        <p class="order-card__code">#{{ o.order_code }}</p>
+        <p class="order-card__date">
+          Đặt ngày: {{ o.created_at|ict('%d/%m/%Y') }}
+        </p>
       </div>
-      <div class="order-total">{{ "{:,.0f}".format(o.total_price) }}đ</div>
-    </a>
+
+      <div class="order-card__thumbs">
+        {% for ln in o.lines[:2] %}
+          {% if ln.image_url %}
+          <img src="{{ ln.image_url }}" alt="" loading="lazy">
+          {% else %}
+          <div class="order-card__thumb-ph" aria-hidden="true"></div>
+          {% endif %}
+        {% endfor %}
+        {% if o.lines|length > 2 %}
+        <span class="order-card__more">+{{ o.lines|length - 2 }}</span>
+        {% endif %}
+      </div>
+
+      <div class="order-card__summary">
+        <p class="order-card__count">{{ o.item_count }} sản phẩm</p>
+        <p class="order-card__names">
+          {% for ln in o.lines[:2] %}{{ ln.label }}{% if not loop.last %}, {% endif %}{% endfor %}{% if o.lines|length > 2 %},…{% endif %}
+        </p>
+      </div>
+
+      <div class="order-card__total">{{ "{:,.0f}".format(o.total_price) }}₫</div>
+
+      <div class="order-card__status">
+        <span class="order-badge order-badge--{{ badge_class(o.status) }}">
+          <span class="order-badge__icon" aria-hidden="true">{{ badge_icon_svg(o.status) }}</span>
+          {{ list_badge_label(o.status) }}
+        </span>
+      </div>
+
+      <div class="order-card__action">
+        <a class="order-card__btn" href="/dev/ordering/orders/{{ o.order_code }}">Xem chi tiết ›</a>
+      </div>
+    </article>
     {% endfor %}
   </div>
+  {% if total_pages > 1 %}
+  <nav class="orders-pager" aria-label="Phân trang đơn hàng">
+    <a class="orders-pager__btn{% if page <= 1 %} is-disabled{% endif %}"
+       href="{% if page > 1 %}/dev/ordering/orders?status={{ status_tab }}&amp;page={{ page - 1 }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if period and period != 'all' %}&amp;period={{ period }}{% endif %}{% else %}#{% endif %}"
+       {% if page <= 1 %}aria-disabled="true"{% endif %}>‹</a>
+    {% for p in range(1, total_pages + 1) %}
+      {% if p == page or p == 1 or p == total_pages or (p >= page - 1 and p <= page + 1) %}
+      <a class="orders-pager__btn{% if p == page %} is-active{% endif %}"
+         href="/dev/ordering/orders?status={{ status_tab }}&amp;page={{ p }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if period and period != 'all' %}&amp;period={{ period }}{% endif %}">{{ p }}</a>
+      {% elif p == page - 2 or p == page + 2 %}
+      <span class="orders-pager__ellipsis">…</span>
+      {% endif %}
+    {% endfor %}
+    <a class="orders-pager__btn{% if page >= total_pages %} is-disabled{% endif %}"
+       href="{% if page < total_pages %}/dev/ordering/orders?status={{ status_tab }}&amp;page={{ page + 1 }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if period and period != 'all' %}&amp;period={{ period }}{% endif %}{% else %}#{% endif %}"
+       {% if page >= total_pages %}aria-disabled="true"{% endif %}>›</a>
+  </nav>
+  {% endif %}
   {% else %}
-  <div style="text-align:center;padding:1.5rem">
-    <p class="muted">Chưa có đơn.</p>
-    <a class="btn" href="/dev/ordering/checkout">Đặt hàng</a>
+  <div class="checkout-panel" style="text-align:center;padding:2rem 1rem">
+    <p class="muted" style="margin:0 0 1rem">Bạn chưa có đơn hàng nào{% if status_tab != 'all' %} ở trạng thái này{% endif %}{% if q %} khớp “{{ q }}”{% endif %}.</p>
+    <a class="btn-shop" href="/dev/shopping/products">Tiếp tục mua sắm</a>
   </div>
   {% endif %}
-</section>
+</div>
 {% endblock %}

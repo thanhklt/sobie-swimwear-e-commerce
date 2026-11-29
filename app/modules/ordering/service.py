@@ -31,15 +31,16 @@ from app.modules.ordering.models import Order, OrderDetail
 from app.modules.ordering.schemas import (
     InvoiceView,
     OrderLineQuote,
+    OrderLineView,
     OrderQuote,
     OrderView,
     ShippingInfo,
     StatusHistoryView,
 )
 from app.modules.shopping import service as shopping_service
-from app.shared.config.settings import Config
-from app.shared.database.transaction import transaction
-from app.shared.money import line_amount, to_vnd
+from app.config.settings import Config
+from app.database.transaction import transaction
+from app.money import line_amount, to_vnd
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -58,6 +59,43 @@ _STATUS_LABELS: dict[str, str] = {
     "DELIVERED": "Giao thành công",
     "DELIVERY_FAILED": "Giao không thành công",
     "CANCELLED": "Đã hủy",
+}
+
+# Tab UI list đơn (ảnh tham chiếu) → order_status codes
+STATUS_TABS: dict[str, list[str] | None] = {
+    "all": None,
+    "pending": ["PENDING"],
+    "processing": ["CONFIRMED", "AWAITING_PICKUP"],
+    "shipping": ["SHIPPING"],
+    "delivered": ["DELIVERED"],
+    "cancelled": ["CANCELLED"],
+}
+
+STATUS_TAB_LABELS: dict[str, str] = {
+    "all": "Tất cả",
+    "pending": "Chờ xác nhận",
+    "processing": "Đang xử lý",
+    "shipping": "Đang giao",
+    "delivered": "Đã giao",
+    "cancelled": "Đã hủy",
+}
+
+# Nhãn badge trên list (gần ảnh tham chiếu)
+LIST_STATUS_LABELS: dict[str, str] = {
+    "PENDING": "Chờ xác nhận",
+    "CONFIRMED": "Đang xử lý",
+    "AWAITING_PICKUP": "Đang xử lý",
+    "SHIPPING": "Đang giao",
+    "DELIVERED": "Đã giao",
+    "DELIVERY_FAILED": "Giao thất bại",
+    "CANCELLED": "Đã hủy",
+}
+
+PERIOD_OPTIONS: dict[str, int | None] = {
+    "all": None,
+    "30": 30,
+    "90": 90,
+    "365": 365,
 }
 
 
@@ -345,6 +383,40 @@ def _vietqr_image_url(*, amount: Decimal, transfer_content: str) -> str | None:
     return f"https://img.vietqr.io/image/{bank}-{account}-compact2.png?{query}"
 
 
+async def _order_lines_view(
+    db: AsyncSession, order_key: UUID
+) -> tuple[tuple[OrderLineView, ...], Decimal, int]:
+    """Dòng hàng + nhãn/ảnh seed catalog (UI thử — shopping adapters)."""
+    from app.modules.shopping import adapters as shopping_adapters
+
+    details = await repository.list_order_details(db, order_key)
+    if not details:
+        return (), Decimal("0"), 0
+    variant_keys = [d.order_detail_variant_key for d in details]
+    display = await shopping_adapters.cart_line_display(db, variant_keys)
+    lines: list[OrderLineView] = []
+    subtotal = Decimal("0")
+    item_count = 0
+    for d in details:
+        unit = to_vnd(d.order_detail_unit_price)
+        qty = int(d.order_detail_quantity)
+        lt = line_amount(unit, qty)
+        subtotal += lt
+        item_count += qty
+        meta = display.get(d.order_detail_variant_key, {})
+        lines.append(
+            OrderLineView(
+                variant_key=d.order_detail_variant_key,
+                label=str(meta.get("label") or d.order_detail_variant_key),
+                quantity=qty,
+                unit_price=unit,
+                line_total=lt,
+                image_url=meta.get("image_url"),
+            )
+        )
+    return tuple(lines), to_vnd(subtotal), item_count
+
+
 async def to_order_view(
     db: AsyncSession,
     order: Order,
@@ -386,6 +458,7 @@ async def to_order_view(
             )
             for row in rows
         )
+    lines, subtotal, item_count = await _order_lines_view(db, order.order_key)
     return OrderView(
         order_key=order.order_key,
         order_code=order.order_code,
@@ -399,6 +472,10 @@ async def to_order_view(
         total_price=total,
         customer_name=order.order_customer_name,
         customer_phone=order.order_customer_phone_number,
+        customer_house_number=order.order_customer_house_number,
+        customer_ward=order.order_customer_ward,
+        customer_city=order.order_customer_city,
+        customer_country=order.order_customer_country,
         created_at=created,
         payment_deadline=_payment_deadline(order, payment_name),
         show_qr=show,
@@ -416,21 +493,87 @@ async def to_order_view(
             else None
         ),
         status_history=history,
+        lines=lines,
+        subtotal=subtotal,
+        item_count=item_count,
     )
+
+
+def _tab_counts_from_grouped(grouped: dict[str, int]) -> dict[str, int]:
+    counts = {key: 0 for key in STATUS_TABS}
+    counts["all"] = sum(grouped.values())
+    for status, n in grouped.items():
+        for tab, codes in STATUS_TABS.items():
+            if codes and status in codes:
+                counts[tab] += n
+    return counts
+
+
+def list_badge_label(status: str) -> str:
+    return LIST_STATUS_LABELS.get(status, _status_label(status))
 
 
 async def list_customer_orders(
-    db: AsyncSession, account_key: UUID, *, page: int = 1, page_size: int = 12
-) -> tuple[list[OrderView], int]:
+    db: AsyncSession,
+    account_key: UUID,
+    *,
+    page: int = 1,
+    page_size: int = 10,
+    status_tab: str = "all",
+    q: str | None = None,
+    period: str = "all",
+) -> tuple[list[OrderView], int, dict[str, int]]:
     if page < 1:
         page = 1
-    offset = (page - 1) * page_size
-    total = await repository.count_orders_for_account(db, account_key)
+    if page_size < 1:
+        page_size = 10
+    tab = status_tab if status_tab in STATUS_TABS else "all"
+    status_in = STATUS_TABS[tab]
+    # UI hay nhập "#6930ZRG9" — bỏ # trước khi tìm.
+    needle = (q or "").strip().lstrip("#").strip()
+    period_key = period if period in PERIOD_OPTIONS else "all"
+    days = PERIOD_OPTIONS[period_key]
+    created_after = (
+        datetime.now(UTC) - timedelta(days=days) if days is not None else None
+    )
+    # Mã đơn (chữ/số): lọc prefix ở DB. Tên SP: lọc nhẹ sau khi nạp view.
+    code_like = bool(needle) and needle.replace("-", "").isalnum() and " " not in needle
+    use_text_filter = bool(needle) and not code_like
+    code_prefix = needle.upper() if code_like else None
+    fetch_size = 200 if use_text_filter else page_size
+    offset = 0 if use_text_filter else (page - 1) * page_size
     orders = await repository.list_orders_for_account(
-        db, account_key, limit=page_size, offset=offset
+        db,
+        account_key,
+        limit=fetch_size,
+        offset=offset,
+        status_in=status_in,
+        code_prefix=code_prefix,
+        created_after=created_after,
     )
     views = [await to_order_view(db, o) for o in orders]
-    return views, total
+    if use_text_filter:
+        n = needle.casefold()
+        views = [
+            v
+            for v in views
+            if n in v.order_code.casefold()
+            or any(n in ln.label.casefold() for ln in v.lines)
+        ]
+        total = len(views)
+        start = (page - 1) * page_size
+        views = views[start : start + page_size]
+    else:
+        total = await repository.count_orders_for_account(
+            db,
+            account_key,
+            status_in=status_in,
+            code_prefix=code_prefix,
+            created_after=created_after,
+        )
+    grouped = await repository.count_orders_grouped_by_status(db, account_key)
+    tab_counts = _tab_counts_from_grouped(grouped)
+    return views, total, tab_counts
 
 
 async def get_customer_order(
@@ -627,6 +770,8 @@ async def transition_status_for_shipping(
     order_code: str,
     to_status: str,
     source: str = "SHIPPING_SIMULATOR",
+    note: str | None = None,
+    changed_by: UUID | None = None,
 ) -> Order:
     """Service công khai cho shipping (UC-36 / UC-40)."""
     allowed = {
@@ -654,6 +799,8 @@ async def transition_status_for_shipping(
             from_value=from_status,
             to_value=to_status,
             source=source,
+            changed_by=changed_by,
+            note=note,
         )
         if to_status == "DELIVERED":
             await _issue_invoice_unlocked(db, order)
@@ -706,20 +853,107 @@ async def auto_cancel_overdue_qr_orders(
     return cancelled
 
 
+def _invoice_view(
+    *,
+    invoice_id: str,
+    order: Order,
+    created_at: datetime,
+    snapshot: dict,
+    payment_name: str | None = None,
+) -> InvoiceView:
+    return InvoiceView(
+        invoice_id=invoice_id,
+        order_code=order.order_code,
+        created_at=created_at,
+        snapshot=snapshot,
+        order_status=order.order_status,
+        payment_status=order.order_payment_status,
+        status_label=list_badge_label(order.order_status),
+    )
+
+
+async def _enrich_invoice_snapshot(
+    db: AsyncSession, order: Order, snapshot: dict
+) -> dict:
+    """Bổ sung nhãn/ảnh dòng hàng + tạm tính nếu snapshot cũ thiếu (UI UC-27)."""
+    data = dict(snapshot)
+    lines_view, subtotal, _ = await _order_lines_view(db, order.order_key)
+    by_key = {str(ln.variant_key): ln for ln in lines_view}
+    enriched: list[dict] = []
+    for raw in data.get("lines") or []:
+        key = str(raw.get("variant_key") or "")
+        meta = by_key.get(key)
+        unit = raw.get("unit_price")
+        qty = int(raw.get("quantity") or (meta.quantity if meta else 0) or 0)
+        unit_dec = to_vnd(Decimal(str(unit if unit is not None else (meta.unit_price if meta else 0))))
+        line_total = line_amount(unit_dec, qty) if qty else Decimal("0")
+        enriched.append(
+            {
+                "variant_key": key,
+                "quantity": qty,
+                "unit_price": str(unit_dec),
+                "line_total": str(line_total),
+                "label": raw.get("label")
+                or (meta.label if meta else key),
+                "image_url": raw.get("image_url")
+                or (meta.image_url if meta else None),
+            }
+        )
+    if not enriched and lines_view:
+        enriched = [
+            {
+                "variant_key": str(ln.variant_key),
+                "quantity": ln.quantity,
+                "unit_price": str(ln.unit_price),
+                "line_total": str(ln.line_total),
+                "label": ln.label,
+                "image_url": ln.image_url,
+            }
+            for ln in lines_view
+        ]
+    data["lines"] = enriched
+    data.setdefault("subtotal", str(subtotal))
+    data.setdefault("discount_amount", str(to_vnd(order.order_discount_amount)))
+    data.setdefault("shipping_fee", str(to_vnd(order.order_shipping_fee)))
+    data.setdefault("total_price", str(to_vnd(order.order_total_price)))
+    data.setdefault("customer_name", order.order_customer_name)
+    data.setdefault("customer_phone", order.order_customer_phone_number)
+    data.setdefault(
+        "address",
+        {
+            "house_number": order.order_customer_house_number,
+            "ward": order.order_customer_ward,
+            "city": order.order_customer_city,
+            "country": order.order_customer_country,
+        },
+    )
+    if not data.get("payment_method"):
+        data["payment_method"] = await repository.payment_name_of(
+            db, order.order_payment_key
+        )
+    data.setdefault("payment_status", order.order_payment_status)
+    data.setdefault("shipping_method", "Giao hàng tiêu chuẩn")
+    return data
+
+
 async def _issue_invoice_unlocked(db: AsyncSession, order: Order) -> InvoiceView | None:
     existing = await repository.get_invoice_by_order(db, order.order_key)
     if existing is not None:
-        return InvoiceView(
+        snap = await _enrich_invoice_snapshot(
+            db, order, dict(existing.invoice_snapshot_json)
+        )
+        return _invoice_view(
             invoice_id=existing.invoice_id,
-            order_code=order.order_code,
+            order=order,
             created_at=existing.invoice_created_date or datetime.now(UTC),
-            snapshot=dict(existing.invoice_snapshot_json),
+            snapshot=snap,
         )
     payment_name = await repository.payment_name_of(db, order.order_payment_key)
-    details = await repository.list_order_details(db, order.order_key)
+    lines_view, subtotal, _ = await _order_lines_view(db, order.order_key)
     snapshot = {
         "order_code": order.order_code,
         "payment_method": payment_name,
+        "payment_status": order.order_payment_status,
         "customer_name": order.order_customer_name,
         "customer_phone": order.order_customer_phone_number,
         "address": {
@@ -728,25 +962,30 @@ async def _issue_invoice_unlocked(db: AsyncSession, order: Order) -> InvoiceView
             "city": order.order_customer_city,
             "country": order.order_customer_country,
         },
+        "shipping_method": "Giao hàng tiêu chuẩn",
+        "subtotal": str(subtotal),
         "discount_amount": str(to_vnd(order.order_discount_amount)),
         "shipping_fee": str(to_vnd(order.order_shipping_fee)),
         "total_price": str(to_vnd(order.order_total_price)),
         "lines": [
             {
-                "variant_key": str(d.order_detail_variant_key),
-                "quantity": d.order_detail_quantity,
-                "unit_price": str(to_vnd(d.order_detail_unit_price)),
+                "variant_key": str(ln.variant_key),
+                "quantity": ln.quantity,
+                "unit_price": str(ln.unit_price),
+                "line_total": str(ln.line_total),
+                "label": ln.label,
+                "image_url": ln.image_url,
             }
-            for d in details
+            for ln in lines_view
         ],
     }
     invoice_id = f"HD-{order.order_code}"
     inv = await repository.create_invoice(
         db, invoice_id=invoice_id, order_key=order.order_key, snapshot=snapshot
     )
-    return InvoiceView(
+    return _invoice_view(
         invoice_id=inv.invoice_id,
-        order_code=order.order_code,
+        order=order,
         created_at=inv.invoice_created_date or datetime.now(UTC),
         snapshot=snapshot,
     )
@@ -780,11 +1019,14 @@ async def get_invoice_for_customer(
     inv = await repository.get_invoice_by_order(db, order.order_key)
     if inv is None:
         raise OrderNotFoundError()
-    return InvoiceView(
+    snap = await _enrich_invoice_snapshot(
+        db, order, dict(inv.invoice_snapshot_json)
+    )
+    return _invoice_view(
         invoice_id=inv.invoice_id,
-        order_code=order.order_code,
+        order=order,
         created_at=inv.invoice_created_date or datetime.now(UTC),
-        snapshot=dict(inv.invoice_snapshot_json),
+        snapshot=snap,
     )
 
 
@@ -795,9 +1037,12 @@ async def get_invoice_for_staff(db: AsyncSession, invoice_id: str) -> InvoiceVie
     order = await repository.get_order_by_key(db, inv.invoice_order_key)
     if order is None:
         raise OrderNotFoundError()
-    return InvoiceView(
+    snap = await _enrich_invoice_snapshot(
+        db, order, dict(inv.invoice_snapshot_json)
+    )
+    return _invoice_view(
         invoice_id=inv.invoice_id,
-        order_code=order.order_code,
+        order=order,
         created_at=inv.invoice_created_date or datetime.now(UTC),
-        snapshot=dict(inv.invoice_snapshot_json),
+        snapshot=snap,
     )

@@ -1,0 +1,19 @@
+{% if cart and cart.lines %}
+{% for ln in cart.lines %}
+{% set meta = display.get(ln.variant_key, {}) %}
+<article class="mini-line">
+  <div class="mini-line__img">
+    {% if meta.image_url %}
+    <img src="{{ meta.image_url }}" alt="" loading="lazy">
+    {% endif %}
+  </div>
+  <div>
+    <p class="mini-line__name">{{ meta.label or ln.variant_key }}</p>
+    <p class="mini-line__meta">SL {{ ln.quantity }}</p>
+    <p class="mini-line__price">{{ "{:,.0f}".format(ln.line_total) }}₫</p>
+  </div>
+</article>
+{% endfor %}
+{% else %}
+<p class="mini-cart__empty">Giỏ hàng đang trống.</p>
+{% endif %}

@@ -18,5 +18,12 @@ sequenceDiagram
   S->>Repo: đọc/ghi cart_item
   Repo->>DB: shopping.cart_item
   S-->>R: quantity
-  R-->>U: 303 → /dev/shopping/cart?ok=...
+  alt go_checkout
+    R-->>U: 303 → /dev/ordering/checkout
+  else redirect_to (PDP/listing)
+    R-->>U: 303 → redirect_to?cart=open
+  else mặc định
+    R-->>U: 303 → /dev/shopping/cart?ok=...
+  end
 ```
+

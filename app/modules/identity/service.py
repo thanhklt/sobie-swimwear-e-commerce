@@ -2,7 +2,7 @@
 
 Service công khai cho module khác:
 - Lấy tài khoản và vai trò từ mã phiên trong cookie, gia hạn phiên (kiểm tra quyền mỗi request).
-- Sổ địa chỉ giao hàng (UC-41): list / thêm / mặc định — cho ordering checkout.
+- Sổ địa chỉ giao hàng (UC-41): list / thêm / sửa / xóa / mặc định — cho ordering checkout.
 - Kiểm tra tài khoản có vai trò Khách hàng (cho shopping) — khi sẵn sàng.
 
 Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service của module đó.
@@ -24,6 +24,7 @@ from app.modules.identity.exceptions import (
 from app.modules.identity.models import ShippingAddress
 from app.modules.identity.schemas import ShippingAddressCreate, ShippingAddressView
 from app.modules.identity.session import AuthenticatedSession, Role, SessionPortal
+from app.modules.identity.vn_locations import is_valid_city_ward
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -69,6 +70,8 @@ def _require_address_fields(data: ShippingAddressCreate) -> None:
     for key, value in fields.items():
         if not isinstance(value, str) or not value.strip():
             raise InvalidShippingAddressError(key)
+    if not is_valid_city_ward(data.city, data.ward):
+        raise InvalidShippingAddressError("ward")
 
 
 def _to_view(row: ShippingAddress) -> ShippingAddressView:
@@ -175,3 +178,94 @@ async def set_default_shipping_address(
     )
     assert loaded is not None
     return _to_view(loaded)
+
+
+async def update_shipping_address(
+    db: AsyncSession,
+    *,
+    account_key: UUID,
+    address_key: UUID,
+    data: ShippingAddressCreate,
+) -> ShippingAddressView:
+    """Sửa địa chỉ trong sổ (UC-41). Nếu đang mặc định → đồng bộ mirror account."""
+    _require_address_fields(data)
+    async with transaction(db):
+        row = await repository.get_shipping_address(
+            db, account_key=account_key, address_key=address_key
+        )
+        if row is None:
+            raise ShippingAddressNotFoundError()
+        row = await repository.update_shipping_address_fields(
+            db,
+            row,
+            name=data.name.strip(),
+            phone=data.phone.strip(),
+            house_number=data.house_number.strip(),
+            ward=data.ward.strip(),
+            city=data.city.strip(),
+            country=data.country.strip(),
+        )
+        if row.shipping_address_is_default:
+            await repository.sync_account_address_mirror(
+                db,
+                account_key=account_key,
+                house_number=row.shipping_address_house_number,
+                ward=row.shipping_address_ward,
+                city=row.shipping_address_city,
+                country=row.shipping_address_country,
+            )
+        saved_key = row.shipping_address_key
+
+    loaded = await repository.get_shipping_address(
+        db, account_key=account_key, address_key=saved_key
+    )
+    assert loaded is not None
+    return _to_view(loaded)
+
+
+async def delete_shipping_address(
+    db: AsyncSession, *, account_key: UUID, address_key: UUID
+) -> ShippingAddressView | None:
+    """Xóa địa chỉ khỏi sổ. Nếu xóa mặc định còn địa chỉ khác → chuyển mặc định."""
+    async with transaction(db):
+        row = await repository.get_shipping_address(
+            db, account_key=account_key, address_key=address_key
+        )
+        if row is None:
+            raise ShippingAddressNotFoundError()
+
+        was_default = bool(row.shipping_address_is_default)
+        await repository.delete_shipping_address(db, row)
+
+        remaining = await repository.list_shipping_addresses(db, account_key)
+        if not remaining:
+            await repository.sync_account_address_mirror(
+                db,
+                account_key=account_key,
+                house_number="",
+                ward="",
+                city="",
+                country="",
+            )
+            return None
+
+        if was_default:
+            next_default = remaining[0]
+            if not next_default.shipping_address_is_default:
+                next_default = await repository.set_shipping_address_default(
+                    db, next_default
+                )
+            await repository.sync_account_address_mirror(
+                db,
+                account_key=account_key,
+                house_number=next_default.shipping_address_house_number,
+                ward=next_default.shipping_address_ward,
+                city=next_default.shipping_address_city,
+                country=next_default.shipping_address_country,
+            )
+            return _to_view(next_default)
+
+        for addr in remaining:
+            if addr.shipping_address_is_default:
+                return _to_view(addr)
+        return _to_view(remaining[0])

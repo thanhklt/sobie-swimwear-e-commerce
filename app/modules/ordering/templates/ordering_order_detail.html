@@ -1,128 +1,279 @@
 {% extends "ordering_base.html" %}
+{% from "_storefront/order_icons.html" import order_icon %}
 
-{% block ordering_content %}
-<style>
-  .qr-panel {
-    text-align: center;
-    border: 1px dashed var(--sea);
-    background: linear-gradient(180deg, #f4fbfa, #fff);
-  }
-  .qr-img {
-    display: block;
-    margin: .75rem auto 0;
-    max-width: min(280px, 100%);
-    height: auto;
-    background: #fff;
-  }
-  .qr-code {
-    font-family: var(--font-display);
-    font-size: clamp(1.6rem, 4vw, 2.2rem);
-    letter-spacing: 0.06em;
-    margin: .35rem 0 .75rem;
-  }
-  .status-row { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: .85rem; }
-  .history-list li { align-items: flex-start; }
-  .hist-src { font-size: .8em; opacity: .75; }
-</style>
+{% block storefront_head %}
+<link rel="stylesheet" href="/static/css/storefront-shop.css">
+{% endblock %}
 
-<div class="rise">
-  <h1>Đơn {{ order.order_code }}</h1>
-  <p class="page-lead muted">
-    {% if staff_mode %}{{ demo_employee }} · xem NV (có lý do hủy){% else %}{{ demo_customer }}{% endif %}
-  </p>
-</div>
+{% block ordering_shell %}
+{% set steps = [
+  ('PENDING', 'Đã đặt hàng'),
+  ('CONFIRMED', 'Đã xác nhận'),
+  ('AWAITING_PICKUP', 'Chờ lấy hàng'),
+  ('SHIPPING', 'Đang giao hàng'),
+  ('DELIVERED', 'Đã giao hàng')
+] %}
+{% set step_codes = ['PENDING', 'CONFIRMED', 'AWAITING_PICKUP', 'SHIPPING', 'DELIVERED'] %}
+{% if order.status in step_codes %}
+  {% set cur_idx = step_codes.index(order.status) %}
+{% elif order.status == 'CANCELLED' %}
+  {% set cur_idx = -1 %}
+{% else %}
+  {% set cur_idx = 0 %}
+{% endif %}
 
-<div class="layout-2 rise">
-  <div>
-    <section class="panel">
-      <div class="status-row">
-        <span class="tag">Đơn: {{ order.status_label or order.status }}</span>
-        <span class="tag {% if order.payment_status == 'PAID' %}ok{% else %}warn{% endif %}">
-          {{ order.payment_name }} ·
-          {% if order.payment_status == 'PAID' %}Đã thanh toán{% else %}Chưa thanh toán{% endif %}
-        </span>
-      </div>
-      {% if order.payment_name == 'QR' and order.payment_status == 'PAID' and order.status == 'PENDING' %}
-      <p class="muted" style="margin-top:0">
-        Tiền đã khớp. Đơn vẫn chưa xử lý — NV vào trang NV → Xác nhận.
+{% macro badge_class(status) -%}
+{%- if status == 'PENDING' -%}pending
+{%- elif status in ['CONFIRMED', 'AWAITING_PICKUP'] -%}processing
+{%- elif status == 'SHIPPING' -%}shipping
+{%- elif status == 'DELIVERED' -%}delivered
+{%- elif status == 'CANCELLED' -%}cancelled
+{%- else -%}failed
+{%- endif -%}
+{%- endmacro %}
+
+{% macro step_icon(code, done, current) -%}
+{%- if done -%}
+  {{ order_icon('check') }}
+{%- elif code == 'SHIPPING' -%}
+  {{ order_icon('truck') }}
+{%- elif code == 'DELIVERED' or code == 'AWAITING_PICKUP' -%}
+  {{ order_icon('box') }}
+{%- elif code == 'PENDING' -%}
+  {{ order_icon('clock') }}
+{%- elif current -%}
+  {{ order_icon('check') }}
+{%- else -%}
+  {{ order_icon('box') }}
+{%- endif -%}
+{%- endmacro %}
+
+{% set ns = namespace(times={}) %}
+{% for h in order.status_history %}
+  {% if ns.times.update({h.to_status: h.changed_at}) %}{% endif %}
+{% endfor %}
+{% if 'PENDING' not in ns.times %}
+  {% if ns.times.update({'PENDING': order.created_at}) %}{% endif %}
+{% endif %}
+
+<div class="orders-page rise">
+  <nav class="orders-crumb" aria-label="Breadcrumb">
+    <a href="/dev/shopping">Trang chủ</a>
+    <span aria-hidden="true">›</span>
+    <a href="/dev/ordering/orders">Đơn hàng của tôi</a>
+    <span aria-hidden="true">›</span>
+    <span>Chi tiết đơn hàng</span>
+  </nav>
+
+  <div class="order-detail-head">
+    <div>
+      <h1 class="order-detail-head__title">Đơn #{{ order.order_code }}</h1>
+      <p class="muted order-detail-head__meta">
+        Theo dõi đơn hàng của bạn · {{ order.created_at|ict('%d/%m/%Y %H:%M') }}
       </p>
+    </div>
+    <span class="order-badge order-badge--{{ badge_class(order.status) }}">
+      {% if order.status == 'CANCELLED' %}
+      <span class="order-badge__icon">{{ order_icon('x') }}</span>
+      {% elif order.status == 'SHIPPING' %}
+      <span class="order-badge__icon">{{ order_icon('truck') }}</span>
+      {% elif order.status == 'DELIVERED' %}
+      <span class="order-badge__icon">{{ order_icon('check') }}</span>
       {% endif %}
-      <ul class="totals">
-        <li><span class="muted">Khách</span><span>{{ order.customer_name }} · {{ order.customer_phone }}</span></li>
-        <li><span class="muted">Giảm</span><span>{{ "{:,.0f}".format(order.discount_amount) }}đ</span></li>
-        <li><span class="muted">Ship</span><span>{{ "{:,.0f}".format(order.shipping_fee) }}đ</span></li>
-        <li class="grand"><span>Tổng</span><span>{{ "{:,.0f}".format(order.total_price) }}đ</span></li>
-        <li><span class="muted">Tạo</span><span>{{ order.created_at }}</span></li>
-        {% if order.payment_deadline %}
-        <li><span class="muted">Hạn QR</span><span>{{ order.payment_deadline }}</span></li>
-        {% endif %}
-      </ul>
-      {% if order.status_history %}
-      <h2 style="margin:1.1rem 0 .55rem;font-size:1rem">Lịch sử trạng thái</h2>
-      <ul class="totals history-list">
-        {% for h in order.status_history %}
-        <li>
-          <span class="muted">
-            {{ h.event_label or h.status_label or h.to_status }}
-            {% if staff_mode %}
-            <span class="hist-src">({{ h.to_status }} · {{ h.source }})</span>
-            {% endif %}
-            {% if staff_mode and h.note %}<br><em>Lý do: {{ h.note }}</em>{% endif %}
-          </span>
-          <span>{{ h.changed_at }}</span>
-        </li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-    </section>
-
-    {% if order.show_qr %}
-    <section class="panel qr-panel">
-      <h2>Thanh toán QR</h2>
-      {% if order.vietqr_image_url %}
-      <img
-        class="qr-img"
-        src="{{ order.vietqr_image_url }}"
-        alt="VietQR {{ order.transfer_content }}"
-        width="280"
-        height="280"
-      />
-      {% endif %}
-      {% if order.bank_account_no %}
-      <p class="muted" style="margin:.75rem 0 0">
-        TK {{ order.bank_account_no }}
-        {% if order.bank_account_name %}· {{ order.bank_account_name }}{% endif %}
-      </p>
-      {% endif %}
-      <p class="muted" style="margin:.5rem 0 0">Nội dung chuyển khoản</p>
-      <p class="qr-code">{{ order.transfer_content }}</p>
-      <p class="muted" style="margin:0">
-        Hạn {{ order.payment_deadline }} (UTC). Quét QR chỉ để CK — app không tự PAID khi quét.
-        Production: SePay webhook (UC-25). /dev: NV «Đánh dấu PAID» giả webhook.
-      </p>
-    </section>
-    {% endif %}
+      {{ order.status_label or order.status }}
+    </span>
   </div>
 
-  <aside class="panel sticky-side">
-    <h2>Thao tác</h2>
-    <div class="row-actions" style="flex-direction:column;align-items:stretch">
-      {% if not staff_mode and order.status == 'PENDING' %}
-      <form method="post" action="/dev/ordering/orders/{{ order.order_code }}/cancel"
-            onsubmit="return confirm('Hủy đơn này?');">
-        <button type="submit" class="danger" style="width:100%">Hủy đơn (KH)</button>
-      </form>
-      {% endif %}
-      {% if invoice %}
-      <a class="btn" href="/dev/ordering/orders/{{ order.order_code }}/invoice">Xem hóa đơn</a>
-      {% endif %}
-      {% if staff_mode %}
-      <a class="btn secondary" href="/dev/ordering/staff">Về cổng NV</a>
+  <div class="order-timeline-wrap">
+    <h2 class="order-timeline-wrap__title">Tiến trình đơn hàng</h2>
+    <ol class="order-timeline" aria-label="Tiến trình đơn hàng">
+      {% if order.status == 'CANCELLED' %}
+      <li class="is-cancelled">
+        <span class="order-timeline__dot" aria-hidden="true">{{ order_icon('x') }}</span>
+        <span class="order-timeline__label">Đã hủy</span>
+      </li>
       {% else %}
-      <a class="btn secondary" href="/dev/ordering/orders">Danh sách đơn</a>
-      <a class="btn secondary" href="/dev/ordering/staff">Sang cổng NV</a>
+        {% for code, label in steps %}
+        {% set done = loop.index0 < cur_idx %}
+        {% set current = loop.index0 == cur_idx %}
+        <li class="{% if done %}is-done{% elif current %}is-current{% endif %}">
+          <span class="order-timeline__dot" aria-hidden="true">
+            {{ step_icon(code, done, current) }}
+          </span>
+          <span class="order-timeline__label">{{ label }}</span>
+          {% set ts = ns.times.get(code) %}
+          {% if ts and (done or current) %}
+          <span class="order-timeline__time">
+            {{ ts|ict('%H:%M - %d/%m') }}
+          </span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      {% endif %}
+    </ol>
+  </div>
+
+  {% if order.payment_name == 'QR' and order.payment_status == 'PAID' and order.status == 'PENDING' %}
+  <div class="banner ok" style="width:100%;max-width:none;margin:0 0 1rem">
+    Đã nhận thanh toán. Đơn đang chờ nhân viên xác nhận.
+  </div>
+  {% endif %}
+
+  <div class="order-detail-grid">
+    <div>
+      <section class="checkout-panel">
+        <h2>Sản phẩm trong đơn</h2>
+        {% if order.lines %}
+          {% for ln in order.lines %}
+          <article class="order-line">
+            {% if ln.image_url %}
+            <img src="{{ ln.image_url }}" alt="" loading="lazy">
+            {% else %}
+            <div class="order-line__ph" aria-hidden="true"></div>
+            {% endif %}
+            <div>
+              <p class="order-line__name">{{ ln.label }}</p>
+              <div class="muted" style="font-size:.85rem">
+                SL {{ ln.quantity }} · {{ "{:,.0f}".format(ln.unit_price) }}₫
+              </div>
+            </div>
+            <div class="order-line__price">{{ "{:,.0f}".format(ln.line_total) }}₫</div>
+          </article>
+          {% endfor %}
+        {% else %}
+        <p class="muted" style="margin:0">Không có dòng hàng.</p>
+        {% endif %}
+      </section>
+
+      <div class="order-info-grid">
+        <section class="checkout-panel">
+          <h2>Giao hàng</h2>
+          <p style="margin:0 0 .35rem;font-weight:700">
+            {{ order.customer_name }} · {{ order.customer_phone }}
+          </p>
+          <p class="muted" style="margin:0;font-size:.92rem">
+            {{ order.customer_house_number }}, {{ order.customer_ward }},
+            {{ order.customer_city }}, {{ order.customer_country }}
+          </p>
+        </section>
+        <section class="checkout-panel">
+          <h2>Thanh toán</h2>
+          <p style="margin:0 0 .35rem;font-weight:700">{{ order.payment_name }}</p>
+          <p class="muted" style="margin:0;font-size:.92rem">
+            {% if order.payment_status == 'PAID' %}Đã thanh toán{% else %}Chưa thanh toán{% endif %}
+          </p>
+        </section>
+      </div>
+
+      {% if order.show_qr %}
+      <section class="checkout-panel" style="text-align:center">
+        <h2>Thanh toán QR</h2>
+        {% if order.vietqr_image_url %}
+        <img
+          class="qr-img"
+          src="{{ order.vietqr_image_url }}"
+          alt="VietQR {{ order.transfer_content }}"
+          width="280"
+          height="280"
+          style="display:block;margin:.75rem auto 0;max-width:min(280px,100%);height:auto;background:#fff"
+        />
+        {% endif %}
+        {% if order.bank_account_no %}
+        <p class="muted" style="margin:.75rem 0 0">
+          TK {{ order.bank_account_no }}
+          {% if order.bank_account_name %}· {{ order.bank_account_name }}{% endif %}
+        </p>
+        {% endif %}
+        <p class="muted" style="margin:.5rem 0 0">Nội dung chuyển khoản</p>
+        <p style="margin:.35rem 0 .75rem;font:700 clamp(1.5rem,4vw,2.1rem)/1.1 var(--store-display);letter-spacing:.04em">
+          {{ order.transfer_content }}
+        </p>
+        <p class="muted" style="margin:0">
+          Vui lòng chuyển khoản trước {{ order.payment_deadline }}.
+        </p>
+      </section>
+      {% endif %}
+
+      {% if order.status_history %}
+      <section class="checkout-panel">
+        <h2>Lịch sử trạng thái</h2>
+        <ul class="totals history-list">
+          {% for h in order.status_history %}
+          <li>
+            <span class="muted">{{ h.event_label or h.status_label or h.to_status }}</span>
+            <span>{{ h.changed_at|ict('%d/%m/%Y %H:%M') }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
       {% endif %}
     </div>
-  </aside>
+
+    <aside class="checkout-panel sticky-side">
+      <h2>Tổng quan đơn hàng</h2>
+      <ul class="totals">
+        <li><span class="muted">Tạm tính</span><span>{{ "{:,.0f}".format(order.subtotal) }}₫</span></li>
+        <li><span class="muted">Giảm giá</span><span>{{ "{:,.0f}".format(order.discount_amount) }}₫</span></li>
+        <li><span class="muted">Phí vận chuyển</span><span>{{ "{:,.0f}".format(order.shipping_fee) }}₫</span></li>
+        <li class="grand"><span>Tổng cộng</span><span>{{ "{:,.0f}".format(order.total_price) }}₫</span></li>
+      </ul>
+
+      <div class="order-actions" style="flex-direction:column;align-items:stretch">
+        {% if order.status == 'PENDING' %}
+        <button type="button" class="danger" style="width:100%" data-open-cancel-dialog>
+          Hủy đơn
+        </button>
+        <form id="order-cancel-form" method="post"
+              action="/dev/ordering/orders/{{ order.order_code }}/cancel" hidden></form>
+        {% endif %}
+        {% if invoice %}
+        <a class="btn-shop" href="/dev/ordering/orders/{{ order.order_code }}/invoice">Xem hóa đơn</a>
+        {% endif %}
+        <a class="btn secondary" href="/dev/ordering/orders">Quay lại danh sách đơn hàng</a>
+      </div>
+    </aside>
+  </div>
 </div>
+
+{% if order.status == 'PENDING' %}
+<dialog class="order-cancel-dialog" id="order-cancel-dialog" aria-labelledby="order-cancel-title">
+  <form method="dialog" class="order-cancel-card">
+    <h2 id="order-cancel-title">Xác nhận hủy đơn</h2>
+    <p>Bạn chắc muốn hủy đơn <strong>#{{ order.order_code }}</strong>?</p>
+    {% if order.payment_name == 'QR' and order.payment_status == 'PAID' %}
+    <p class="order-cancel-card__note">
+      Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống — vui lòng liên hệ cửa hàng để được hỗ trợ hoàn tiền.
+    </p>
+    {% endif %}
+    <div class="order-cancel-card__actions">
+      <button type="submit" value="cancel" class="order-cancel-card__btn order-cancel-card__btn--ghost">
+        Không
+      </button>
+      <button type="button" class="order-cancel-card__btn order-cancel-card__btn--danger" data-confirm-cancel>
+        Hủy đơn
+      </button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("order-cancel-dialog");
+  var form = document.getElementById("order-cancel-form");
+  var openBtn = document.querySelector("[data-open-cancel-dialog]");
+  var confirmBtn = dialog && dialog.querySelector("[data-confirm-cancel]");
+  if (!dialog || !form || !openBtn || !confirmBtn) return;
+
+  openBtn.addEventListener("click", function () {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  });
+  confirmBtn.addEventListener("click", function () {
+    form.submit();
+  });
+  dialog.addEventListener("click", function (e) {
+    if (e.target === dialog) dialog.close();
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

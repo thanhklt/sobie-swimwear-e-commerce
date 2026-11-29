@@ -100,30 +100,81 @@ async def get_order_by_code(db: AsyncSession, order_code: str) -> Order | None:
     return result.first()
 
 
-# UC-21 — danh sách đơn của khách (phân trang).
+def _orders_for_account_stmt(
+    account_key: UUID,
+    *,
+    status_in: list[str] | None = None,
+    code_prefix: str | None = None,
+    created_after: datetime | None = None,
+):
+    stmt = select(Order).where(Order.order_account_key == account_key)
+    if status_in:
+        stmt = stmt.where(col(Order.order_status).in_(status_in))
+    if code_prefix:
+        stmt = stmt.where(col(Order.order_code).ilike(f"{code_prefix}%"))
+    if created_after is not None:
+        stmt = stmt.where(col(Order.order_created_date) >= created_after)
+    return stmt
+
+
+# UC-21 — danh sách đơn của khách (phân trang + lọc tab/status).
 async def list_orders_for_account(
     db: AsyncSession,
     account_key: UUID,
     *,
     limit: int,
     offset: int,
+    status_in: list[str] | None = None,
+    code_prefix: str | None = None,
+    created_after: datetime | None = None,
 ) -> list[Order]:
-    result = await db.exec(
-        select(Order)
-        .where(Order.order_account_key == account_key)
+    stmt = (
+        _orders_for_account_stmt(
+            account_key,
+            status_in=status_in,
+            code_prefix=code_prefix,
+            created_after=created_after,
+        )
         .order_by(col(Order.order_created_date).desc())
         .offset(offset)
         .limit(limit)
     )
+    result = await db.exec(stmt)
     return list(result.all())
 
 
-# UC-21 — đếm tổng đơn của khách (phân trang).
-async def count_orders_for_account(db: AsyncSession, account_key: UUID) -> int:
-    result = await db.exec(
-        select(func.count()).select_from(Order).where(Order.order_account_key == account_key)
+# UC-21 — đếm tổng đơn của khách (phân trang + lọc).
+async def count_orders_for_account(
+    db: AsyncSession,
+    account_key: UUID,
+    *,
+    status_in: list[str] | None = None,
+    code_prefix: str | None = None,
+    created_after: datetime | None = None,
+) -> int:
+    stmt = select(func.count()).select_from(Order).where(
+        Order.order_account_key == account_key
     )
+    if status_in:
+        stmt = stmt.where(col(Order.order_status).in_(status_in))
+    if code_prefix:
+        stmt = stmt.where(col(Order.order_code).ilike(f"{code_prefix}%"))
+    if created_after is not None:
+        stmt = stmt.where(col(Order.order_created_date) >= created_after)
+    result = await db.exec(stmt)
     return int(result.one())
+
+
+# UC-21 UI — đếm đơn theo từng order_status (tab counts).
+async def count_orders_grouped_by_status(
+    db: AsyncSession, account_key: UUID
+) -> dict[str, int]:
+    result = await db.exec(
+        select(Order.order_status, func.count())
+        .where(Order.order_account_key == account_key)
+        .group_by(Order.order_status)
+    )
+    return {str(status): int(count) for status, count in result.all()}
 
 
 # UC-23+ (NV) — danh sách đơn theo bộ lọc trạng thái (portal).

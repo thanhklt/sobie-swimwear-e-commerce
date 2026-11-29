@@ -15,5 +15,6 @@ sequenceDiagram
   R->>Id: add_shipping_address
   Id->>DB: insert shipping_address (+ mirror nếu địa chỉ đầu)
   Id-->>R: ShippingAddressView
-  R-->>U: 303 → /checkout?selected={key}
+  R-->>U: 303 → /checkout?selected={key} (không flash ok)
 ```
+

@@ -69,7 +69,8 @@ Then: C vẫn nằm trong danh sách
 
 ## Notes
 - Module identity sở hữu bảng; ordering chỉ gọi service công khai / snapshot vào order.
-- Sửa / xóa địa chỉ: chưa bắt buộc GĐ1 `[GD]` — có thể bổ sung sau; tối thiểu GĐ1: list, thêm, đặt mặc định.
+- Xóa / sửa địa chỉ: đã bổ sung theo yêu cầu UI checkout (popup Thay đổi — icon bút / thùng rác).
+- Form thêm: số nhà/đường nhập tay; tỉnh/thành và phường/xã chọn dropdown (chọn thành trước → lọc phường). Danh mục địa giới `[GD]` rút gọn trong `identity.vn_locations` (TP.HCM theo tên phường sau sắp xếp ĐVHC 01/07/2025 — ví dụ Diên Hồng, Bảy Hiền; không dùng Phường số).
 
 ### Quyết định đã chốt
 - Sổ nhiều địa chỉ vào Giai đoạn 1 (27/11/2026); bỏ khỏi Out of Scope BR.

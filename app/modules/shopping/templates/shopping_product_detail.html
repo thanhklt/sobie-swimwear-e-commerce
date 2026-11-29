@@ -1,0 +1,199 @@
+{% extends "shopping_base.html" %}
+{% from "_storefront/icons.html" import icon %}
+
+{% block storefront_head %}
+<link rel="stylesheet" href="/static/css/storefront-shop.css">
+{% endblock %}
+
+{% block shopping_shell %}
+<div class="pdp rise">
+  <div class="pdp-gallery">
+    <div class="pdp-gallery__main" id="pdp-main">
+      {% if product.image_url %}
+      <img src="{{ product.image_url }}" alt="{{ product.name }}" id="pdp-main-img">
+      {% elif product.gallery %}
+      <img src="{{ product.gallery[0] }}" alt="{{ product.name }}" id="pdp-main-img">
+      {% else %}
+      <div style="width:100%;height:100%;background:#eeebe4" aria-hidden="true"></div>
+      {% endif %}
+    </div>
+    {% if product.gallery|length > 1 %}
+    <div class="pdp-gallery__thumbs" role="list">
+      {% for url in product.gallery %}
+      <button type="button" class="{% if product.image_url == url or (not product.image_url and loop.first) %}is-active{% endif %}" data-pdp-thumb="{{ url }}" aria-label="Ảnh {{ loop.index }}">
+        <img src="{{ url }}" alt="" loading="lazy">
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="pdp-info">
+    <div class="pdp-info__top">
+      <h1>{{ product.name }}</h1>
+      <form method="post" id="pdp-wish-form"
+            action="{% if in_wishlist %}/dev/shopping/wishlist/remove{% else %}/dev/shopping/wishlist/add{% endif %}">
+        <input type="hidden" name="product_key" value="{{ product.product_key }}">
+        <input type="hidden" name="redirect_to" value="/dev/shopping/products/{{ product.product_key }}">
+        <button type="submit" class="pdp-wish {% if in_wishlist %}is-on{% endif %}"
+                aria-label="{% if in_wishlist %}Bỏ yêu thích{% else %}Thêm yêu thích{% endif %}">
+          {{ icon("heart") }}
+        </button>
+      </form>
+    </div>
+
+    <p class="pdp-price" id="pdp-price">{{ "{:,.0f}".format(product.min_price) }}₫</p>
+    {% if product.in_stock %}
+    <p class="pdp-stock">Còn hàng</p>
+    {% else %}
+    <p class="pdp-stock is-out">Hết hàng</p>
+    {% endif %}
+
+    <form method="post" action="/dev/shopping/cart/add" id="pdp-cart-form">
+      <input type="hidden" name="redirect_to" value="/dev/shopping/products/{{ product.product_key }}">
+
+      <div class="pdp-field">
+        <span class="pdp-field__label">Size</span>
+        <div class="pdp-sizes" role="radiogroup" aria-label="Chọn size">
+          {% set ns = namespace(picked=false) %}
+          {% for v in product.variants %}
+          <label>
+            <input type="radio" name="variant_key" value="{{ v.variant_key }}"
+                   data-price="{{ v.price }}"
+                   data-image="{{ v.image_url or '' }}"
+                   data-color="{{ v.color_name }}"
+                   {% if not v.sellable %}disabled{% endif %}
+                   {% if v.sellable and not ns.picked %}{% set ns.picked = true %}checked{% elif not product.in_stock and loop.first %}checked{% endif %}
+                   required>
+            <span>{% if show_color %}{{ v.color_name }} / {% endif %}{{ v.size_name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="pdp-field">
+        <span class="pdp-field__label">Số lượng</span>
+        <div class="pdp-qty">
+          <button type="button" data-qty="-1" aria-label="Giảm">−</button>
+          <input type="number" name="quantity" id="pdp-qty" value="1" min="1" max="99" required>
+          <button type="button" data-qty="1" aria-label="Tăng">+</button>
+        </div>
+      </div>
+
+      <div class="pdp-actions">
+        <button type="submit" class="btn-shop" {% if not product.in_stock %}disabled{% endif %}>
+          Thêm vào giỏ
+        </button>
+        <button type="submit" name="go_checkout" value="1" class="btn-shop btn-shop--navy"
+                {% if not product.in_stock %}disabled{% endif %}>
+          Thanh toán
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  var thumbs = document.querySelectorAll("[data-pdp-thumb]");
+  var main = document.getElementById("pdp-main-img");
+  thumbs.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (!main) return;
+      main.src = btn.getAttribute("data-pdp-thumb");
+      thumbs.forEach(function (b) { b.classList.remove("is-active"); });
+      btn.classList.add("is-active");
+    });
+  });
+
+  var qtyInput = document.getElementById("pdp-qty");
+  document.querySelectorAll("[data-qty]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var delta = parseInt(btn.getAttribute("data-qty"), 10);
+      var next = Math.max(1, Math.min(99, (parseInt(qtyInput.value, 10) || 1) + delta));
+      qtyInput.value = next;
+    });
+  });
+
+  var priceEl = document.getElementById("pdp-price");
+
+  function applyVariant(radio) {
+    if (!radio) return;
+    if (priceEl) {
+      var p = Number(radio.getAttribute("data-price") || 0);
+      priceEl.textContent = p.toLocaleString("vi-VN") + "₫";
+    }
+    var imgUrl = radio.getAttribute("data-image") || "";
+    if (main && imgUrl) {
+      main.src = imgUrl;
+      thumbs.forEach(function (b) {
+        b.classList.toggle("is-active", b.getAttribute("data-pdp-thumb") === imgUrl);
+      });
+    }
+  }
+
+  document.querySelectorAll('input[name="variant_key"]').forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      if (!radio.checked) return;
+      applyVariant(radio);
+    });
+  });
+  applyVariant(document.querySelector('input[name="variant_key"]:checked'));
+
+  var cartForm = document.getElementById("pdp-cart-form");
+  if (cartForm) {
+    cartForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var fd = new FormData(cartForm);
+      // Cả "Thêm vào giỏ" và "Thanh toán" đều add AJAX → mở sidebar, không reload
+      fd.delete("go_checkout");
+      var btns = cartForm.querySelectorAll("button[type='submit']");
+      btns.forEach(function (b) { b.disabled = true; });
+      fetch(cartForm.action, { method: "POST", body: fd, redirect: "manual" })
+        .then(function (res) {
+          if (res.type === "opaqueredirect" || res.status === 0 || (res.status >= 200 && res.status < 400)) {
+            if (window.SobieMiniCart) window.SobieMiniCart.open();
+            else if (window.SobieBadges && window.SobieBadges.refresh) window.SobieBadges.refresh();
+            return;
+          }
+          throw new Error("add failed");
+        })
+        .catch(function () { cartForm.submit(); })
+        .finally(function () {
+          btns.forEach(function (b) { b.disabled = false; });
+        });
+    });
+  }
+
+  var wishForm = document.getElementById("pdp-wish-form");
+  if (wishForm) {
+    wishForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = wishForm.querySelector(".pdp-wish");
+      var adding = wishForm.action.indexOf("/wishlist/add") !== -1;
+      var fd = new FormData(wishForm);
+      fetch(wishForm.action, { method: "POST", body: fd, redirect: "manual" })
+        .then(function () {
+          if (adding) {
+            wishForm.action = "/dev/shopping/wishlist/remove";
+            if (btn) {
+              btn.classList.add("is-on");
+              btn.setAttribute("aria-label", "Bỏ yêu thích");
+            }
+          } else {
+            wishForm.action = "/dev/shopping/wishlist/add";
+            if (btn) {
+              btn.classList.remove("is-on");
+              btn.setAttribute("aria-label", "Thêm yêu thích");
+            }
+          }
+          if (window.SobieBadges && window.SobieBadges.refresh) {
+            window.SobieBadges.refresh();
+          }
+        })
+        .catch(function () { wishForm.submit(); });
+    });
+  }
+})();
+</script>
+{% endblock %}

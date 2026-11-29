@@ -11,7 +11,8 @@ Phạm vi:
 
 Service công khai (cho ordering / shopping):
 - list_shipping_addresses / get_default_shipping_address / add_shipping_address /
-  set_default_shipping_address / get_shipping_address
+  update_shipping_address / set_default_shipping_address / delete_shipping_address /
+  get_shipping_address
 - authenticate_session
 
 Phụ thuộc module khác (chỉ qua service công khai):

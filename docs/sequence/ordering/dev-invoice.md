@@ -12,5 +12,6 @@ sequenceDiagram
   R->>S: get_invoice_for_customer
   S->>Repo: order + invoice
   Repo->>DB: ordering.invoice
-  R-->>U: HTML snapshot
+  R-->>U: HTML hóa đơn điện tử (snapshot + trạng thái đơn)
 ```
+

@@ -41,7 +41,7 @@ async def test_uc41_ac2_second_address_not_default(
             name="Nhà 2",
             phone="0900000003",
             house_number="10 Nguyễn Huệ",
-            ward="Phường Bến Nghé",
+            ward="Phường Sài Gòn",
             city="TP. Hồ Chí Minh",
             country="Việt Nam",
         ),
@@ -68,7 +68,7 @@ async def test_uc41_ac3_set_default_switches(
             name="Công ty",
             phone="0900000003",
             house_number="1 Lê Lợi",
-            ward="Phường Bến Thành",
+            ward="Phường Diên Hồng",
             city="TP. Hồ Chí Minh",
             country="Việt Nam",
         ),
@@ -121,3 +121,105 @@ async def test_uc41_set_default_unknown_address(
         await service.set_default_shipping_address(
             db, account_key=demo.account_key, address_key=uuid4()
         )
+
+
+@pytest.mark.asyncio
+async def test_uc41_delete_non_default_keeps_default(
+    db: AsyncSession, demo: DemoIds, reset_addresses: None
+) -> None:
+    """UC-41: xóa địa chỉ không mặc định → mặc định còn lại."""
+    first = await service.get_default_shipping_address(db, demo.account_key)
+    assert first is not None
+    second = await service.add_shipping_address(
+        db,
+        account_key=demo.account_key,
+        data=ShippingAddressCreate(
+            name="Nhà 2",
+            phone="0900000003",
+            house_number="10 Nguyễn Huệ",
+            ward="Phường Bảy Hiền",
+            city="TP. Hồ Chí Minh",
+            country="Việt Nam",
+        ),
+    )
+    kept = await service.delete_shipping_address(
+        db, account_key=demo.account_key, address_key=second.shipping_address_key
+    )
+    assert kept is not None
+    assert kept.shipping_address_key == first.shipping_address_key
+    assert kept.is_default is True
+    addrs = await service.list_shipping_addresses(db, demo.account_key)
+    assert len(addrs) == 1
+
+
+@pytest.mark.asyncio
+async def test_uc41_delete_default_promotes_remaining(
+    db: AsyncSession, demo: DemoIds, reset_addresses: None
+) -> None:
+    """UC-41: xóa mặc định → địa chỉ còn lại trở thành mặc định."""
+    first = await service.get_default_shipping_address(db, demo.account_key)
+    assert first is not None
+    second = await service.add_shipping_address(
+        db,
+        account_key=demo.account_key,
+        data=ShippingAddressCreate(
+            name="Công ty",
+            phone="0900000003",
+            house_number="1 Lê Lợi",
+            ward="Phường Diên Hồng",
+            city="TP. Hồ Chí Minh",
+            country="Việt Nam",
+        ),
+    )
+    promoted = await service.delete_shipping_address(
+        db, account_key=demo.account_key, address_key=first.shipping_address_key
+    )
+    assert promoted is not None
+    assert promoted.shipping_address_key == second.shipping_address_key
+    assert promoted.is_default is True
+
+
+@pytest.mark.asyncio
+async def test_uc41_reject_invalid_city_ward(
+    db: AsyncSession, demo: DemoIds, reset_addresses: None
+) -> None:
+    """UC-41: phường không thuộc tỉnh/thành đã chọn → từ chối."""
+    with pytest.raises(InvalidShippingAddressError):
+        await service.add_shipping_address(
+            db,
+            account_key=demo.account_key,
+            data=ShippingAddressCreate(
+                name="A",
+                phone="0900000009",
+                house_number="1",
+                ward="Phường Diên Hồng",
+                city="Hà Nội",
+                country="Việt Nam",
+            ),
+        )
+
+
+@pytest.mark.asyncio
+async def test_uc41_update_address_fields(
+    db: AsyncSession, demo: DemoIds, reset_addresses: None
+) -> None:
+    """UC-41: sửa địa chỉ cập nhật các trường và giữ mặc định."""
+    first = await service.get_default_shipping_address(db, demo.account_key)
+    assert first is not None
+    updated = await service.update_shipping_address(
+        db,
+        account_key=demo.account_key,
+        address_key=first.shipping_address_key,
+        data=ShippingAddressCreate(
+            name="Người nhận mới",
+            phone="0911222333",
+            house_number="99 Hai Bà Trưng",
+            ward="Phường Bảy Hiền",
+            city="TP. Hồ Chí Minh",
+            country="Việt Nam",
+        ),
+    )
+    assert updated.shipping_address_key == first.shipping_address_key
+    assert updated.name == "Người nhận mới"
+    assert updated.ward == "Phường Bảy Hiền"
+    assert updated.is_default is True

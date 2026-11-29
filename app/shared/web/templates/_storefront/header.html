@@ -1,0 +1,43 @@
+{% from "_storefront/icons.html" import icon %}
+
+<header class="store-header" role="banner">
+  <div class="store-contact">
+    <div class="store-wrap store-contact__links">
+      <a href="tel:{{ store.hotline }}">Hotline {{ store.hotline }}</a>
+      <a href="{{ store.zalo_url }}">Zalo</a>
+    </div>
+  </div>
+  <div class="store-wrap store-header__row">
+    <a class="store-logo" href="/dev/shopping" aria-label="Sobie – Trang chủ">SOBIE</a>
+    <nav class="store-nav" aria-label="Điều hướng chính">
+      <a href="/dev/shopping"{% if nav_active == "home" %} aria-current="page"{% endif %}>Trang chủ</a>
+      <a href="/dev/shopping/products"{% if nav_active == "products" %} aria-current="page"{% endif %}>Sản phẩm</a>
+      <a href="/dev/ordering/orders"{% if nav_active == "orders" %} aria-current="page"{% endif %}>Đơn hàng</a>
+      <a href="#">Giới thiệu</a>
+    </nav>
+    <form class="store-search" method="get" action="/search" role="search">
+      <button type="submit" aria-label="Tìm kiếm">{{ icon("search") }}</button>
+      <input type="search" name="q" placeholder="Tìm sản phẩm" aria-label="Tìm sản phẩm">
+    </form>
+    <div class="store-header__actions">
+      <details class="store-account">
+        <summary class="store-icon-link" aria-label="Tài khoản">{{ icon("user") }}</summary>
+        <div class="store-account__panel">
+          <a href="/dev/ordering/orders">Đơn của tôi</a>
+        </div>
+      </details>
+      <button type="button" class="store-icon-btn" data-open-mini-wishlist aria-label="Yêu thích">
+        <span class="store-icon-link store-icon-badge-wrap{% if nav_active == "wishlist" %} is-active{% endif %}">
+          {{ icon("heart") }}
+          <span class="store-count-badge" id="badge-wishlist" data-count="0" hidden></span>
+        </span>
+      </button>
+      <button type="button" class="store-icon-btn store-bag-btn" data-open-mini-cart aria-label="Giỏ hàng">
+        <span class="store-icon-link store-icon-badge-wrap{% if nav_active == "cart" %} is-active{% endif %}">
+          {{ icon("bag") }}
+          <span class="store-count-badge" id="badge-cart" data-count="0" hidden></span>
+        </span>
+      </button>
+    </div>
+  </div>
+</header>

@@ -26,7 +26,9 @@ async def test_uc21_ac1_list_customer_orders(
         inventory=inv,
         pricing=pricing,
     )
-    views, total = await service.list_customer_orders(db, demo.customer_key)
+    views, total, _tab_counts = await service.list_customer_orders(
+        db, demo.customer_key
+    )
     assert total >= 1
     assert any(v.order_code == order.order_code for v in views)
 

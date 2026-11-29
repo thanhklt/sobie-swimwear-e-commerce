@@ -14,15 +14,15 @@ sequenceDiagram
   U->>R: GET /dev/ordering/orders/{code}
   R->>A: get_account_key_by_email
   R->>S: get_customer_order
-  S->>Repo: load order + list_status_history
+  S->>Repo: load order + list_status_history + order_detail
   Repo->>DB: ordering.*
-  S->>S: to_order_view (VietQR + status_history, note=None)
+  S->>S: to_order_view (lines + VietQR + status_history, note=None)
   S-->>R: OrderView
-  R-->>U: HTML — Tạo + timeline trạng thái (không lý do hủy) + QR nếu còn
+  R-->>U: HTML — timeline ngang + dòng SP + tổng + giao/TT + QR nếu còn
 ```
 
 Ghi chú:
 
-- Timeline dưới thời gian tạo; mỗi lần NV/hệ thống đổi status → thêm mốc `changed_at`.
+- Timeline ngang theo `order_status`; lịch sử chi tiết vẫn liệt kê bên dưới.
 - KH không thấy `order_status_history_note`; NV xem qua `get_staff_order`.
 - Quét VietQR không gọi app. PAID qua SePay (UC-25) /dev giả webhook.

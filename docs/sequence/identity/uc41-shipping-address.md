@@ -52,3 +52,44 @@ sequenceDiagram
   Note over S,DB: 1 transaction
   S-->>C: ShippingAddressView (B)
 ```
+
+## update
+
+```mermaid
+sequenceDiagram
+  participant C as Caller
+  participant S as identity.service
+  participant R as identity.repository
+  participant DB as PostgreSQL
+
+  C->>S: update_shipping_address(key, data)
+  S->>S: validate fields + city/ward
+  S->>R: get address
+  S->>R: update fields
+  alt đang mặc định
+    S->>R: sync account mirror
+  end
+  Note over S,DB: 1 transaction
+  S-->>C: ShippingAddressView
+```
+
+## delete
+
+```mermaid
+sequenceDiagram
+  participant C as Caller
+  participant S as identity.service
+  participant R as identity.repository
+  participant DB as PostgreSQL
+
+  C->>S: delete_shipping_address(key)
+  S->>R: get address
+  S->>R: delete row
+  alt còn địa chỉ + vừa xóa mặc định
+    S->>R: set remaining default + sync mirror
+  else hết địa chỉ
+    S->>R: clear account mirror
+  end
+  Note over S,DB: 1 transaction
+  S-->>C: ShippingAddressView | None
+```

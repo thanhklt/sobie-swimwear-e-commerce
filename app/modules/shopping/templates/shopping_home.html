@@ -4,10 +4,11 @@
 <style>
   .hero {
     position: relative;
-    min-height: min(86vh, 720px);
-    width: 100%;
+    min-height: clamp(340px, 42vw, 620px);
     overflow: hidden;
     isolation: isolate;
+    background: var(--store-navy);
+    color: #fff;
   }
   .hero-media, .hero-fallback {
     position: absolute;
@@ -16,90 +17,109 @@
     height: 100%;
     object-fit: cover;
   }
-  .hero-media { animation: drift 14s ease-in-out infinite alternate; }
   .hero-fallback {
-    background: linear-gradient(140deg, #0a4c54, #116a74 45%, #2f97a0);
+    background: linear-gradient(140deg, #0c1f2d, #16384a 45%, #1f4d5c);
   }
   .hero-shade {
     position: absolute;
     inset: 0;
-    background:
-      linear-gradient(105deg, rgba(8, 30, 38, 0.78) 0%, rgba(8, 30, 38, 0.42) 42%, rgba(8, 30, 38, 0.16) 100%);
+    background: linear-gradient(90deg, #091b29ef 0%, #091b2994 42%, #091b291e 72%);
   }
   .hero-copy {
     position: relative;
     z-index: 1;
-    max-width: 1120px;
+    width: min(1200px, calc(100% - 40px));
     margin: 0 auto;
-    padding: clamp(3rem, 10vh, 6.5rem) 1.25rem;
-    color: #f4fbfa;
-    animation: rise .7s ease both;
+    padding: clamp(2.5rem, 8vh, 5rem) 0;
   }
   .hero-brand {
-    font-family: var(--font-display);
-    font-size: clamp(3.2rem, 9vw, 5.4rem);
-    margin: 0 0 .4rem;
-    letter-spacing: 0.04em;
-    line-height: .95;
+    margin: 0 0 .35rem;
+    font: 800 clamp(2.8rem, 7vw, 4.5rem)/.92 var(--store-display);
+    letter-spacing: -.03em;
   }
   .hero-line {
-    font-family: var(--font-display);
-    font-style: italic;
-    font-size: clamp(1.35rem, 3vw, 1.9rem);
-    font-weight: 400;
-    margin: 0 0 .7rem;
-    max-width: 18ch;
+    margin: 0 0 .85rem;
+    max-width: 12ch;
+    font: italic 800 clamp(2.2rem, 5.5vw, 4rem)/.92 var(--store-display);
+    letter-spacing: -.015em;
   }
   .hero-sub {
-    margin: 0 0 1.5rem;
-    max-width: 28rem;
-    line-height: 1.55;
+    margin: 0 0 1.4rem;
+    max-width: 32rem;
+    font-size: clamp(.95rem, 1.4vw, 1.15rem);
+    line-height: 1.45;
     opacity: .92;
   }
   .hero-cta { display: flex; gap: .7rem; flex-wrap: wrap; }
-  .hero-cta .btn {
-    min-width: 9rem;
-    padding: .78rem 1.15rem;
-    border-radius: 12px;
-  }
   .hero-cta .btn.ghost {
     background: transparent;
     color: #fff;
     border: 1px solid rgba(255,255,255,.55);
   }
   .hero-cta .btn.ghost:hover { background: rgba(255,255,255,.1); }
-  .below {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 1.25rem 1.25rem 2.5rem;
+  .home-benefits {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-height: 64px;
+    margin: 0;
+    padding: 12px max(20px, calc((100% - 1200px) / 2));
+    background: var(--store-lime);
+    list-style: none;
+    font: 700 clamp(.95rem, 1.5vw, 1.2rem)/1.15 var(--store-display);
   }
-  .below p { margin: 0; color: var(--muted); }
-  @keyframes drift {
-    from { transform: scale(1.03); }
-    to { transform: scale(1.08) translate(-1.2%, -0.8%); }
+  .home-benefits li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    padding-inline: .5rem;
+  }
+  .home-benefits li + li { border-left: 1px solid #839627; }
+  .below {
+    width: min(1200px, calc(100% - 40px));
+    margin: 0 auto;
+    padding: 1.75rem 0 2.75rem;
+  }
+  .below-actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1rem; }
+  @media (max-width: 639px) {
+    .home-benefits li { flex-direction: column; text-align: center; }
   }
 </style>
 
 <section class="hero" aria-label="Sobie">
   {% if hero and hero.image_url %}
-  <img class="hero-media" src="{{ hero.image_url }}" alt="{{ hero.name }}">
+  <img class="hero-media" src="{{ hero.image_url }}" alt="{{ hero.name }}" fetchpriority="high">
   {% else %}
   <div class="hero-fallback" aria-hidden="true"></div>
   {% endif %}
   <div class="hero-shade" aria-hidden="true"></div>
   <div class="hero-copy">
     <p class="hero-brand">SOBIE</p>
-    <h1 class="hero-line">Giỏ hàng &amp; wishlist, sẵn sàng thử</h1>
+    <h1 class="hero-line">Bơi theo cách của bạn.</h1>
     <p class="hero-sub">
-      {{ demo_email }} · UC-18 / UC-38 trên dữ liệu seed. Không login thật — adapter tạm.
+      Đồ bơi cho hiệu suất, phong cách và sự tự tin trong mọi chuyển động.
     </p>
     <div class="hero-cta">
-      <a class="btn" href="/dev/shopping/cart">Vào giỏ hàng</a>
-      <a class="btn ghost" href="/dev/shopping/wishlist">Mở wishlist</a>
+      <a class="btn" href="/dev/shopping/products">Khám phá sản phẩm</a>
+      <a class="btn ghost" href="/dev/shopping/products">Xem bộ sưu tập</a>
     </div>
   </div>
 </section>
+
+<ul class="home-benefits" aria-label="Giao hàng, thanh toán và tư vấn">
+  <li>Giao hàng {{ store.shipping_fee | vnd }}</li>
+  <li>Thanh toán COD / QR</li>
+  <li><a href="{{ store.zalo_url }}">Tư vấn Zalo</a></li>
+</ul>
+
 <div class="below">
-  <p>Ảnh / giá / tồn từ catalog &amp; inventory seed. Khi service công khai sẵn, chỉ đổi adapter.</p>
+  <h2 style="margin:0 0 .4rem;font:800 2rem/1 var(--store-display);text-transform:uppercase">Mua sắm nhanh</h2>
+  <p class="muted" style="margin:0">Giỏ hàng, yêu thích và đặt hàng COD hoặc chuyển khoản QR.</p>
+  <div class="below-actions">
+    <a class="btn" href="/dev/shopping/products">Sản phẩm</a>
+    <a class="btn secondary" href="/dev/shopping/products?wishlist=open">Yêu thích</a>
+    <a class="btn secondary" href="/dev/ordering/checkout">Đặt hàng</a>
+    <a class="btn secondary" href="/dev/ordering/orders">Đơn của tôi</a>
+  </div>
 </div>
 {% endblock %}

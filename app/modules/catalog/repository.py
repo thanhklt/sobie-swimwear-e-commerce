@@ -38,11 +38,13 @@ def _product_cards_query(condition: str):
     """)
 
 
-_ACCESSORY_CARDS = _product_cards_query("""
+_ACCESSORY_FILTER = """
     p.product_category_key = (
         SELECT category_key FROM catalog.category WHERE category_name = 'Phụ kiện'
-    ) AND p.product_name ILIKE ANY(:name_patterns)
-""")
+    )
+"""
+_ALL_ACCESSORY_CARDS = _product_cards_query(_ACCESSORY_FILTER)
+_ACCESSORY_CARDS = _product_cards_query(_ACCESSORY_FILTER + " AND p.product_name ILIKE ANY(:name_patterns)")
 _GROUP_PRODUCT_CARDS = {
     "danh-muc": _product_cards_query("p.product_category_key = :group_key"),
     "bo-suu-tap": _product_cards_query("""
@@ -75,6 +77,16 @@ async def find_product(db, product_id: str):
     return rows.one_or_none()
 
 
+async def find_product_key(db, product_id: str, *, include_inactive: bool):
+    rows = await db.execute(text("""
+        SELECT product_key
+        FROM catalog.product
+        WHERE product_id = :product_id AND (product_status = 'ACTIVE' OR :include_inactive)
+        FOR SHARE
+    """), {"product_id": product_id, "include_inactive": include_inactive})
+    return rows.scalar_one_or_none()
+
+
 async def find_product_images(db, product_key):
     rows = await db.execute(text("""
         SELECT gallery_url
@@ -92,7 +104,7 @@ async def find_product_variants(db, product_key):
         FROM catalog.variant v
         JOIN catalog.size s ON s.size_key = v.variant_size_key
         WHERE v.variant_product_key = :product_key
-        ORDER BY CASE s.size_name
+        ORDER BY CASE split_part(s.size_name, ' ', 1)
             WHEN 'XXS' THEN 1 WHEN 'XS' THEN 2 WHEN 'S' THEN 3
             WHEN 'M' THEN 4 WHEN 'L' THEN 5 WHEN 'XL' THEN 6
             WHEN '2XL' THEN 7 WHEN 'XXL' THEN 7 WHEN '3XL' THEN 8
@@ -114,6 +126,11 @@ async def list_accessories(db):
 
 async def list_accessories_by_group(db, name_patterns: tuple[str, ...]):
     rows = await db.execute(_ACCESSORY_CARDS, {"name_patterns": list(name_patterns)})
+    return rows.all()
+
+
+async def list_accessory_cards(db):
+    rows = await db.execute(_ALL_ACCESSORY_CARDS)
     return rows.all()
 
 

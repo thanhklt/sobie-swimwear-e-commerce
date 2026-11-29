@@ -16,12 +16,12 @@ from ._web import (
     _BROWSER_COOKIE,
     _ORIGIN_FORM_HEADERS,
     _browser_cookie,
-    _checkout_requested,
     _home,
     _redirect,
+    _requested_return_url,
     _set_browser_cookie,
     _set_session_cookie,
-    _storefront_destination,
+    _valid_storefront_return_url,
     GoogleServiceDep,
     RegistrationServiceDep,
 )
@@ -38,7 +38,9 @@ def _render_registration(
     elif result.stage == "registered":
         response = _redirect(request.url_for("storefront_login").path)
     elif result.stage == "signed_in":
-        response = _redirect(_storefront_destination(request, result.checkout))
+        return_url = _valid_storefront_return_url(request, result.return_url)
+        default_route = "checkout" if result.checkout else "root"
+        response = _redirect(return_url or request.url_for(default_route).path)
         _set_session_cookie(response, SessionPortal.STOREFRONT, result.session_token)
         response.delete_cookie(_BROWSER_COOKIE, secure=True, httponly=True, samesite="lax")
         return response
@@ -144,14 +146,14 @@ async def create_registration_password(
 
 
 @router.get("/register/google", response_class=HTMLResponse)
-# UC-01 1b.1; UC-02 1a, 1c — Khởi tạo luồng Google và giữ đích checkout nếu có.
+# UC-01 1b.1; UC-02 1a, 1c, 1e — Khởi tạo luồng Google và giữ đích quay lại hợp lệ.
 async def start_google_registration(request: Request, google: GoogleServiceDep, login: str = "") -> Response:
-    checkout = login == "1" and _checkout_requested(request)
-    if checkout and request.state.auth_session is not None:
-        return _redirect(_storefront_destination(request, checkout))
+    return_url = _requested_return_url(request) if login == "1" else None
+    if return_url and request.state.auth_session is not None:
+        return _redirect(return_url)
     return await _run_registration(
         request, _browser_cookie(request),
-        lambda browser: google.begin_google_registration(browser, checkout=checkout),
+        lambda browser: google.begin_google_registration(browser, return_url=return_url),
         create_browser=True,
     )
 

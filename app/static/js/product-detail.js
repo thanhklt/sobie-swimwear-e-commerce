@@ -21,71 +21,49 @@ let busy = false;
 const profiles = [
   { match: /^Chân vịt/i, label: "Chân vịt", kind: "fins",
     lead: "Chân vịt silicone ngắn dành cho tập luyện bơi.",
-    story: "Dáng ôm vừa chân hỗ trợ lực đẩy khi đạp chân.",
-    highlight: "Chọn size ôm vừa để hạn chế tuột khi quẫy.",
     material: "Silicone.",
     wash: "Xả bằng nước ngọt ngay sau khi dùng để loại bỏ clo, muối và cát.",
     care: "Tránh vật sắc nhọn như móng tay, kẹp tóc và đồ trang sức." },
   { match: /^Kính bơi/i, label: "Kính bơi", kind: "goggles", showSizeGuide: false,
     lead: "Kính dùng cho các buổi bơi và tập luyện dưới nước.",
-    story: "Đặt kính vừa quanh mắt rồi chỉnh dây đeo cho thoải mái.",
-    highlight: "Tên mẫu cho biết phiên bản và nhóm người dùng nếu có.",
     wash: "Xả kính nhẹ nhàng bằng nước sạch sau khi bơi.",
     care: "Tránh chạm hoặc chà mặt trong tròng kính. Để kính khô tự nhiên trước khi cất." },
   { match: /^Nón bơi/i, label: "Nón bơi", kind: "head",
     lead: "Nón silicone giúp giữ tóc gọn khi bơi.",
-    story: "Chọn mẫu theo dáng đầu và lượng tóc cần gom bên trong nón.",
-    highlight: "Các mẫu dành cho tóc dài hoặc trẻ em được ghi rõ trong tên sản phẩm.",
     material: "Silicone.",
     wash: "Xả nón bằng nước sạch, mát sau khi dùng.",
     care: "Để nón khô tự nhiên. Dùng đầu ngón tay khi đội và tháo nón để tránh móng tay làm rách silicone." },
   { match: /^Nón chống nắng/i, label: "Nón chống nắng", kind: "head", showSizeGuide: false,
     lead: "Nón vành che nắng khi đi biển hoặc tham gia hoạt động ngoài trời.",
-    story: "Chọn mẫu người lớn hoặc trẻ em theo tên sản phẩm.",
-    highlight: "Có thể đối chiếu vòng đầu với khoảng số đo nếu size ghi theo cm.",
     wash: "Vệ sinh theo nhãn chăm sóc của từng mẫu, sau đó phơi thoáng.",
     care: "Giữ đúng dáng vành và để nón khô trước khi cất." },
   { match: /^Giày đi biển/i, label: "Giày đi biển", kind: "shoes",
     lead: "Giày SOBIE Ocean dùng khi đi biển và tham gia hoạt động dưới nước.",
-    story: "Thân giày thoát nước và đế có thể cuộn gọn khi mang theo.",
-    highlight: "Chọn theo cỡ EU của mẫu. Thử giày nếu phân vân giữa hai cỡ.",
     wash: "Rửa giày bằng nước ngọt sau khi đi biển để loại bỏ cát, muối và clo.",
     care: "Để giày khô hoàn toàn ở nơi thoáng trước khi cuộn hoặc cất." },
   { match: /^SET Mặt nạ lặn biển/i, label: "Mặt nạ & ống thở", kind: "mask", showSizeGuide: false,
     lead: "Bộ phụ kiện gồm mặt nạ lặn biển và ống thở.",
-    story: "Mỗi mẫu trong danh mục là một phiên bản màu của bộ sản phẩm.",
-    highlight: "Thử mặt nạ và điều chỉnh dây để kiểm tra độ vừa với khuôn mặt.",
     wash: "Xả mặt nạ và ống thở bằng nước sạch sau khi sử dụng.",
     care: "Để các bộ phận ráo trước khi cất. Tránh đặt mặt kính chung với vật sắc cạnh." },
   { match: /^Khăn bơi/i, label: "Khăn bơi", kind: "dimensions",
     lead: "Khăn microfiber dùng để lau khô sau khi bơi.",
-    story: "Có thể gấp khăn gọn để mang trong túi bơi hoặc balo.",
-    highlight: "Thông số rộng × dài được ghi trong tên và kích cỡ của mẫu.",
     material: "Microfiber.",
     wash: "Giặt theo nhãn chăm sóc của khăn và phơi thoáng.",
     care: "Để khăn khô trước khi gấp hoặc cất cùng đồ bơi." },
   { match: /Poncho/i, label: "Áo choàng tắm", kind: "dimensions",
     lead: "Áo choàng dùng để khoác sau khi bơi hoặc tắm biển.",
-    story: "Danh mục có mẫu cho trẻ em và người lớn. Tên sản phẩm cho biết nhóm người dùng.",
-    highlight: "Đối chiếu kích thước ghi trên mẫu trước khi chọn.",
     wash: "Giặt theo nhãn chăm sóc của áo choàng và phơi thoáng.",
     care: "Chờ áo choàng khô rồi mới gấp để cất." },
   { match: /^(Túi khô|Balo)/i, label: "Túi & balo chống nước", kind: "capacity", showSizeGuide: false,
     lead: "Phụ kiện chứa đồ cá nhân khi đi bơi hoặc đi biển.",
-    story: "Dung tích của mẫu được ghi trong tên hoặc trong lựa chọn kích cỡ.",
-    highlight: "Đối chiếu dung tích với lượng đồ cần mang.",
     wash: "Xả cát, muối và bụi bằng nước sạch sau khi sử dụng.",
     care: "Để túi khô hẳn cả trong lẫn ngoài trước khi cất." },
   { match: /^Túi đi biển/i, label: "Túi đi biển", kind: "bag",
     lead: "Túi dây rút để mang đồ cá nhân khi đi biển.",
-    story: "Miệng túi được đóng bằng dây rút.",
-    highlight: "Mẫu này có một lựa chọn kích cỡ.",
     wash: "Làm sạch cát và vết bẩn trên túi bằng khăn mềm.",
     care: "Phơi thoáng trước khi gấp hoặc cất." },
   { match: /^Mút (nâng )?ngực/i, label: "Mút ngực", kind: "pads",
     lead: "Miếng mút dùng cùng áo bơi có ngăn chứa mút.",
-    story: "Danh mục có mẫu tam giác và mẫu mút mềm.",
-    highlight: "Đối chiếu lựa chọn màu của mẫu với áo bơi.",
     wash: "Vệ sinh nhẹ nhàng theo nhãn chăm sóc của sản phẩm.",
     care: "Để miếng mút khô tự nhiên và giữ phẳng khi cất." }
 ];
@@ -231,19 +209,12 @@ function fillGuide(profile) {
 }
 
 function fillEditorial(profile) {
-  element("product-story").hidden = false;
   element("product-care").hidden = false;
-  element("story-category").textContent = profile.label;
-  element("story-name").textContent = product.name;
-  element("story-lead").textContent = profile.lead;
-  element("story-copy").textContent = profile.story;
-  element("story-highlight").textContent = profile.highlight;
+  const lead = element("story-lead");
+  lead.querySelector("strong").textContent = profile.lead;
+  lead.hidden = !profile.lead;
   element("story-material").hidden = !profile.material;
   element("story-material-name").textContent = profile.material || "";
-  const storyImage = element("story-image");
-  storyImage.closest("figure").hidden = !product.images.length;
-  if (product.images.length) storyImage.src = product.images[1] || product.images[0];
-  element("story-image").alt = product.name;
   element("care-intro").textContent = "Vệ sinh và cất giữ " + profile.label.toLocaleLowerCase("vi") + " sau khi sử dụng.";
   element("care-wash").textContent = profile.wash;
   element("care-handling").textContent = profile.care;
@@ -341,7 +312,9 @@ function quantity() {
 }
 
 function stockForSelection() {
-  return product.variants[selected]?.stockQuantity ?? 0;
+  const variant = product.variants[selected];
+  if (!variant) return 0;
+  return Math.max(0, variant.stockQuantity - (variant.inCart ?? 0));
 }
 
 function changeQuantity(value) {
@@ -349,6 +322,7 @@ function changeQuantity(value) {
   const requested = Number.isSafeInteger(value) ? value : 1;
   quantityControl.value = available > 0 ? Math.max(1, Math.min(requested, available)) : 1;
   if (!quantityControl.disabled) {
+    quantityControl.max = String(available);
     element("less").disabled = quantity() === 1;
     element("more").disabled = quantity() >= available;
   }
@@ -369,11 +343,12 @@ function updateSelection() {
   const soldOut = variant
     ? variant.stockQuantity === 0
     : hasPrice && !product.variants.some(item => item.price !== null && item.stockQuantity > 0);
-  const canBuy = !!variant && !soldOut && !busy;
+  const cartFull = !!variant && !soldOut && stockForSelection() === 0;
+  const canBuy = !!variant && !soldOut && !cartFull && !busy;
   quantityControl.disabled = !canBuy;
   element("less").disabled = !canBuy;
   element("more").disabled = !canBuy;
-  addButton.disabled = !hasPrice || !!soldOut || busy;
+  addButton.disabled = !hasPrice || soldOut || cartFull || busy;
   addButton.textContent = busy ? "Đang thêm…" : soldOut ? soldOutText : "Thêm vào giỏ hàng →";
   addButton.setAttribute("aria-busy", String(busy));
   stickyAddButton.disabled = addButton.disabled;
@@ -386,6 +361,7 @@ function updateSelection() {
   notice.toggleAttribute("data-sold-out", !!soldOut);
   if (!hasPrice) setPurchaseNotice("Sản phẩm tạm ngừng kinh doanh");
   else if (soldOut) setPurchaseNotice(variant ? "Size " + formatSize(variant.label) + " · " + soldOutText : soldOutText);
+  else if (cartFull) setPurchaseNotice("Chỉ còn " + variant.stockQuantity + " sản phẩm");
   else setPurchaseNotice(variant ? "Còn hàng" : "");
 
   const previous = quantity();
@@ -436,10 +412,10 @@ function storeGuestQuantity(key, count, previous) {
 async function addToCart() {
   const variant = product.variants[selected];
   if (!variant) {
-    setPurchaseNotice("Vui lòng chọn size.");
+    setPurchaseNotice("Vui lòng chọn size");
     return;
   }
-  if (busy || variant.stockQuantity <= 0 || variant.price === null) return;
+  if (busy || stockForSelection() === 0 || variant.price === null) return;
 
   busy = true;
   const count = quantity();
@@ -458,15 +434,20 @@ async function addToCart() {
       message = result.message || "Vui lòng thử lại.";
       if (typeof result.available === "number") {
         variant.stockQuantity = result.available;
+        variant.inCart = result.in_cart;
         renderSizes();
       }
     } else if (result.cart_count !== null) {
+      if (variant.inCart !== undefined) variant.inCart = result.quantity;
       setCartCount(result.cart_count);
       message = "Đã thêm vào giỏ hàng";
     } else if (product.isCustomer) {
       message = "Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang.";
     } else {
       message = storeGuestQuantity(variant.key, result.quantity, previous);
+      if (variant.inCart !== undefined) {
+        variant.inCart = guestQuantity(readGuestCart(), variant.key);
+      }
     }
   } catch {
     message = "Không thể cập nhật giỏ hàng. Vui lòng thử lại.";
@@ -476,6 +457,41 @@ async function addToCart() {
     if (product.variants[selected] === variant) setPurchaseNotice(message);
   }
 }
+
+const wishlistButton = element("wishlist-button");
+wishlistButton.addEventListener("click", async () => {
+  if (!product.isCustomer) {
+    location.assign(product.loginUrl);
+    return;
+  }
+
+  const status = element("wishlist-notice");
+  status.textContent = "";
+  wishlistButton.disabled = true;
+  wishlistButton.setAttribute("aria-busy", "true");
+  try {
+    const response = await fetch(product.wishlistUrl, {
+      method: wishlistButton.getAttribute("aria-pressed") === "true" ? "DELETE" : "PUT",
+      credentials: "same-origin"
+    });
+    if (response.status === 401) {
+      location.assign(product.loginUrl);
+      return;
+    }
+    const result = await response.json();
+    if (!response.ok) {
+      status.textContent = result.message || "Không thể cập nhật yêu thích. Vui lòng thử lại.";
+      return;
+    }
+    wishlistButton.setAttribute("aria-pressed", String(result.liked));
+    wishlistButton.setAttribute("aria-label", result.liked ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích");
+  } catch {
+    status.textContent = "Không thể cập nhật yêu thích. Vui lòng thử lại.";
+  } finally {
+    wishlistButton.disabled = false;
+    wishlistButton.removeAttribute("aria-busy");
+  }
+});
 
 function renderSizes() {
   [sizeButtons, stickySizeButtons].forEach(group => group.replaceChildren(...product.variants.map((variant, index) => {
@@ -494,7 +510,7 @@ function renderSizes() {
       }
     }
     size.addEventListener("click", () => {
-      selected = product.variants.length > 1 && selected === index ? null : index;
+      selected = selected === index ? null : index;
       updateSelection();
     });
     return size;
@@ -529,7 +545,6 @@ thumbnailButtons.replaceChildren(...product.images.map((url, index) => {
 }));
 if (product.images.length) showPhoto(0);
 renderSizes();
-if (product.variants.length === 1 && product.variants[0].price !== null) selected = 0;
 updateSelection();
 element("less").addEventListener("click", () => changeQuantity(quantity() - 1));
 element("more").addEventListener("click", () => changeQuantity(quantity() + 1));

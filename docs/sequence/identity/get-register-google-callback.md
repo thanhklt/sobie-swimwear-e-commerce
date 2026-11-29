@@ -58,8 +58,9 @@ sequenceDiagram
         end
         alt Thành công
             Service->>Redis: Dọn trạng thái đăng ký đã xử lý
-            Service-->>Route: Token phiên và đích checkout nếu có
-            Route-->>Browser: Đặt cookie storefront và 303 tới trang chủ hoặc checkout
+            Service-->>Route: Token phiên và đích quay lại nếu có
+            Route->>Route: Kiểm tra lại đích checkout hoặc chi tiết sản phẩm
+            Route-->>Browser: Đặt cookie storefront và 303 tới đích hợp lệ hoặc trang chủ
         else Bị từ chối hoặc gặp lỗi
             Route-->>Browser: Hiển thị thông báo tương ứng
         end

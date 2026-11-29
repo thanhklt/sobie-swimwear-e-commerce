@@ -1,6 +1,6 @@
 # GET /products/{product_id}
 
-Trang chi tiết đọc tên, ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
+Trang chi tiết đọc tên, ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
 Trang đồ bơi hiển thị câu chuyện và bảng size từ dữ liệu Catalog và hướng dẫn phù hợp với dòng sản phẩm. Toàn bộ đồ bơi nữ dùng bố cục bảng thông số đã duyệt, gồm số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
@@ -46,10 +46,15 @@ sequenceDiagram
         Service-->>Route: ProductDetail
         opt Có phiên Khách hàng
             Route->>Shopping: get_cart_count(account_key)
+            Route->>Shopping: is_product_liked(account_key, product_key)
+            Shopping-->>Route: Trạng thái đã thích
         end
-        Route->>Render: catalog/product_detail.html
+        Route->>Render: catalog/product_detail.html với liked, wishlistUrl và loginUrl
         Route-->>Browser: 200 HTML
+        opt Khách vãng lai bấm nút tim
+            Browser->>Browser: Mở đăng nhập storefront với return_url trỏ về trang sản phẩm
+        end
     end
 ```
 
-[Thêm vào giỏ hàng](../shopping/post-cart-items.md)
+[Thêm vào giỏ hàng](../shopping/post-cart-items.md) · [Thả tim](../shopping/put-wishlist-item.md) · [Bỏ tim](../shopping/delete-wishlist-item.md)

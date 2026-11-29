@@ -39,6 +39,11 @@ button:disabled { cursor: default; opacity: .55; }
 .details { padding-block: 8px 0; min-width: 0; }
 .kicker { display: block; color: var(--navy); font-size: .87rem; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; margin-bottom: 7px; }
 h1 { color: var(--navy); font-family: "Bahnschrift Condensed", "Arial Narrow", "Segoe UI", sans-serif; font-weight: 800; font-stretch: condensed; font-size: clamp(32px, 4.05vw, 61px); line-height: 1.02; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.product-title { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.wishlist-button { display: grid; place-items: center; flex: 0 0 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--navy); }
+.wishlist-button .store-icon { width: 22px; height: 22px; }
+.wishlist-button[aria-pressed="true"] { color: #a32b40; border-color: #d9b9bd; background: #fff7f7; }
+.wishlist-button[aria-pressed="true"] .store-icon { fill: currentColor; }
 .price { margin-top: 20px; font-size: clamp(23px, 3vw, 33px); font-weight: 800; letter-spacing: -.035em; color: var(--navy); }
 .controls { border-top: 1px solid var(--line); margin-top: 21px; padding-top: 15px; }
 .control-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-weight: 700; }

@@ -1,4 +1,5 @@
 {% extends "storefront.html" %}
+{% from "_storefront/icons.html" import icon %}
 
 {% set is_accessory = product.category == "Phụ kiện" %}
 {% set active_nav = "accessories" if is_accessory else "products" %}
@@ -40,7 +41,15 @@
       </div>
       <div class="details">
         <span class="kicker">{{ product.category }}</span>
-        <h1 id="title">{{ product.name }}</h1>
+        <div class="product-title">
+          <h1 id="title">{{ product.name }}</h1>
+          <button class="wishlist-button" id="wishlist-button" type="button"
+                  aria-pressed="{{ 'true' if page_data.liked else 'false' }}"
+                  aria-label="{{ 'Bỏ khỏi yêu thích' if page_data.liked else 'Thêm vào yêu thích' }}">
+            {{ icon("heart") }}
+          </button>
+        </div>
+        <p class="notice" id="wishlist-notice" role="status"></p>
         <p class="price" id="price">
           {%- if product.minimum_price is not none -%}
             {{ product.minimum_price | vnd }}{% if product.minimum_price != product.maximum_price %} – {{ product.maximum_price | vnd }}{% endif %}
@@ -75,15 +84,14 @@
   </section>
   {% endif %}
   {% if is_accessory %}
-  <section class="story detail-panel" id="product-story" aria-labelledby="story-heading" hidden>
+  <section class="story detail-panel" id="product-story" aria-labelledby="story-heading">
     <div class="wrap">
       <h2 class="section-title" id="story-heading">Câu chuyện sản phẩm</h2>
-      <div class="story-grid detail-story">
+      <div class="story-grid detail-story{% if not product.images %} detail-story--text{% endif %}">
         <div>
-          <p class="detail-eyebrow" id="story-category"></p>
-          <p class="detail-title"><span id="story-name"></span> <em>câu chuyện.</em></p>
-          <p class="detail-copy"><strong id="story-lead"></strong></p>
-          <p class="detail-copy" id="story-copy"></p>
+          <p class="detail-eyebrow">{{ product.category }}</p>
+          <p class="detail-title">{{ product.name }} <em>câu chuyện.</em></p>
+          <p class="detail-copy" id="story-lead" hidden><strong></strong></p>
           {% for paragraph in product.story %}
             <p class="detail-copy">{{ paragraph }}</p>
           {% endfor %}
@@ -93,13 +101,16 @@
               <li>{{ feature }}</li>
             {% endfor %}
           </ul>
-          <p class="detail-copy" id="story-highlight"></p>
           <div id="story-material" hidden>
             <h4>Chất liệu</h4>
             <p class="detail-copy" id="story-material-name"></p>
           </div>
         </div>
-        <figure class="story-image"><img id="story-image" alt="" loading="lazy" referrerpolicy="no-referrer"></figure>
+        {% if product.images %}
+          <figure class="story-image">
+            <img src="{{ product.images[1] if product.images|length > 1 else product.images[0] }}" alt="{{ product.name }}" loading="lazy" referrerpolicy="no-referrer">
+          </figure>
+        {% endif %}
       </div>
     </div>
   </section>

@@ -3,16 +3,18 @@ trả response.
 Không gọi repository hoặc database trực tiếp.
 """
 
+from typing import cast
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.modules.catalog import service
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
 from app.modules.catalog.schemas import CatalogGroupKind
 from app.modules.identity.facade import Role
-from app.modules.shopping.service import get_cart_count
+from app.modules.shopping.service import get_cart_count, is_product_liked
 from app.shared.web.rendering import templates
 
 router = APIRouter()
@@ -46,23 +48,19 @@ def _product_not_found(request: Request) -> Response:
 @router.get("/phu-kien", response_class=HTMLResponse)
 async def storefront_accessories(request: Request, nhom: str | None = None) -> Response:
     session_factory = request.app.state.catalog_session_factory
-    if nhom is not None:
+    if nhom is None:
+        group_name = "Phụ kiện"
+        products = await service.get_accessory_index(session_factory)
+    else:
         group = ACCESSORY_GROUPS.get(nhom)
         if group is None:
             return _product_not_found(request)
+        group_name = group.name
         products = await service.get_accessories_by_group(session_factory, group)
-        return templates.TemplateResponse(
-            request, "catalog/product_group.html",
-            {"group_name": group.name, "products": products, "active_nav": "accessories"},
-            headers=_NO_STORE,
-        )
-
-    products = await service.get_accessory_index(session_factory)
-    if not products:
-        return _product_not_found(request)
-    return RedirectResponse(
-        request.url_for("storefront_product_detail", product_id=products[0].product_id).path,
-        status_code=307, headers=_NO_STORE,
+    return templates.TemplateResponse(
+        request, "catalog/product_group.html",
+        {"group_name": group_name, "products": products, "active_nav": "accessories"},
+        headers=_NO_STORE,
     )
 
 
@@ -82,9 +80,17 @@ async def storefront_navigation(request: Request) -> JSONResponse:
 
 @router.get("/san-pham/{kind}/{group_key}", response_class=HTMLResponse)
 async def storefront_catalog_group(
-    request: Request, kind: CatalogGroupKind, group_key: UUID,
+    request: Request, kind: str, group_key: str,
 ) -> Response:
-    result = await service.get_catalog_group(request.app.state.catalog_session_factory, kind, group_key)
+    try:
+        key = UUID(group_key)
+    except ValueError:
+        key = None
+    result = None
+    if key is not None and kind in ("danh-muc", "bo-suu-tap"):
+        result = await service.get_catalog_group(
+            request.app.state.catalog_session_factory, cast(CatalogGroupKind, kind), key,
+        )
     if result is None:
         return templates.TemplateResponse(
             request, "error.html", {
@@ -104,6 +110,7 @@ async def storefront_catalog_group(
 
 
 @router.get("/products/{product_id}", response_class=HTMLResponse)
+# UC-12 Xem chi tiết sản phẩm — Main 1–2; 2a, 2b, 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
 async def storefront_product_detail(request: Request, product_id: str) -> Response:
     session_factory = request.app.state.catalog_session_factory
     product = await service.get_product_detail(session_factory, product_id)
@@ -112,7 +119,14 @@ async def storefront_product_detail(request: Request, product_id: str) -> Respon
 
     actor = request.state.auth_session
     is_customer = actor is not None and actor.role == Role.CUSTOMER
-    cart_count = await get_cart_count(session_factory, actor.account_key) if is_customer else 0
+    cart_count = 0
+    liked = False
+    if is_customer:
+        shopping_sessions = request.app.state.shopping_session_factory
+        cart_count = await get_cart_count(shopping_sessions, actor.account_key)
+        liked = await is_product_liked(shopping_sessions, actor.account_key, product.key)
+    return_url = request.url_for("storefront_product_detail", product_id=product_id).path
+    login_url = request.url_for("storefront_login").path + "?" + urlencode({"return_url": return_url})
     page_data = {
         "name": product.name,
         "category": product.category,
@@ -128,6 +142,9 @@ async def storefront_product_detail(request: Request, product_id: str) -> Respon
         "maximumPrice": product.maximum_price,
         "isCustomer": is_customer,
         "cartUrl": request.url_for("cart_add").path,
+        "liked": liked,
+        "wishlistUrl": request.url_for("wishlist_like", product_id=product_id).path,
+        "loginUrl": login_url,
     }
     return templates.TemplateResponse(
         request, "catalog/product_detail.html",

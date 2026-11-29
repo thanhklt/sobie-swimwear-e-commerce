@@ -89,6 +89,7 @@ class ProductVariant:
 
 @dataclass(frozen=True)
 class ProductDetail:
+    key: UUID
     product_id: str
     name: str
     description: str | None

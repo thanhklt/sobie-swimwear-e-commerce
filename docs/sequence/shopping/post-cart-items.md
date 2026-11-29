@@ -21,7 +21,10 @@ sequenceDiagram
     Service->>Inventory: Kiểm tra và khóa chia sẻ dòng tồn kho
     alt Biến thể không bán hoặc cộng dồn vượt tồn kho
         Service-->>Route: CartItemRejected
-        Route-->>Browser: 409 message, available
+        Route-->>Browser: 409 message, available, in_cart
+        opt Có giá trị available
+            Browser->>Browser: Giới hạn bộ chọn theo max(0, available - in_cart)
+        end
     else Có thể thêm vào giỏ
         opt Có phiên Khách hàng
             Service->>Repo: Lưu số lượng mới và commit

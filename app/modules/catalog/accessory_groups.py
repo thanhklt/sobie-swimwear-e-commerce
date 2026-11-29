@@ -23,6 +23,8 @@ ACCESSORY_GROUPS = {
         AccessoryGroup("tui-kho", "Túi khô", ("Túi khô%",)),
         AccessoryGroup("giay-di-bien", "Giày đi biển", ("Giày đi biển%",)),
         AccessoryGroup("non-chong-nang", "Nón chống nắng", ("Nón chống nắng%",)),
+        AccessoryGroup("ao-choang-tam", "Áo choàng tắm", ("Poncho%",)),
+        AccessoryGroup("mut-nguc", "Mút ngực", ("Mút%",)),
     )
 }
 

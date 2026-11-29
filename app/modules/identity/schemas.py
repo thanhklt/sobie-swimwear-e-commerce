@@ -49,6 +49,7 @@ class RegistrationResult:
     session_token: str = ""
     otp_locked: bool = False
     checkout: bool = False
+    return_url: str | None = None
     resend_after: int = 0
 
 

@@ -39,16 +39,17 @@ async def get_cart_variants(db, variant_keys):
     return await repository.find_cart_variants(db, variant_keys)
 
 
+async def get_product_key(db, product_id: str, *, include_inactive: bool = False) -> UUID | None:
+    return await repository.find_product_key(db, product_id, include_inactive=include_inactive)
+
+
 def get_home_page() -> HomePage:
     return HOME_PAGE
 
 
-async def get_accessory_index(session_factory) -> tuple[ProductLink, ...]:
+async def get_accessory_index(session_factory) -> tuple[CatalogProductCard, ...]:
     async with session_factory() as db:
-        return tuple(
-            ProductLink(row.product_id, row.product_name)
-            for row in await repository.list_accessories(db)
-        )
+        return _product_cards(await repository.list_accessory_cards(db))
 
 
 def _product_cards(rows) -> tuple[CatalogProductCard, ...]:
@@ -86,7 +87,7 @@ async def get_catalog_group(
         return group_name, _product_cards(await repository.list_group_products(db, kind, group_key))
 
 
-# UC-12 — Chi tiết sản phẩm theo cặp sản phẩm × size trong schema PostgreSQL.
+# UC-12 Xem chi tiết sản phẩm — Main 2; 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
 async def get_product_detail(session_factory, product_id: str) -> ProductDetail | None:
     async with session_factory() as db:
         product = await repository.find_product(db, product_id)
@@ -121,6 +122,7 @@ async def get_product_detail(session_factory, product_id: str) -> ProductDetail 
                 if any(keyword in name for keyword in keywords)
             )
         return ProductDetail(
+            key=product.product_key,
             product_id=product.product_id,
             name=product.product_name,
             description=product.product_description,

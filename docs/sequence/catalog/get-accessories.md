@@ -1,6 +1,6 @@
 # GET /phu-kien
 
-Mục Phụ kiện mở trang chi tiết của phụ kiện đang bán đầu tiên theo mã sản phẩm. Bộ chọn trên trang chi tiết cho phép chuyển giữa các phụ kiện đang bán.
+Mục Phụ kiện hiển thị danh sách tất cả phụ kiện Đang bán theo mã sản phẩm, kèm ảnh đầu tiên và giá thấp nhất của các biến thể đang bán. Bộ chọn trên trang chi tiết cho phép chuyển giữa các phụ kiện đang bán.
 
 Menu Phụ kiện gửi tham số `nhom` để mở một nhóm trên cùng endpoint. Catalog lấy sản phẩm Đang bán theo mẫu tên của nhóm, kèm ảnh đầu tiên và giá thấp nhất của các biến thể hợp lệ.
 
@@ -21,13 +21,9 @@ sequenceDiagram
         Route-->>Browser: 404 HTML
     else Mở mục Phụ kiện chung
         Route->>Service: get_accessory_index()
-        Service->>Repo: list_accessories()
-        Repo->>DB: Đọc phụ kiện ACTIVE theo mã sản phẩm
-        alt Có phụ kiện
-            Route-->>Browser: 307 /products/{product_id}
-        else Danh mục trống
-            Route-->>Browser: 404 HTML
-        end
+        Service->>Repo: list_accessory_cards()
+        Repo->>DB: Đọc phụ kiện ACTIVE, ảnh đại diện và giá theo mã sản phẩm
+        Route-->>Browser: 200 HTML product_group.html, có trạng thái rỗng khi danh sách trống
     end
 ```
 

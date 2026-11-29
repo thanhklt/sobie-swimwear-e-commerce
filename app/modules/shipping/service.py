@@ -3,8 +3,24 @@
 from __future__ import annotations
 
 from app.modules.ordering import service as ordering_service
-from app.modules.shipping.schemas import ShippingActionRequest, ShippingOrderView
+from app.modules.shipping.schemas import (
+    ShippingActionRequest,
+    ShippingOrderView,
+    ShippingStatusUpdateResult,
+)
 from pydantic import ValidationError
+
+ACTION_TARGET_STATUS: dict[str, tuple[str, bool]] = {
+    "received": ("SHIPPING", False),
+    "delivered": ("DELIVERED", True),
+    "failed": ("DELIVERY_FAILED", True),
+}
+
+_TERMINAL_ERROR_HINTS: tuple[tuple[str, str], ...] = (
+    ("Giao không thành công", "DELIVERY_FAILED"),
+    ("Giao thành công", "DELIVERED"),
+    ("Đã hủy", "CANCELLED"),
+)
 
 
 def _match_order_code(order_code: str, query: str | None) -> bool:
@@ -37,6 +53,25 @@ async def update_simulator_status(db, order_code: str, action: str) -> str:
     return await ordering_service.update_shipping_status(db, order_code, request.action)
 
 
+def build_status_update_result(order_code: str, action: str, status_label: str) -> dict:
+    """Build validated public state payload after a successful carrier transition."""
+    new_status, is_terminal = ACTION_TARGET_STATUS[action]
+    return ShippingStatusUpdateResult(
+        order_code=order_code.strip().upper(),
+        status=new_status,
+        status_label=status_label,
+        is_terminal=is_terminal,
+    ).model_dump()
+
+
+def infer_terminal_state_from_error(message: str) -> dict | None:
+    """Extract terminal status metadata if an E1 rejection reports a finished order."""
+    for label, status_code in _TERMINAL_ERROR_HINTS:
+        if label in message:
+            return {"status": status_code, "status_label": label, "is_terminal": True}
+    return None
+
+
 async def list_orders_ready_for_handoff(db, *, q: str | None = None):
     """Return confirmed orders that employees can hand to a carrier."""
     rows = await ordering_service.list_confirmed_orders(db)
@@ -46,10 +81,5 @@ async def list_orders_ready_for_handoff(db, *, q: str | None = None):
 
 
 async def handoff_order(db, order_code: str, employee_key) -> bool:
-    """Hand one confirmed order to shipping and record its history.
-
-    Propagates distinct errors from ordering:
-    - LookupError → E2 không tìm thấy đơn
-    - ValueError → E1 báo trạng thái thực tế
-    """
+    """Hand one confirmed order to shipping and record its history."""
     return await ordering_service.handoff_order(db, order_code, employee_key)

@@ -15,6 +15,20 @@
 ## 3. Quy ước Dữ liệu
 - **Tiền tệ & Số học tài chính**: Tiền tệ luôn biểu diễn bằng số nguyên VND hoặc kiểu `Decimal` trong Python, làm tròn theo `ROUND_HALF_UP`. Tuyệt đối không dùng `float` để tránh sai số tính toán đơn hàng / khuyến mãi.
 - **Thời gian & Múi giờ**: Lưu trữ và xử lý thời gian trong DB luôn ở dạng UTC (`timestamptz`). Chỉ định dạng sang múi giờ `Asia/Ho_Chi_Minh` khi xuất báo cáo hoặc hiển thị lên giao diện.
+- **Lớp ORM — thư mục `models/` của module** (mẫu: `app/modules/catalog/models/`):
+  - Truy vấn DB bằng ORM của `sqlmodel` (`select`, `db.exec`), không dùng SQL thuần `sqlalchemy.text`.
+  - Mỗi bảng một lớp `SQLModel, table=True`. Tên lớp là tên bảng viết PascalCase (bảng `catalog.product_collection` → `ProductCollection`), `__tablename__` đúng tên bảng, `__table_args__ = {"schema": "<module>"}`.
+  - Khai báo đủ mọi cột của bảng, khớp `infra/postgres/init.sql` (kiểu, độ dài, khóa ngoại, `server_default`, `CHECK`, `timestamptz` dùng `DateTime(timezone=True)`, tiền `numeric` dùng `Decimal`).
+  - Lớp ORM không kế thừa lớp nào trong `schemas.py`. Chia file theo nhóm bảng, `models/__init__.py` export tất cả lớp.
+  - Import theo module: `from app.modules.<module> import models` rồi viết `models.Product`, vì tên lớp ORM có thể trùng tên lớp trong `schemas.py`.
+- **Lớp kiểm tra dữ liệu — `schemas.py` của module**: mọi lớp kế thừa `pydantic.BaseModel` thuần, theo mẫu:
+  - `ObjectBase(BaseModel)`: chỉ các cột người dùng nhập được. Không có khóa `*_key` và cột hệ thống sinh (mã do hệ thống cấp, điểm tổng hợp, `*_created_at`, `*_updated_at`). Ràng buộc `CHECK` của DB khai báo tại đây (`Literal[...]`, `gt=0`, `max_length`, `max_digits`) để chặn trước khi tới DB.
+  - `ObjectCreate(ObjectBase): pass`: body của request thêm mới.
+  - `Object(ObjectBase)`: thêm khóa `*_key` và cột hệ thống sinh; `model_config = ConfigDict(from_attributes=True)`; dùng khi đọc theo khóa và xóa theo khóa. Đổi từ ORM sang schema bằng `schemas.Object.model_validate(orm_object)`.
+  - Sửa một phần cột: lớp sửa có mọi cột tùy chọn (mặc định `None`); khóa lấy từ path; service gọi `body.model_dump(exclude_unset=True)` rồi `orm_object.sqlmodel_update(...)`.
+  - Tham số path/query của route dùng model riêng trong `schemas.py`, truyền thẳng vào router: `Annotated[Params, Path()]`, `Annotated[Query, Query()]`.
+  - Không nhận lớp ORM làm body hay tham số request: lớp `table=True` không chạy kiểm tra Pydantic khi khởi tạo.
+  - Route trả trang HTML mà muốn báo lỗi tham số bằng trang 404 thay vì JSON 422 thì đăng ký bằng `register_validation_page(route_name, title, message)` trong `app/error/handlers.py`.
 
 ## 4. Kiểm thử & Toàn vẹn dữ liệu (Testing & Data Integrity)
 - Chỉ sinh test ứng với AC trong UC. Đối với những test để valid code thì tạo trong .artifact/

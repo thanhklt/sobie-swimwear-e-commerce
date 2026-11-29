@@ -12,5 +12,10 @@ Chỉ gọi repository của chính module này; dữ liệu module khác lấy 
 from app.modules.inventory import repository
 
 
+async def get_stock(db, variant_keys):
+    """Đọc tồn kho hiện tại để hiển thị trên trang sản phẩm."""
+    return await repository.find_stock_quantities(db, variant_keys)
+
+
 async def get_stock_for_cart_merge(db, variant_keys):
     return await repository.lock_stock_quantities(db, variant_keys)

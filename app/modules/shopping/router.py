@@ -11,13 +11,39 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.shopping.service import CartMergeConflict, merge_guest_cart
+from app.modules.shopping.schemas import AddCartItem
+from app.modules.shopping.service import (
+    CartItemRejected,
+    CartMergeConflict,
+    add_cart_item,
+    merge_guest_cart,
+)
 from app.security.session import require_roles
 
 cart_merge_path = "/api/v1/shopping/cart/merge"
 router = APIRouter()
 Customer = Annotated[AuthenticatedSession, Depends(require_roles(Role.CUSTOMER))]
 _NO_STORE = {"Cache-Control": "no-store"}
+
+
+@router.post("/api/v1/shopping/cart/items")
+async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
+    actor = request.state.auth_session
+    if actor is not None and actor.role != Role.CUSTOMER:
+        return JSONResponse({"message": "Tài khoản không thể mua hàng."}, 403, headers=_NO_STORE)
+    try:
+        result = await add_cart_item(
+            request.app.state.shopping_session_factory,
+            actor.account_key if actor else None,
+            item.variant_key,
+            item.quantity,
+            item.guest_quantity,
+        )
+    except CartItemRejected as exc:
+        return JSONResponse(
+            {"message": str(exc), "available": exc.available}, 409, headers=_NO_STORE,
+        )
+    return JSONResponse(result, headers=_NO_STORE)
 
 
 @router.post(cart_merge_path)

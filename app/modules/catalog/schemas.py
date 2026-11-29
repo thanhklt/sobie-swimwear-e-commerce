@@ -1,6 +1,8 @@
 """Schema đầu vào / đầu ra của module catalog, tách biệt với model lưu trữ."""
 
 from dataclasses import dataclass
+from typing import Literal
+from uuid import UUID
 
 
 @dataclass(frozen=True)
@@ -51,3 +53,52 @@ class HomePage:
     categories: tuple[HomeCategoryTile, ...]
     collection: HomeCollectionBanner | None
     coupon: HomeCoupon | None
+
+
+@dataclass(frozen=True)
+class ProductLink:
+    product_id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class CatalogProductCard:
+    product_id: str
+    name: str
+    image_url: str | None
+    minimum_price: int | None
+
+
+CatalogGroupKind = Literal["danh-muc", "bo-suu-tap"]
+
+
+@dataclass(frozen=True)
+class CatalogGroup:
+    key: UUID
+    name: str
+    kind: CatalogGroupKind
+
+
+@dataclass(frozen=True)
+class ProductVariant:
+    key: UUID
+    size: str
+    price: int | None
+    stock: int
+
+
+@dataclass(frozen=True)
+class ProductDetail:
+    product_id: str
+    name: str
+    description: str | None
+    category_key: UUID
+    category: str
+    gender: str
+    features: tuple[str, ...]
+    story: tuple[str, ...]
+    images: tuple[str, ...]
+    variants: tuple[ProductVariant, ...]
+    minimum_price: int | None
+    maximum_price: int | None
+    accessories: tuple[ProductLink, ...]

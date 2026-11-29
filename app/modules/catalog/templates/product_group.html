@@ -1,0 +1,45 @@
+{% extends "storefront.html" %}
+{% from "_storefront/icons.html" import icon %}
+
+{% block title %}{{ group_name }} · Sobie Swimwear{% endblock %}
+
+{% block storefront_content %}
+<section class="store-wrap product-group" aria-labelledby="product-group-title">
+  <div class="product-group__breadcrumb">
+    <a href="{{ request.url_for('root').path }}">Trang chủ</a> /
+    {% if active_nav == "accessories" %}
+      <a href="{{ request.url_for('storefront_accessories').path }}">Phụ kiện</a>
+    {% elif active_nav == "collections" %}
+      <a href="{{ request.url_for('root').path }}#bo-suu-tap">Bộ sưu tập</a>
+    {% else %}
+      <a href="{{ request.url_for('root').path }}#danh-muc">Sản phẩm</a>
+    {% endif %} / {{ group_name }}
+  </div>
+  <h1 id="product-group-title">{{ group_name }}</h1>
+  {% if products %}
+    <p class="product-group__count">{{ products | length }} sản phẩm</p>
+    <div class="home-product-grid home-product-grid--new">
+      {% for product in products %}
+        <article class="home-card home-card--small">
+          <div class="home-card__media">
+            {% if product.image_url %}
+              <img src="{{ product.image_url }}" width="360" height="400" alt="{{ product.name }}" loading="lazy">
+            {% endif %}
+          </div>
+          <div class="home-card__body">
+            <h3>{{ product.name }}</h3>
+            {% if product.minimum_price is not none %}
+              <p class="home-card__price">Từ <strong>{{ product.minimum_price | vnd }}</strong></p>
+            {% endif %}
+            <div class="home-card__bottom">
+              <a href="{{ request.url_for('storefront_product_detail', product_id=product.product_id).path }}" aria-label="Xem chi tiết {{ product.name }}">Xem chi tiết {{ icon("arrow") }}</a>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="product-group__count">Nhóm này hiện chưa có sản phẩm đang bán.</p>
+  {% endif %}
+</section>
+{% endblock %}

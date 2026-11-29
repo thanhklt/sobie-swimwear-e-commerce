@@ -15,7 +15,7 @@ _NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request"}
 
 
 async def _db():
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     async with session_factory() as db:
         yield db

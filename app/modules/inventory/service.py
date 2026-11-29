@@ -1,6 +1,10 @@
-"""Nghiệp vụ tồn kho công khai cho module ordering."""
+"""Tầng Service của module inventory."""
 
 from app.modules.inventory import repository
+
+
+async def get_stock_for_cart_merge(db, variant_keys):
+    return await repository.lock_stock_quantities(db, variant_keys)
 
 
 async def restore_failed_delivery_stock(db, variant_lines):

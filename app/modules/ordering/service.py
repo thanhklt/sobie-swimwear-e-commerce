@@ -1,29 +1,44 @@
-"""Các nghiệp vụ vòng đời đơn công khai cho shipping."""
+"""Tầng Service của module ordering: điều phối checkout và vòng đời đơn hàng."""
 
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from app.database.transaction import transaction
 from app.modules.catalog import service as catalog_service
+from app.modules.identity import facade as identity_service
 from app.modules.inventory import service as inventory_service
-from app.modules.identity import service as identity_service
 from app.modules.ordering import repository
 from app.modules.promotion import service as promotion_service
-from app.shared.database.transaction import transaction
-from app.shared.money import discounted_price
+from app.modules.shopping.service import get_checkout_items
+from app.utils import discounted_price
 
 ORDER_STATUS_LABELS = {
-    "PENDING": "Chưa xử lý", "CONFIRMED": "Đã xác nhận",
-    "AWAITING_PICKUP": "Chờ lấy hàng", "SHIPPING": "Đang giao",
-    "DELIVERED": "Giao thành công", "DELIVERY_FAILED": "Giao không thành công",
+    "PENDING": "Chưa xử lý",
+    "CONFIRMED": "Đã xác nhận",
+    "AWAITING_PICKUP": "Chờ lấy hàng",
+    "SHIPPING": "Đang giao",
+    "DELIVERED": "Giao thành công",
+    "DELIVERY_FAILED": "Giao không thành công",
     "CANCELLED": "Đã hủy",
 }
+
+
+async def preview_checkout(session_factory, account_key):
+    async with session_factory() as db:
+        return await get_checkout_items(db, account_key)
 
 
 async def list_shipping_orders(db):
     async with transaction(db):
         rows = await repository.shipping_orders(db)
-    return [{"order_code": row["order_code"], "status": row["order_status"],
-             "status_label": ORDER_STATUS_LABELS[row["order_status"]]} for row in rows]
+    return [
+        {
+            "order_code": row["order_code"],
+            "status": row["order_status"],
+            "status_label": ORDER_STATUS_LABELS[row["order_status"]],
+        }
+        for row in rows
+    ]
 
 
 async def update_shipping_status(db, order_code: str, action: str) -> str:
@@ -40,7 +55,9 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
         if order is None:
             raise LookupError("Không tìm thấy đơn hàng.")
         if order["order_status"] != old_status:
-            raise ValueError(f"Đơn đang ở trạng thái {ORDER_STATUS_LABELS[order['order_status']]}; không thể thực hiện thao tác này.")
+            raise ValueError(
+                f"Đơn đang ở trạng thái {ORDER_STATUS_LABELS[order['order_status']]}; không thể thực hiện thao tác này."
+            )
         lines = await repository.order_lines_for_delivery(db, order["order_key"])
         if new_status == "DELIVERY_FAILED":
             await inventory_service.restore_failed_delivery_stock(
@@ -66,23 +83,39 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
                 items.append({
                     "product_name": variant.get("product_name", "Sản phẩm"),
                     "variant_id": variant.get("variant_id"),
-                    "color": variant.get("color_name"), "size": variant.get("size_name"),
-                    "unit_price": original, "discounted_unit_price": sale_price,
-                    "quantity": quantity, "discount_amount": line_discount,
+                    "color": variant.get("color_name"),
+                    "size": variant.get("size_name"),
+                    "unit_price": original,
+                    "discounted_unit_price": sale_price,
+                    "quantity": quantity,
+                    "discount_amount": line_discount,
                 })
             snapshot = {
-                "order_code": order["order_code"], "created_at": datetime.now(UTC).isoformat(),
-                "items": items, "subtotal": subtotal,
+                "order_code": order["order_code"],
+                "created_at": datetime.now(UTC).isoformat(),
+                "items": items,
+                "subtotal": subtotal,
                 "product_discount": product_discount,
                 "order_discount": int(order["order_discount_amount"]),
                 "shipping_fee": int(order["order_shipping_fee"]),
                 "total_payment": int(order["order_total_price"]),
                 "customer": {
-                    "name": order["order_customer_name"], "phone": order["order_customer_phone_number"],
-                    "address": ", ".join(filter(None, [order["order_customer_house_number"],
-                        order["order_customer_ward"], order["order_customer_city"], order["order_customer_country"]])),
+                    "name": order["order_customer_name"],
+                    "phone": order["order_customer_phone_number"],
+                    "address": ", ".join(
+                        filter(
+                            None,
+                            [
+                                order["order_customer_house_number"],
+                                order["order_customer_ward"],
+                                order["order_customer_city"],
+                                order["order_customer_country"],
+                            ],
+                        )
+                    ),
                     "email": await identity_service.account_email(db, order["order_account_key"]),
-                }, "payment_method": order["payment_name"],
+                },
+                "payment_method": order["payment_name"],
             }
             await repository.create_delivery_invoice(db, order, snapshot)
         await repository.update_shipping_status(db, order["order_key"], old_status, new_status)

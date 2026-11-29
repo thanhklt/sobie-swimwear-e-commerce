@@ -7,26 +7,26 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.modules.identity.session import Role
+from app.modules.identity.facade import Role
 from app.modules.shipping import service
-from app.shared.web.session import require_roles
+from app.security.origin import has_allowed_origin
+from app.security.session import require_roles
 
 router = APIRouter(tags=["shipping"])
 templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 employee_only = require_roles(Role.EMPLOYEE, login_route="portal_login")
-_NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request"}
+_NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"}
 
 
 async def _db():
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     async with session_factory() as db:
         yield db
 
 
 def _same_origin(request: Request) -> bool:
-    origin = request.headers.get("origin")
-    return origin is not None and origin.rstrip("/") == str(request.base_url).rstrip("/")
+    return has_allowed_origin(request)
 
 
 @router.get("/admin/shipping", response_class=HTMLResponse, name="shipping_handoff")

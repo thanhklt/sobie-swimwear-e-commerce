@@ -1,17 +1,18 @@
-"""Các truy vấn công khai catalog dùng bởi module khác."""
+"""Tầng Service của module catalog."""
 
 from app.modules.catalog import repository
+from app.modules.catalog.home_sample import HOME_PAGE
+from app.modules.catalog.schemas import HomePage
+
+
+async def get_cart_variants(db, variant_keys):
+    return await repository.find_cart_variants(db, variant_keys)
+
+
+def get_home_page() -> HomePage:
+    return HOME_PAGE
 
 
 async def invoice_variant_details(db, variant_keys):
     """Lấy thông tin catalog cần chụp vào hóa đơn cho các dòng đơn."""
     return await repository.invoice_variant_details(db, variant_keys)
-
-
-async def active_product_key(db, product_id: str):
-    """Trả khóa sản phẩm đang bán cho promotion; catalog vẫn sở hữu truy vấn."""
-    return await repository.active_product_key(db, product_id)
-
-
-async def product_ids_by_keys(db, product_keys):
-    return await repository.product_ids_by_keys(db, product_keys)

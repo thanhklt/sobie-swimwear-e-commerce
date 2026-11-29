@@ -237,7 +237,7 @@ def test_delivery_invoice_cod_guard_in_postgresql():
 
     async def check():
         from app.modules.ordering import repository
-        from app.shared.database.engine import engine, session_factory
+        from app.database.engine import engine, session_factory
 
         class RollbackCheck(Exception):
             pass

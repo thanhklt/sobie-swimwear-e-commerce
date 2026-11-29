@@ -162,7 +162,7 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
     async def check():
         from app.modules.promotion import repository
         from app.modules.catalog import repository as catalog_repository
-        from app.shared.database.engine import engine, session_factory
+        from app.database.engine import engine, session_factory
 
         class RollbackCheck(Exception):
             pass

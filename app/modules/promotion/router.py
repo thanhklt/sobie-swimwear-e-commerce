@@ -10,26 +10,26 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import IntegrityError
 
 from app.modules.catalog import service as catalog_service
-from app.modules.identity.session import Role
+from app.modules.identity.facade import Role
 from app.modules.promotion import service
-from app.shared.web.session import require_roles
+from app.security.origin import has_allowed_origin
+from app.security.session import require_roles
 
 router = APIRouter(prefix="/admin/promotions", tags=["promotion"])
 templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 employee_only = require_roles(Role.EMPLOYEE, login_route="portal_login")
-_NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request"}
+_NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"}
 
 
 async def _db():
-    from app.shared.database.engine import session_factory
+    from app.database.engine import session_factory
 
     async with session_factory() as db:
         yield db
 
 
 def _same_origin(request: Request) -> bool:
-    origin = request.headers.get("origin")
-    return origin is not None and origin.rstrip("/") == str(request.base_url).rstrip("/")
+    return has_allowed_origin(request)
 
 
 def _error_url(message: str, field: str | None = None, kind: str | None = None) -> str:

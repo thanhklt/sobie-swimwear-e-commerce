@@ -1,6 +1,15 @@
-"""Nghiệp vụ tồn kho công khai cho module ordering."""
+"""Tầng Service của module inventory: nghiệp vụ và điều phối transaction.
+
+Service công khai cho module khác:
+- Đọc tồn kho theo biến thể (cho catalog, shopping, reporting).
+- Trừ / cộng tồn trong transaction của bên gọi (cho ordering).
+"""
 
 from app.modules.inventory import repository
+
+
+async def get_stock_for_cart_merge(db, variant_keys):
+    return await repository.lock_stock_quantities(db, variant_keys)
 
 
 async def restore_failed_delivery_stock(db, variant_lines):

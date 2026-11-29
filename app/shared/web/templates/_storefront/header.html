@@ -23,10 +23,10 @@
     <div class="store-header__actions">
       <a class="store-icon-link" href="#" aria-label="Danh sách yêu thích">{{ icon("heart") }}</a>
       <details class="store-account">
-        <summary class="store-icon-link" aria-label="Tài khoản">{{ icon("user") }}</summary>
+        <summary class="store-icon-link{% if active_nav == 'account' %} store-icon-link--active{% endif %}" aria-label="Tài khoản">{{ icon("user") }}</summary>
         <div class="store-account__panel">
           {% if request.state.auth_session and request.state.auth_session.role.value == "customer" %}
-            <a href="{{ request.url_for('customer_profile').path }}">Tài khoản</a>
+            <a href="{{ request.url_for('customer_profile').path }}"{% if active_nav == 'account' %} aria-current="page"{% endif %}>Tài khoản</a>
             {% include "identity/_partials/logout.html" %}
           {% else %}
             <a href="{{ request.url_for('storefront_login').path }}">Đăng nhập</a>

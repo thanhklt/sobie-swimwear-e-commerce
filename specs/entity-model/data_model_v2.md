@@ -262,7 +262,6 @@ erDiagram
         varchar(255) account_house_number
         varchar(100) account_ward
         varchar(255) account_city
-        varchar(100) account_country
         timestamptz account_created_at "NOT NULL - DEFAULT now()"
     }
     SESSION {
@@ -333,7 +332,6 @@ Khi cần, thêm identity.permission và identity.role_permission (N-N) mà khô
 | `account_house_number` | `varchar(255)` |  |  | [MOI] số nhà, đường |
 | `account_ward` | `varchar(100)` |  |  | [MOI] phường / xã |
 | `account_city` | `varchar(255)` |  |  | [MOI] tỉnh / thành phố |
-| `account_country` | `varchar(100)` |  |  | [MOI] quốc gia |
 | `account_created_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [MOI] thời điểm tạo tài khoản (đã chốt Q33) — "ngày đăng ký" trong mã KH- lấy từ đây; dùng để sắp danh sách tài khoản mới nhất |
 
 **Index / ràng buộc nhiều cột**
@@ -738,7 +736,6 @@ erDiagram
         varchar(255) order_customer_house_number "NOT NULL"
         varchar(100) order_customer_ward "NOT NULL"
         varchar(255) order_customer_city "NOT NULL"
-        varchar(100) order_customer_country "NOT NULL"
         numeric order_discount_amount "12,0 - NOT NULL - DEFAULT 0"
         numeric order_shipping_fee "12,0 - NOT NULL"
         numeric order_total_price "12,0 - NOT NULL"
@@ -827,7 +824,6 @@ erDiagram
 | `order_customer_house_number` | `varchar(255)` |  | NOT NULL |  |
 | `order_customer_ward` | `varchar(100)` |  | NOT NULL |  |
 | `order_customer_city` | `varchar(255)` |  | NOT NULL |  |
-| `order_customer_country` | `varchar(100)` |  | NOT NULL |  |
 | `order_discount_amount` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | [MOI] tiền giảm từ KM hóa đơn hoặc voucher (hiển thị trên hóa đơn) |
 | `order_shipping_fee` | `numeric(12,0)` |  | NOT NULL | Lấy từ biến môi trường lúc đặt, mặc định 12.000đ |
 | `order_total_price` | `numeric(12,0)` |  | NOT NULL | = tạm tính (sau KM sản phẩm) - discount_amount + shipping_fee |

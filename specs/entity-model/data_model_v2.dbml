@@ -116,7 +116,6 @@ Table identity.account {
   account_house_number  varchar(255) [note: '[MOI] số nhà, đường']
   account_ward          varchar(100) [note: '[MOI] phường / xã']
   account_city          varchar(255) [note: '[MOI] tỉnh / thành phố']
-  account_country       varchar(100) [note: '[MOI] quốc gia']
   account_created_at    timestamptz  [not null, default: `now()`, note: '[MOI] thời điểm tạo tài khoản (đã chốt Q33) — "ngày đăng ký" trong mã KH- lấy từ đây; dùng để sắp danh sách tài khoản mới nhất']
 
   indexes {
@@ -535,7 +534,6 @@ Table ordering.order {
   order_customer_house_number  varchar(255) [not null]
   order_customer_ward          varchar(100) [not null]
   order_customer_city          varchar(255) [not null]
-  order_customer_country       varchar(100) [not null]
   order_discount_amount        numeric(12,0) [not null, default: 0, note: '[MOI] tiền giảm từ KM hóa đơn hoặc voucher (hiển thị trên hóa đơn)']
   order_shipping_fee           numeric(12,0) [not null, note: 'Lấy từ biến môi trường lúc đặt, mặc định 12.000đ']
   order_total_price            numeric(12,0) [not null, note: '= tạm tính (sau KM sản phẩm) - discount_amount + shipping_fee']
@@ -856,7 +854,7 @@ TableGroup inventory {
 //     | identity.admin                                   |
 // 87  | identity.account                                 | Thêm account_id (mã KH- / NV- / AD-), account_name,
 //     |                                                  | account_date_of_birth, account_house_number, account_ward,
-//     |                                                  | account_city, account_country, account_created_at (Q33)
+//     |                                                  | account_city, account_created_at (Q33)
 // 88  | shopping.cart.cart_customer_key                  | -> cart_account_key, FK -> identity.account
 // 89  | shopping.wishlist.wishlist_customer_key          | -> wishlist_account_key, FK -> identity.account
 // 90  | Quy ước mã tự nhiên (header)                     | 7 bảng có mã; account đếm 4 số riêng theo tiền tố KH, NV, AD

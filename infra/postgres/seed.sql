@@ -31,7 +31,7 @@ WHERE account_id = 'AD-QUANTRIVIEN-19950101-0001';
 
 INSERT INTO identity.account (
   account_id, account_role_key, account_email, account_phone_number,
-  account_hash_password, account_name, account_date_of_birth, account_country, account_created_at
+  account_hash_password, account_name, account_date_of_birth, account_created_at
 )
 SELECT
   'NV-NHANVIENDEMO-19990101-' || identity.next_account_suffix('NV'),
@@ -41,14 +41,14 @@ SELECT
     NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
     crypt(encode(gen_random_bytes(32), 'hex'), gen_salt('bf', 10))
   ),
-  'Nhân Viên Demo', DATE '1999-01-01', 'Việt Nam', now() - interval '240 hours'
+  'Nhân Viên Demo', DATE '1999-01-01', now() - interval '240 hours'
 FROM identity.role
 WHERE role_code = 'employee';
 
 -- Mã KH- lấy ngày đăng ký theo giờ Việt Nam (Asia/Ho_Chi_Minh, đã chốt 21/11/2026).
 INSERT INTO identity.account (
   account_id, account_role_key, account_email, account_phone_number, account_hash_password,
-  account_name, account_house_number, account_ward, account_city, account_country, account_created_at
+  account_name, account_house_number, account_ward, account_city, account_created_at
 )
 SELECT
   'KH-' || to_char((now() - interval '240 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDD') || '-' ||
@@ -59,7 +59,7 @@ SELECT
     NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
     crypt(encode(gen_random_bytes(32), 'hex'), gen_salt('bf', 10))
   ),
-  'Khách Hàng Demo', '273 An Dương Vương', 'Phường Chợ Quán', 'TP. Hồ Chí Minh', 'Việt Nam',
+  'Khách Hàng Demo', '273 An Dương Vương', 'Phường Chợ Quán', 'TP. Hồ Chí Minh',
   now() - interval '240 hours'
 FROM identity.role
 WHERE role_code = 'customer';
@@ -2254,10 +2254,10 @@ WHERE gr.goods_receipt_id = 'PN-0002';
 INSERT INTO ordering."order"
   (order_code, order_account_key, order_payment_key, order_customer_name,
    order_customer_phone_number, order_customer_house_number, order_customer_ward,
-   order_customer_city, order_customer_country, order_shipping_fee, order_total_price,
+   order_customer_city, order_shipping_fee, order_total_price,
    order_payment_status, order_status, order_created_date, order_updated_date)
 SELECT s.order_code, a.account_key, pay.payment_key, a.account_name, a.account_phone_number,
-       a.account_house_number, a.account_ward, a.account_city, a.account_country,
+       a.account_house_number, a.account_ward, a.account_city,
        12000, s.quantity * v.variant_sell_price + 12000,
        CASE WHEN s.order_status = 'DELIVERED' THEN 'PAID' ELSE 'UNPAID' END,
        s.order_status, demo.created_at,
@@ -2321,7 +2321,7 @@ SELECT 'HD-' || o.order_code, o.order_key, o.order_updated_date,
          'customer_email', a.account_email,
          'shipping_address', jsonb_build_object(
            'house_number', o.order_customer_house_number, 'ward', o.order_customer_ward,
-           'city', o.order_customer_city, 'country', o.order_customer_country
+           'city', o.order_customer_city
          ),
          'payment_method', pay.payment_name,
          'shipping_fee', o.order_shipping_fee,

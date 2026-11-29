@@ -12,7 +12,9 @@ from fastapi.staticfiles import StaticFiles
 
 from app.database.engine import session_factory
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
-from app.modules.catalog.router import router as catalog_router, storefront_home
+from app.modules.catalog.router import CatalogServiceDep, storefront_home
+from app.modules.catalog.router import router as catalog_router
+from app.modules.catalog.service import CatalogService
 from app.redis.engine import close_redis, get_redis
 from app.modules.identity.service import build_identity_services
 from app.error.handlers import register_error_handlers
@@ -47,7 +49,7 @@ app.state.identity = build_identity_services(
     session_factory, redis=get_redis, send_email=notification_facade.send_email
 )
 app.state.shopping_session_factory = session_factory
-app.state.catalog_session_factory = session_factory
+app.state.catalog = CatalogService(session_factory)
 app.add_middleware(SessionMiddleware, api_prefix=API_PREFIX, public_path_prefixes=("/static/",))
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"
@@ -71,7 +73,7 @@ register_error_handlers(app)
 
 
 @app.get("/")
-def root(request: Request):
+def root(request: Request, catalog: CatalogServiceDep):
     if "text/html" in request.headers.get("accept", ""):
-        return storefront_home(request)
+        return storefront_home(request, catalog)
     return JSONResponse({"message": "Welcome to the Sobie Swimwear E-commerce API"}, headers={"Vary": "Accept"})

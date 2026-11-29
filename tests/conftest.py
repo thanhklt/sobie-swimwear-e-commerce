@@ -23,6 +23,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 @pytest.fixture
 def pr25(monkeypatch):
     from app.main import app
+    from app.modules.catalog.service import CatalogService
     from app.modules.identity.service import build_identity_services
 
     dsn = os.environ.get("UC01_TEST_DATABASE_URL")
@@ -35,8 +36,8 @@ def pr25(monkeypatch):
         engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://"), poolclass=NullPool)
         cleanup.callback(lambda: runner.run(engine.dispose()))
         sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-        for name in ("catalog_session_factory", "shopping_session_factory"):
-            monkeypatch.setitem(app.state._state, name, sessions)
+        monkeypatch.setitem(app.state._state, "catalog", CatalogService(sessions))
+        monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
 
         class PasswordAttempts:
             async def count_password_attempt(self, ip_key):

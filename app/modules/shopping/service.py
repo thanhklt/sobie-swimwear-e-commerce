@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from app.database.transaction import transaction
-from app.modules.catalog.service import get_cart_variants, get_product_key
+from app.modules.catalog.facade import get_cart_variants, get_product_key
 from app.modules.inventory.service import get_stock_for_cart_merge
 from app.modules.shopping import repository
 

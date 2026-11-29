@@ -4,6 +4,39 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
+from pydantic import BaseModel, Field, field_validator
+
+from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
+
+
+CatalogGroupKind = Literal["danh-muc", "bo-suu-tap"]
+
+
+class ProductDetailParams(BaseModel):
+    product_id: str = Field(pattern=r"^SP-[0-9]{4}$")
+
+
+class CatalogGroupParams(BaseModel):
+    kind: CatalogGroupKind
+    group_key: UUID
+
+    @field_validator("group_key", mode="before")
+    @classmethod
+    def parse_group_key(cls, value: object) -> object:
+        # Giữ các dạng UUID mà URL danh mục và bộ sưu tập đã chấp nhận.
+        return UUID(value) if isinstance(value, str) else value
+
+
+class AccessoryQuery(BaseModel):
+    nhom: str | None = None
+
+    @field_validator("nhom")
+    @classmethod
+    def validate_group(cls, value: str | None) -> str | None:
+        if value is not None and value not in ACCESSORY_GROUPS:
+            raise ValueError("Nhóm phụ kiện không tồn tại.")
+        return value
+
 
 @dataclass(frozen=True)
 class HomeProductCard:
@@ -67,9 +100,6 @@ class CatalogProductCard:
     name: str
     image_url: str | None
     minimum_price: int | None
-
-
-CatalogGroupKind = Literal["danh-muc", "bo-suu-tap"]
 
 
 @dataclass(frozen=True)

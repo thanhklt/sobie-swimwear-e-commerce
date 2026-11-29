@@ -239,11 +239,6 @@ function renderSizes() {
       size.setAttribute("data-sold-out", "");
       size.setAttribute("aria-label", "Size " + formatSize(variant.label) + " · " + soldOutText);
       size.title = soldOutText;
-      if (!compact) {
-        const status = document.createElement("small");
-        status.textContent = soldOutText;
-        size.append(status);
-      }
     }
     size.addEventListener("click", () => {
       selected = selected === index ? null : index;

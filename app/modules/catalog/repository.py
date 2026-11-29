@@ -136,19 +136,17 @@ class CatalogRepository:
             models.ProductCollection.product_collection_product_key == models.Product.product_key,
             models.ProductCollection.product_collection_collection_key.in_(collection_keys),
         ).correlate(models.Product).exists()
-        matches_group = and_(
-            models.Product.product_category_key == category_key,
-            models.Product.product_gender_key == gender_key,
-        )
+        matches_gender = models.Product.product_gender_key == gender_key
+        matches_group = and_(matches_gender, models.Product.product_category_key == category_key)
         condition = and_(
             models.Product.product_key != product_key,
-            or_(shares_collection, matches_group),
+            or_(shares_collection, matches_gender),
         )
         cards = _product_cards_query(condition)
         query = (
             cards.where(cards.selected_columns.minimum_price.is_not(None))
             .order_by(None)
-            .order_by(case((shares_collection, 0), else_=1), models.Product.product_id)
+            .order_by(case((shares_collection, 0), (matches_group, 1), else_=2), models.Product.product_id)
             .limit(4)
         )
         return (await db.exec(query)).all()

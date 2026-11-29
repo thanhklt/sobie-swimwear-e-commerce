@@ -175,3 +175,43 @@ Claude kiểm chứng sau vòng 2 (29/11/2026), ảnh chụp ở `.playwright-mc
 - Khối đề xuất: `SP-0050` có 2 sản phẩm (danh mục Wetsuit Nam chỉ có 3 sản phẩm); `SP-0002` thuộc bộ sưu tập nhưng không có sản phẩm cùng bộ sưu tập hay cùng danh mục nên khối ẩn, đúng R1, R2. Dữ liệu hiện chưa có bộ sưu tập nào nhiều hơn 1 sản phẩm nên nhánh "cùng bộ sưu tập" mới kiểm qua đọc code truy vấn.
 - Tab mô tả hiện "Sản phẩm chưa có mô tả." vì khối `UPDATE` mô tả trong `seed.sql` chưa chạy trên `sobieDB` (chờ dev cho phép).
 - Khác mockup do dữ liệu, không phải lỗi giao diện: tên sản phẩm dài nên tiêu đề 3 dòng; không có phụ đề vì tên không có đặc điểm như "liền thân"; không có giá gốc và nhãn giảm giá vì chưa có khuyến mãi; ô size rộng hơn vì đang hiện nhãn "Tạm hết hàng".
+
+---
+
+# Vòng 3 (29/11/2026)
+
+## Yêu cầu của dev
+
+- **R5 Thứ tự đề xuất 3 mức.** (1) cùng bộ sưu tập → (2) cùng giới tính và cùng danh mục → (3) cùng giới tính (danh mục khác). Mức sau chỉ dùng để bù cho đủ 4. Vẫn loại sản phẩm đang xem, không trùng, chỉ lấy sản phẩm ACTIVE có biến thể ACTIVE có giá. Trong mỗi mức sắp theo `product_id`. Ví dụ `SP-0050` (Wetsuit Nam, không thuộc bộ sưu tập): 2 sản phẩm Wetsuit Nam rồi 2 sản phẩm Nam ở danh mục khác.
+- **R6 Ô size hết hàng** theo mẫu `docs/design/product-detail-size-sold-out.png`: ô vuông như ô size thường, chữ size ở giữa, một đường chéo mảnh từ góc dưới trái lên góc trên phải; **không còn chữ "Tạm hết hàng" trong ô**. Áp dụng cho cả hàng size chính và hàng size trên khung mua hàng nổi.
+  - Ô vẫn bấm chọn được như hiện tại (chọn xong hiện "Tạm hết hàng" ở dòng thông báo và nút thêm giỏ, theo UC-12 5a).
+  - Giữ `aria-label="Size M · Tạm hết hàng"` và `title` để người dùng trình đọc màn hình và di chuột vẫn biết.
+  - Màu đường chéo và chữ dùng token `--store-*` / `--store-line` (`[GD]`: chữ `--store-muted`, đường chéo `--store-muted`), không literal. Ô đang chọn vẫn có viền đậm như ô thường.
+  - Size chưa có giá (`price = null`) vẫn bị vô hiệu hóa như hiện tại, không dùng kiểu đường chéo này.
+
+## Thay đổi vòng 3
+
+| File | Thay đổi |
+|---|---|
+| `app/modules/catalog/repository.py` | `list_related_products` thêm mức (3) cùng giới tính; thứ tự `case` 0 / 1 / 2 theo R5, rồi `product_id`; `limit(4)`. Theo quy ước ORM trong `AGENTS.md`. |
+| `app/modules/catalog/service.py` | Truyền tham số nếu chữ ký truy vấn đổi. |
+| `app/static/js/product-detail.js` | `renderSizes`: ô hết hàng không chèn `<small>Tạm hết hàng</small>`; giữ `data-sold-out`, `aria-label`, `title`. |
+| `app/static/css/product-detail.css` | Kiểu ô `[data-sold-out]` theo R6 (đường chéo bằng nền gradient hoặc `::after`), cả `.size` và `.sticky-size`; ô size điện thoại vẫn 4 ô một hàng. |
+| `docs/sequence/catalog/get-product-detail.md` | Ghi quy tắc đề xuất 3 mức. |
+| `specs/use-cases/catalog/UC-12-view-product-detail.md` | Sửa quy tắc khối đề xuất thành 3 mức R5; ghi kiểu ô size hết hàng (R6) ở 5a nếu cần; thêm History v14. |
+
+## Kiểm chứng vòng 3
+
+- Test toàn bộ: 126 passed, 6 failed (`test_uc03_*`), 1 skipped.
+- `SP-0050`: khối đề xuất đủ 4 sản phẩm, 2 thẻ đầu là Wetsuit Nam.
+- Ô size hết hàng ở 1440px và 375px giống mẫu: chữ giữa, đường chéo, không có chữ "Tạm hết hàng"; chọn được; khung mua hàng nổi cùng kiểu.
+- Chụp ảnh giao diện gửi dev.
+
+## Kết quả vòng 3
+
+Claude kiểm chứng 29/11/2026, ảnh chụp ở `.playwright-mcp/ui-round3/` của thư mục làm việc chính.
+
+- Test toàn bộ: **126 passed, 6 failed, 1 skipped**, khớp baseline (6 ca `test_uc03_*` do `sobieDB` thiếu cột).
+- R5: `SP-0050` hiện đủ 4 thẻ: 2 Wetsuit Nam (Ocean Tube, Ocean Swell) rồi 2 sản phẩm Nam ở danh mục khác (Quần Boxer bơi Aqua Daniel, Aqua William).
+- R6: ô size hết hàng ở 1440px và 375px có chữ size xám ở giữa và đường chéo, không còn chữ "Tạm hết hàng" trong ô; điện thoại vẫn 4 ô một hàng. Dòng thông báo và nút thêm giỏ vẫn hiện "Tạm hết hàng".
+- `[GD]` Màu chữ và đường chéo dùng `--store-muted`, chờ dev xác nhận.

@@ -2,7 +2,7 @@
 
 Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
-Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem, rồi bù bằng sản phẩm cùng giới tính và cùng danh mục. Mỗi nhóm sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể ACTIVE có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
+Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Thứ tự ưu tiên là có chung ít nhất một bộ sưu tập với sản phẩm đang xem, cùng giới tính và cùng danh mục, rồi cùng giới tính ở danh mục khác. Mỗi mức chỉ bổ sung số lượng còn thiếu và sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể ACTIVE có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
 
 Trang đồ bơi hiển thị bảng size và hướng dẫn phù hợp với dòng sản phẩm. Toàn bộ đồ bơi nữ dùng bố cục bảng thông số đã duyệt, gồm số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
@@ -43,7 +43,8 @@ sequenceDiagram
         Inventory->>Stock: find_stock_quantities(variant_keys)
         Stock->>DB: Đọc tồn kho
         Service->>Repo: list_related_products(product_key, category_key, gender_key)
-        Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có giá, ưu tiên cùng bộ sưu tập rồi cùng giới tính và danh mục
+        Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể ACTIVE có giá
+        Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và danh mục, rồi cùng giới tính ở danh mục khác
         DB-->>Repo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
         Repo-->>Service: Các dòng dữ liệu cho thẻ đề xuất
         Service->>Service: Chuẩn bị nội dung bảng size và bảo quản theo dòng sản phẩm

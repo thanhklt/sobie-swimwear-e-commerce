@@ -18,13 +18,14 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
 ## Main Flow
 1. Người dùng mở trang chi tiết sản phẩm.
 2. Hệ thống tải thông tin sản phẩm và hiển thị:
-   - Tên sản phẩm, mô tả chi tiết.
+   - Tên sản phẩm và mô tả chi tiết lấy từ `product_description`. Nếu mô tả trống, hiển thị “Sản phẩm chưa có mô tả.” [GD]
    - Bộ ảnh (gallery) theo thứ tự hiển thị (`gallery_order_no`), ảnh đầu tiên làm ảnh chính.
    - Bảng size theo dòng sản phẩm. Không hiển thị bảng hoặc liên kết hướng dẫn size cho kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo.
    - Nút thả tim (yêu thích): hiển thị trạng thái đã chọn nếu Khách hàng đã đăng nhập và đã lưu sản phẩm này vào danh sách yêu thích; ngược lại hiển thị trạng thái chưa chọn.
    - Các lựa chọn kích cỡ (size) của sản phẩm. Ban đầu không chọn sẵn size, kể cả khi chỉ có một size.
    - Khoảng giá ban đầu: từ giá size thấp nhất đến giá size cao nhất trong tập các biến thể ở trạng thái Đang hoạt động có giá bán hợp lệ (`variant_status = ACTIVE` và `variant_sell_price > 0`), độc lập với tình trạng tồn kho (biến thể hết hàng vẫn tham gia tính giá; biến thể INACTIVE hoặc chưa có giá không tham gia tính giá). Nếu mọi size hợp lệ cùng mức giá, hiển thị một mức giá duy nhất. Nếu sản phẩm có chương trình khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hệ thống hiển thị đồng thời khoảng giá gốc và khoảng giá sau giảm.
    - Bộ chọn số lượng (mặc định là 1) và nút "Thêm vào giỏ hàng".
+   - Khối “Sobie đề xuất cho bạn” hiển thị tối đa bốn sản phẩm Đang bán có ít nhất một biến thể ACTIVE có giá bán hợp lệ [GD]. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem. Nếu chưa đủ bốn, hệ thống bổ sung sản phẩm cùng giới tính và cùng danh mục. Mỗi nhóm sắp theo `product_id`. Hệ thống loại sản phẩm đang xem và chỉ hiển thị mỗi sản phẩm một lần. Khối được ẩn khi không có sản phẩm phù hợp. Nút “Xem thêm” chờ UC-11.
 3. Người dùng chọn size. Hệ thống vô hiệu hóa các size có biến thể INACTIVE hoặc chưa có giá bán hợp lệ.
 4. Hệ thống xác định biến thể theo size đã chọn và hiển thị đơn giá của size đó (giá gốc và giá sau giảm nếu có khuyến mãi).
 5. Hệ thống đọc dữ liệu tồn kho của biến thể từ module inventory và hiển thị tình trạng "Còn hàng" (khi tồn kho > 0). Bộ chọn số lượng giới hạn giá trị tối đa không vượt quá số lượng tồn kho khả dụng của biến thể.
@@ -242,7 +243,8 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - Xử lý URL trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể ACTIVE có giá > 0: trả về mã trạng thái HTTP 200 (khác Exception E1 trả về HTTP 404 khi sản phẩm cha INACTIVE hoặc không tồn tại); vẫn mở trang chi tiết hiển thị tên, mô tả, bộ ảnh nhưng không hiển thị khoảng giá bán (tuyệt đối không lấy giá từ các biến thể INACTIVE để lấp khoảng giá), vô hiệu hóa toàn bộ nút chọn size và mua hàng, đồng thời hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh" (đã chốt 23/11/2026, developer duyệt Phương án 1 tại UC-12-Q9b và làm rõ HTTP 200/cấm lấp giá).
 
 ### Giả định [GD]
-- Hiện tại không còn giả định hoặc câu hỏi mở nào bị chặn cho UC-12.
+- [GD] Cần xác nhận điều kiện giá cho khối đề xuất theo quy tắc thẻ sản phẩm của UC-09 và UC-10.
+- [GD] Cần xác nhận câu “Sản phẩm chưa có mô tả.” khi `product_description` trống.
 
 ## History
 - v1 (2026-11-15): initial
@@ -257,3 +259,4 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - v10 (2026-11-23): developer chính thức phê duyệt Phương án A cho UC-12-Q8 (khách vãng lai đăng nhập xong quay lại trang chi tiết, nút tim chưa chọn, tự bấm tim lại) và Phương án 1 cho UC-12-Q9b (URL trực tiếp của sản phẩm cha ACTIVE nhưng toàn bộ variant INACTIVE: mở trang chi tiết nhưng hiển thị "Sản phẩm tạm ngừng kinh doanh", vô hiệu hóa đặt hàng); bổ sung Alternative Flow 2c và AC-23; gỡ bỏ toàn bộ nhãn [GD]; chuyển Status sang ready
 - v11 (2026-11-23): tinh chỉnh theo phản hồi của Coordinator Codex: làm rõ 2 kịch bản tại AC-19 (chưa lưu thì hiển thị chưa chọn & không auto-like; đã lưu từ trước thì hiển thị đã chọn theo Q4/AC-17); bổ sung rõ mã HTTP 200 và cấm lấp giá từ INACTIVE tại Alternative Flow 2c và AC-23; phân biệt rõ với Exception E1 (HTTP 404); giữ Status ready
 - v12 (2026-11-29): lựa chọn biến thể theo size, bỏ chọn sẵn, dùng bảng size theo dòng sản phẩm và nhãn "Tạm hết hàng". Ghi phụ thuộc promotion và giới hạn số lượng mua sau khi giỏ từ chối do vượt tồn.
+- v13 (2026-11-29): lấy mô tả từ `product_description`. Thêm khối đề xuất ưu tiên cùng bộ sưu tập và bổ sung theo giới tính, danh mục. Nút “Xem thêm” chờ UC-11.

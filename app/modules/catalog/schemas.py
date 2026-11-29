@@ -117,6 +117,25 @@ class ProductVariant:
     stock: int
 
 
+class SizeGuide(BaseModel):
+    title: str
+    accent: str = "SOBIE"
+    tag: str = ""
+    intro: str
+    tip: str = ""
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+    measure_label: str = "Cách đo:"
+    measure: str
+    show_fit_note: bool = False
+
+
+class AccessoryEditorial(BaseModel):
+    label: str
+    wash: str
+    care: str
+
+
 @dataclass(frozen=True)
 class ProductDetail:
     key: UUID
@@ -126,10 +145,12 @@ class ProductDetail:
     category_key: UUID
     category: str
     gender: str
-    features: tuple[str, ...]
-    story: tuple[str, ...]
+    traits: tuple[str, ...]
     images: tuple[str, ...]
     variants: tuple[ProductVariant, ...]
     minimum_price: int | None
     maximum_price: int | None
     accessories: tuple[ProductLink, ...]
+    related: tuple[CatalogProductCard, ...]
+    size_guide: SizeGuide | None
+    accessory_editorial: AccessoryEditorial | None

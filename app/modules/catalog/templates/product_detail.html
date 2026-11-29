@@ -13,10 +13,19 @@
 {% endblock %}
 
 {% block storefront_content %}
+{% set category_url = request.url_for('storefront_catalog_group', kind='danh-muc', group_key=product.category_key).path %}
+{% set guide = product.size_guide %}
+{% set editorial = product.accessory_editorial %}
 <div id="chi-tiet">
-  <div class="wrap">
+  <div class="store-wrap">
     <div class="toolbar">
-      <div class="crumb"><a href="{{ request.url_for('root').path }}">Trang chủ</a> / <a href="{{ request.url_for('storefront_catalog_group', kind='danh-muc', group_key=product.category_key).path }}">{{ product.category }}</a></div>
+      <nav class="trail" aria-label="Đường dẫn">
+        <a href="{{ request.url_for('root').path }}">Trang chủ</a>
+        <span aria-hidden="true">›</span>
+        <a href="{{ category_url }}">{{ product.category }}</a>
+        <span aria-hidden="true">›</span>
+        <strong aria-current="page">{{ product.name }}</strong>
+      </nav>
       {% if product.accessories %}
       <label class="picker" for="picker">Chọn phụ kiện
         <select id="picker">
@@ -28,37 +37,40 @@
       {% endif %}
     </div>
     <article class="product" aria-labelledby="title">
+      <div class="product-title">
+        <h1 id="title">{{ product.name }}</h1>
+        {% if product.traits %}
+        <p class="product-subtitle">{{ product.traits | join(" · ") }}</p>
+        {% endif %}
+      </div>
       <div class="gallery">
         <figure class="photo">
           {% if product.images %}
           <img id="hero" src="{{ product.images[0] }}" alt="{{ product.name }}" referrerpolicy="no-referrer">
-          <span class="photo-count" id="photo-count">1 / {{ product.images | length }}</span>
+          {% if product.images | length > 1 %}
+          <button class="photo-nav photo-nav--previous" id="photo-previous" type="button" aria-label="Ảnh trước" hidden><span aria-hidden="true">‹</span></button>
+          <button class="photo-nav photo-nav--next" id="photo-next" type="button" aria-label="Ảnh tiếp theo" hidden><span aria-hidden="true">›</span></button>
+          {% endif %}
+          <span class="photo-count" id="photo-count" aria-live="polite">1 / {{ product.images | length }}</span>
           {% else %}
           <p class="photo-placeholder">Chưa có ảnh sản phẩm</p>
           {% endif %}
         </figure>
-        <div class="thumbs" id="thumbs" aria-label="Ảnh sản phẩm"></div>
+        <div class="thumbs" id="thumbs" role="group" aria-label="Ảnh sản phẩm" hidden></div>
       </div>
       <div class="details">
-        <span class="kicker">{{ product.category }}</span>
-        <div class="product-title">
-          <h1 id="title">{{ product.name }}</h1>
-          <button class="wishlist-button" id="wishlist-button" type="button"
-                  aria-pressed="{{ 'true' if page_data.liked else 'false' }}"
-                  aria-label="{{ 'Bỏ khỏi yêu thích' if page_data.liked else 'Thêm vào yêu thích' }}">
-            {{ icon("heart") }}
-          </button>
-        </div>
-        <p class="notice" id="wishlist-notice" role="status"></p>
         <p class="price" id="price">
           {%- if product.minimum_price is not none -%}
             {{ product.minimum_price | vnd }}{% if product.minimum_price != product.maximum_price %} – {{ product.maximum_price | vnd }}{% endif %}
           {%- endif -%}
         </p>
+        {# Giá gốc và nhãn giảm giá nằm sau giá bán khi có dữ liệu khuyến mãi. #}
         <div class="controls">
           <div class="control-head">
             <span>Kích cỡ</span>
-            <a class="guide-link" href="#huong-dan-size" hidden>Hướng dẫn chọn size ↓</a>
+            {% if guide %}
+            <a class="guide-link" href="#huong-dan-size" data-size-tab>Bảng size chung {{ icon("arrow") }}</a>
+            {% endif %}
           </div>
           <div class="sizes" id="sizes" role="group" aria-label="Chọn kích cỡ"></div>
           <label class="quantity-label" for="quantity">Số lượng</label>
@@ -68,126 +80,125 @@
               <input id="quantity" inputmode="numeric" type="number" min="1" step="1" value="1" disabled>
               <button id="more" type="button" aria-label="Tăng số lượng" disabled>+</button>
             </div>
-            <button class="add" id="add" type="button" disabled>Thêm vào giỏ hàng →</button>
+            <button class="store-button add" id="add" type="button" disabled>{{ icon("bag") }} <span id="add-label">Thêm vào giỏ hàng</span></button>
+            <button class="wishlist-button" id="wishlist-button" type="button"
+                    aria-pressed="{{ 'true' if page_data.liked else 'false' }}"
+                    aria-label="{{ 'Bỏ khỏi yêu thích' if page_data.liked else 'Thêm vào yêu thích' }}">
+              {{ icon("heart") }}
+            </button>
           </div>
           <p class="notice" id="notice" role="status"></p>
+          <p class="notice" id="wishlist-notice" role="status"></p>
         </div>
+        <ul class="product-services" aria-label="Giao hàng và thanh toán">
+          <li>{{ icon("truck") }} <span>Giao hàng <strong>{{ store.shipping_fee | vnd }}</strong></span></li>
+          <li>{{ icon("card") }} <span>Thanh toán <strong>COD / VietQR</strong></span></li>
+        </ul>
       </div>
     </article>
-  </div>
-  {% if is_accessory and product.description %}
-  <section class="story detail-panel" aria-labelledby="description-heading">
-    <div class="wrap description">
-      <h2 class="section-title" id="description-heading">Thông tin sản phẩm</h2>
-      <p>{{ product.description }}</p>
-    </div>
-  </section>
-  {% endif %}
-  {% if is_accessory %}
-  <section class="story detail-panel" id="product-story" aria-labelledby="story-heading">
-    <div class="wrap">
-      <h2 class="section-title" id="story-heading">Câu chuyện sản phẩm</h2>
-      <div class="story-grid detail-story{% if not product.images %} detail-story--text{% endif %}">
-        <div>
-          <p class="detail-eyebrow">{{ product.category }}</p>
-          <p class="detail-title">{{ product.name }} <em>câu chuyện.</em></p>
-          <p class="detail-copy" id="story-lead" hidden><strong></strong></p>
-          {% for paragraph in product.story %}
-            <p class="detail-copy">{{ paragraph }}</p>
-          {% endfor %}
-          <h4>Đặc điểm nổi bật</h4>
-          <ul class="apparel-story__features">
-            {% for feature in product.features %}
-              <li>{{ feature }}</li>
-            {% endfor %}
-          </ul>
-          <div id="story-material" hidden>
-            <h4>Chất liệu</h4>
-            <p class="detail-copy" id="story-material-name"></p>
-          </div>
-        </div>
-        {% if product.images %}
-          <figure class="story-image">
-            <img src="{{ product.images[1] if product.images|length > 1 else product.images[0] }}" alt="{{ product.name }}" loading="lazy" referrerpolicy="no-referrer">
-          </figure>
+
+    <div class="product-tabs">
+      <div class="tab-list" id="product-tabs" role="tablist" aria-label="Thông tin sản phẩm" hidden>
+        <button type="button" id="description-tab" role="tab" aria-controls="product-description" aria-selected="true">Mô tả sản phẩm</button>
+        {% if guide %}
+        <button type="button" id="size-tab" role="tab" aria-controls="huong-dan-size" aria-selected="false" tabindex="-1">Bảng size chung</button>
         {% endif %}
+        <button type="button" id="shipping-tab" role="tab" aria-controls="product-shipping" aria-selected="false" tabindex="-1">Giao hàng &amp; đổi trả</button>
       </div>
-    </div>
-  </section>
-  {% else %}
-  <section class="story detail-panel apparel-story" id="product-story" aria-labelledby="story-heading">
-    <div class="wrap">
-      <details class="detail-disclosure" open>
-        <summary class="section-title" id="story-heading">Câu chuyện sản phẩm</summary>
-        <div class="story-grid detail-story{% if not product.images %} detail-story--text{% endif %}">
+      <section class="detail-panel" id="product-description" role="tabpanel" aria-labelledby="description-tab" tabindex="0">
+        <div class="description-layout">
           <div>
-            <p class="detail-eyebrow">{{ product.category }}</p>
-            <h2 class="detail-title">{{ product.name }} <em>câu chuyện.</em></h2>
-            {% for paragraph in product.story %}
-              <p class="detail-copy">{% if loop.first %}<strong>{{ paragraph }}</strong>{% else %}{{ paragraph }}{% endif %}</p>
-            {% endfor %}
-            {% if product.description %}
-              <p class="detail-copy apparel-story__description">{{ product.description }}</p>
-            {% endif %}
-            <dl class="apparel-story__facts">
-              <div><dt>Đối tượng</dt><dd>{{ product.gender }}</dd></div>
-            </dl>
-            {% if product.features %}
-              <h4>Đặc điểm nổi bật</h4>
-              <ul class="apparel-story__features">
-                {% for feature in product.features %}
-                  <li>{{ feature }}</li>
-                {% endfor %}
-              </ul>
-            {% endif %}
+            <h2 class="section-title">Mô tả sản phẩm</h2>
+            <p class="description-copy">{{ product.description if product.description and product.description | trim else 'Sản phẩm chưa có mô tả.' }}</p>
           </div>
-          {% if product.images %}
-            <figure class="story-image">
-              <img src="{{ product.images[1] if product.images|length > 1 else product.images[0] }}" alt="{{ product.name }}" loading="lazy" referrerpolicy="no-referrer">
-            </figure>
+          {% if guide %}
+          <aside class="size-callout" id="size-callout">
+            <div>
+              <h3>Bảng size chung</h3>
+              <p>Đối chiếu số đo cơ thể trước khi chọn size.</p>
+            </div>
+            <a class="guide-link" href="#huong-dan-size" data-size-tab>Xem hướng dẫn {{ icon("arrow") }}</a>
+          </aside>
           {% endif %}
         </div>
-      </details>
+        {% if editorial %}
+        <section class="detail-panel" id="product-care" aria-labelledby="care-heading">
+          <details class="detail-disclosure detail-care" open>
+            <summary class="section-title" id="care-heading">Bảo quản &amp; tuổi thọ</summary>
+            <p class="detail-intro">Vệ sinh và cất giữ {{ editorial.label | lower }} sau khi sử dụng.</p>
+            <h3>Vệ sinh</h3>
+            <ul><li>{{ editorial.wash }}</li></ul>
+            <h3>Lưu ý khi sử dụng</h3>
+            <ul><li>{{ editorial.care }}</li></ul>
+          </details>
+        </section>
+        {% endif %}
+      </section>
+      {% if guide %}
+      <section class="detail-panel" id="huong-dan-size" role="tabpanel" aria-labelledby="size-tab" tabindex="0">
+        <details class="detail-disclosure" open>
+          <summary class="section-title">Bảng size &amp; cách đo</summary>
+          <h3 class="detail-title">
+            {{ guide.title }} <em>{{ guide.accent }}</em>
+            {% if guide.tag %}<span class="detail-tag">{{ guide.tag }}</span>{% endif %}
+          </h3>
+          <p class="detail-intro">{{ guide.intro }}</p>
+          {% if guide.tip %}<p class="detail-tip">{{ guide.tip }}</p>{% endif %}
+          <div class="detail-table-wrap" tabindex="0" role="region" aria-label="Bảng kích cỡ sản phẩm">
+            <table class="detail-table" id="guide-table">
+              <thead>
+                <tr>
+                  {% for column in guide.columns %}<th scope="col">{{ column }}</th>{% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in guide.rows %}
+                  <tr>
+                    <th scope="row">{{ row[0] }}</th>
+                    {% for value in row[1:] %}
+                      <td{% if row | length == 2 %} colspan="{{ guide.columns | length - 1 }}"{% endif %}>{{ value }}</td>
+                    {% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <p class="detail-note"><em>Bảng size mang tính tham khảo. Nếu chưa chắc về kích cỡ, anh chị có thể ghé cửa hàng để thử hoặc liên hệ SOBIE để được tư vấn.</em></p>
+          {% if guide.show_fit_note %}
+          <aside class="fit-guide-note">
+            <strong>Phân vân giữa hai size?</strong>
+            <p>Chọn size bé hơn để mặc ôm sát khi bơi.</p>
+            <p>Chọn size lớn hơn để mặc thoải mái.</p>
+          </aside>
+          {% endif %}
+          <p class="detail-measure"><strong>{{ guide.measure_label }}</strong> {{ guide.measure }}</p>
+        </details>
+      </section>
+      {% endif %}
+      <section class="detail-panel shipping-panel" id="product-shipping" role="tabpanel" aria-labelledby="shipping-tab" tabindex="0">
+        <h2 class="section-title">Giao hàng &amp; đổi trả</h2>
+        <p>Phí giao hàng: <strong>{{ store.shipping_fee | vnd }}</strong>.</p>
+        <p>Thanh toán khi nhận hàng (COD) hoặc chuyển khoản qua VietQR.</p>
+        <p>Để được hỗ trợ đổi trả, liên hệ Sobie qua <a href="{{ store.zalo_url }}">Zalo</a> hoặc <a href="tel:{{ store.hotline }}">hotline {{ store.hotline }}</a>.</p>
+      </section>
     </div>
-  </section>
-  {% endif %}
-  <section class="detail-panel" id="huong-dan-size" aria-labelledby="guide-heading" hidden>
-    <div class="wrap">
-      <details class="detail-disclosure" open>
-        <summary class="section-title" id="guide-heading">Bảng size &amp; cách đo</summary>
-        <h3 class="detail-title"><span id="guide-product"></span> <em id="guide-accent">SOBIE</em> <span class="detail-tag" id="guide-tag" hidden></span></h3>
-        <p class="detail-intro" id="guide-intro"></p>
-        <p class="detail-tip" id="guide-tip" hidden></p>
-        <div class="detail-table-wrap" tabindex="0" role="region" aria-label="Bảng kích cỡ sản phẩm">
-          <table class="detail-table" id="guide-table"></table>
-        </div>
-        <p class="detail-note"><em>Bảng size mang tính tham khảo. Nếu chưa chắc về kích cỡ, anh chị có thể ghé cửa hàng để thử hoặc liên hệ SOBIE để được tư vấn.</em></p>
-        <aside class="fit-guide-note" id="watersport-fit-note" hidden>
-          <strong>Phân vân giữa hai size?</strong>
-          <p>Chọn size bé hơn để mặc ôm sát khi bơi.</p>
-          <p>Chọn size lớn hơn để mặc thoải mái.</p>
-        </aside>
-        <p class="detail-measure" id="guide-measure"><strong id="guide-measure-label">Cách đo:</strong> <span id="guide-measure-text"></span></p>
-      </details>
-    </div>
-  </section>
-  {% if is_accessory %}
-  <section class="detail-panel" id="product-care" aria-labelledby="care-heading" hidden>
-    <div class="wrap">
-      <details class="detail-disclosure detail-care" open>
-        <summary class="section-title" id="care-heading">Bảo quản &amp; tuổi thọ</summary>
-        <h3 class="detail-title">Bảo quản &amp; <em>tuổi thọ</em></h3>
-        <p class="detail-intro" id="care-intro"></p>
-        <h3>Vệ sinh</h3>
-        <ul><li id="care-wash"></li></ul>
-        <h3>Lưu ý khi sử dụng</h3>
-        <ul><li id="care-handling"></li></ul>
-      </details>
+  </div>
+  {% if product.related %}
+  <section class="product-related" aria-labelledby="related-heading">
+    <div class="store-wrap">
+      <div class="home-products__heading">
+        <h2 id="related-heading">Sobie đề xuất cho bạn</h2>
+      </div>
+      <div class="home-product-grid home-product-grid--new">
+        {% for product in product.related %}
+          {% include "catalog/_partials/catalog_card.html" %}
+        {% endfor %}
+      </div>
     </div>
   </section>
   {% endif %}
   <aside class="sticky-purchase" id="sticky-purchase" aria-label="Chọn size và thêm sản phẩm vào giỏ" hidden>
-    <div class="sticky-purchase__inner wrap">
+    <div class="sticky-purchase__inner store-wrap">
       <div class="sticky-purchase__product">
         {% if product.images %}
         <img id="sticky-photo" src="{{ product.images[0] }}" alt="" referrerpolicy="no-referrer">

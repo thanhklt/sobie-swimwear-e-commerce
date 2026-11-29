@@ -1,8 +1,10 @@
 # GET /products/{product_id}
 
-Trang chi tiết đọc tên, ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
+Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
-Trang đồ bơi hiển thị câu chuyện và bảng size từ dữ liệu Catalog và hướng dẫn phù hợp với dòng sản phẩm. Toàn bộ đồ bơi nữ dùng bố cục bảng thông số đã duyệt, gồm số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
+Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem, rồi bù bằng sản phẩm cùng giới tính và cùng danh mục. Mỗi nhóm sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể ACTIVE có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
+
+Trang đồ bơi hiển thị bảng size và hướng dẫn phù hợp với dòng sản phẩm. Toàn bộ đồ bơi nữ dùng bố cục bảng thông số đã duyệt, gồm số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
 Đồ bơi nam có bảng số đo tham khảo Watersport Nam và hướng dẫn đo ngực, eo, chiều cao. Nguồn bảng là [SOBIE](https://sobie.vn/products/ao-boi-nam-black). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
@@ -12,9 +14,7 @@ Quy đổi nhãn XXL về 2XL khi tra bảng, vẫn hiển thị đúng nhãn bi
 
 Phụ kiện chân vịt và giày giữ bảng riêng; các nhóm còn hiển thị bảng dùng kích thước đã có hoặc hướng dẫn cách chọn. Theo quyết định giao diện, kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo chống nước không hiển thị bảng size hoặc liên kết đến bảng.
 
-Theo yêu cầu bản xem trước, Catalog tạo ba đoạn câu chuyện hư cấu cho mỗi sản phẩm và phụ kiện. Nội dung chọn theo mã sản phẩm để ổn định giữa các lần tải trang, giữ phần mô tả thật và thông số kỹ thuật riêng.
-
-Phần Đặc điểm nổi bật có thêm ba câu giới thiệu mẫu theo nhóm sản phẩm hoặc phụ kiện, chọn ổn định theo mã sản phẩm. Các đặc điểm đọc được từ tên đồ bơi vẫn được giữ. Nội dung quảng bá không tự bổ sung thông số hoặc chứng nhận; cả trang đồ bơi và phụ kiện dùng cùng cách hiển thị danh sách trong bố cục đã duyệt.
+Catalog chuẩn bị bảng size và nội dung bảo quản từ các quy tắc sẵn có để Jinja render đủ nội dung. JavaScript điều khiển tab đang mở. Khi tắt JavaScript, khách vẫn đọc được mô tả, bảng size nếu áp dụng và thông tin giao hàng.
 
 Khi người dùng cuộn qua phần chọn mua, trang hiện khung mua hàng nổi nhỏ gọn, căn giữa và cách mép dưới màn hình, với ảnh, tên, giá, trạng thái, chọn size và nút thêm giỏ. Khung có chiều rộng tối đa 960px, tự điều chỉnh trên điện thoại. Thanh dùng chung lựa chọn size, số lượng và xử lý thêm giỏ với phần chính, đồng bộ giá và trạng thái sau phản hồi của Shopping. Cuộn lên phần chọn mua sẽ ẩn thanh. Thêm giỏ vẫn gọi endpoint UC-18 hiện có.
 
@@ -42,7 +42,11 @@ sequenceDiagram
         Service->>Inventory: get_stock(variant_keys)
         Inventory->>Stock: find_stock_quantities(variant_keys)
         Stock->>DB: Đọc tồn kho
-        Service->>Service: Bổ sung câu chuyện và đặc điểm nổi bật mẫu theo sản phẩm
+        Service->>Repo: list_related_products(product_key, category_key, gender_key)
+        Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có giá, ưu tiên cùng bộ sưu tập rồi cùng giới tính và danh mục
+        DB-->>Repo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
+        Repo-->>Service: Các dòng dữ liệu cho thẻ đề xuất
+        Service->>Service: Chuẩn bị nội dung bảng size và bảo quản theo dòng sản phẩm
         Service-->>Route: ProductDetail
         opt Có phiên Khách hàng
             Route->>Shopping: get_cart_count(account_key)

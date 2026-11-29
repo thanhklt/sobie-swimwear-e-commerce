@@ -5,6 +5,9 @@
   <p>Tab tổng quan đang được triển khai.</p>
   <nav aria-label="Portal {{ role_label }}">
     <a href="{{ request.url_for(management_route).path }}">{{ management_label }}</a>
+    {% if role_label == 'Nhân viên' %}
+      <a href="/admin/promotions">Quản lý khuyến mãi</a>
+    {% endif %}
     <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
   </nav>
   {% include "identity/_partials/logout.html" %}

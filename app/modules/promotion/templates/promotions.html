@@ -1,194 +1,495 @@
 <!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Quản lý khuyến mãi | Sobie</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="/static/css/promotion.css">
   <style>
-    body{font:16px system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 18px;color:#252525;background:#faf8f5}
-    h1{margin-bottom:6px}section,table{background:white;border:1px solid #e6e0d8;border-radius:12px;padding:18px;margin:18px 0;width:100%;box-sizing:border-box}
-    form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:end}
-    label{display:grid;gap:5px;font-size:14px}label[hidden],[hidden]{display:none!important}input,select,button{font:inherit;padding:9px;border:1px solid #ccc;border-radius:7px}button{cursor:pointer;background:#222;color:white;border:0}
-    table{border-collapse:collapse;padding:0}th,td{text-align:left;padding:10px;border-bottom:1px solid #eee}th{background:#f3efe9}.error{color:#a21b1b}
-    .hint{color:#666;font-size:14px}.end{background:#fff;color:#8f2626;border:1px solid #d6aaaa;padding:6px 10px}
-    .quote-result{margin-top:14px;padding:16px;border:1px solid #d9e6dc;border-radius:10px;background:#f5faf6}
-    .quote-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
-    .quote-item{padding:12px;background:#fff;border:1px solid #e6e0d8;border-radius:8px}.quote-label{display:block;color:#666;font-size:13px;margin-bottom:4px}.quote-value{font-weight:650}
-    .quote-note{margin:8px 0 0;color:#7b4b10}.quote-error{margin-top:12px;color:#9d2929}
+    label[hidden],[hidden]{display:none!important}
   </style>
 </head>
 <body>
-  <h1>Quản lý khuyến mãi</h1>
-  <p class="hint">Chương trình đã tạo không thể chỉnh sửa; nhân viên có thể kết thúc chương trình đang hiệu lực.</p>
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  <section>
-    <h2>Tạo chương trình</h2>
-    <form class="grid" method="post" action="/admin/promotions/create" id="create-promotion">
-      <label>Loại khuyến mãi<select name="promotion_type" id="kind"><option value="PRODUCT">Theo sản phẩm</option><option value="ORDER">Theo hóa đơn</option><option value="CODE">Voucher</option></select></label>
-      <label>Phần trăm giảm<input name="discount_percentage" type="number" min="0.01" max="99.99" step="0.01" required></label>
-      <label data-for="PRODUCT">Sản phẩm<select name="product_id"><option value="">Chọn sản phẩm</option>{% for product in products %}<option value="{{ product.product_id }}">{{ product.product_id }} — {{ product.product_name }}</option>{% endfor %}</select></label>
-      <label data-for="ORDER CODE">Giá trị đơn tối thiểu (đ)<input name="threshold_price" type="number" min="0"></label>
-      <label data-for="ORDER CODE">Số lượt tối đa<input name="quantity" type="number" min="1"></label>
-      <label data-for="CODE">Mã voucher<input name="code" maxlength="50"></label>
-      <label data-for="ORDER CODE">Ngày bắt đầu<input name="start_date" type="date"></label>
-      <label data-for="ORDER CODE">Ngày kết thúc<input name="end_date" type="date"></label>
-      <button type="submit">Lưu chương trình</button>
-    </form>
-    <p class="hint">Khuyến mãi sản phẩm có hiệu lực ngay, không giới hạn lượt và không nhập ngày. Hóa đơn / voucher: ngày theo lịch Asia/Ho_Chi_Minh — bắt đầu 00:00 ngày bắt đầu, áp đến hết ngày kết thúc (hết hiệu lực 00:00 ngày kế tiếp).</p>
-  </section>
-  <section>
-    <h2>Thử tính ưu đãi cho đơn hàng</h2>
-    <p class="hint">Công cụ mô phỏng để xem khuyến mãi hóa đơn hoặc voucher nào được chọn. Không tạo đơn và không thay đổi lượt sử dụng.</p>
-    <form class="grid" id="quote-form">
-      <label>Tạm tính sau ưu đãi sản phẩm (đ)<input name="subtotal" type="number" min="0" step="1" required placeholder="Ví dụ: 500000"></label>
-      <label>Mã voucher (có thể để trống)<input name="voucher_code" maxlength="50" placeholder="Ví dụ: HE2026"></label>
-      <button type="submit" id="quote-submit">Tính mức giảm</button>
-    </form>
-    <div id="quote-error" class="quote-error" role="alert" hidden></div>
-    <div id="quote-result" class="quote-result" aria-live="polite" hidden>
-      <strong>Kết quả tính thử</strong>
-      <div class="quote-grid">
-        <div class="quote-item"><span class="quote-label">Tạm tính</span><span class="quote-value" id="quote-subtotal"></span></div>
-        <div class="quote-item"><span class="quote-label">Mức giảm được chọn</span><span class="quote-value" id="quote-discount"></span></div>
-        <div class="quote-item"><span class="quote-label">Ưu đãi được áp dụng</span><span class="quote-value" id="quote-source"></span></div>
-        <div class="quote-item"><span class="quote-label">Còn lại trước phí vận chuyển</span><span class="quote-value" id="quote-payable"></span></div>
+  {% set active_count = promotions | selectattr('status', 'equalto', 'Đang hiệu lực') | list | length %}
+  {% set upcoming_count = promotions | selectattr('status', 'equalto', 'Sắp diễn ra') | list | length %}
+  {% set code_count = promotions | selectattr('promotion_type', 'equalto', 'CODE') | list | length %}
+
+  <header class="portal-header">
+    <div class="wrap portal-header__inner">
+      <div class="brand-group">
+        <a class="brand-logo" href="/api/v1/identity/portal">SOBIE</a>
+        <span class="brand-badge">Portal Nhân viên</span>
       </div>
-      <p id="quote-note" class="quote-note" hidden></p>
+      <nav class="portal-nav" aria-label="Điều hướng quản trị">
+        <a href="/api/v1/identity/portal">Tổng quan</a>
+        <a href="/admin/promotions" aria-current="page">Khuyến mãi</a>
+        <a href="/api/v1/identity/portal/customers">Khách hàng</a>
+        <a href="/api/v1/identity/portal/password">Đổi mật khẩu</a>
+      </nav>
     </div>
-    <p class="hint">Nếu để trống mã voucher, hệ thống chỉ xét các khuyến mãi theo hóa đơn đang hiệu lực và còn lượt. Số lượt chỉ thay đổi khi một đơn thật được tạo hoặc hủy.</p>
+  </header>
+
+  <section class="promo-hero">
+    <img class="promo-hero__bg" src="/static/images/home/collection-resort.jpg" alt="">
+    <div class="promo-hero__scrim"></div>
+    <div class="wrap promo-hero__grid">
+      <div class="gsap-hero">
+        <p class="eyebrow">Module Promotion · UC-28 / UC-29 / UC-30 / UC-31</p>
+        <h1 class="hero-title">Quản lý<br>Khuyến mãi.</h1>
+        <p class="hero-desc">Chương trình đã tạo không thể sửa — Nhân viên chỉ có thể kết thúc hoặc ngừng chương trình đang hiệu lực.</p>
+      </div>
+      <div class="hero-kpis gsap-hero">
+        <div class="hero-kpi hero-kpi--lime">
+          <span>Đang hiệu lực</span>
+          <strong>{{ active_count }}</strong>
+        </div>
+        <div class="hero-kpi">
+          <span>Sắp diễn ra</span>
+          <strong>{{ upcoming_count }}</strong>
+        </div>
+        <div class="hero-kpi">
+          <span>Voucher</span>
+          <strong>{{ code_count }}</strong>
+        </div>
+      </div>
+    </div>
   </section>
-  <section>
-    <h2>Danh sách</h2>
-    <form method="get" class="grid">
-      <label>Loại<select name="kind" id="filter-kind"><option value="">Tất cả</option><option value="PRODUCT" {{ 'selected' if kind == 'PRODUCT' }}>Sản phẩm</option><option value="ORDER" {{ 'selected' if kind == 'ORDER' }}>Hóa đơn</option><option value="CODE" {{ 'selected' if kind == 'CODE' }}>Voucher</option></select></label>
-      <label data-date-filter>Từ ngày<input type="date" name="date_from" value="{{ date_from }}"></label>
-      <label data-date-filter>Đến ngày<input type="date" name="date_to" value="{{ date_to }}"></label>
-      <button>Lọc danh sách</button>
-    </form>
-  </section>
-  <table><thead><tr><th>Mã</th><th>Loại</th><th>Đối tượng</th><th>Giảm</th><th>Ngưỡng</th><th>Lượt đã dùng</th><th>Hiệu lực</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-  {% for p in promotions %}<tr>
-    <td>{{ p.promotion_id }}</td><td>{{ {'PRODUCT':'Sản phẩm','ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</td>
-    <td>{{ p.product_id or p.code or '—' }}</td><td>{{ p.discount_percentage }}%</td>
-    <td>{{ p.threshold_price if p.threshold_price is not none else '—' }}</td>
-    <td>{{ p.used_amount }}{% if p.quantity is not none %} / {{ p.quantity }}{% endif %}</td>
-    <td>{% if p.start_date %}{{ p.start_date.strftime('%d/%m/%Y') }} – {{ p.end_date.strftime('%d/%m/%Y') }}{% else %}Ngay lập tức{% endif %}</td>
-    <td>{{ p.status }}</td><td>{% if p.status != 'Đã kết thúc' %}<form method="post" action="/admin/promotions/{{ p.promotion_id }}/end" onsubmit="return confirm('Kết thúc {{ p.promotion_id }}? Các đơn đã tạo không thay đổi.')"><button class="end">{{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}</button></form>{% endif %}</td>
-  </tr>{% else %}<tr><td colspan="9">Chưa có khuyến mãi.</td></tr>{% endfor %}
-  </tbody></table>
+
+  <div class="lime-strip">
+    <div class="wrap lime-strip__grid">
+      <div class="lime-strip__item">Làm tròn ROUND_HALF_UP số nguyên VND</div>
+      <div class="lime-strip__item">Không sửa sau khi tạo · Chỉ Ngừng / Kết thúc</div>
+      <div class="lime-strip__item">Lịch Asia/Ho_Chi_Minh · Hết hạn 00:00 ngày kế tiếp</div>
+    </div>
+  </div>
+
+  <main class="wrap main-body">
+    {% if error %}
+      <p class="alert-banner" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <div class="two-col">
+      <!-- FORM TẠO KHUYẾN MÃI (UC-28 / UC-29 / UC-30) -->
+      <section class="card gsap-card">
+        <div class="card__head">
+          <div>
+            <p class="eyebrow" style="color:var(--sobie-navy)">UC-28 · UC-29 · UC-30</p>
+            <h2 class="section-heading">Tạo chương trình</h2>
+          </div>
+          <span class="hint">Mã tự sinh KM-xxxx</span>
+        </div>
+
+        <form class="form-grid" method="post" action="/admin/promotions/create" id="create-promotion">
+          <label>Loại khuyến mãi
+            <select name="promotion_type" id="kind">
+              <option value="PRODUCT" {{ 'selected' if kind == 'PRODUCT' }}>Theo sản phẩm</option>
+              <option value="ORDER" {{ 'selected' if kind == 'ORDER' }}>Theo hóa đơn</option>
+              <option value="CODE" {{ 'selected' if kind == 'CODE' }}>Voucher</option>
+            </select>
+          </label>
+          <label>Phần trăm giảm (%)
+            <input name="discount_percentage" type="number" min="0.01" max="99.99" step="0.01" required placeholder="VD: 15">
+          </label>
+          <label data-for="PRODUCT">Sản phẩm áp dụng
+            <select name="product_id">
+              <option value="">Chọn sản phẩm</option>
+              {% for product in products %}
+                <option value="{{ product.product_id }}">{{ product.product_id }} — {{ product.product_name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label data-for="ORDER CODE">Giá trị đơn tối thiểu (đ)
+            <input name="threshold_price" type="number" min="0" placeholder="VD: 300000">
+          </label>
+          <label data-for="ORDER CODE">Số lượt tối đa
+            <input name="quantity" type="number" min="1" placeholder="VD: 100">
+          </label>
+          <label data-for="CODE">Mã voucher
+            <input name="code" maxlength="50" placeholder="VD: HE2026" style="text-transform:uppercase;font-weight:700">
+          </label>
+          <label data-for="ORDER CODE">Ngày bắt đầu
+            <input name="start_date" type="date">
+          </label>
+          <label data-for="ORDER CODE">Ngày kết thúc
+            <input name="end_date" type="date">
+          </label>
+          <button type="submit" class="btn btn--lime">Lưu chương trình →</button>
+        </form>
+
+        <p class="cream-note">
+          <strong>Quy tắc bắt buộc:</strong> Khuyến mãi sản phẩm có hiệu lực ngay, không giới hạn lượt và không nhập ngày. Hóa đơn / voucher dùng lịch <code>Asia/Ho_Chi_Minh</code> — bắt đầu 00:00 ngày bắt đầu, áp đến hết ngày kết thúc (hết hiệu lực 00:00 ngày kế tiếp).
+        </p>
+      </section>
+
+      <!-- CÔNG CỤ TÍNH THỬ ƯU ĐÃI UC-31 -->
+      <section class="card card--navy gsap-card">
+        <div class="card__head">
+          <div>
+            <p class="eyebrow">Công cụ mô phỏng · UC-31</p>
+            <h2 class="section-heading">Thử tính ưu đãi cho đơn hàng</h2>
+          </div>
+        </div>
+        <p class="hint">Xem khuyến mãi hóa đơn hoặc voucher nào được chọn khi tính tiền. Không tạo đơn và không thay đổi lượt sử dụng.</p>
+
+        <form class="form-grid" id="quote-form" style="margin-top:14px">
+          <label>Tạm tính sau ưu đãi sản phẩm (đ)
+            <input name="subtotal" type="number" min="0" step="1" required placeholder="Ví dụ: 510000">
+          </label>
+          <label>Mã voucher (có thể để trống)
+            <input name="voucher_code" maxlength="50" placeholder="Ví dụ: HE2026" style="text-transform:uppercase;font-weight:700">
+          </label>
+          <button type="submit" id="quote-submit" class="btn btn--lime">Tính mức giảm →</button>
+        </form>
+
+        <div id="quote-error" class="quote-error" role="alert" hidden></div>
+        <div id="quote-result" class="quote-result" aria-live="polite" hidden>
+          <strong>Kết quả tính thử UC-31</strong>
+          <div class="quote-grid">
+            <div class="quote-item"><span class="quote-label">Tạm tính</span><span class="quote-value" id="quote-subtotal"></span></div>
+            <div class="quote-item"><span class="quote-label">Mức giảm được chọn</span><span class="quote-value quote-value--lime" id="quote-discount"></span></div>
+            <div class="quote-item"><span class="quote-label">Ưu đãi được áp dụng</span><span class="quote-value" id="quote-source"></span></div>
+            <div class="quote-item"><span class="quote-label">Còn lại trước phí vận chuyển</span><span class="quote-value quote-value--lime" id="quote-payable"></span></div>
+          </div>
+          <p id="quote-note" class="quote-note" hidden></p>
+        </div>
+
+        <p class="hint" style="margin-top:14px">Nếu để trống mã voucher, hệ thống chỉ xét các khuyến mãi theo hóa đơn đang hiệu lực và còn lượt. Bằng nhau ưu tiên Voucher.</p>
+      </section>
+    </div>
+
+    <!-- BỘ LỌC DANH SÁCH -->
+    <section class="card gsap-card">
+      <div class="card__head">
+        <h2 class="section-heading">Danh sách chương trình</h2>
+        <span class="hint">Hiển thị {{ promotions | length }} chương trình</span>
+      </div>
+
+      <div class="filter-pills">
+        <a class="filter-pill {{ 'is-active' if not kind }}" href="/admin/promotions">Tất cả</a>
+        <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="/admin/promotions?kind=PRODUCT">Theo sản phẩm (UC-28)</a>
+        <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="/admin/promotions?kind=ORDER">Theo hóa đơn (UC-29)</a>
+        <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="/admin/promotions?kind=CODE">Voucher (UC-30)</a>
+      </div>
+
+      <form method="get" class="form-grid" id="filter-form">
+        <label>Loại
+          <select name="kind" id="filter-kind">
+            <option value="">Tất cả</option>
+            <option value="PRODUCT" {{ 'selected' if kind == 'PRODUCT' }}>Sản phẩm</option>
+            <option value="ORDER" {{ 'selected' if kind == 'ORDER' }}>Hóa đơn</option>
+            <option value="CODE" {{ 'selected' if kind == 'CODE' }}>Voucher</option>
+          </select>
+        </label>
+        <label data-date-filter>Từ ngày
+          <input type="date" name="date_from" value="{{ date_from }}">
+        </label>
+        <label data-date-filter>Đến ngày
+          <input type="date" name="date_to" value="{{ date_to }}">
+        </label>
+        <button type="submit" class="btn btn--navy">Lọc danh sách</button>
+      </form>
+    </section>
+
+    <!-- BẢNG KHUYẾN MÃI -->
+    <div class="table-card gsap-card">
+      <table class="promo-table">
+        <thead>
+          <tr>
+            <th>Mã</th>
+            <th>Loại</th>
+            <th>Đối tượng</th>
+            <th>Giảm</th>
+            <th>Đơn tối thiểu</th>
+            <th>Lượt đã dùng</th>
+            <th>Thời gian hiệu lực</th>
+            <th>Trạng thái</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in promotions %}
+            <tr>
+              <td><span class="promo-id">{{ p.promotion_id }}</span></td>
+              <td><strong>{{ {'PRODUCT':'Sản phẩm','ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</strong></td>
+              <td>
+                {% if p.code %}
+                  <span class="voucher-pill">{{ p.code }}</span>
+                {% elif p.product_id %}
+                  <code>{{ p.product_id }}</code>
+                {% else %}
+                  <span class="hint">Toàn hóa đơn</span>
+                {% endif %}
+              </td>
+              <td><span class="pct-badge">-{{ p.discount_percentage }}%</span></td>
+              <td>{{ p.threshold_price | vnd if p.threshold_price is not none else '—' }}</td>
+              <td><strong>{{ p.used_amount }}</strong>{% if p.quantity is not none %} / {{ p.quantity }}{% endif %}</td>
+              <td>
+                {% if p.start_date %}
+                  {{ p.start_date.strftime('%d/%m/%Y') }} – {{ p.end_date.strftime('%d/%m/%Y') }}
+                {% else %}
+                  Ngay lập tức
+                {% endif %}
+              </td>
+              <td>
+                <span class="status-chip {{ 'status-chip--active' if p.status == 'Đang hiệu lực' else 'status-chip--upcoming' if p.status == 'Sắp diễn ra' else 'status-chip--ended' }}">
+                  {{ p.status }}
+                </span>
+              </td>
+              <td style="text-align:right">
+                {% if p.status != 'Đã kết thúc' %}
+                  <form method="post" action="/admin/promotions/{{ p.promotion_id }}/end" class="end-promo-form" data-promo-id="{{ p.promotion_id }}" data-end-label="{{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}">
+                    <button type="submit" class="btn btn--end">{{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}</button>
+                  </form>
+                {% else %}
+                  <span class="hint">Không bật lại</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="9" style="text-align:center;padding:36px" class="hint">Chưa có chương trình khuyến mãi phù hợp.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- POPUP XÁC NHẬN TẠO CHƯƠNG TRÌNH (UC-28/29/30 AC-2) -->
+  <div id="confirm-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-box">
+      <div class="modal-box__head">
+        <p class="eyebrow">Xác nhận trước khi lưu</p>
+        <h3 id="confirm-title">Xác nhận tạo khuyến mãi</h3>
+      </div>
+      <div class="modal-box__body">
+        <div id="confirm-summary" class="modal-summary"></div>
+        <p class="cream-note" style="margin:0">
+          <strong>Lưu ý:</strong> đã tạo thì không thể sửa, chỉ có thể kết thúc / ngừng trước hạn.
+        </p>
+        <div class="modal-actions">
+          <button type="button" id="confirm-cancel" class="btn btn--outline">Hủy</button>
+          <button type="button" id="confirm-accept" class="btn btn--lime">Xác nhận tạo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- POPUP XÁC NHẬN NGỪNG CHƯƠNG TRÌNH -->
+  <div id="end-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="end-title">
+    <div class="modal-box">
+      <div class="modal-box__head">
+        <p class="eyebrow">Kết thúc / Ngừng khuyến mãi</p>
+        <h3 id="end-title">Xác nhận ngừng chương trình</h3>
+      </div>
+      <div class="modal-box__body">
+        <p id="end-message" style="margin:0"></p>
+        <div class="modal-actions">
+          <button type="button" id="end-cancel" class="btn btn--outline">Hủy</button>
+          <button type="button" id="end-accept" class="btn btn--end" style="padding:10px 18px">Xác nhận</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="portal-footer">
+    <div class="wrap portal-footer__inner">
+      <span><strong>SOBIE</strong> · Hệ thống quản trị khuyến mãi (BR-004)</span>
+      <span>Chênh lệch giao diện được giữ sạch theo đặc tả Use Case</span>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
   <script>
-    const kind=document.querySelector('#kind');
-    const filterKind=document.querySelector('#filter-kind');
-    const form=document.querySelector('#create-promotion');
-    function syncFields(){
-      for(const label of document.querySelectorAll('[data-for]')){
-        const show=label.dataset.for.split(' ').includes(kind.value);
-        label.hidden=!show;
-        const control=label.querySelector('input,select');
-        control.required=show;
+    if (window.gsap) {
+      gsap.from('.gsap-hero', { y: 18, autoAlpha: 0, duration: 0.55, stagger: 0.08, ease: 'power2.out' });
+      gsap.from('.gsap-card', { y: 16, autoAlpha: 0, duration: 0.45, stagger: 0.07, delay: 0.12, ease: 'power2.out', clearProps: 'transform' });
+    }
+
+    const kind = document.querySelector('#kind');
+    const filterKind = document.querySelector('#filter-kind');
+    const form = document.querySelector('#create-promotion');
+
+    function syncFields() {
+      for (const label of document.querySelectorAll('[data-for]')) {
+        const show = label.dataset.for.split(' ').includes(kind.value);
+        label.hidden = !show;
+        const control = label.querySelector('input,select');
+        control.required = show;
         control.disabled=!show;
-        if(!show)control.value='';
+        if (!show) control.value = '';
       }
     }
-    function syncDateFilters(){
-      for(const label of document.querySelectorAll('[data-date-filter]'))label.hidden=filterKind.value==='PRODUCT';
+
+    function syncDateFilters() {
+      for (const label of document.querySelectorAll('[data-date-filter]')) {
+        label.hidden = filterKind.value === 'PRODUCT';
+      }
     }
-    kind.addEventListener('change',syncFields);filterKind.addEventListener('change',syncDateFilters);
-    syncFields();syncDateFilters();
-    form.querySelectorAll('input,select').forEach(input=>input.addEventListener('input',()=>input.setCustomValidity('')));
-    form.querySelectorAll('select').forEach(input=>input.addEventListener('change',()=>input.setCustomValidity('')));
-    form.addEventListener('submit',async event=>{
+
+    kind.addEventListener('change', syncFields);
+    filterKind.addEventListener('change', syncDateFilters);
+    syncFields();
+    syncDateFilters();
+
+    form.querySelectorAll('input,select').forEach((input) => input.addEventListener('input', () => input.setCustomValidity('')));
+    form.querySelectorAll('select').forEach((input) => input.addEventListener('change', () => input.setCustomValidity('')));
+
+    const confirmModal = document.querySelector('#confirm-modal');
+    const confirmSummary = document.querySelector('#confirm-summary');
+    const confirmCancel = document.querySelector('#confirm-cancel');
+    const confirmAccept = document.querySelector('#confirm-accept');
+
+    confirmCancel.addEventListener('click', () => { confirmModal.hidden = true; });
+    confirmAccept.addEventListener('click', () => {
+      confirmModal.hidden = true;
+      form.submit();
+    });
+
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const fields=new FormData(form);
-      try{
-        const response=await fetch('/admin/promotions/validate',{
-          method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
-          body:new URLSearchParams(fields)
+      const fields = new FormData(form);
+      try {
+        const response = await fetch('/admin/promotions/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(fields),
         });
-        if(!response.headers.get('content-type')?.includes('application/json')){
-          if(response.redirected&&response.url.includes('/admin/login'))window.location.assign('/admin/login');
+        if (!response.headers.get('content-type')?.includes('application/json')) {
+          if (response.redirected && response.url.includes('/login')) window.location.assign(response.url);
           else alert('Không thể kiểm tra dữ liệu lúc này. Vui lòng thử lại.');
           return;
         }
-        const result=await response.json();
-        if(!response.ok){
-          const errors=result.errors||{};let shown=false;
-          for(const [name,message] of Object.entries(errors)){
-            const input=form.elements.namedItem(name);
-            if(input&&typeof input.setCustomValidity==='function'){
-              input.setCustomValidity(message);input.reportValidity();shown=true;
-            }else alert(message);
+        const result = await response.json();
+        if (!response.ok) {
+          const errors = result.errors || {};
+          let shown = false;
+          for (const [name, message] of Object.entries(errors)) {
+            const input = form.elements.namedItem(name);
+            if (input && typeof input.setCustomValidity === 'function') {
+              input.setCustomValidity(message);
+              input.reportValidity();
+              shown = true;
+            } else {
+              alert(message);
+            }
           }
-          if(!shown&&!Object.keys(errors).length)alert('Không thể kiểm tra dữ liệu khuyến mãi.');
+          if (!shown && !Object.keys(errors).length) alert('Không thể kiểm tra dữ liệu khuyến mãi.');
           return;
         }
-        const labels={PRODUCT:'khuyến mãi theo sản phẩm',ORDER:'khuyến mãi theo hóa đơn',CODE:'voucher'};
-        const type=fields.get('promotion_type');
-        const target=type==='PRODUCT'?`Sản phẩm: ${form.elements.namedItem('product_id').selectedOptions[0].textContent}`:type==='CODE'?`Mã voucher: ${fields.get('code')}`:'Theo giá trị hóa đơn';
-        const rules=type==='PRODUCT'?'Có hiệu lực ngay khi xác nhận.':`Đơn tối thiểu: ${fields.get('threshold_price')}đ\nSố lượt: ${fields.get('quantity')}\nHiệu lực: ${fields.get('start_date')} đến ${fields.get('end_date')}`;
-        if(confirm(`Xác nhận tạo ${labels[type]}?\n${target}\nGiảm: ${fields.get('discount_percentage')}%\n${rules}\nLưu ý: đã tạo thì không thể sửa, chỉ có thể kết thúc.`))form.submit();
-      }catch(error){alert('Không thể kiểm tra dữ liệu lúc này. Vui lòng thử lại.');}
+
+        const labels = { PRODUCT: 'Khuyến mãi theo sản phẩm', ORDER: 'Khuyến mãi theo hóa đơn', CODE: 'Voucher' };
+        const type = fields.get('promotion_type');
+        const target = type === 'PRODUCT'
+          ? `Sản phẩm: ${form.elements.namedItem('product_id').selectedOptions[0].textContent}`
+          : type === 'CODE'
+            ? `Mã voucher: ${fields.get('code')}`
+            : 'Áp dụng theo giá trị hóa đơn';
+        const rules = type === 'PRODUCT'
+          ? 'Có hiệu lực ngay khi xác nhận.'
+          : `Đơn tối thiểu: ${fields.get('threshold_price')}đ\nSố lượt tối đa: ${fields.get('quantity')}\nThời gian hiệu lực: ${fields.get('start_date')} đến ${fields.get('end_date')}`;
+        confirmSummary.textContent = `Loại: ${labels[type]}\n${target}\nPhần trăm giảm: ${fields.get('discount_percentage')}%\n${rules}`;
+        confirmModal.hidden = false;
+      } catch (_error) {
+        alert('Không thể kiểm tra dữ liệu lúc này. Vui lòng thử lại.');
+      }
     });
+
     {% if error_field %}
-    const failedField=form.elements.namedItem('{{ error_field }}');
-    if(failedField){failedField.setCustomValidity({{ error|tojson }});failedField.reportValidity();}
+    const failedField = form.elements.namedItem('{{ error_field }}');
+    if (failedField) {
+      failedField.setCustomValidity({{ error|tojson }});
+      failedField.reportValidity();
+    }
     {% endif %}
 
-    const quoteForm=document.querySelector('#quote-form');
-    const quoteResult=document.querySelector('#quote-result');
-    const quoteError=document.querySelector('#quote-error');
-    const quoteButton=document.querySelector('#quote-submit');
-    const money=value=>`${new Intl.NumberFormat('vi-VN').format(value)} đ`;
-    quoteForm?.addEventListener('submit',async event=>{
+    // End/Stop modal confirmation
+    const endModal = document.querySelector('#end-modal');
+    const endMessage = document.querySelector('#end-message');
+    const endCancel = document.querySelector('#end-cancel');
+    const endAccept = document.querySelector('#end-accept');
+    let pendingEndForm = null;
+
+    document.querySelectorAll('.end-promo-form').forEach((f) => {
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        pendingEndForm = f;
+        endMessage.textContent = `Bạn có chắc muốn ngừng ${f.dataset.promoId}? Chương trình sẽ hết hiệu lực ngay, không thể bật lại; các đơn đã tạo trước đó không thay đổi.`;
+        endAccept.textContent = f.dataset.endLabel || 'Xác nhận';
+        endModal.hidden = false;
+      });
+    });
+    endCancel.addEventListener('click', () => { endModal.hidden = true; pendingEndForm = null; });
+    endAccept.addEventListener('click', () => {
+      endModal.hidden = true;
+      if (pendingEndForm) pendingEndForm.submit();
+    });
+
+    // UC-31 Quote Preview calculator
+    const quoteForm = document.querySelector('#quote-form');
+    const quoteResult = document.querySelector('#quote-result');
+    const quoteError = document.querySelector('#quote-error');
+    const quoteButton = document.querySelector('#quote-submit');
+    const money = (value) => `${new Intl.NumberFormat('vi-VN').format(value)} đ`;
+
+    quoteForm?.addEventListener('submit', async (event) => {
       event.preventDefault();
-      quoteError.hidden=true;quoteError.textContent='';quoteResult.hidden=true;
-      quoteButton.disabled=true;quoteButton.textContent='Đang tính…';
-      try{
-        const body=new URLSearchParams(new FormData(quoteForm));
-        const response=await fetch('/admin/promotions/quote-preview',{
-          method:'POST',
-          headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      quoteError.hidden = true;
+      quoteError.textContent = '';
+      quoteResult.hidden = true;
+      quoteButton.disabled = true;
+      quoteButton.textContent = 'Đang tính…';
+      try {
+        const body = new URLSearchParams(new FormData(quoteForm));
+        const response = await fetch('/admin/promotions/quote-preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body,
-          credentials:'same-origin',
-          redirect:'manual',
+          credentials: 'same-origin',
+          redirect: 'manual',
         });
-        if(response.type==='opaqueredirect'||response.status===0||response.status===303||response.status===302){
-          quoteError.textContent='Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.';
-          quoteError.hidden=false;return;
+        if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 303 || response.status === 302) {
+          quoteError.textContent = 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.';
+          quoteError.hidden = false;
+          return;
         }
-        const contentType=response.headers.get('content-type')||'';
-        if(!contentType.includes('application/json')){
-          if(response.status===401||response.status===403){
-            quoteError.textContent='Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.';
-          }else{
-            quoteError.textContent=`Máy chủ trả phản hồi không đọc được (HTTP ${response.status}).`;
-          }
-          quoteError.hidden=false;return;
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          quoteError.textContent = (response.status === 401 || response.status === 403)
+            ? 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.'
+            : `Máy chủ trả phản hồi không đọc được (HTTP ${response.status}).`;
+          quoteError.hidden = false;
+          return;
         }
-        const data=await response.json();
-        if(!response.ok){
-          quoteError.textContent=data.error||data.detail||`Không tính được ưu đãi (HTTP ${response.status}).`;
-          quoteError.hidden=false;return;
+        const data = await response.json();
+        if (!response.ok) {
+          quoteError.textContent = data.error || data.detail || `Không tính được ưu đãi (HTTP ${response.status}).`;
+          quoteError.hidden = false;
+          return;
         }
-        const subtotal=Number(data.subtotal)||0;
-        const discount=Number(data.selected_discount)||0;
-        const payable=Number.isFinite(Number(data.payable_before_shipping))
+        const subtotal = Number(data.subtotal) || 0;
+        const discount = Number(data.selected_discount) || 0;
+        const payable = Number.isFinite(Number(data.payable_before_shipping))
           ? Number(data.payable_before_shipping)
-          : subtotal-discount;
-        document.querySelector('#quote-subtotal').textContent=money(subtotal);
-        document.querySelector('#quote-discount').textContent=money(discount);
-        document.querySelector('#quote-source').textContent=data.selected_promotion_label||'Không có ưu đãi đơn hàng';
-        document.querySelector('#quote-payable').textContent=money(payable);
-        const note=document.querySelector('#quote-note');
-        note.textContent=data.notice||'';
-        note.hidden=!data.notice;
-        quoteResult.hidden=false;
-        quoteResult.scrollIntoView({behavior:'smooth',block:'nearest'});
-      }catch(error){
-        quoteError.textContent='Không kết nối được. Hãy thử lại.';
-        quoteError.hidden=false;
-      }finally{
-        quoteButton.disabled=false;quoteButton.textContent='Tính mức giảm';
+          : subtotal - discount;
+        document.querySelector('#quote-subtotal').textContent = money(subtotal);
+        document.querySelector('#quote-discount').textContent = money(discount);
+        document.querySelector('#quote-source').textContent = data.selected_promotion_label || 'Không có ưu đãi đơn hàng';
+        document.querySelector('#quote-payable').textContent = money(payable);
+        const note = document.querySelector('#quote-note');
+        note.textContent = data.notice || '';
+        note.hidden = !data.notice;
+        quoteResult.hidden = false;
+        quoteResult.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (_error) {
+        quoteError.textContent = 'Không kết nối được. Hãy thử lại.';
+        quoteError.hidden = false;
+      } finally {
+        quoteButton.disabled = false;
+        quoteButton.textContent = 'Tính mức giảm →';
       }
     });
   </script>
-</body></html>
+</body>
+</html>

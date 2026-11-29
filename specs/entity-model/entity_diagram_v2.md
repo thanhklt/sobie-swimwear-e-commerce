@@ -46,7 +46,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một người dùng của hệ thống — Khách hàng, Nhân viên hoặc Admin — gồm thông tin đăng nhập và thông tin cá nhân.
 - **Bảng:** `identity.account`
 - **Mã:** `KH-<YYYYMMDD ngày đăng ký>-<4 số>` | `NV-<HỌ TÊN>-<YYYYMMDD ngày sinh>-<4 số>` | `AD-<HỌ TÊN>-<YYYYMMDD ngày sinh>-<4 số>`
-- **Trường:** email, phone_number, hash_password, google_sub, status, name, date_of_birth, house_number, ward, city, country, created_at (ngày đăng ký)
+- **Trường:** email, phone_number, hash_password, google_sub, status, name, date_of_birth, house_number, ward, city, created_at (ngày đăng ký)
 - **Trạng thái:** Hoạt động (`ACTIVE`) | Bị khóa (`LOCKED`)
 - **Thuộc:** Role (đúng 1)
 - **Có một:** Cart, Wishlist (chỉ Khách hàng)
@@ -160,7 +160,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một lần Khách hàng đặt hàng.
 - **Bảng:** `ordering.order`
 - **Mã:** `order_code` — 8 ký tự ngẫu nhiên Crockford Base32 (`0-9`, `A-Z` bỏ I, L, O, U), sinh bằng `secrets`, trùng thì sinh lại; tách khỏi khóa
-- **Trường:** thông tin nhận hàng chụp lúc đặt (customer_name, phone_number, house_number, ward, city, country), discount_amount, shipping_fee, total_price, payment_status, status, created_date, updated_date
+- **Trường:** thông tin nhận hàng chụp lúc đặt (customer_name, phone_number, house_number, ward, city), discount_amount, shipping_fee, total_price, payment_status, status, created_date, updated_date
 - **Trạng thái đơn:**
   ```
   Chưa xử lý ──► Đã xác nhận ──► Chờ lấy hàng ──► Đang giao ──► Giao thành công

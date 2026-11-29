@@ -137,7 +137,7 @@ def test_uc07_ac12_failure_keeps_existing_role_code_and_sessions(world):
     staff = signed_in(world, "staff@example.com", portal=True)
     admin = signed_in(world, email, portal=True, client=world.client_without_server_exceptions())
     query = """SELECT account_id, account_role_key, account_name, account_email, account_phone_number,
-               account_date_of_birth, account_house_number, account_ward, account_city, account_country
+               account_date_of_birth, account_house_number, account_ward, account_city
         FROM identity.account WHERE account_key=$1"""
     counter_query = "SELECT last_number FROM identity.account_id_counter WHERE account_prefix='AD'"
     before = world.sql(query, key)

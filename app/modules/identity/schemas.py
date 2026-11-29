@@ -59,7 +59,6 @@ PROFILE_FIELDS = {
     "house_number": ("Số nhà", 255),
     "ward": ("Phường/xã", 100),
     "city": ("Tỉnh/thành phố", 255),
-    "country": ("Quốc gia", 100),
     "email": ("Email", 255),
     "phone_number": ("Số điện thoại", 20),
 }

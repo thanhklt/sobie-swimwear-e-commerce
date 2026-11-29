@@ -1,5 +1,7 @@
 # UC-15: Quản lý biến thể màu × size
 
+> **Đồng bộ main, developer chốt 29/11/2026:** Catalog dùng size-only; mọi mô tả màu × size/SKU có màu bên dưới là lịch sử và được thay thế theo [quyết định đồng bộ](../../decisions/2026-11-29-catalog-main.md). Các quy tắc còn lại tiếp tục áp dụng.
+
 ## Metadata
 - **ID:** UC-15
 - **Module:** catalog
@@ -385,3 +387,5 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
 - v13 (2026-11-23): cập nhật ghi chú dependency liên UC: chuyển trạng thái bảo vệ stale cache tại UC-18/19/20 sang 'đã đồng bộ đặc tả ngày 23/11/2026 theo phê duyệt Codex' (sau khi Developer duyệt đồng bộ 5 file BR/README/UC-18/19/20 tại Codex); giữ nguyên Status: ready.
 - v14 (2026-11-23): đồng bộ UC-14-Q11 theo quyết định developer tại Codex: chặn tạo/xóa/đổi trạng thái mọi biến thể sau phiếu CONFIRMED, kiểm tra dưới khóa cha, thêm E7/AC-25; sửa AC-11..13 và bỏ gợi ý ngừng bán không còn hợp lệ; giữ ready.
 - v15 (2026-11-23): thống nhất thứ tự khóa với UC-14/17: tạo lô lấy đủ Màu/Size KEY SHARE trước khóa cha, đọc tên mới sau chờ để sinh SKU; không giữ sản phẩm rồi chờ taxonomy. Xóa/đổi trạng thái không thêm tham chiếu nên giữ giao thức khóa cha hiện có.
+
+- 2026-11-29: ghi nhận quyết định tuân theo schema/seed main size-only; phần mô tả màu cũ được thay thế bởi quyết định đồng bộ, không thay đổi các ràng buộc transaction/quyền/giá.

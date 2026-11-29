@@ -11,7 +11,7 @@ sequenceDiagram
     participant DB as PostgreSQL catalog
     Browser->>Route: GET /api/v1/catalog/products/{product_key}
     Route->>Service: Dữ liệu đầu vào
-    Service->>Service: Validate dữ liệu và nghiệp vụ
+    Service->>Service: Validate product_key, size_key; chọn/bỏ chọn size; tính khoảng giá ACTIVE
     Service->>Repository: Truy vấn dữ liệu catalog nếu cần
     Repository->>DB: SELECT parameterized
     DB-->>Repository: Dữ liệu

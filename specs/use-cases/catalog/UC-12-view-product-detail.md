@@ -1,5 +1,7 @@
 # UC-12: Xem chi tiết sản phẩm
 
+> **Đồng bộ main, developer chốt 29/11/2026:** Catalog dùng size-only; mọi mô tả màu × size/SKU có màu bên dưới là lịch sử và được thay thế theo [quyết định đồng bộ](../../decisions/2026-11-29-catalog-main.md). Các quy tắc còn lại tiếp tục áp dụng.
+
 ## Metadata
 - **ID:** UC-12
 - **Module:** catalog
@@ -267,3 +269,5 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - v9 (2026-11-23): đồng bộ tập biến thể tính giá min-max theo phê duyệt liên UC ngày 23/11/2026 tại Codex (chỉ variant ACTIVE có giá > 0, độc lập với tồn kho); bổ sung AC-22 kiểm chứng fixture giá ACTIVE/INACTIVE/tồn kho; giữ Status draft chờ developer trả lời Q8 và Q9b
 - v10 (2026-11-23): developer chính thức phê duyệt Phương án A cho UC-12-Q8 (khách vãng lai đăng nhập xong quay lại trang chi tiết, nút tim chưa chọn, tự bấm tim lại) và Phương án 1 cho UC-12-Q9b (URL trực tiếp của sản phẩm cha ACTIVE nhưng toàn bộ variant INACTIVE: mở trang chi tiết nhưng hiển thị "Sản phẩm tạm ngừng kinh doanh", vô hiệu hóa đặt hàng); bổ sung Alternative Flow 2c và AC-23; gỡ bỏ toàn bộ nhãn [GD]; chuyển Status sang ready
 - v11 (2026-11-23): tinh chỉnh theo phản hồi của Coordinator Codex: làm rõ 2 kịch bản tại AC-19 (chưa lưu thì hiển thị chưa chọn & không auto-like; đã lưu từ trước thì hiển thị đã chọn theo Q4/AC-17); bổ sung rõ mã HTTP 200 và cấm lấp giá từ INACTIVE tại Alternative Flow 2c và AC-23; phân biệt rõ với Exception E1 (HTTP 404); giữ Status ready
+
+- 2026-11-29: ghi nhận quyết định tuân theo schema/seed main size-only; phần mô tả màu cũ được thay thế bởi quyết định đồng bộ, không thay đổi các ràng buộc transaction/quyền/giá.

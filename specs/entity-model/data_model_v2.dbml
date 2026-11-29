@@ -1,3 +1,4 @@
+// Catalog đồng bộ init.sql/main size-only theo quyết định developer 29/11/2026.
 // =====================================================================
 // Soobin Swimwear — Data Model v2 (DBML)
 // Nguồn : ERD vẽ tay (ảnh chụp, 20/11/2026), review theo BR-GIAIDOAN1 v16
@@ -33,7 +34,7 @@
 //         (đổi vai trò NV <-> AD thì cấp mã mới — ngoại lệ duy nhất của "không sửa")
 //       * NCC       : NCC-<4 số>
 //       * Sản phẩm  : SP-<4 số>
-//       * Biến thể  : <mã SP>-<MÀU>-<SIZE> (không có bộ đếm)
+//       * Biến thể  : <mã SP>-<SIZE> (không có bộ đếm)
 //       * Phiếu nhập: PN-<4 số>
 //       * Khuyến mãi: KM-<4 số> (cả 3 loại dùng chung bộ đếm)
 //       * Hóa đơn   : HD-<order_code> (không có bộ đếm, 1 đơn 1 hóa đơn)
@@ -208,11 +209,6 @@ Table catalog.size {
   size_name varchar(50) [not null, unique]
 }
 
-Table catalog.color {
-  color_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
-  color_name varchar(50) [not null, unique]
-}
-
 Table catalog.product {
   product_key                uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   product_id                 varchar(10) [not null, unique, note: '[KEY] mã tự nhiên, hệ thống cấp, không sửa (đã chốt): SP-<4 số tăng dần>, ví dụ SP-0001']
@@ -259,16 +255,14 @@ Ref: catalog.product_collection.product_collection_collection_key > catalog.coll
 
 Table catalog.variant {
   variant_key         uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
-  variant_id          varchar(60) [not null, unique, note: '[KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (đã chốt Q20): <mã SP>-<MÀU>-<SIZE>, ví dụ SP-0001-XANHDUONG-M']
+  variant_id          varchar(60) [not null, unique, note: '[KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (đã chốt Q20): <mã SP>-<SIZE>, ví dụ SP-0001-M']
   variant_product_key uuid [not null]
   variant_size_key    uuid [not null, note: '[KEY]']
-  variant_color_key   uuid [not null, note: '[KEY]']
-  variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Giá theo size: ghi cùng giá cho mọi biến thể cùng product + size (UC-16, chốt 15/11/2026). CHECK > 0']
+  variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Mỗi product + size chỉ có một biến thể (UC-16, chốt 15/11/2026). CHECK > 0']
   variant_status      varchar(20) [not null, default: 'ACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể này']
 
   indexes {
-    (variant_product_key, variant_size_key, variant_color_key) [unique, note: '[MOI] mỗi tổ hợp màu x size 1 biến thể']
-    (variant_product_key, variant_size_key) [note: 'hỗ trợ cập nhật giá theo size']
+    (variant_product_key, variant_size_key) [unique, note: 'hỗ trợ cập nhật giá theo size']
   }
   Note: '''
   [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
@@ -278,7 +272,6 @@ Table catalog.variant {
 
 Ref: catalog.variant.variant_product_key > catalog.product.product_key [delete: restrict]
 Ref: catalog.variant.variant_size_key > catalog.size.size_key [delete: restrict]
-Ref: catalog.variant.variant_color_key > catalog.color.color_key [delete: restrict]
 
 Table catalog.gallery {
   gallery_key         uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
@@ -652,7 +645,6 @@ TableGroup catalog {
   catalog.collection
   catalog.gender
   catalog.size
-  catalog.color
   catalog.product
   catalog.product_collection
   catalog.variant
@@ -767,7 +759,7 @@ TableGroup inventory {
 // 44  | employee.employee_id, admin.admin_id             | varchar(100), mã NV / AD-<HỌ TÊN>-<YYYYMMDD>-<4 số tăng dần>
 // 45  | admin.admin_date_of_birth                        | NOT NULL (đã chốt, mã dùng ngày sinh)
 // 46  | supplier.supplier_id, product.product_id         | varchar(10), mã NCC-<4 số> / SP-<4 số>
-// 47  | variant.variant_id                               | Ví dụ đổi theo mã SP mới: SP-0001-XANHDUONG-M [GD]
+// 47  | variant.variant_id                               | Ví dụ đổi theo mã SP mới: SP-0001-M [GD]
 // 48  | bank_transaction_provider_id                     | Giữ tên _id: đây là mã của SePay, không phải khóa trong DB
 //
 // v2.4 — Chốt Q6, Q14, Q18, Q20, Q21
@@ -776,7 +768,7 @@ TableGroup inventory {
 // 50  | promotion.promotion_id                           | Cột mới varchar(10) NOT NULL UNIQUE, mã KM-<4 số> (chung 3 loại)
 // 51  | invoice.invoice_id                               | Cột mới varchar(11) NOT NULL UNIQUE, mã HD-<order_code>
 // 52  | customer.customer_id                             | Chốt mã KH-<YYYYMMDD ngày đăng ký>-<4 số> (bỏ [GD])
-// 53  | variant.variant_id                               | Chốt SKU <mã SP>-<MÀU>-<SIZE> (bỏ [GD])
+// 53  | variant.variant_id                               | Chốt SKU <mã SP>-<SIZE> (bỏ [GD])
 // 54  | product.product_created_at                       | Chốt giữ cột để sắp xếp "mới nhất" (bỏ [GD])
 // 55  | Quy ước mã tự nhiên (header)                     | Bộ đếm 4 số chung cho cả bảng; vượt 9999 chưa xử lý; 9 bảng có mã
 //
@@ -908,7 +900,7 @@ TableGroup inventory {
 //  Q17. [ĐÃ CHỐT] Mỗi tài khoản 1 vai trò (FK account -> role).
 //  Q18. [ĐÃ CHỐT] Bộ đếm 4 số đếm chung cho cả bảng.
 //  Q19. [HOÃN] Trường hợp vượt 9999 chưa xử lý.
-//  Q20. [ĐÃ CHỐT] SKU biến thể <mã SP>-<MÀU>-<SIZE>.
+//  Q20. [ĐÃ CHỐT] SKU biến thể <mã SP>-<SIZE>.
 //  Q21. [ĐÃ CHỐT] Thêm mã tự nhiên cho hóa đơn (HD-<order_code>), phiếu nhập (PN-<4 số>),
 //       khuyến mãi (KM-<4 số>).
 //  Q22. [ĐÃ CHỐT] Khuyến mãi đã tắt không bật lại được; chỉ tạo khuyến mãi mới.

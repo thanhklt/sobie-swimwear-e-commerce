@@ -1,5 +1,7 @@
 # UC-16: Quản lý giá bán theo size
 
+> **Đồng bộ main, developer chốt 29/11/2026:** Catalog dùng size-only; mọi mô tả màu × size/SKU có màu bên dưới là lịch sử và được thay thế theo [quyết định đồng bộ](../../decisions/2026-11-29-catalog-main.md). Các quy tắc còn lại tiếp tục áp dụng.
+
 ## Metadata
 - **ID:** UC-16
 - **Module:** catalog
@@ -210,3 +212,5 @@ And: giá cũ A giữ nguyên, L của B vẫn NULL; bảng giá chỉ xem, requ
 - v7 (2026-11-23): mở lại rà soát logic vòng 2 (phát hiện #3 về tương tranh giữa UC-15 và UC-16); chuyển Status về draft; đưa giả định [GD-01] về giao thức khóa bi quan dòng sản phẩm cha vào danh sách câu hỏi mở UC-16-Q6.
 - v8 (2026-11-23): áp dụng quyết định UC-14-Q8 và phê duyệt phạm vi liên UC của Developer tại session Codex (23/11/2026): bổ sung khóa bi quan catalog.product FOR UPDATE vào Main Flow bước 4 và Notes; hoàn thiện Postconditions; bổ sung AC-16 kiểm chứng tương tranh cho cả 2 thứ tự xen kẽ với UC-15; giải quyết hoàn toàn GD-01 / UC-16-Q6; chuyển Status sang ready.
 - v9 (2026-11-23): đồng bộ UC-14-Q11 theo quyết định developer tại Codex: khóa mọi đặt/sửa giá sau phiếu CONFIRMED, thêm E6/AC-17, sửa AC-7/8 bảo toàn giá đơn hàng và giỏ khi bị chặn; giới hạn quyền đổi giá ACTIVE vào trước nhập xác nhận; giữ ready.
+
+- 2026-11-29: ghi nhận quyết định tuân theo schema/seed main size-only; phần mô tả màu cũ được thay thế bởi quyết định đồng bộ, không thay đổi các ràng buộc transaction/quyền/giá.

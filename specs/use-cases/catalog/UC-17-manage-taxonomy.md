@@ -1,5 +1,7 @@
 # UC-17: Quản lý danh mục, bộ sưu tập và thuộc tính
 
+> **Đồng bộ main, developer chốt 29/11/2026:** Catalog dùng size-only; mọi mô tả màu × size/SKU có màu bên dưới là lịch sử và được thay thế theo [quyết định đồng bộ](../../decisions/2026-11-29-catalog-main.md). Các quy tắc còn lại tiếp tục áp dụng.
+
 ## Metadata
 - **ID:** UC-17
 - **Module:** catalog
@@ -266,3 +268,5 @@ And: cả hai request hợp lệ hoàn tất mà không hủy transaction do vò
 - v7 (2026-11-23): ghi nhận review PR #7 mục 3 và mở UC-17-Q7 phụ thuộc UC-14-Q11 về khóa thuộc tính sản phẩm đã nhập kho; chuyển draft chờ developer xác nhận phạm vi.
 - v8 (2026-11-23): chốt UC-17-Q7 theo UC-14-Q11: chặn đổi tên taxonomy tác động sản phẩm có phiếu CONFIRMED, kiểm tra toàn sản phẩm qua Service inventory trong transaction có khóa; thêm E5/AC-25..27, giới hạn fixture AC-9/11 trước nhập, khôi phục ready.
 - v9 (2026-11-23): xử lý vòng chờ taxonomy–sản phẩm cùng UC-14/15; sửa/xóa lấy taxonomy FOR UPDATE trước sản phẩm, tạo/đặt tham chiếu lấy KEY SHARE trước sản phẩm; thêm AC-28 kiểm chứng cả hai thứ tự đổi tên/tạo biến thể và bảo toàn SKU cũ.
+
+- 2026-11-29: ghi nhận quyết định tuân theo schema/seed main size-only; phần mô tả màu cũ được thay thế bởi quyết định đồng bộ, không thay đổi các ràng buộc transaction/quyền/giá.

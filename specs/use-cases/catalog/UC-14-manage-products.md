@@ -1,5 +1,7 @@
 # UC-14: Quản lý sản phẩm
 
+> **Đồng bộ main, developer chốt 29/11/2026:** Catalog dùng size-only; mọi mô tả màu × size/SKU có màu bên dưới là lịch sử và được thay thế theo [quyết định đồng bộ](../../decisions/2026-11-29-catalog-main.md). Các quy tắc còn lại tiếp tục áp dụng.
+
 ## Metadata
 - **ID:** UC-14
 - **Module:** catalog
@@ -501,3 +503,5 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - v12 (2026-11-23): sửa review PR #7 mục 2/4: phân biệt điều kiện mở bán với hiển thị danh sách qua AC-6/AC-6b; bổ sung Hàng mới và Bộ sưu tập vào phạm vi cache và AC-26. Mở UC-14-Q11, giữ draft chờ chốt phạm vi khóa sản phẩm đã nhập kho (mục 3).
 - v13 (2026-11-23): developer chốt UC-14-Q11: sau phiếu CONFIRMED chỉ sửa Mô tả; khóa trường khác, gallery, trạng thái, giá và biến thể; thêm E10, AC-27..30 và hợp đồng tuần tự hóa với xác nhận nhập; đồng bộ fixture/điều kiện cũ, khôi phục ready.
 - v14 (2026-11-23): xử lý rà soát logic theo yêu cầu developer: taxonomy KEY SHARE trước khóa sản phẩm khi tạo/đặt tham chiếu, thêm AC-31; đồng bộ khóa phiếu/sản phẩm/biến thể với UC-34 và kiểm tra CONFIRMED sau chờ ở READ COMMITTED, không khóa phiếu ngược từ Catalog.
+
+- 2026-11-29: ghi nhận quyết định tuân theo schema/seed main size-only; phần mô tả màu cũ được thay thế bởi quyết định đồng bộ, không thay đổi các ràng buộc transaction/quyền/giá.

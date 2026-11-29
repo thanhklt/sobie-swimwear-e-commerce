@@ -1,7 +1,7 @@
 """Truy vấn catalog; tên bảng chỉ lấy từ allowlist, giá trị dùng bind parameter."""
 from sqlalchemy import text
 
-KINDS = {"categories": "category", "collections": "collection", "genders": "gender", "colors": "color", "sizes": "size"}
+KINDS = {"categories": "category", "collections": "collection", "genders": "gender", "sizes": "size"}
 
 async def rows(session, sql, params=None):
     result = await session.execute(text(sql), params or {})
@@ -18,10 +18,9 @@ async def product(session, product_key, lock=False):
     return found[0] if found else None
 
 async def variants(session, product_key):
-    return await rows(session, """SELECT v.*, c.color_name, s.size_name FROM catalog.variant v
-        JOIN catalog.color c ON c.color_key=v.variant_color_key
+    return await rows(session, """SELECT v.*, s.size_name FROM catalog.variant v
         JOIN catalog.size s ON s.size_key=v.variant_size_key
-        WHERE variant_product_key=:key ORDER BY s.size_name, c.color_name, v.variant_id""", {"key": product_key})
+        WHERE variant_product_key=:key ORDER BY s.size_name, v.variant_id""", {"key": product_key})
 
 async def gallery(session, product_key):
     return await rows(session, "SELECT * FROM catalog.gallery WHERE gallery_product_key=:key ORDER BY gallery_order_no", {"key": product_key})
@@ -70,3 +69,15 @@ async def usage(session, table, item_key):
     else:
         sql = f"SELECT variant_product_key FROM catalog.variant WHERE variant_{table}_key=:key"
     return await rows(session, sql, {"key": item_key})
+
+
+async def find_cart_variants(db, variant_keys):
+    rows = await db.execute(text("""
+        SELECT v.variant_key, v.variant_id, p.product_name,
+               (v.variant_status = 'ACTIVE' AND p.product_status = 'ACTIVE'
+                AND v.variant_sell_price IS NOT NULL) AS sellable
+        FROM catalog.variant v
+        JOIN catalog.product p ON p.product_key = v.variant_product_key
+        WHERE v.variant_key = ANY(:variant_keys)
+    """), {"variant_keys": list(variant_keys)})
+    return {row.variant_key: row for row in rows}

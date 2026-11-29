@@ -13,7 +13,7 @@ sequenceDiagram
     Route->>Route: Kiểm tra demo hoặc quyền employee
     Route->>Route: Kiểm tra Origin và parse form
     Route->>Service: Dữ liệu đầu vào
-    Service->>Service: Validate dữ liệu và nghiệp vụ
+    Service->>Service: Validate danh sách size_key; mỗi sản phẩm và size chỉ có một biến thể
     Service->>DB: BEGIN
     alt Cần service ngoài catalog chưa triển khai
         Service-->>Route: Chưa hỗ trợ (503), không ghi

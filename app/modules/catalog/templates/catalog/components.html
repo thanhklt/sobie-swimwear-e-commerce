@@ -16,6 +16,6 @@
 {% macro brand(base) -%}<a class="brand" href="{{base}}/home" aria-label="Sobie — Trang chủ">SOBIE<span>SWIMWEAR</span></a>{%- endmacro %}
 {% macro status_badge(value) -%}<span class="status-badge {{'active' if value == 'ACTIVE' else 'inactive'}}"><span aria-hidden="true">●</span> {{'Đang bán' if value == 'ACTIVE' else 'Ngừng bán'}}</span>{%- endmacro %}
 {% macro taxonomy_nav(base, active) -%}
-<nav class="taxonomy-tabs" aria-label="Loại phân loại">{% for kind,label in [('categories','Danh mục'),('collections','Bộ sưu tập'),('genders','Giới tính'),('colors','Màu'),('sizes','Size')] %}
+<nav class="taxonomy-tabs" aria-label="Loại phân loại">{% for kind,label in [('categories','Danh mục'),('collections','Bộ sưu tập'),('genders','Giới tính'),('sizes','Size')] %}
 <a href="{{base}}/staff/taxonomy/{{kind}}" {% if active == kind %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}</nav>
 {%- endmacro %}

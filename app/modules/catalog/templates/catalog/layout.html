@@ -13,7 +13,7 @@
 <nav aria-label="Quản lý cửa hàng"><p class="nav-group-label">CATALOG</p>
 <a href="{{base}}/staff/products" {% if '/staff/products' in request.url.path %}aria-current="page"{% endif %}>{{icon('grid')}} Sản phẩm</a>
 <p class="nav-group-label">PHÂN LOẠI / THUỘC TÍNH</p>
-{% for kind,label in [('categories','Danh mục'),('collections','Bộ sưu tập'),('genders','Giới tính'),('colors','Màu'),('sizes','Size')] %}
+{% for kind,label in [('categories','Danh mục'),('collections','Bộ sưu tập'),('genders','Giới tính'),('sizes','Size')] %}
 <a href="{{base}}/staff/taxonomy/{{kind}}" {% if request.url.path.endswith('/'+kind) %}aria-current="page"{% endif %}>{{icon('tag')}} {{label}}</a>{% endfor %}
 </nav></details>
 <a class="sidebar-home" href="{{base}}/home">Xem cửa hàng {{icon('arrow')}}</a>
@@ -30,7 +30,7 @@
 </form>
 <div class="header-utilities">
 <button class="icon-button" disabled aria-label="Yêu thích — chưa tích hợp" title="Yêu thích chưa tích hợp">{{icon('heart')}}</button>
-<a class="icon-button" href="{{base}}/staff/products" aria-label="Khu vực nhân viên" title="Khu vực nhân viên">{{icon('user')}}</a>
+<a class="icon-button" href="{{request.url_for('customer_profile').path}}" aria-label="Tài khoản" title="Tài khoản">{{icon('user')}}</a>
 <button class="icon-button" disabled aria-label="Giỏ hàng — chưa tích hợp" title="Giỏ hàng chưa tích hợp">{{icon('bag')}}</button>
 </div></div></header>
 {% endif %}

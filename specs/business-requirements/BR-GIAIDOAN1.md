@@ -1,5 +1,7 @@
 # BR-GIAIDOAN1: Website bán đồ bơi — Đồ án Công nghệ phần mềm
 
+> **Cập nhật Catalog 29/11/2026:** developer chốt tuân theo main size-only; [quyết định đồng bộ](../decisions/2026-11-29-catalog-main.md) thay thế các mô tả màu × size cũ, giữ nguyên các ràng buộc khác.
+
 > Format mỗi BR theo *Template BR-XXX-Name.md* (Phụ lục B, SDD Ebook). Đã bỏ các trường Owner, Stakeholders, Target Quarter và mục Related Use Cases theo yêu cầu. In Scope và Out of Scope để chung ở phần Tổng quan, không chia theo BR.
 > `[GD]`: giả định của agent, chờ developer quyết định.
 

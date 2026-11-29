@@ -7,7 +7,8 @@ from starlette.responses import RedirectResponse
 
 from app.config.settings import Config
 from app.security.session import require_roles
-from app.modules.identity.session import Role
+from app.modules.identity.facade import Role
+from app.security.origin import has_allowed_origin
 from app.shared.web.rendering import templates
 from . import service
 from .schemas import CatalogError
@@ -18,12 +19,12 @@ logger = logging.getLogger(__name__)
 async def employee(request: Request):
     if Config.CATALOG_DEMO:
         return
-    await require_roles(Role.EMPLOYEE)(request)
+    await require_roles(Role.EMPLOYEE, login_route="portal_login")(request)
 
 def render(request, template, context=None, status=200):
     return templates.TemplateResponse(request, "catalog/" + template + ".html",
         {"base": "/api/v1/catalog", "demo": Config.CATALOG_DEMO, "notice": service.NOTICE, **(context or {})},
-        status_code=status, headers={"Cache-Control": "private, no-cache", "Vary": "HX-Request"})
+        status_code=status, headers={"Cache-Control": "no-store" if "/staff/" in request.url.path else "private, no-cache", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"})
 
 async def page(request, template, operation):
     try:
@@ -38,9 +39,7 @@ async def form_data(request):
     form = await request.form()
     if any(not isinstance(value, str) for _, value in form.multi_items()):
         raise CatalogError("Chỉ nhận trường văn bản; gallery nhận URL ảnh")
-    # HTML demo và POST dùng cùng origin để tránh gửi form chéo website.
-    origin = request.headers.get("origin")
-    if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
+    if not has_allowed_origin(request):
         raise CatalogError("Nguồn gửi form không hợp lệ", 403)
     return form
 
@@ -66,7 +65,7 @@ async def write(request, operation, destination, error_template=None, error_cont
         return render(request, "error", {"message": "Không thể lưu dữ liệu, vui lòng thử lại."}, 503)
 
 @router.get("/home", name="storefront_home")
-async def home(request: Request):
+async def storefront_home(request: Request):
     return await page(request, "home", service.home())
 
 @router.get("/categories/{category_key}/products")
@@ -87,7 +86,7 @@ async def detail(request: Request, product_key: str):
 async def info(request: Request, slug: str):
     pages = {"about": ("Giới thiệu", "Sobie Swimwear — đồ bơi."),
              "policies": ("Chính sách", "Nội dung chính sách chính thức chưa được cung cấp."),
-             "faq": ("Câu hỏi thường gặp", "Chọn sản phẩm, chọn màu và size để xem giá. Giỏ hàng chưa tích hợp trong demo này.")}
+             "faq": ("Câu hỏi thường gặp", "Chọn sản phẩm và size để xem giá. Giỏ hàng chưa tích hợp trong demo này.")}
     if slug not in pages:
         return render(request, "error", {"message": "Không tìm thấy trang"}, 404)
     return render(request, "info", {"title": pages[slug][0], "content": pages[slug][1]})

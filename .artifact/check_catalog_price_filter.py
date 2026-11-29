@@ -27,7 +27,7 @@ async def unit():
 async def check():
     products = [{'product_id': f'SP-{i:04}', 'min_price': 300000, 'max_price': 500000} for i in range(1,14)]
     products += [{'product_id':'SP-0014', 'min_price':500000, 'max_price':500000}]
-    taxa = {kind: [] for kind in ('categories','collections','genders','colors','sizes')}
+    taxa = {kind: [] for kind in ('categories','collections','genders','sizes')}
     with patch.object(service,'unit',unit), patch.object(service,'taxonomies',AsyncMock(return_value=taxa)), patch.object(service.repo,'products',AsyncMock(return_value=products)):
         first = await service.listing({'min_price':'300000','max_price':'300000'})
         second = await service.listing({'min_price':'300000','max_price':'300000','page':'2'})

@@ -13,7 +13,7 @@ sequenceDiagram
     Route->>Route: Kiểm tra demo hoặc quyền employee
     Route->>Service: Dữ liệu đầu vào
     Service->>Service: Validate dữ liệu và nghiệp vụ
-    Service->>Repository: Truy vấn dữ liệu catalog nếu cần
+    Service->>Repository: Đọc sản phẩm, biến thể JOIN size, gallery và bốn taxonomy
     Repository->>DB: SELECT parameterized
     DB-->>Repository: Dữ liệu
     Repository-->>Service: Dữ liệu

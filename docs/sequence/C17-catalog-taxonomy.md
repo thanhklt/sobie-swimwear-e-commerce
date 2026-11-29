@@ -12,7 +12,7 @@ sequenceDiagram
     Browser->>Route: GET /api/v1/catalog/staff/taxonomy/{kind}
     Route->>Route: Kiểm tra demo hoặc quyền employee
     Route->>Service: Dữ liệu đầu vào
-    Service->>Service: Validate dữ liệu và nghiệp vụ
+    Service->>Service: Validate kind: categories, collections, genders, sizes; loại khác trả 404
     Service->>Repository: Truy vấn dữ liệu catalog nếu cần
     Repository->>DB: SELECT parameterized
     DB-->>Repository: Dữ liệu

@@ -135,7 +135,7 @@ async def detail(product_key, public=False, query=None):
         gallery = await repo.gallery(session, product_key)
         eligible = [v for v in variants if v["variant_status"] == "ACTIVE" and v["variant_sell_price"] and v["variant_sell_price"] > 0]
         selected = dict(query or {})
-        for field in ("color_key", "size_key"):
+        for field in ("size_key",):
             if selected.get(field):
                 selected[field] = key(selected[field])
         valid_prices = [v["variant_sell_price"] for v in eligible if not selected.get("size_key") or str(v["variant_size_key"]) == selected["size_key"]]
@@ -213,9 +213,9 @@ async def product_action(product_key, action, form, variant_key=None):
             if variant_key not in {str(v["variant_key"]) for v in variants}:
                 raise CatalogError("Không tìm thấy biến thể thuộc sản phẩm", 404)
         if action == "variants":
-            if not form.getlist("color_key") or not form.getlist("size_key"):
-                raise CatalogError("Vui lòng chọn màu và size")
-            for value in form.getlist("color_key") + form.getlist("size_key"):
+            if not form.getlist("size_key"):
+                raise CatalogError("Vui lòng chọn size")
+            for value in form.getlist("size_key"):
                 key(value)
             raise CatalogError("Chưa hỗ trợ tạo biến thể: cần inventory tạo tồn kho trong cùng transaction.", 503)
         if action == "size-prices":
@@ -259,3 +259,12 @@ async def product_action(product_key, action, form, variant_key=None):
             await repo.execute(session, "DELETE FROM catalog.gallery WHERE gallery_product_key=:key", {"key": product_key})
             for order, url in images:
                 await repo.execute(session, "INSERT INTO catalog.gallery(gallery_product_key,gallery_order_no,gallery_url) VALUES (:key,:order,:url)", {"key": product_key, "order": order, "url": url})
+
+
+async def get_cart_variants(db, variant_keys):
+    return await repo.find_cart_variants(db, variant_keys)
+
+
+def get_home_page():
+    from app.modules.catalog.home_sample import HOME_PAGE
+    return HOME_PAGE

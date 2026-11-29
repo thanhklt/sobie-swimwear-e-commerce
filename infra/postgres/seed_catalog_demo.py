@@ -13,12 +13,13 @@ variant_marker = "INSERT INTO catalog.variant (variant_id, variant_product_key, 
 body = body[:body.index(variant_marker)]
 category_marker = "INSERT INTO catalog.category (category_name)"
 body = body.replace(category_marker, """INSERT INTO catalog.gender (gender_name)
-SELECT DISTINCT gender_name FROM sobie_import_products;
+SELECT DISTINCT gender_name FROM sobie_import_products
+ON CONFLICT (gender_name) DO NOTHING;
 
 """ + category_marker, 1)
 
 prefix = """-- Replacement dev/demo data. NEVER run against production.
--- Reuses the 100 product names, prices and galleries already tracked in seed.sql.
+-- Reuses the imported product names, prices and galleries tracked in seed.sql.
 BEGIN;
 SET LOCAL TIME ZONE 'UTC';
 DO $guard$
@@ -35,30 +36,13 @@ END $guard$;
 
 """
 suffix = """
--- Legacy demo schema still requires color. This neutral fixture label does not
--- claim that the photo has any particular color; the current schema uses size only.
-DO $variants$
-BEGIN
-  IF EXISTS (SELECT 1 FROM information_schema.columns
-             WHERE table_schema='catalog' AND table_name='variant'
-               AND column_name='variant_color_key') THEN
-    INSERT INTO catalog.color(color_name) VALUES ('Theo ảnh (demo)');
-    INSERT INTO catalog.variant
-      (variant_id, variant_product_key, variant_size_key, variant_color_key, variant_sell_price)
-    SELECT p.product_id || '-DEMO-' || i.size_code, p.product_key, s.size_key, c.color_key, i.sell_price
-    FROM sobie_import_variants i
-    JOIN catalog.product p ON p.product_id=i.product_id
-    JOIN catalog.size s ON s.size_name=i.size_name
-    CROSS JOIN catalog.color c WHERE c.color_name='Theo ảnh (demo)';
-  ELSE
-    INSERT INTO catalog.variant
-      (variant_id, variant_product_key, variant_size_key, variant_sell_price)
-    SELECT p.product_id || '-' || i.size_code, p.product_key, s.size_key, i.sell_price
-    FROM sobie_import_variants i
-    JOIN catalog.product p ON p.product_id=i.product_id
-    JOIN catalog.size s ON s.size_name=i.size_name;
-  END IF;
-END $variants$;
+-- Match main: one variant per product and size.
+INSERT INTO catalog.variant
+  (variant_id, variant_product_key, variant_size_key, variant_sell_price)
+SELECT p.product_id || '-' || i.size_code, p.product_key, s.size_key, i.sell_price
+FROM sobie_import_variants i
+JOIN catalog.product p ON p.product_id=i.product_id
+JOIN catalog.size s ON s.size_name=i.size_name;
 
 INSERT INTO catalog.collection(collection_name) VALUES ('Catalog demo');
 INSERT INTO catalog.product_collection
@@ -68,8 +52,8 @@ SELECT variant_key, 0, 0 FROM catalog.variant;
 
 DO $check$
 BEGIN
-  IF (SELECT count(*) FROM catalog.product) <> 100 THEN
-    RAISE EXCEPTION 'Expected exactly 100 demo products';
+  IF (SELECT count(*) FROM catalog.product) <> (SELECT count(*) FROM sobie_import_products) THEN
+    RAISE EXCEPTION 'Demo product count differs from imported source';
   END IF;
   IF EXISTS (SELECT 1 FROM catalog.product p WHERE
       NOT EXISTS (SELECT 1 FROM catalog.gallery g WHERE g.gallery_product_key=p.product_key AND g.gallery_order_no=1)

@@ -35,16 +35,16 @@
 {% for image in gallery %}<div class="actions"><div><img width="60" src="{{image.gallery_url}}" alt="Ảnh {{image.gallery_order_no}}">{% if image.gallery_order_no == 1 %}<small>Ảnh đại diện</small>{% endif %}</div><label>URL ảnh<input name="image_url" value="{{image.gallery_url}}" maxlength="500"></label><label>Thứ tự<input name="order_no" type="number" min="1" value="{{image.gallery_order_no}}"></label></div>{% endfor %}
 <div class="actions"><label>URL ảnh mới<input name="image_url" maxlength="500"></label><label>Thứ tự<input name="order_no" type="number" min="1" value="{{gallery|length+1}}"></label></div>
 </div><div class="form-actions"><button type="button" id="add-image" class="button-secondary">+ Thêm dòng ảnh</button><button>Lưu bộ ảnh</button></div></fieldset></form></section>
-<section class="panel" id="product-variants"><div class="panel-heading"><h2>Biến thể màu × size</h2><span class="muted">{{variants|length}} biến thể</span></div><p>Tạo biến thể cần inventory khởi tạo tồn kho. Chức năng này chưa tích hợp.</p>
+<section class="panel" id="product-variants"><div class="panel-heading"><h2>Biến thể theo size</h2><span class="muted">{{variants|length}} biến thể</span></div><p>Tạo biến thể cần inventory khởi tạo tồn kho. Chức năng này chưa tích hợp.</p>
 <form method="post" action="{{editbase}}/variants">
 <div class="form-grid">
-{% for field,kind,label in [('color','colors','Màu'),('size','sizes','Size')] %}<fieldset><legend>{{label}}</legend>{% for row in taxa[kind] %}<label><input type="checkbox" name="{{field}}_key" value="{{row.key}}">{{row.name}}</label>{% endfor %}</fieldset>{% endfor %}
+{% for field,kind,label in [('size','sizes','Size')] %}<fieldset><legend>{{label}}</legend>{% for row in taxa[kind] %}<label><input type="checkbox" name="{{field}}_key" value="{{row.key}}">{{row.name}}</label>{% endfor %}</fieldset>{% endfor %}
 </div><button>Tạo tổ hợp</button></form>
-<div class="table-scroll"><table><thead><tr><th scope="col">SKU</th><th scope="col">Màu</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>
-{% for variant in variants %}<tr><td class="identifier">{{variant.variant_id}}</td><td>{{variant.color_name}}</td><td>{{variant.size_name}}</td><td class="numeric">{{variant.variant_sell_price or 'Chưa đặt'}}</td><td>{{status_badge(variant.variant_status)}}</td><td>
+<div class="table-scroll"><table><thead><tr><th scope="col">SKU</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>
+{% for variant in variants %}<tr><td class="identifier">{{variant.variant_id}}</td><td>{{variant.size_name}}</td><td class="numeric">{{variant.variant_sell_price or 'Chưa đặt'}}</td><td>{{status_badge(variant.variant_status)}}</td><td>
 <form method="post" action="{{editbase}}/variants/{{variant.variant_key}}/status"><input type="hidden" name="status" value="{{'INACTIVE' if variant.variant_status == 'ACTIVE' else 'ACTIVE'}}"><button class="button-secondary">{{'Ngừng bán' if variant.variant_status == 'ACTIVE' else 'Bán lại'}}</button></form>
 <form method="post" action="{{editbase}}/variants/{{variant.variant_key}}/delete" onsubmit="return confirm('Xác nhận xóa biến thể?')"><input type="hidden" name="confirm" value="yes"><button class="button-danger">Xóa</button></form>
-</td></tr>{% else %}<tr><td colspan="6" class="table-empty">Chưa có biến thể.</td></tr>{% endfor %}</tbody></table></div>
+</td></tr>{% else %}<tr><td colspan="5" class="table-empty">Chưa có biến thể.</td></tr>{% endfor %}</tbody></table></div>
 <p>Tồn kho chỉ xem: chưa tích hợp inventory.</p></section>
 <section class="panel" id="size-prices"><div class="panel-heading"><h2>Giá theo size</h2></div><p>Thay đổi giá cần inventory xác nhận chưa nhập kho; hiện chưa hỗ trợ.</p>
 <form method="post" action="{{editbase}}/size-prices">

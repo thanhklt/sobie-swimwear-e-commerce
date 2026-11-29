@@ -1,7 +1,7 @@
 {% extends "catalog/layout.html" %}
 {% from "catalog/components.html" import taxonomy_nav %}
 {% block catalog %}
-{% set kind_labels = {'categories':'Danh mục','collections':'Bộ sưu tập','genders':'Giới tính','colors':'Màu','sizes':'Size'} %}
+{% set kind_labels = {'categories':'Danh mục','collections':'Bộ sưu tập','genders':'Giới tính','sizes':'Size'} %}
 <div class="page-heading"><div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1>{{kind_labels.get(kind,kind)}}</h1><p class="muted">Quản lý danh sách phân loại và thuộc tính sản phẩm.</p></div></div>
 {{taxonomy_nav(base,kind)}}
 <section class="panel"><div class="panel-heading"><h2>Thêm {{kind_labels.get(kind,kind)|lower}}</h2></div>

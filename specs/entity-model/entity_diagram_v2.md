@@ -19,7 +19,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 | Module | Entity | Không phải entity |
 |---|---|---|
 | identity | Role, Account, Session | — |
-| catalog | Category, Collection, Gender, Size, Color, Product, Variant, Gallery | — |
+| catalog | Category, Collection, Gender, Size, Product, Variant, Gallery | — |
 | shopping | Cart, CartItem, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
 | ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính, hạn thanh toán QR (tính ra), mã VietQR (sinh khi hiển thị) |
 | payment | BankTransaction | — |
@@ -78,9 +78,9 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 # Entity Model — catalog (BR-002)
 
-## Category / Collection / Gender / Size / Color
-- **Đại diện:** danh mục, bộ sưu tập, giới tính, size, màu — thuộc tính phân loại sản phẩm.
-- **Bảng:** `catalog.category`, `catalog.collection`, `catalog.gender`, `catalog.size`, `catalog.color`
+## Category / Collection / Gender / Size
+- **Đại diện:** danh mục, bộ sưu tập, giới tính, size — thuộc tính phân loại sản phẩm.
+- **Bảng:** `catalog.category`, `catalog.collection`, `catalog.gender`, `catalog.size`
 - **Trường:** name (duy nhất trong từng loại)
 - **Quy tắc:**
   - Danh mục một cấp `[GD]`. Không xóa giá trị đang được dùng `[GD]`.
@@ -101,16 +101,16 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
   - Không gắn với nhà cung cấp; một sản phẩm nhập được từ nhiều nhà cung cấp.
 
 ## Variant
-- **Đại diện:** một tổ hợp màu × size của sản phẩm — đơn vị được bán, nhập kho và tính tồn.
+- **Đại diện:** một size của sản phẩm — đơn vị được bán, nhập kho và tính tồn.
 - **Bảng:** `catalog.variant`
-- **Mã (SKU):** `<mã SP>-<MÀU>-<SIZE>`, ví dụ `SP-0001-XANHDUONG-M`
+- **Mã (SKU):** `<mã SP>-<SIZE>`, ví dụ `SP-0001-M`
 - **Trường:** sell_price, status
 - **Trạng thái:** Đang bán (`ACTIVE`) | Ngừng bán riêng biến thể (`INACTIVE`)
-- **Thuộc:** Product, Size, Color
+- **Thuộc:** Product, Size
 - **Có một:** Stock (module inventory)
 - **Quy tắc:**
-  - Mỗi tổ hợp màu × size chỉ 1 biến thể trong một sản phẩm.
-  - Giá bán chỉ đổi theo size: đặt giá cho 1 size thì ghi cùng giá cho mọi màu của size đó. Giá trống = size chưa có giá.
+  - Mỗi size chỉ có 1 biến thể trong một sản phẩm.
+  - Giá bán đặt cho biến thể của size đó. Giá trống = size chưa có giá.
   - Tồn kho và giá vốn không nằm ở đây mà ở Stock.
 
 ## Gallery
@@ -118,7 +118,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Bảng:** `catalog.gallery`
 - **Trường:** order_no (thứ tự hiển thị), url
 - **Thuộc:** Product
-- **Quy tắc:** ảnh gắn theo sản phẩm, không theo màu.
+- **Quy tắc:** ảnh gắn theo sản phẩm.
 
 ---
 

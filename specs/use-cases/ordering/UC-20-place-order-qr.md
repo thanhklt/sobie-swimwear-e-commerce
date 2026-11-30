@@ -128,7 +128,7 @@ And: transaction tạo đơn rollback toàn bộ; không tạo đơn/thanh toán
 Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông tin nhận hàng cũng áp dụng cho đơn QR.
 
 ## Dependencies
-- **Upstream UC:** UC-02 Đăng nhập, UC-04 Cập nhật hồ sơ khách hàng, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể màu × size, UC-18 Quản lý giỏ hàng, UC-31 Tính mức giảm cho đơn hàng
+- **Upstream UC:** UC-02 Đăng nhập, UC-04 Cập nhật hồ sơ khách hàng, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể theo size, UC-18 Quản lý giỏ hàng, UC-31 Tính mức giảm cho đơn hàng
 - **Downstream UC:** UC-21 Theo dõi đơn hàng, UC-22 Hủy đơn hàng, UC-23 Xác nhận đơn hàng, UC-24 Tự hủy đơn chuyển khoản quá hạn, UC-25 Tự đối soát chuyển khoản qua webhook SePay
 - **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể sau khi giữ khóa sản phẩm cha trong cùng transaction; `inventory` kiểm tra/trừ tồn kho. Module ordering không truy cập trực tiếp Repository hoặc bảng của catalog/inventory.
 - **External Systems:** SePay (nhận giao dịch qua UC-25)
@@ -169,3 +169,4 @@ Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông 
 - v13 (2026-11-23): sửa AC liên UC theo quy tắc chỉ sửa Mô tả sau CONFIRMED: trạng thái INACTIVE trong fixture được đặt trước xác nhận nhập; thao tác ngừng bán sau CONFIRMED bị từ chối, đặt hàng chờ khóa rồi đọc lại ACTIVE và tiếp tục khi đủ điều kiện. Không đổi luồng nghiệp vụ hoặc các giả định khác.
 - v14 (2026-11-23): áp dụng quy tắc thông tin nhận hàng và nút "Sử dụng thông tin hồ sơ" của UC-19 cho đơn QR.
 - v15 (2026-11-27): áp dụng nhánh bổ sung hồ sơ tại checkout và tiêu chí tự điền của UC-19 cho QR; đồng bộ với điều kiện xác nhận lại tại UC-31.
+- v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

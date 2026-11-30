@@ -33,15 +33,15 @@
 //         (đổi vai trò NV <-> AD thì cấp mã mới — ngoại lệ duy nhất của "không sửa")
 //       * NCC       : NCC-<4 số>
 //       * Sản phẩm  : SP-<4 số>
-//       * Biến thể  : <mã SP>-<MÀU>-<SIZE> (không có bộ đếm)
+//       * Biến thể  : <mã SP>-<SIZE> (không có bộ đếm)
 //       * Phiếu nhập: PN-<4 số>
 //       * Khuyến mãi: KM-<4 số> (cả 3 loại dùng chung bộ đếm)
 //       * Hóa đơn   : HD-<order_code> (không có bộ đếm, 1 đơn 1 hóa đơn)
-//     <HỌ TÊN>, <MÀU>, <SIZE>: bỏ dấu (Đ -> D), viết hoa, bỏ khoảng trắng.
+//     <HỌ TÊN>, <SIZE>: bỏ dấu (Đ -> D), viết hoa, bỏ khoảng trắng.
 //   - Module (đã chốt 20/11/2026): 1 module = 1 schema PostgreSQL = 1 TableGroup
 //     = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
 //       identity  : role, account, session
-//       catalog   : category, collection, gender, size, color, product,
+//       catalog   : category, collection, gender, size, product,
 //                   product_collection, variant, gallery
 //       shopping  : cart, cart_item, wishlist, wishlist_item
 //       ordering  : payment (phương thức), order, order_detail,
@@ -71,7 +71,7 @@ Project soobin_swimwear {
 // ---------------------------------------------------------------------
 //  account.account_status              ACTIVE Hoạt động | LOCKED Bị khóa
 //  product.product_status              ACTIVE Đang bán | INACTIVE Ngừng bán
-//  variant.variant_status              ACTIVE Đang bán | INACTIVE Ngừng bán riêng biến thể này (Q8)
+//  variant.variant_status              ACTIVE Đang bán | INACTIVE Ngừng bán riêng biến thể (size) này (Q8)
 //  supplier.supplier_status            ACTIVE Đang hợp tác | INACTIVE Ngừng hợp tác
 //  goods_receipt.goods_receipt_status  DRAFT Nháp | CONFIRMED Đã xác nhận | CANCELLED Đã hủy
 //  promotion.promotion_type            PRODUCT Theo sản phẩm | ORDER Theo hóa đơn | CODE Voucher
@@ -207,11 +207,6 @@ Table catalog.size {
   size_name varchar(50) [not null, unique]
 }
 
-Table catalog.color {
-  color_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
-  color_name varchar(50) [not null, unique]
-}
-
 Table catalog.product {
   product_key                uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   product_id                 varchar(10) [not null, unique, note: '[KEY] mã tự nhiên, hệ thống cấp, không sửa (đã chốt): SP-<4 số tăng dần>, ví dụ SP-0001']
@@ -258,26 +253,24 @@ Ref: catalog.product_collection.product_collection_collection_key > catalog.coll
 
 Table catalog.variant {
   variant_key         uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
-  variant_id          varchar(60) [not null, unique, note: '[KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (đã chốt Q20): <mã SP>-<MÀU>-<SIZE>, ví dụ SP-0001-XANHDUONG-M']
+  variant_id          varchar(60) [not null, unique, note: '[KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (Q20, chốt lại 30/11/2026): <mã SP>-<SIZE>, ví dụ SP-0001-M. CHECK ^SP-[0-9]{4}-[A-Z0-9]+$']
   variant_product_key uuid [not null]
   variant_size_key    uuid [not null, note: '[KEY]']
-  variant_color_key   uuid [not null, note: '[KEY]']
-  variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Giá theo size: ghi cùng giá cho mọi biến thể cùng product + size (UC-16, chốt 15/11/2026). CHECK > 0']
-  variant_status      varchar(20) [not null, default: 'ACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể này']
+  variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0']
+  variant_status      varchar(20) [not null, default: 'ACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này']
 
   indexes {
-    (variant_product_key, variant_size_key, variant_color_key) [unique, note: '[MOI] mỗi tổ hợp màu x size 1 biến thể']
-    (variant_product_key, variant_size_key) [note: 'hỗ trợ cập nhật giá theo size']
+    (variant_product_key, variant_size_key) [unique, note: '[MOI] mỗi size 1 biến thể']
   }
   Note: '''
   [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
   inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá trị này.
+  [BO] variant_color_key, bảng catalog.color (bỏ thuộc tính màu, chốt 29/11/2026).
   '''
 }
 
 Ref: catalog.variant.variant_product_key > catalog.product.product_key [delete: restrict]
 Ref: catalog.variant.variant_size_key > catalog.size.size_key [delete: restrict]
-Ref: catalog.variant.variant_color_key > catalog.color.color_key [delete: restrict]
 
 Table catalog.gallery {
   gallery_key         uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
@@ -288,7 +281,7 @@ Table catalog.gallery {
   indexes {
     (gallery_product_key, gallery_order_no) [unique]
   }
-  Note: 'Ảnh gắn theo sản phẩm, không theo màu (BR-002).'
+  Note: 'Ảnh gắn theo sản phẩm (BR-002).'
 }
 
 Ref: catalog.gallery.gallery_product_key > catalog.product.product_key [delete: cascade]
@@ -603,7 +596,7 @@ Table ordering.invoice {
   invoice_id            varchar(11) [not null, unique, note: '[KEY][MOI] mã hóa đơn, hệ thống cấp, không sửa (đã chốt Q21): HD-<order_code>, ví dụ HD-7K3M9Q2X; dùng để tìm hóa đơn (UC-27)']
   invoice_order_key     uuid [not null, unique, note: 'Mỗi đơn tối đa 1 hóa đơn']
   invoice_created_date  timestamptz [not null, default: `now()`, note: '[SUA] thay invoice_payment_date: thời điểm xuất = lúc đơn chuyển DELIVERED']
-  invoice_snapshot_json jsonb [not null, note: '[MOI] (đã chốt Q4) chụp tên SP, màu, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT — để hóa đơn không đổi khi sản phẩm bị sửa']
+  invoice_snapshot_json jsonb [not null, note: '[MOI] (đã chốt Q4) chụp tên SP, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT — để hóa đơn không đổi khi sản phẩm bị sửa']
 
   Note: 'Tự xuất khi đơn sang "Giao thành công"; chỉ xem, không sửa / xuất lại (BR-003).'
 }
@@ -650,7 +643,6 @@ TableGroup catalog {
   catalog.collection
   catalog.gender
   catalog.size
-  catalog.color
   catalog.product
   catalog.product_collection
   catalog.variant
@@ -884,6 +876,15 @@ TableGroup inventory {
 // v2.18 — Đồng bộ UC-01/02/04 (27/11/2026)
 // 101 | identity.account | Thêm định danh Google duy nhất và đồng bộ tính tùy chọn của mật khẩu, họ tên và số điện thoại.
 //
+// v2.19 — Bỏ thuộc tính màu (đã chốt 29/11/2026; Q20 chốt lại 30/11/2026)
+// 102 | catalog.color                  | Xóa bảng.
+// 103 | catalog.variant                | Xóa variant_color_key và Ref tới catalog.color.
+// 104 | catalog.variant                | UNIQUE (product, size, color) -> (product, size).
+// 105 | catalog.variant                | Bỏ index thường (product, size).
+// 106 | catalog.variant.variant_id     | SKU <mã SP>-<SIZE>.
+// 107 | ordering.invoice              | Bỏ màu khỏi invoice_snapshot_json.
+// 108 | TableGroup catalog            | Bỏ catalog.color.
+//
 // OPEN QUESTIONS [GD]
 //  Q1. [ĐÃ CHỐT] Bỏ product_supplier_id.
 //  Q2. [ĐÃ CHỐT] Mỗi khuyến mãi theo sản phẩm gắn đúng 1 sản phẩm (cách của ERD ảnh).
@@ -906,7 +907,7 @@ TableGroup inventory {
 //  Q17. [ĐÃ CHỐT] Mỗi tài khoản 1 vai trò (FK account -> role).
 //  Q18. [ĐÃ CHỐT] Bộ đếm 4 số đếm chung cho cả bảng.
 //  Q19. [HOÃN] Trường hợp vượt 9999 chưa xử lý.
-//  Q20. [ĐÃ CHỐT] SKU biến thể <mã SP>-<MÀU>-<SIZE>.
+//  Q20. [ĐÃ CHỐT, chốt lại 30/11/2026] SKU biến thể <mã SP>-<SIZE> (thay <mã SP>-<MÀU>-<SIZE> do bỏ thuộc tính màu).
 //  Q21. [ĐÃ CHỐT] Thêm mã tự nhiên cho hóa đơn (HD-<order_code>), phiếu nhập (PN-<4 số>),
 //       khuyến mãi (KM-<4 số>).
 //  Q22. [ĐÃ CHỐT] Khuyến mãi đã tắt không bật lại được; chỉ tạo khuyến mãi mới.

@@ -45,7 +45,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 6. Hệ thống commit Database Transaction thành công, hiển thị thông báo "Thêm sản phẩm thành công" và chuyển đến màn hình chi tiết sản phẩm vừa tạo.
 7. Nhân viên tiếp tục cấu hình sản phẩm:
    - Bổ sung ảnh gallery nếu chưa có (Alternative Flow 2d).
-   - Tạo biến thể màu × size qua UC-15.
+   - Tạo biến thể theo size qua UC-15.
    - Thiết lập giá bán theo size qua UC-16.
 8. Sau khi sản phẩm đã thỏa mãn đủ điều kiện mở bán, Nhân viên bấm "Chuyển sang Đang bán".
 9. Trong MỘT Database Transaction XUYÊN SUỐT từ trước kiểm tra đến commit:
@@ -264,7 +264,7 @@ Given: sản phẩm B có ảnh gallery, ít nhất 1 biến thể tồn tại, 
 When: Nhân viên chuyển sản phẩm B sang Đang bán
 Then: hệ thống kiểm tra điều kiện dưới khóa dòng sản phẩm trong cùng transaction và commit `product_status = ACTIVE` thành công, sau đó tăng `catalog_version`
 And: B bị loại khỏi danh sách trang chủ, danh mục và tìm kiếm trước khi tính tổng số hoặc giới hạn hiển thị vì không có biến thể `ACTIVE` có giá hợp lệ
-And: truy cập URL chi tiết B trả HTTP 200 với tên, mô tả và gallery, không hiển thị giá bán, vô hiệu hóa màu/size/số lượng/thêm giỏ và báo "Sản phẩm tạm ngừng kinh doanh" theo UC-12
+And: truy cập URL chi tiết B trả HTTP 200 với tên, mô tả và gallery, không hiển thị giá bán, vô hiệu hóa size/số lượng/thêm giỏ và báo "Sản phẩm tạm ngừng kinh doanh" theo UC-12
 
 ### AC-7: Chặn chuyển Đang bán khi chưa có biến thể
 Given: sản phẩm A mới tạo, đã có ảnh gallery nhưng chưa có biến thể nào
@@ -438,7 +438,7 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
   - UC-10 Xem sản phẩm theo danh mục (lọc và duyệt sản phẩm công khai).
   - UC-11 Tìm kiếm sản phẩm (tìm kiếm sản phẩm công khai).
   - UC-12 Xem chi tiết sản phẩm (hiển thị thông tin chi tiết, gallery, giá và chọn biến thể).
-  - UC-15 Quản lý biến thể màu × size (tạo các biến thể màu × size cho sản phẩm; tuân thủ bất biến mở bán của sản phẩm cha).
+  - UC-15 Quản lý biến thể theo size (tạo các biến thể theo size cho sản phẩm; tuân thủ bất biến mở bán của sản phẩm cha).
   - UC-16 Quản lý giá bán theo size (định giá cho từng size của sản phẩm để đủ điều kiện mở bán).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (áp dụng mức giảm giá cho sản phẩm).
   - UC-33 Lập phiếu nhập (nhập hàng theo biến thể của sản phẩm).
@@ -501,3 +501,4 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - v12 (2026-11-23): sửa review PR #7 mục 2/4: phân biệt điều kiện mở bán với hiển thị danh sách qua AC-6/AC-6b; bổ sung Hàng mới và Bộ sưu tập vào phạm vi cache và AC-26. Mở UC-14-Q11, giữ draft chờ chốt phạm vi khóa sản phẩm đã nhập kho (mục 3).
 - v13 (2026-11-23): developer chốt UC-14-Q11: sau phiếu CONFIRMED chỉ sửa Mô tả; khóa trường khác, gallery, trạng thái, giá và biến thể; thêm E10, AC-27..30 và hợp đồng tuần tự hóa với xác nhận nhập; đồng bộ fixture/điều kiện cũ, khôi phục ready.
 - v14 (2026-11-23): xử lý rà soát logic theo yêu cầu developer: taxonomy KEY SHARE trước khóa sản phẩm khi tạo/đặt tham chiếu, thêm AC-31; đồng bộ khóa phiếu/sản phẩm/biến thể với UC-34 và kiểm tra CONFIRMED sau chờ ở READ COMMITTED, không khóa phiếu ngược từ Catalog.
+- v15 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

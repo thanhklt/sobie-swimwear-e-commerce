@@ -5,7 +5,7 @@ Phạm vi đã chốt ngày 26/11/2026: catalog và UI HTML; không mở rộng 
 ## Chạy
 
 1. Cài dependency đã khóa: `poetry install --no-root`.
-2. Chuẩn bị PostgreSQL bằng hướng dẫn hiện có trong README. Database mới chạy `infra/postgres/init.sql` rồi `seed.sql`. Database size-only hiện có chạy các file trong `infra/postgres/migrations/` theo thứ tự; không reset volume. Database màu × size cũ cần chuyển dữ liệu riêng, chưa có migration tự động sang size-only.
+2. Chuẩn bị PostgreSQL bằng hướng dẫn hiện có trong README. Database mới chạy `infra/postgres/init.sql` rồi `seed.sql`; `init.sql` đã bật extension `unaccent` và tạo các unique index chuẩn hóa tên. Database tạo từ `init.sql` cũ (thiếu `unaccent`) cần tạo lại từ `init.sql` hiện tại. Database màu × size cũ cần chuyển dữ liệu riêng.
 3. Chép `.env.example` thành `.env`, điền DATABASE_URL đúng database thực tế (Compose mặc định dùng sobieDB), SECRET_KEY và các cấu hình có sẵn.
 4. Đặt `CATALOG_DEMO=true` trong `.env` để dùng vai trò Nhân viên không đăng nhập. Chỉ bật trên máy demo.
 5. Chạy `poetry run uvicorn app.main:app --host 127.0.0.1 --port 8000`.
@@ -50,7 +50,7 @@ Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi n�
 
 Gallery nhận URL ảnh `http`, `https` hoặc `/static/`. Dòng ảnh đã lưu mang `gallery_key` thuộc sản phẩm. Bỏ dòng cần xóa và đánh lại thứ tự liên tiếp từ 1. Middleware dùng chung kiểm tra Origin trước khi xử lý POST. Mỗi thao tác ghi chạy trong một transaction.
 
-Tên sản phẩm và taxonomy có unique index không phân biệt hoa/thường. Migration từ chối nếu dữ liệu cũ vi phạm; cần xử lý dữ liệu trùng trước khi chạy lại, không tự xóa hoặc đổi tên dữ liệu.
+Tên sản phẩm và taxonomy có unique index không phân biệt hoa/thường, khai báo trong `init.sql` cạnh từng bảng.
 
 ## Tài liệu
 

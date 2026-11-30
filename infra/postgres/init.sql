@@ -150,21 +150,26 @@ CREATE TABLE catalog.category (
   category_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   category_name varchar(255) NOT NULL UNIQUE
 );
+-- Tên duy nhất sau chuẩn hóa khoảng trắng, không phân biệt hoa/thường (UC-17).
+CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regexp_replace(trim(category_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.collection (
   collection_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   collection_name varchar(255) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.gender (
   gender_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   gender_name varchar(50) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX gender_normalized_name_uq ON catalog.gender (lower(regexp_replace(trim(gender_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.size (
   size_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   size_name varchar(50) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX size_normalized_name_uq ON catalog.size (lower(regexp_replace(trim(size_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.product (
   product_key                uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -179,6 +184,8 @@ CREATE TABLE catalog.product (
   product_gender_key         uuid         NOT NULL REFERENCES catalog.gender (gender_key) ON DELETE RESTRICT
 );
 CREATE INDEX product_created_at_idx ON catalog.product (product_created_at DESC);
+-- Tên sản phẩm duy nhất, không phân biệt hoa/thường (UC-14).
+CREATE UNIQUE INDEX product_normalized_name_uq ON catalog.product (lower(trim(product_name)));
 
 CREATE TABLE catalog.product_collection (
   product_collection_product_key    uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
@@ -443,13 +450,5 @@ CREATE TABLE payment.bank_transaction (
   CONSTRAINT bank_transaction_matched_order_ck
     CHECK (bank_transaction_match_status = 'UNMATCHED' OR bank_transaction_order_key IS NOT NULL)
 );
-
-
--- Catalog name constraints (UC-14/17).
-CREATE UNIQUE INDEX IF NOT EXISTS category_normalized_name_uq ON catalog.category (lower(regexp_replace(trim(category_name), '[[:space:]]+', ' ', 'g')));
-CREATE UNIQUE INDEX IF NOT EXISTS collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
-CREATE UNIQUE INDEX IF NOT EXISTS gender_normalized_name_uq ON catalog.gender (lower(regexp_replace(trim(gender_name), '[[:space:]]+', ' ', 'g')));
-CREATE UNIQUE INDEX IF NOT EXISTS size_normalized_name_uq ON catalog.size (lower(regexp_replace(trim(size_name), '[[:space:]]+', ' ', 'g')));
-CREATE UNIQUE INDEX IF NOT EXISTS product_normalized_name_uq ON catalog.product (lower(trim(product_name)));
 
 COMMIT;

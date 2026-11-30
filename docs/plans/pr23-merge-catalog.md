@@ -52,7 +52,7 @@
 - **D6** — Xóa `specs/decisions/2026-11-29-catalog-main.md`, bỏ dòng changelog "2026-11-29: ghi nhận quyết định…" ở UC-12/14–17, bỏ dòng link quyết định ở đầu `data_model_v2.md`.
 - **D7** — Không viết test AC mới lần này. 4 file `.artifact/check_catalog_*.py` viết lại theo API mới (hoặc xóa nếu không còn ý nghĩa, ghi lý do).
 - **D8** — `app/database/engine.py` lấy bản PR.
-- **D9** — 5 unique index chuẩn hóa tên giữ ở `init.sql` + `migrations/002`, không khai báo trong lớp ORM; `IntegrityError` → 409.
+- **D9** — 5 unique index chuẩn hóa tên giữ ở `init.sql`, không khai báo trong lớp ORM; `IntegrityError` → 409. (Dev chốt 30/11/2026 sau merge: bỏ thư mục `infra/postgres/migrations/`, index đặt ngay dưới từng bảng trong `init.sql`.)
 
 ## Các bước thực hiện
 
@@ -169,5 +169,5 @@ Thực thi 30/11/2026: Codex làm Phase 1–4 (lần chạy thứ hai; lần đ�
 - **pytest** (DB `uc01test` tạo mới từ `init.sql` + `seed.sql` + `uc02-cart-merge.sql`): `132 passed, 1 skipped`. Baseline main không có DB: `6 passed, 1 skipped, 126 errors` (toàn bộ do thiếu `UC01_TEST_DATABASE_URL`).
 - **Gọi HTTP trên `uc01test`** (`CATALOG_DEMO=true`): C02 lọc/sắp xếp/phân trang/khoảng giá 200, danh mục không tồn tại 404, bộ lọc sai định dạng 400; C03 tìm có `unaccent` 200, `q` rỗng 400; C05 200/404; staff: tạo 303, trùng tên 409, tên trống 400 giữ form, sửa 303, gallery đổi thứ tự + giữ `gallery_key` + thêm ảnh 303 và lưu đúng, thứ tự sai 400, ngừng bán 303, mở bán 409, biến thể/giá size/xóa sản phẩm 503, biến thể lạ 404, thiếu `confirm` 400, HTMX 200 + `HX-Redirect`, taxonomy tạo/sửa/xóa 303, trùng tên sau chuẩn hóa 409, size > 50 ký tự 400, xóa mục đang dùng 409, `kind=colors` 404; GET staff chưa đăng nhập 303 về login portal, POST 401, POST thiếu Origin 403. Trang `/`, `/products/SP-0001`, `/san-pham/danh-muc/...` của main vẫn 200.
 - **Giao diện:** trang danh mục, tìm kiếm, giới thiệu dùng `storefront.html` của main; portal nhân viên giữ layout PR; mobile 375px không tràn ngang.
-- **Lưu ý môi trường:** `sobieDB` của dev chưa có extension `unaccent` → tìm kiếm và sắp xếp theo tên sẽ lỗi 503 cho tới khi áp `infra/postgres/migrations/001-catalog-unaccent.sql`.
+- **Lưu ý môi trường:** `sobieDB` của dev chưa có extension `unaccent` → tìm kiếm và sắp xếp theo tên sẽ lỗi 503 cho tới khi bật `unaccent` (`init.sql` hiện tại đã có `CREATE EXTENSION IF NOT EXISTS unaccent;`).
 - **Câu hỏi mở còn lại:** cập nhật API Contract v1 (mục Câu hỏi mở); quyền push merge commit lên `feat/catalog`.

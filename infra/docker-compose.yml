@@ -38,6 +38,17 @@ services:
       timeout: 5s
       retries: 3
 
+  redisinsight:
+    image: redis/redisinsight:3.10.2
+    profiles: [tools]
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5540:5540"
+    volumes:
+      - redisinsight_data:/data
 
 networks:
   sobie_network:
@@ -45,3 +56,4 @@ networks:
 volumes:
   postgresdb:
   redisdb:
+  redisinsight_data:

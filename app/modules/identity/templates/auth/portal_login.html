@@ -1,21 +1,52 @@
-{% extends "identity/_layouts/auth.html" %}
+{% extends "base.html" %}
+{% from "_storefront/icons.html" import icon %}
 {% from "identity/_partials/auth_fields.html" import credentials, login_notices, password_toggles %}
 {# Biểu mẫu dùng chung với storefront. Portal xác thực Origin khi nhận POST. #}
 
 {% block title %}Đăng nhập quản trị · Sobie{% endblock %}
-{% block account_content %}
-  <header class="identity-intro">
-    <p class="identity-eyebrow">Sobie / Quản trị</p>
-    <h1 id="identity-title">Khu vực quản trị</h1>
-    <p>Dành cho Nhân viên và Admin của Sobie.</p>
-  </header>
+{% block head %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&amp;family=Be+Vietnam+Pro:wght@400;600;700&amp;display=swap">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/base.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/auth.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/portal-login.css').path }}">
+{% endblock %}
 
-  {{ login_notices(result, registered, password_changed, self_locked, role_changed) }}
+{% block content %}
+  <div class="identity-page portal-login">
+    <header class="identity-auth-header">
+      <div class="identity-auth-bar">
+        <div class="portal-login__identity">
+          <a class="portal-login__brand" href="{{ request.url_for('root').path }}" aria-label="SOBIE – Trang chủ">SOBIE</a>
+          <span class="portal-login__area">Khu vực quản trị</span>
+        </div>
+        <a class="identity-back" href="{{ request.url_for('root').path }}">{{ icon("arrow") }} Về cửa hàng</a>
+      </div>
+    </header>
 
-  <form class="identity-form" method="post" action="{{ form_action }}">
-    {{ credentials(identifier, result) }}
-    <button class="identity-button" type="submit">Đăng nhập <span aria-hidden="true">→</span></button>
-  </form>
+    <div class="portal-login__stage">
+      <section class="portal-login__card" aria-labelledby="identity-title">
+        <header class="portal-login__intro">
+          <span class="portal-login__lock">{{ icon("lock") }}</span>
+          <h1 id="identity-title">ĐĂNG NHẬP</h1>
+          <p>Dành cho nhân viên và quản trị viên.</p>
+        </header>
 
+        {{ login_notices(result, registered, password_changed, self_locked, role_changed) }}
+
+        <form class="identity-form" method="post" action="{{ form_action }}">
+          {{ credentials(identifier, result) }}
+          <button class="identity-button" type="submit">Đăng nhập {{ icon("arrow") }}</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  {# Các liên kết storefront mở trang đầy đủ vì portal không có đích HTMX của cửa hàng. #}
+  <div hx-disable>
+    {% include "_storefront/footer.html" %}
+  </div>
   {{ password_toggles() }}
 {% endblock %}

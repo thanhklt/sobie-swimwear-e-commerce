@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.database.engine import session_factory
+from app.database.engine import session_factory, engine
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
@@ -39,6 +39,7 @@ async def life_span(app: FastAPI):
         yield
     finally:
         await close_redis()
+        await engine.dispose()
         print("Shutdown the server")
 
 

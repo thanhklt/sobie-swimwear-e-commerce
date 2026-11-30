@@ -1,0 +1,174 @@
+.portal-login {
+  --ink: #0c1f2d;
+  --muted: #496171;
+  --accent: var(--ink);
+  --line: #dddfd6;
+  --auth-gutter: clamp(24px, 5vw, 96px);
+  --auth-header-height: 84px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: calc(100vh - 76px);
+  min-height: calc(100svh - 76px);
+  padding: 0;
+  background: #f6f5ef;
+  font: 0.9375rem/1.5 "Be Vietnam Pro", system-ui, sans-serif;
+}
+
+.portal-login .identity-auth-header {
+  background: #fdfdfc;
+}
+
+.portal-login .identity-auth-bar {
+  max-width: 1296px;
+}
+
+.portal-login__identity {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.4vw, 20px);
+  min-width: 0;
+}
+
+.portal-login__brand {
+  color: inherit;
+  font: 800 clamp(2rem, 4vw, 2.75rem)/1 "Barlow Condensed", Impact, "Bahnschrift", "Segoe UI", sans-serif;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+
+.portal-login__area {
+  padding: 5px 0 5px clamp(10px, 1.4vw, 20px);
+  border-inline-start: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.portal-login .identity-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.portal-login .store-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.portal-login .identity-back .store-icon {
+  transform: rotate(180deg);
+}
+
+.portal-login__stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(24px, 4vh, 44px) clamp(16px, 5vw, 72px);
+}
+
+.portal-login__card {
+  width: min(100%, 501px);
+  padding: clamp(24px, 4.4vh, 40px) clamp(20px, 5vw, 43px);
+  border: 1px solid #dce0d9;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 4px 0 #efeee6;
+}
+
+.portal-login__intro {
+  margin-bottom: 30px;
+}
+
+.portal-login__lock {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 9px;
+  background: #edf5cd;
+}
+
+.portal-login__lock .store-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.portal-login__intro h1 {
+  margin: 13px 0 0;
+  font-size: clamp(1.875rem, 5vw, 3rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.04em;
+}
+
+.portal-login__intro p {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.portal-login .identity-form {
+  gap: 19px;
+}
+
+.portal-login .identity-field {
+  gap: 7px;
+}
+
+.portal-login .identity-field label {
+  font-weight: 700;
+}
+
+.portal-login .identity-field input {
+  min-height: 53px;
+  padding-inline: 15px;
+  border-color: #d5ddd8;
+  border-radius: 8px;
+  background: #fdfdfd;
+}
+
+.portal-login .identity-field input::placeholder {
+  color: var(--muted);
+}
+
+.portal-login .identity-field input[aria-invalid="true"] {
+  border-color: #a3263e;
+}
+
+.portal-login .identity-password input {
+  padding-inline-end: 53px;
+}
+
+.portal-login .identity-password-toggle {
+  border-radius: 7px;
+}
+
+.portal-login .identity-button {
+  justify-content: space-between;
+  min-height: 54px;
+  gap: 8px;
+  margin-top: 8px;
+  padding-inline: 19px;
+  border-color: #d4ef3c;
+  border-radius: 8px;
+  background: #d4ef3c;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.portal-login .identity-button:hover {
+  border-color: #c5e02b;
+  background: #c5e02b;
+}
+
+@media (max-width: 480px) {
+  .portal-login__area,
+  .portal-login .identity-back {
+    font-size: 0.75rem;
+  }
+
+  .portal-login .identity-field input {
+    font-size: 1rem;
+  }
+}

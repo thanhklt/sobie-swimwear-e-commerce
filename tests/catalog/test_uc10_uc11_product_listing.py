@@ -1,17 +1,46 @@
-"""Check approved UC-10/11 price validation and pagination using fixture data."""
+"""Kiểm tra các tiêu chí sắp xếp và lọc của UC-10 và UC-11."""
+
 import asyncio
-import sys
 from contextlib import asynccontextmanager
-from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from pydantic import ValidationError
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sqlalchemy.dialects import postgresql
 
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import ProductListQuery, SearchQuery
 from app.modules.catalog.service import CatalogService
+
+
+class CompileOnlySession:
+    def __init__(self):
+        self.statement = None
+
+    async def exec(self, query):
+        self.statement = query.compile(dialect=postgresql.dialect())
+        return []
+
+
+@pytest.mark.parametrize(("sort", "direction"), [("name_asc", "ASC"), ("name_desc", "DESC")])
+def test_uc10_ac31_32_uc11_ac20_21_name_order_and_tiebreaker(sort, direction):
+    repository = CatalogRepository()
+    session = CompileOnlySession()
+    filters = {"sort": sort, "q": r"A%_\B", "size_key": uuid4()}
+    asyncio.run(repository.search_products(session, filters))
+    statement = session.statement
+    sql = str(statement)
+
+    assert "LEFT OUTER JOIN LATERAL" in sql
+    assert "prices.min_price IS NOT NULL" in sql
+    assert "unaccent(catalog.product.product_name) ILIKE" in sql
+    assert "unaccent(coalesce(catalog.product.product_description" in sql
+    assert "catalog.variant.variant_size_key" in sql
+    assert "ESCAPE" in sql
+    assert r"%A\%\_\\B%" in statement.params.values()
+    assert sql.endswith(
+        f"ORDER BY lower(unaccent(catalog.product.product_name)) {direction}, catalog.product.product_id ASC"
+    ), sql
 
 
 class FixtureRepository(CatalogRepository):
@@ -41,24 +70,28 @@ async def session():
     yield None
 
 
-def check_validation():
-    assert ProductListQuery(min_price="", max_price="").model_dump(include={"min_price", "max_price"}) == {
-        "min_price": None, "max_price": None,
-    }
+def test_uc10_ac29_uc11_ac18_empty_and_boundary_prices():
+    query = ProductListQuery(min_price="", max_price="")
+    assert (query.min_price, query.max_price) == (None, None)
+
     boundaries = ProductListQuery(min_price="0", max_price="999999999999")
     assert (boundaries.min_price, boundaries.max_price) == (0, 999_999_999_999)
 
-    for minimum, maximum in (
-        ("-1", ""), ("1.5", ""), ("abc", ""), ("1000000000000", ""), ("400000", "300000"),
-    ):
-        try:
-            ProductListQuery(min_price=minimum, max_price=maximum)
-        except ValidationError:
-            continue
-        raise AssertionError((minimum, maximum))
+
+@pytest.mark.parametrize(
+    ("minimum", "maximum"),
+    [("-1", ""), ("1.5", ""), ("abc", ""), ("1000000000000", ""), ("400000", "300000")],
+)
+def test_uc10_ac29_uc11_ac18_invalid_price_bounds(minimum, maximum):
+    with pytest.raises(ValidationError):
+        ProductListQuery(min_price=minimum, max_price=maximum)
 
 
-async def check_filter():
+def test_uc10_ac28_uc11_ac17_19_filter_by_card_price_before_pagination():
+    asyncio.run(check_card_price_filter())
+
+
+async def check_card_price_filter():
     category_key = uuid4()
     repository = FixtureRepository(category_key)
     catalog = CatalogService(session, repository)
@@ -77,9 +110,3 @@ async def check_filter():
     unbounded = await catalog.search_products(SearchQuery(q="Đồ bơi"))
     upper = await catalog.search_products(SearchQuery(q="Đồ bơi", max_price=300_000))
     assert unbounded["total"] == 14 and upper["total"] == 13
-
-
-if __name__ == "__main__":
-    check_validation()
-    asyncio.run(check_filter())
-    print("Price validation, inclusive bounds, unknown filter handling and pagination passed")

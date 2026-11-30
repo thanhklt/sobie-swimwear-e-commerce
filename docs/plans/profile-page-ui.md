@@ -17,7 +17,7 @@ Trang hồ sơ của Khách hàng ở storefront (`GET /api/v1/identity/account/
 ## Mẫu
 
 - `docs/design/profile-view-mockup.png` — chế độ Xem.
-- `docs/design/profile-edit-mockup-v1.png` — chế độ Sửa, **bản cũ** (ô Địa chỉ gộp). Bản mẫu cập nhật (dev gửi trong chat) tách địa chỉ thành 3 hàng, mô tả bên dưới; khi lệch, theo mô tả này.
+- Chế độ Sửa: bản mẫu ban đầu dùng một ô Địa chỉ. Bản mẫu cập nhật (dev gửi trong chat) tách địa chỉ thành 3 hàng, mô tả bên dưới; khi lệch, theo mô tả này.
 
 Mô tả (viewport 1440px):
 
@@ -95,7 +95,7 @@ Thực thi 28/11/2026 qua Codex, 3 vòng. Claude kiểm bằng ảnh chụp Play
 - Vòng 1: bố cục, màu, chữ đã khớp mẫu. Còn 2 lỗi: icon khóa ở ô Email (chế độ Sửa) bị đẩy sát mép phải; hàng "Mã tài khoản" quá chật.
 - Vòng 2: đã sửa icon khóa Email. Hàng "Mã tài khoản" xuống 2 dòng ở viewport từ 640px trở lên (do `flex-wrap`).
 - Vòng 3: hàng mã cùng một dòng ở 1440, 1024, 900, 640, 375px. Khoảng cách ≥ 13,6px, kiểm bằng script đo vị trí. Kết quả: đạt.
-- File: `account/profile.html` (mới), `css/profile.css` (mới), `router/account.py`, `service/account.py`, `_storefront/header.html`, `_storefront/icons.html`, `tests/identity/test_uc04_profile.py`, `docs/sequence/identity/{get,post}-account-profile.md`, `docs/design/profile-*.png`. Không đổi portal Admin (`_partials/account_form.html`, `admin/*`).
+- File: `account/profile.html` (mới), `css/profile.css` (mới), `router/account.py`, `service/account.py`, `_storefront/header.html`, `_storefront/icons.html`, `tests/identity/test_uc04_profile.py`, `docs/sequence/identity/{get,post}-account-profile.md`, `docs/design/profile-view-mockup.png`. Không đổi portal Admin (`_partials/account_form.html`, `admin/*`).
 - Test: `from app.main import app` OK. UC-04 `5 passed`. UC-04 + UC-07 `18 passed`. Toàn bộ `tests/`: `108 passed, 1 skipped`, khớp baseline.
 - Ô Ngày sinh dùng `<input type="date">` nên định dạng theo locale trình duyệt. Locale vi-VN hiện `17/08/1998`, locale en-US hiện `08/17/1998`.
 - Ô Số điện thoại ở chế độ Sửa hiện số liền `0900000123`. Mẫu hiện `090 000 0123`. Giữ số liền vì validate không nhận dấu cách.

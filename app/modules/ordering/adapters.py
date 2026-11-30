@@ -15,7 +15,6 @@ from sqlmodel import col, select
 from app.modules.ordering.exceptions import InsufficientStockError
 from app.shared.seed_refs import (
     AccountRef,
-    ColorRef,
     ProductRef,
     SizeRef,
     StockRef,
@@ -31,12 +30,12 @@ DEMO_EMPLOYEE_EMAIL = "nhanvien@example.com"
 
 async def get_account_key_by_email(db: AsyncSession, email: str) -> UUID:
     result = await db.exec(
-        select(AccountRef).where(AccountRef.account_email == email)
+        select(AccountRef.account_key).where(AccountRef.account_email == email)
     )
-    account = result.first()
-    if account is None:
+    account_key = result.first()
+    if account_key is None:
         raise RuntimeError(f"Không tìm thấy account {email}")
-    return account.account_key
+    return account_key
 
 
 async def get_variant_key_by_id(db: AsyncSession, variant_id: str) -> UUID:
@@ -121,15 +120,14 @@ class DbCatalogPricing:
 
     async def get_variant_label(self, variant_key: UUID) -> str:
         result = await self._db.exec(
-            select(ProductRef.product_name, ColorRef.color_name, SizeRef.size_name)
+            select(ProductRef.product_name, SizeRef.size_name)
             .select_from(VariantRef)
             .join(ProductRef, col(ProductRef.product_key) == col(VariantRef.variant_product_key))
-            .join(ColorRef, col(ColorRef.color_key) == col(VariantRef.variant_color_key))
             .join(SizeRef, col(SizeRef.size_key) == col(VariantRef.variant_size_key))
             .where(VariantRef.variant_key == variant_key)
         )
         row = result.first()
         if row is None:
             return str(variant_key)
-        product_name, color_name, size_name = row
-        return f"{product_name} — {color_name} / {size_name}"
+        product_name, size_name = row
+        return f"{product_name} — {size_name}"

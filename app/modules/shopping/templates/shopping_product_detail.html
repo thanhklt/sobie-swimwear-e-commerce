@@ -61,11 +61,10 @@
             <input type="radio" name="variant_key" value="{{ v.variant_key }}"
                    data-price="{{ v.price }}"
                    data-image="{{ v.image_url or '' }}"
-                   data-color="{{ v.color_name }}"
                    {% if not v.sellable %}disabled{% endif %}
                    {% if v.sellable and not ns.picked %}{% set ns.picked = true %}checked{% elif not product.in_stock and loop.first %}checked{% endif %}
                    required>
-            <span>{% if show_color %}{{ v.color_name }} / {% endif %}{{ v.size_name }}</span>
+            <span>{{ v.size_name }}</span>
           </label>
           {% endfor %}
         </div>

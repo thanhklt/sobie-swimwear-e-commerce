@@ -136,7 +136,6 @@ async def product_detail(request: Request, db: DbSession, product_key: UUID):
         account_key=account_key,
         catalog=adapters.SeedProductCatalog(db),
     )
-    colors = {v["color_name"] for v in product["variants"]}
     return templates.TemplateResponse(
         request,
         "shopping/shopping_product_detail.html",
@@ -144,7 +143,6 @@ async def product_detail(request: Request, db: DbSession, product_key: UUID):
             "title": product["name"],
             "demo_email": DEMO_EMAIL,
             "product": product,
-            "show_color": len(colors) > 1,
             "in_wishlist": product_key in {item.product_key for item in wishlist.items},
             "nav_active": "products",
             **_flash(request),

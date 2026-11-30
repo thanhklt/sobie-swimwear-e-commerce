@@ -48,12 +48,6 @@ if TYPE_CHECKING:
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _QR_PAYMENT_HOURS = 24
 
-
-async def preview_checkout(session_factory, account_key):
-    """API checkout (main): đọc các dòng giỏ để xem trước đơn."""
-    async with session_factory() as db:
-        return await shopping_service.get_checkout_items(db, account_key)
-
 _CUSTOMER_CANCEL_STATUSES = frozenset({"PENDING"})
 _EMPLOYEE_CANCEL_STATUSES = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
 
@@ -104,6 +98,12 @@ PERIOD_OPTIONS: dict[str, int | None] = {
     "90": 90,
     "365": 365,
 }
+
+
+async def preview_checkout(session_factory, account_key):
+    """API checkout (main): đọc các dòng giỏ để xem trước đơn."""
+    async with session_factory() as db:
+        return await shopping_service.get_checkout_items(db, account_key)
 
 
 def _status_label(code: str | None) -> str:

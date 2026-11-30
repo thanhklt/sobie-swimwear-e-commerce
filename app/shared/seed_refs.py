@@ -42,7 +42,6 @@ class VariantRef(SQLModel, table=True):
     variant_id: str = Field(max_length=60, unique=True)
     variant_product_key: UUID = Field(index=True)
     variant_size_key: UUID
-    variant_color_key: UUID | None = None
     variant_sell_price: Decimal | None = Field(
         default=None,
         sa_column=Column(Numeric(12, 0), nullable=True),
@@ -57,14 +56,6 @@ class ProductRef(SQLModel, table=True):
     product_id: str = Field(max_length=10, unique=True)
     product_name: str = Field(max_length=255)
     product_status: str = Field(max_length=20, default="INACTIVE")
-
-
-class ColorRef(SQLModel, table=True):
-    __tablename__ = "color"
-    __table_args__ = {"schema": "catalog", "extend_existing": True}
-
-    color_key: UUID = Field(primary_key=True)
-    color_name: str = Field(max_length=50)
 
 
 class SizeRef(SQLModel, table=True):

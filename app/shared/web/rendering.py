@@ -23,12 +23,16 @@ templates = Jinja2Templates(
         autoescape=True,
         loader=ChoiceLoader(
             [
+                # Tên trần: layout chung + base shopping/ordering (extends không có tiền tố).
                 FileSystemLoader(
                     [
                         _APP_DIR / "shared" / "web" / "templates",
                         _APP_DIR / "error" / "templates",
+                        _APP_DIR / "modules" / "shopping" / "templates",
+                        _APP_DIR / "modules" / "ordering" / "templates",
                     ]
                 ),
+                # Tiền tố module: identity/..., catalog/..., shopping/..., ordering/...
                 PrefixLoader(_modules),
             ]
         ),

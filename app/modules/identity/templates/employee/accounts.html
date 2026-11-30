@@ -1,0 +1,54 @@
+{% extends "identity/_layouts/portal.html" %}
+{% set page_title = 'Khách hàng' if group == 'customers' else 'Nhân viên' %}
+{% set detail_route = 'employee_customer' if group == 'customers' else 'employee_account' %}
+{% block title %}{{ page_title }} · Sobie{% endblock %}
+{% block account_content %}
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">{{ 'QUẢN LÝ KHÁCH HÀNG' if group == 'customers' else 'DANH SÁCH NHÂN VIÊN' }}</p>
+      <h1 id="identity-title">{{ page_title }}</h1>
+      <p class="muted">{{ 'Xem, cập nhật hồ sơ và khóa tài khoản khách hàng.' if group == 'customers' else 'Xem thông tin và trạng thái tài khoản nhân viên.' }}</p>
+    </div>
+  </div>
+  <section class="account-list" aria-label="Danh sách {{ page_title | lower }}">
+    <form method="get" class="search-form">
+      <div class="search-field">
+        <label for="q">Tìm theo họ tên, email hoặc số điện thoại</label>
+        <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Nhập thông tin cần tìm…">
+      </div>
+      <button class="button button-dark" type="submit">Tìm kiếm</button>
+      {% if q %}<a class="button" href="{{ request.url.path }}">Xóa tìm kiếm</a>{% endif %}
+    </form>
+    {% if accounts %}
+      <div class="table-scroll" role="region" aria-label="Bảng {{ page_title | lower }}" tabindex="0">
+        <table>
+          <caption class="sr-only">Danh sách {{ page_title | lower }}, trang {{ page }}</caption>
+          <thead><tr><th scope="col">Tài khoản</th><th scope="col">Liên hệ</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+          <tbody>
+            {% for account in accounts %}
+              <tr data-account-row>
+                <th scope="row"><a class="account-name" href="{{ request.url_for(detail_route, account_key=account.key).path }}">{{ account.name or account.email }}</a><span class="account-code">{{ account.code }}</span></th>
+                <td><span class="contact-value">{{ account.email }}</span><span class="muted">{{ account.phone_number or '—' }}</span></td>
+                <td><span class="role-badge">{{ labels[account.role] }}</span></td>
+                <td><span class="status-badge {{ 'status-active' if account.status == 'ACTIVE' else 'status-locked' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
+                <td class="row-actions">
+                  <a href="{{ request.url_for(detail_route, account_key=account.key).path }}" aria-label="Xem hồ sơ {{ account.name or account.email }}">Xem hồ sơ</a>
+                  {% if group == 'customers' %}<a href="{{ request.url_for('employee_customer_edit', account_key=account.key).path }}" aria-label="Sửa hồ sơ {{ account.name or account.email }}">Chỉnh sửa</a>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><h2>Không tìm thấy tài khoản</h2><p class="muted">{{ 'Thử tìm với họ tên, email hoặc số điện thoại khác.' if q else 'Chưa có tài khoản trong danh sách này.' }}</p></div>
+    {% endif %}
+    <nav class="pagination" aria-label="Phân trang tài khoản">
+      <span class="muted">Trang {{ page }} · {{ accounts | length }} tài khoản</span>
+      <div>
+        {% if page > 1 %}<a class="button" href="?q={{ q | urlencode }}&amp;page={{ page-1 }}">← Trang trước</a>{% endif %}
+        {% if has_next %}<a class="button" href="?q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau →</a>{% endif %}
+      </div>
+    </nav>
+  </section>
+{% endblock %}

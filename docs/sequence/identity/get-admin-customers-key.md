@@ -1,4 +1,4 @@
-# GET /admin/customers/{key}
+# GET /api/v1/identity/portal/customers/{account_key}
 
 UC-07 · Chi tiết khách cho Nhân viên.
 
@@ -12,5 +12,5 @@ sequenceDiagram
     Route->>Service: Xác thực phiên Nhân viên
     Service->>Data: Đọc hồ sơ theo khóa và giới hạn ở vai trò Khách hàng
     Service-->>Route: Dữ liệu và trạng thái phiên
-    Route-->>Browser: 200 hồ sơ và trạng thái hoặc 404
+    Route-->>Browser: 200 hồ sơ, trạng thái, liên kết sửa và xác nhận khóa hoặc 404
 ```

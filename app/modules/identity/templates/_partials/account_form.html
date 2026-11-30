@@ -1,4 +1,5 @@
-{% extends "identity/_layouts/account.html" %}
+{% extends "identity/_layouts/portal.html" if request.state.auth_session.role.value == 'employee' else "identity/_layouts/account.html" %}
+{% set active_nav = 'customers' %}
 {% block title %}{{ title }} · Sobie{% endblock %}
 {% block account_content %}
   <h1 id="identity-title">{{ title }}</h1>
@@ -36,7 +37,11 @@
   {% if request.state.auth_portal.value == 'portal' %}
     {% if not creating and not roles and error and error.field == "role" %}<p role="alert">{{ error }}</p>{% endif %}
     {% if not creating %}{% include "identity/_partials/account_lock.html" %}{% endif %}
-    <a href="{{ request.url_for('admin_accounts').path }}">Danh sách tài khoản</a>
+    {% if request.state.auth_session.role.value == 'employee' %}
+      <a href="{{ request.url_for('employee_customer', account_key=account.key).path }}">← Hồ sơ khách hàng</a>
+    {% else %}
+      <a href="{{ request.url_for('admin_accounts').path }}">Danh sách tài khoản</a>
+    {% endif %}
   {% else %}
     {% if account.has_password %}<a href="{{ request.url_for('customer_password_form').path }}">Đổi mật khẩu</a>{% endif %}
     {% include "identity/_partials/logout.html" %}

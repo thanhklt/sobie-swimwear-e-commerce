@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.error.exceptions import SessionAccessError
 
-from ..schemas import AccountFormError, AuthenticatedSession, PROFILE_FIELDS, SessionPortal
+from ..schemas import AccountFormError, AuthenticatedSession, PROFILE_FIELDS, Role, SessionPortal
 from ..service import AccountService
 from ._web import (
     _COOKIE_FLAGS,
@@ -43,8 +43,8 @@ async def _profile_submission(request: Request, *, include_role: bool = False):
     return fields, str(form.get("password", ""))
 
 
-async def _get_account(account_service: AccountService, key: UUID, *, customers_only: bool = False):
-    account = await account_service.get_account_details(key, customers_only=customers_only)
+async def _get_account(account_service: AccountService, key: UUID, *, customers_only: bool = False, role: Role | None = None):
+    account = await account_service.get_account_details(key, customers_only=customers_only, role=role)
     if account is None:
         raise HTTPException(status_code=404, headers=_NO_STORE)
     return account

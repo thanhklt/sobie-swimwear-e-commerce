@@ -35,7 +35,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Cấu hình cửa hàng (hard-code hoặc biến môi trường, không chỉnh sửa trên hệ thống): phí vận chuyển cố định cho mọi đơn (biến môi trường, mặc định 12.000đ), hotline, link Zalo, thông tin người gửi, tài khoản nhận chuyển khoản, ngưỡng tồn kho thấp
 - Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tồn kho thấp, tiền nhập hàng theo nhà cung cấp
 - Admin quản lý tài khoản: toàn quyền tạo tài khoản với mọi vai trò (Khách hàng, Nhân viên, Admin), sửa, khóa và mở khóa
-- Nhân viên có chức năng Quản lý khách hàng để xem thông tin và khóa tài khoản Khách hàng.
+- Nhân viên có chức năng Quản lý khách hàng để xem, sửa hồ sơ và khóa tài khoản Khách hàng; có danh sách Nhân viên chỉ đọc trong portal riêng (developer chốt lại trong phiên).
 
 ### Out of Scope
 
@@ -154,8 +154,8 @@ Khách hàng tự đăng ký, đăng nhập và quản lý hồ sơ của mình;
 - Storefront chỉ cho tài khoản Khách hàng đăng nhập. Nhân viên và Admin đăng nhập ở portal quản trị riêng. Tài khoản đăng nhập sai cổng chỉ nhận thông báo "Thông tin đăng nhập không đúng", giống trường hợp tài khoản không tồn tại hoặc sai mật khẩu (thông báo hai cổng đã chốt 23/11/2026).
 - Quên mật khẩu làm ở giai đoạn 2. Giai đoạn 1 storefront hiển thị nút "Quên mật khẩu" và giữ khách ở trang đăng nhập khi bấm nút (đã chốt 21/11/2026). Portal quản trị không hiển thị nút trong giai đoạn 1 (đã chốt 23/11/2026).
 - Cơ chế phiên đăng nhập theo *Constraints chung — Xác thực* (phiên phía server lưu ở `identity.session`). Đổi vai trò, khóa tài khoản và đổi mật khẩu đều kết thúc ngay mọi phiên của tài khoản, kể cả phiên đang dùng để đổi mật khẩu (đã chốt 21/11/2026).
-- Khách hàng tự sửa họ tên, ngày sinh, địa chỉ và số điện thoại qua UC-04. Email trên hồ sơ storefront chỉ xem. Admin có thể cập nhật hồ sơ Khách hàng, gồm email, qua UC-07 (đã chốt 26/11/2026).
-- Trong portal quản trị, Nhân viên được xem thông tin tài khoản Khách hàng qua UC-07 và khóa tài khoản Khách hàng qua UC-08. Quyền sửa và mở khóa tài khoản trong portal thuộc Admin (đã chốt 23/11/2026).
+- Khách hàng tự sửa họ tên, ngày sinh, địa chỉ và số điện thoại qua UC-04. Email trên hồ sơ storefront chỉ xem. Admin và Nhân viên có thể cập nhật hồ sơ Khách hàng, gồm email, qua UC-07 (developer chốt lại trong phiên).
+- Portal Nhân viên có hai tab Khách hàng và Nhân viên. Nhân viên xem/sửa hồ sơ Khách hàng, khóa Khách hàng qua UC-08 và chỉ xem hồ sơ tài khoản vai trò Nhân viên. Không xem Admin, không sửa tài khoản nội bộ, không tạo tài khoản, đổi vai trò hoặc mở khóa. Admin dùng trang và layout riêng (developer chốt lại trong phiên, thay giới hạn ngày 23/11/2026).
 - Cả ba vai trò được tự đổi mật khẩu Sobie qua UC-05 nếu tài khoản đã có mật khẩu Sobie. Mật khẩu mới có ít nhất 6 ký tự và phải khác mật khẩu hiện tại (đã chốt 23/11/2026).
 
 ### Open Questions
@@ -165,7 +165,7 @@ Khách hàng tự đăng ký, đăng nhập và quản lý hồ sơ của mình;
 - [X]  Tài khoản Khách hàng do Admin tạo có bắt buộc đổi mật khẩu ở lần đăng nhập đầu không? → Không, dùng được ngay như tài khoản khách tự đăng ký (đã chốt 20/11/2026).
 - [X]  Admin được tạo tài khoản với vai trò nào? → Mọi vai trò: Khách hàng, Nhân viên, Admin (đã chốt 20/11/2026).
 - [X]  Khi tự đăng ký, khách cần cung cấp những thông tin nào? → Xác minh email bằng OTP rồi tạo mật khẩu Sobie, hoặc xác thực qua Google. Khách bổ sung thông tin hồ sơ, gồm số điện thoại, ở UC-04 (đã chốt 23/11/2026, thay yêu cầu nhập cả email và số điện thoại khi đăng ký ngày 15/11/2026).
-- [X]  Nhân viên và Admin khác nhau về quyền thế nào? → Admin quản trị tài khoản và gán vai trò. Nhân viên vận hành cửa hàng, được xem thông tin và khóa tài khoản Khách hàng (cập nhật 23/11/2026).
+- [X]  Nhân viên và Admin khác nhau về quyền thế nào? → Admin quản trị tài khoản và gán vai trò. Nhân viên vận hành cửa hàng, xem/sửa hồ sơ và khóa tài khoản Khách hàng; chỉ xem hồ sơ Nhân viên khác. Admin có giao diện riêng (developer chốt lại trong phiên).
 
 ---
 

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% set active_nav = active_nav | default(('customers' if account.role == 'customer' else 'employees') if account is defined and account.code else 'all') %}
+{% block head %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/portal.css').path }}">
+  <style>{% include "reporting/reporting/_sidebar.css" %}</style>
+{% endblock %}
+{% block content %}
+  <a class="skip-link" href="#portal-content">Chuyển đến nội dung</a>
+  <div class="workspace" hx-history="false">
+    {% include "reporting/reporting/_sidebar.html" %}
+    <div class="main">
+      <header class="portal-topbar">
+        <span>PORTAL NHÂN VIÊN</span>
+        <nav aria-label="Tài khoản đang đăng nhập">
+          <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
+          {% include "identity/_partials/logout.html" %}
+        </nav>
+      </header>
+      <section class="content" id="portal-content" aria-labelledby="identity-title" tabindex="-1">
+        {% block account_content %}{% endblock %}
+      </section>
+    </div>
+  </div>
+{% endblock %}

@@ -4,6 +4,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
+from pydantic import BaseModel, Field
+
+
+class AccountListQuery(BaseModel):
+    q: str = Field(default="", max_length=255)
+    page: int = Field(default=1, ge=1, le=1000000)
+
+
+class AccountParams(BaseModel):
+    account_key: UUID
+
 
 class Role(StrEnum):
     CUSTOMER = "customer"

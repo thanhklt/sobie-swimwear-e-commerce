@@ -19,10 +19,12 @@ class AccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
-    async def get_account_details(self, key: UUID, *, customers_only: bool = False):
+    async def get_account_details(self, key: UUID, *, customers_only: bool = False, role: Role | None = None):
         async with self.session_factory() as db:
             record = await self.accounts.account_record(db, key)
             if not record or (customers_only and record[1] != Role.CUSTOMER):
+                return None
+            if role is not None and record[1] != role:
                 return None
             return public_account(*record)
 

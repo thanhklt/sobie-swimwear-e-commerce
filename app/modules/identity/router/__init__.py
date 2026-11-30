@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from . import account, admin, auth, registration
+from . import account, admin, auth, employee, registration
 from .account import storefront_identity_home
 
 __all__ = ("router", "storefront_identity_home")
@@ -12,3 +12,4 @@ router.include_router(registration.router)
 router.include_router(auth.router)
 router.include_router(account.router)
 router.include_router(admin.router)
+router.include_router(employee.router)

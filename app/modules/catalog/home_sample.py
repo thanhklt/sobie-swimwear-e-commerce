@@ -24,7 +24,7 @@ def _product_card(product_id: str, name: str, price: int, gallery_path: str) -> 
         discount_percent=None,
         colors=(),
         out_of_stock=False,
-        detail_url="#",
+        detail_url=f"/products/{product_id}",
     )
 
 
@@ -105,7 +105,7 @@ HOME_PAGE = HomePage(
             ("Phụ kiện",),
             f"{_R2_CATEGORY_IMAGES}/phu-kien.jpg",
             "Người mẫu chỉnh kính bơi",
-            "#",
+            "/phu-kien",
         ),
     ),
     collection=HomeCollectionBanner(

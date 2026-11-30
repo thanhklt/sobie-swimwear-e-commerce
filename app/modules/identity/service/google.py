@@ -46,7 +46,7 @@ class GoogleAuthService:
 
     # UC-01 1b.1; UC-02 1a, 1c — Khởi tạo cùng luồng Google từ đăng ký hoặc đăng nhập.
     async def begin_google_registration(
-        self, browser: str, *, checkout: bool = False
+        self, browser: str, *, return_url: str | None = None
     ) -> RegistrationResult:
         store = self.challenge_store()
         _, previous = await _read_flow(store, _flow_key(browser))
@@ -54,7 +54,7 @@ class GoogleAuthService:
             return _flow_problem(message="Yêu cầu đang được xử lý. Vui lòng thử lại.", status=409)
         flow = _Flow.new(
             "google", _GOOGLE_SECONDS, nonce=token_urlsafe(32), verifier=token_urlsafe(48),
-            checkout=checkout,
+            return_url=return_url,
         )
         try:
             location = await self.google_oidc().authorization_url(
@@ -115,7 +115,7 @@ class GoogleAuthService:
             return _flow_problem(message=_REGISTRATION_FAILED, status=500)
 
         await clear_completed_flow(store, key, pending)
-        return replace(result, checkout=flow.checkout)
+        return replace(result, checkout=flow.checkout, return_url=flow.return_url)
 
     async def _resolve_google(self, identity: GoogleIdentity) -> RegistrationResult:
         if identity.email_verified is not True:

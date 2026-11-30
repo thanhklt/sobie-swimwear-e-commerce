@@ -34,6 +34,38 @@ async def insert_wishlist(db: "AsyncSession", *, account_key: UUID) -> None:
     await db.exec(_INSERT_WISHLIST, params={"account_key": account_key})
 
 
+async def find_wishlist_key(db, account_key: UUID) -> UUID | None:
+    rows = await db.execute(text("""
+        SELECT wishlist_key FROM shopping.wishlist WHERE wishlist_account_key = :account_key
+    """), {"account_key": account_key})
+    return rows.scalar_one_or_none()
+
+
+async def wishlist_has_product(db, wishlist_key: UUID, product_key: UUID) -> bool:
+    rows = await db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM shopping.wishlist_item
+            WHERE wishlist_item_wishlist_key = :wishlist_key AND wishlist_item_product_key = :product_key
+        )
+    """), {"wishlist_key": wishlist_key, "product_key": product_key})
+    return rows.scalar_one()
+
+
+async def insert_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> None:
+    await db.execute(text("""
+        INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
+        VALUES (:wishlist_key, :product_key)
+        ON CONFLICT (wishlist_item_wishlist_key, wishlist_item_product_key) DO NOTHING
+    """), {"wishlist_key": wishlist_key, "product_key": product_key})
+
+
+async def delete_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> None:
+    await db.execute(text("""
+        DELETE FROM shopping.wishlist_item
+        WHERE wishlist_item_wishlist_key = :wishlist_key AND wishlist_item_product_key = :product_key
+    """), {"wishlist_key": wishlist_key, "product_key": product_key})
+
+
 async def lock_cart(db, account_key):
     await db.execute(text("""
         INSERT INTO shopping.cart (cart_account_key) VALUES (:account_key)

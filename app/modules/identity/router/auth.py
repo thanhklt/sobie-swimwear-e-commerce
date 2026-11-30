@@ -16,11 +16,10 @@ from ._web import (
     _ORIGIN_FORM_HEADERS,
     _SESSION_COOKIES,
     _browser_cookie,
-    _checkout_requested,
     _home,
     _redirect,
+    _requested_return_url,
     _set_session_cookie,
-    _storefront_destination,
     RegistrationServiceDep,
     SessionServiceDep,
 )
@@ -33,7 +32,7 @@ logger = logging.getLogger(__package__)
 # UC-01 Đăng ký tài khoản — Main 8; 1b.5 (specs/use-cases/identity/UC-01-register-account.md)
 async def storefront_login_form(request: Request, registration: RegistrationServiceDep) -> Response:
     if request.state.auth_session is not None:
-        return _redirect(_storefront_destination(request, _checkout_requested(request)))
+        return _redirect(_requested_return_url(request) or request.url_for("root").path)
 
     browser = _browser_cookie(request)
     registered = False
@@ -51,8 +50,8 @@ def _login_page(request: Request, *, registered: bool = False, result: Registrat
     portal = request.state.auth_portal == SessionPortal.PORTAL
     template = "identity/auth/portal_login.html" if portal else "identity/auth/login.html"
     submit_route = "portal_password_login" if portal else "storefront_password_login"
-    checkout = not portal and _checkout_requested(request)
-    query = {"return_url": request.url_for("checkout").path} if checkout else {}
+    return_url = None if portal else _requested_return_url(request)
+    query = {"return_url": return_url} if return_url else {}
     form_action = request.url_for(submit_route).path
     if query:
         form_action += "?" + urlencode(query)
@@ -84,7 +83,7 @@ async def password_login(
     portal = request.state.auth_portal
     home = (
         request.url_for("portal_home").path if portal == SessionPortal.PORTAL
-        else _storefront_destination(request, _checkout_requested(request))
+        else _requested_return_url(request) or request.url_for("root").path
     )
     if request.state.auth_session:
         return _redirect(home)

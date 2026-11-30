@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from app.database.transaction import transaction
-from app.modules.catalog.service import get_cart_variants
+from app.modules.catalog.facade import get_cart_variants, get_product_key
 from app.modules.inventory.service import get_stock_for_cart_merge
 from app.modules.shopping import repository
 
@@ -30,6 +30,85 @@ async def initialize_customer_shopping(db: "AsyncSession", *, account_key: UUID)
 
 class CartMergeConflict(Exception):
     """A merge key was already used with a different cart."""
+
+
+class CartItemRejected(Exception):
+    """Biến thể không còn bán hoặc số lượng cộng dồn vượt tồn kho."""
+
+    def __init__(self, message: str, available: int | None = None, in_cart: int = 0):
+        super().__init__(message)
+        self.available = available
+        self.in_cart = in_cart
+
+
+# UC-18 Quản lý giỏ hàng — Main 2; 2a; E1, E7 (specs/use-cases/shopping/UC-18-manage-cart.md)
+async def add_cart_item(session_factory, account_key, variant_key, quantity, guest_quantity):
+    async with session_factory() as db, transaction(db):
+        cart_key = None
+        current = {}
+        if account_key is not None:
+            cart_key = await repository.lock_cart(db, account_key)
+            current = await repository.cart_quantities(db, account_key)
+        in_cart = guest_quantity if account_key is None else current.get(variant_key, 0)
+
+        variant = (await get_cart_variants(db, [variant_key])).get(variant_key)
+        if variant is None or not variant.sellable:
+            raise CartItemRejected("Biến thể này không còn được bán.", in_cart=in_cart)
+
+        stock = await get_stock_for_cart_merge(db, [variant_key])
+        available = stock.get(variant_key, 0)
+        total = in_cart + quantity
+        if total > available:
+            message = f"Chỉ còn {available} sản phẩm" if available else "Tạm hết hàng"
+            raise CartItemRejected(message, available, in_cart)
+
+        if cart_key is not None:
+            await repository.set_cart_quantity(db, cart_key, variant_key, total)
+            current[variant_key] = total
+        return {
+            "quantity": total,
+            "cart_count": sum(current.values()) if cart_key is not None else None,
+        }
+
+
+async def get_cart_count(session_factory, account_key):
+    async with session_factory() as db:
+        return sum((await repository.cart_quantities(db, account_key)).values())
+
+
+class WishlistProductNotFound(Exception):
+    """Sản phẩm không tồn tại hoặc đã ngừng bán."""
+
+
+async def is_product_liked(session_factory, account_key: UUID, product_key: UUID) -> bool:
+    async with session_factory() as db:
+        wishlist_key = await repository.find_wishlist_key(db, account_key)
+        return wishlist_key is not None and await repository.wishlist_has_product(
+            db, wishlist_key, product_key,
+        )
+
+
+# UC-38 Quản lý danh sách yêu thích — Main 1–2; E1, E2 (specs/use-cases/shopping/UC-38-manage-wishlist.md)
+async def like_product(session_factory, account_key: UUID, product_id: str) -> None:
+    async with session_factory() as db, transaction(db):
+        product_key = await get_product_key(db, product_id)
+        if product_key is None:
+            raise WishlistProductNotFound
+        wishlist_key = await repository.find_wishlist_key(db, account_key)
+        if wishlist_key is None:
+            raise RuntimeError("Chưa khởi tạo danh sách yêu thích cho tài khoản Khách hàng.")
+        await repository.insert_wishlist_item(db, wishlist_key, product_key)
+
+
+# UC-38 Quản lý danh sách yêu thích — 1a, 4b (specs/use-cases/shopping/UC-38-manage-wishlist.md)
+async def unlike_product(session_factory, account_key: UUID, product_id: str) -> None:
+    async with session_factory() as db, transaction(db):
+        product_key = await get_product_key(db, product_id, include_inactive=True)
+        if product_key is None:
+            return
+        wishlist_key = await repository.find_wishlist_key(db, account_key)
+        if wishlist_key is not None:
+            await repository.delete_wishlist_item(db, wishlist_key, product_key)
 
 
 async def merge_guest_cart(session_factory, account_key, merge_key, quantities):
@@ -73,6 +152,6 @@ async def get_checkout_items(db, account_key):
     quantities = await repository.cart_quantities(db, account_key)
     variants = await get_cart_variants(db, quantities)
     return [
-        {"name": variants[key].product_name, "sku": variants[key].variant_id, "quantity": quantity}
+        {"name": variants[key].product_name, "size": variants[key].size_name, "quantity": quantity}
         for key, quantity in quantities.items() if key in variants
     ]

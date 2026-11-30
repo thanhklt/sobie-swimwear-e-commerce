@@ -1,2 +1,11 @@
-"""Schema đầu vào / đầu ra API của module shopping, tách biệt với model lưu trữ. Chưa triển khai.
-"""
+"""Schema đầu vào / đầu ra API của module shopping."""
+
+from uuid import UUID
+
+from pydantic import BaseModel, Field, StrictInt
+
+
+class AddCartItem(BaseModel):
+    variant_key: UUID
+    quantity: StrictInt = Field(gt=0, le=2_147_483_647)
+    guest_quantity: StrictInt = Field(default=0, ge=0, le=2_147_483_647)

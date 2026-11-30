@@ -11,7 +11,7 @@
 {% block storefront_content %}
   <section class="store-wrap product-group catalog-listing" aria-labelledby="listing-title">
     <nav class="product-group__breadcrumb" aria-label="Đường dẫn">
-      <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {{ title }}
+      <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {% if breadcrumb_parent %}{{ breadcrumb_parent }} / {% endif %}{{ title }}
     </nav>
     <div class="catalog-listing-layout">
       {% include "catalog/_partials/filter-sidebar.html" %}

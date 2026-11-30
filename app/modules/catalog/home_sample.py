@@ -105,7 +105,7 @@ HOME_PAGE = HomePage(
             ("Phụ kiện",),
             f"{_R2_CATEGORY_IMAGES}/phu-kien.jpg",
             "Người mẫu chỉnh kính bơi",
-            "/phu-kien",
+            "/api/v1/catalog/accessories",
         ),
     ),
     collection=HomeCollectionBanner(

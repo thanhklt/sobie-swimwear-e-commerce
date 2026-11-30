@@ -23,9 +23,10 @@ Bộ mới theo seed main có 197 sản phẩm ACTIVE, 501 biến thể, 1.241 �
 
 Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi nạp ngày 28/11/2026, URL ảnh đại diện kiểm tra trả 403; dữ liệu sản phẩm/giá vẫn hiển thị nhưng ảnh bên ngoài có thể chưa tải được.
 
-- Trang danh mục có lọc tại `/api/v1/catalog/categories/{category_key}/products`. Tìm theo tên hoặc mô tả không phân biệt dấu tại `/api/v1/catalog/search?q=...`. Chi tiết dùng `/products/{product_id}`, ví dụ `/products/SP-0001`.
+- Menu Sản phẩm dẫn đến `/api/v1/catalog/categories/{category_key}/products`. Menu Bộ sưu tập dẫn đến `/api/v1/catalog/collections/{collection_key}/products`. Xem tất cả phụ kiện tại `/api/v1/catalog/accessories` hoặc chọn một nhóm, ví dụ `/api/v1/catalog/accessories?group=kinh-boi`.
+- Tìm theo tên hoặc mô tả không phân biệt dấu tại `/api/v1/catalog/search?q=...`. Chi tiết dùng `/products/{product_id}`, ví dụ `/products/SP-0001`.
 - Lọc khoảng giá bằng hai ô nhập hoặc thanh kéo: `min_price`/`max_price` là VND nguyên, bao gồm biên; lọc theo giá thấp nhất trên thẻ trước khi đếm và phân trang. Một cận trống không giới hạn phía đó. Sắp xếp ở góc phải dùng chung form với sidebar để giữ các tiêu chí lọc.
-- Khi mở trang, chỉ Giá và Danh mục mở sẵn; Giới tính, Size, Bộ sưu tập đóng. Sắp xếp hỗ trợ thêm Tên A–Z/Z–A (không phân biệt dấu và hoa/thường, khóa phụ mã sản phẩm tăng dần). Bán chạy nhất hiển thị nhưng bị khóa với nhãn chưa tích hợp theo quyết định developer, không dùng xếp hạng giả.
+- Giá và Danh mục mở sẵn trên trang danh mục và tìm kiếm. Trang bộ sưu tập mở thêm mục Bộ sưu tập để đổi trang. Trang phụ kiện mở sẵn Giá và Nhóm phụ kiện. Sắp xếp hỗ trợ thêm Tên A–Z/Z–A (không phân biệt dấu và hoa/thường, khóa phụ mã sản phẩm tăng dần). Bán chạy nhất hiển thị nhưng bị khóa với nhãn chưa tích hợp theo quyết định developer, không dùng xếp hạng giả.
 - Xem gallery, mô tả, khoảng giá từ biến thể ACTIVE có giá; chọn/bỏ chọn size.
 - Quản lý bốn loại taxonomy; chặn tên trống/trùng và xóa mục đang dùng.
 - Tạo sản phẩm INACTIVE cùng ảnh URL và bộ sưu tập; sửa thông tin và gallery khi sản phẩm chưa có biến thể.
@@ -58,4 +59,4 @@ Sơ đồ C02, C03 và C05–C20 nằm tại [docs/sequence/catalog](sequence/ca
 
 Không có giả định nghiệp vụ mới cần chốt. Các giới hạn tích hợp ở trên xuất phát từ quyết định bỏ phần ngoài catalog. Không thêm test tự động theo yêu cầu; kiểm tra import/template và gọi thử HTTP với PostgreSQL tách biệt.
 
-Trang chủ dùng mẫu của main. Trang danh mục có lọc và trang tìm kiếm đọc PostgreSQL qua `CatalogService` và `CatalogRepository`.
+Trang chủ dùng mẫu của main. Trang danh mục, bộ sưu tập, phụ kiện và tìm kiếm đọc PostgreSQL qua `CatalogService` và `CatalogRepository`.

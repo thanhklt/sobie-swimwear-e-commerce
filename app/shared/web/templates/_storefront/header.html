@@ -67,12 +67,12 @@
       <div>
         <ul class="store-mega-menu__groups" aria-label="Nhóm phụ kiện">
           {% for group in accessory_groups %}
-            <li><a href="{{ request.url_for('storefront_accessories').path }}?nhom={{ group.slug }}">{{ group.name }}</a></li>
+            <li><a href="{{ request.url_for('storefront_accessories').path }}?group={{ group.slug }}">{{ group.name }}</a></li>
           {% endfor %}
         </ul>
         <a class="store-mega-menu__all" href="{{ request.url_for('storefront_accessories').path }}">Xem tất cả phụ kiện {{ icon("arrow") }}</a>
       </div>
-      <a class="store-mega-menu__photo" href="{{ request.url_for('storefront_accessories').path }}?nhom=chan-vit" aria-label="Xem chân vịt">
+      <a class="store-mega-menu__photo" href="{{ request.url_for('storefront_accessories').path }}?group=chan-vit" aria-label="Xem chân vịt">
         <img src="{{ accessory_menu_image }}" alt="Chân vịt SOBIE Blue CoreFins" width="260" height="260" loading="lazy" referrerpolicy="no-referrer">
       </a>
     </div>

@@ -13,8 +13,7 @@ from fastapi.routing import APIRoute
 
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.catalog import schemas
-from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
-from app.modules.catalog.schemas import AccessoryQuery, CatalogGroupParams, ProductDetailParams
+from app.modules.catalog.schemas import ProductDetailParams
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import Role
 from app.modules.shopping.service import get_cart_count, is_product_liked
@@ -23,11 +22,8 @@ from app.shared.web.rendering import templates
 router = APIRouter()
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "strict-origin"}
 _PRODUCT_NOT_FOUND = ("Không tìm thấy sản phẩm", "Sản phẩm đã ngừng bán hoặc không tồn tại.")
-_GROUP_NOT_FOUND = ("Không tìm thấy nhóm sản phẩm", "Danh mục hoặc bộ sưu tập này không tồn tại.")
 
 register_validation_page("storefront_product_detail", *_PRODUCT_NOT_FOUND)
-register_validation_page("storefront_catalog_group", *_GROUP_NOT_FOUND)
-register_validation_page("storefront_accessories", *_PRODUCT_NOT_FOUND)
 
 
 async def get_catalog_service(request: Request) -> CatalogService:
@@ -50,52 +46,17 @@ def storefront_home(request: Request, catalog: CatalogService) -> Response:
     )
 
 
-@router.get("/phu-kien", response_class=HTMLResponse)
-async def storefront_accessories(
-    request: Request, query: Annotated[AccessoryQuery, Query()], catalog: CatalogServiceDep,
-) -> Response:
-    if query.nhom is None:
-        group_name = "Phụ kiện"
-        products = await catalog.get_accessory_index()
-    else:
-        group = ACCESSORY_GROUPS[query.nhom]
-        group_name = group.name
-        products = await catalog.get_accessories_by_group(group)
-    return templates.TemplateResponse(
-        request, "catalog/product_group.html",
-        {"group_name": group_name, "products": products, "active_nav": "accessories"},
-        headers=_NO_STORE,
-    )
-
-
 @router.get("/api/v1/catalog/navigation")
 async def storefront_navigation(request: Request, catalog: CatalogServiceDep) -> JSONResponse:
     groups = await catalog.get_navigation_groups()
     menus: dict[str, list[dict[str, str]]] = {"danh-muc": [], "bo-suu-tap": []}
     for group in groups:
-        menus[group.kind].append({
-            "name": group.name,
-            "url": request.url_for(
-                "storefront_catalog_group", kind=group.kind, group_key=str(group.key),
-            ).path,
-        })
+        if group.kind == "danh-muc":
+            url = request.url_for("storefront_category_products", category_key=group.key)
+        else:
+            url = request.url_for("storefront_collection_products", collection_key=group.key)
+        menus[group.kind].append({"name": group.name, "url": url.path})
     return JSONResponse(menus, headers=_NO_STORE)
-
-
-@router.get("/san-pham/{kind}/{group_key}", response_class=HTMLResponse)
-async def storefront_catalog_group(
-    request: Request, params: Annotated[CatalogGroupParams, Path()], catalog: CatalogServiceDep,
-) -> Response:
-    result = await catalog.get_catalog_group(params.kind, params.group_key)
-    if result is None:
-        return render_not_found_page(request, *_GROUP_NOT_FOUND)
-    group_name, products = result
-    active_nav = "products" if params.kind == "danh-muc" else "collections"
-    return templates.TemplateResponse(
-        request, "catalog/product_group.html",
-        {"group_name": group_name, "products": products, "active_nav": active_nav},
-        headers=_NO_STORE,
-    )
 
 
 @router.get("/products/{product_id}", response_class=HTMLResponse)
@@ -170,6 +131,10 @@ class CatalogStorefrontRoute(APIRoute):
             except RequestValidationError as exc:
                 if self.name == "storefront_info_page":
                     return _storefront_error(request, _INFO_NOT_FOUND, 404)
+                if self.name == "storefront_collection_products" and any(
+                    error["loc"][:1] == ("path",) for error in exc.errors()
+                ):
+                    return _storefront_error(request, "Không tìm thấy bộ sưu tập", 404)
                 errors = schemas.field_errors(exc)
                 invalid_query = (
                     "Bộ lọc không hợp lệ" if self.name == "storefront_category_products" else "Truy vấn không hợp lệ"
@@ -195,6 +160,31 @@ async def storefront_category_products(
     context = await catalog.list_category_products(params.category_key, query)
     return templates.TemplateResponse(
         request, "catalog/category_products.html", context, headers=_CATALOG_CACHE,
+    )
+
+
+@storefront_router.get("/collections/{collection_key}/products", response_class=HTMLResponse)
+# UC-10 Xem sản phẩm theo danh mục — Duyệt sản phẩm theo bộ sưu tập (specs/use-cases/catalog/UC-10-browse-category.md)
+async def storefront_collection_products(
+    request: Request,
+    params: Annotated[schemas.CollectionProductsParams, Path()],
+    query: Annotated[schemas.CollectionProductListQuery, Query()],
+    catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.list_collection_products(params.collection_key, query)
+    return templates.TemplateResponse(
+        request, "catalog/collection_products.html", context, headers=_CATALOG_CACHE,
+    )
+
+
+@storefront_router.get("/accessories", response_class=HTMLResponse)
+# UC-10 Xem sản phẩm theo danh mục — Duyệt sản phẩm theo nhóm phụ kiện (specs/use-cases/catalog/UC-10-browse-category.md)
+async def storefront_accessories(
+    request: Request, query: Annotated[schemas.AccessoryListQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.list_accessories(query)
+    return templates.TemplateResponse(
+        request, "catalog/accessories.html", context, headers=_CATALOG_CACHE,
     )
 
 

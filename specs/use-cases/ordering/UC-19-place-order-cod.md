@@ -167,7 +167,7 @@ When: khách đóng biểu mẫu hồ sơ
 Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập tay thông tin nhận hàng
 
 ## Dependencies
-- **Upstream UC:** UC-02 Đăng nhập, UC-04 Cập nhật hồ sơ khách hàng, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể màu × size, UC-18 Quản lý giỏ hàng, UC-31 Tính mức giảm cho đơn hàng
+- **Upstream UC:** UC-02 Đăng nhập, UC-04 Cập nhật hồ sơ khách hàng, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể theo size, UC-18 Quản lý giỏ hàng, UC-31 Tính mức giảm cho đơn hàng
 - **Downstream UC:** UC-21 Theo dõi đơn hàng, UC-22 Hủy đơn hàng, UC-23 Xác nhận đơn hàng
 - **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể sau khi giữ khóa sản phẩm cha trong cùng transaction; `inventory` kiểm tra/trừ tồn kho. Module ordering không truy cập trực tiếp Repository hoặc bảng của catalog/inventory.
 - **External Systems:** Không có
@@ -207,3 +207,4 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - v13 (2026-11-23): chốt nút "Sử dụng thông tin hồ sơ", điều kiện hồ sơ đầy đủ và lưu thông tin nhận hàng theo từng đơn.
 - v14 (2026-11-27): cho phép nhập tay hoặc bổ sung hồ sơ tại checkout để tự điền sau khi lưu (2a, AC-17–AC-19); đồng bộ điều kiện xác nhận lại với UC-31.
 - v15 (2026-11-29): bỏ thuộc tính quốc gia khỏi địa chỉ nhận hàng.
+- v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

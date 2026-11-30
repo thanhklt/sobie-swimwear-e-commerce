@@ -3,7 +3,7 @@
 <footer class="store-footer" role="contentinfo">
   <div class="store-wrap store-footer__layout">
     <div class="store-footer__brand">
-      <a class="store-logo" href="/dev/shopping" aria-label="Sobie – Trang chủ">SOBIE</a>
+      <a class="store-logo" href="{{ request.url_for('root').path }}" aria-label="Sobie – Trang chủ">SOBIE</a>
       <p>Đồ bơi cho hiệu suất, phong cách và sự tự tin.</p>
       <a href="#">Giới thiệu</a>
       <a href="tel:{{ store.hotline }}">Hotline {{ store.hotline }}</a>
@@ -12,10 +12,10 @@
     <nav class="store-footer__nav" aria-label="Liên kết cuối trang">
       <div>
         <h2>Danh mục</h2>
-        <a href="/dev/shopping/products">Đồ bơi nữ</a>
-        <a href="/dev/shopping/products">Đồ bơi nam</a>
-        <a href="/dev/shopping/products">Đồ bơi trẻ em</a>
-        <a href="/dev/shopping/products">Phụ kiện</a>
+        <a href="#">Đồ bơi nữ</a>
+        <a href="#">Đồ bơi nam</a>
+        <a href="#">Đồ bơi trẻ em</a>
+        <a href="{{ request.url_for('storefront_accessories').path }}">Phụ kiện</a>
       </div>
       <div>
         <h2>Chính sách</h2>
@@ -31,6 +31,7 @@
         <h2>Tài khoản</h2>
         <a href="/dev/shopping/products?cart=open">Giỏ hàng</a>
         <a href="/dev/ordering/orders">Đơn của tôi</a>
+        <a href="#">Hướng dẫn chọn size</a>
       </div>
     </nav>
     <div class="store-footer__payments" aria-label="Phương thức thanh toán">

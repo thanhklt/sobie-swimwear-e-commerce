@@ -15,6 +15,9 @@ Service công khai (cho ordering / shopping):
   get_shipping_address
 - authenticate_session
 
-Phụ thuộc module khác (chỉ qua service công khai):
-- (không có)
+Cửa công khai: facade.py.
+
+Phụ thuộc module khác:
+- shopping: khởi tạo giỏ hàng và danh sách yêu thích khi tạo Khách hàng.
+- notification: gửi OTP qua facade.send_email.
 """

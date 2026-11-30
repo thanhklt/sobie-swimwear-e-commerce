@@ -18,7 +18,7 @@ Khách hàng mở trang hồ sơ hoặc bấm "Sử dụng thông tin hồ sơ" 
 
 ## Main Flow
 1. Khách hàng mở trang hồ sơ.
-2. Hệ thống hiển thị thông tin hiện tại của tài khoản gồm mã tài khoản và email (chỉ xem), họ tên, ngày sinh, địa chỉ nhận hàng (số nhà, phường/xã, tỉnh/thành phố, quốc gia) và số điện thoại.
+2. Hệ thống hiển thị thông tin hiện tại của tài khoản gồm mã tài khoản và email (chỉ xem), họ tên, ngày sinh, địa chỉ nhận hàng (số nhà, phường/xã, tỉnh/thành phố) và số điện thoại.
 3. Khách hàng sửa họ tên, ngày sinh, địa chỉ hoặc số điện thoại rồi bấm "Lưu".
 4. Hệ thống kiểm tra dữ liệu hợp lệ và số điện thoại không trùng với tài khoản khác.
 5. Hệ thống lưu họ tên, ngày sinh, địa chỉ và số điện thoại vào tài khoản rồi báo cập nhật thành công. Mã tài khoản `KH-` không đổi.
@@ -27,7 +27,6 @@ Khách hàng mở trang hồ sơ hoặc bấm "Sử dụng thông tin hồ sơ" 
 - **1a. Admin cập nhật hồ sơ Khách hàng:** Admin chọn tài khoản Khách hàng trong portal quản trị theo UC-07. Admin có thể sửa thông tin hồ sơ, bao gồm email. Hệ thống kiểm tra và lưu thay đổi theo UC-07.
 - **1b. Bổ sung hồ sơ trong checkout:** Checkout (UC-19 hoặc UC-20) mở biểu mẫu hồ sơ với dữ liệu đã lưu. Khách bổ sung hoặc sửa họ tên, ngày sinh, số điện thoại và địa chỉ nhận hàng. Hệ thống kiểm tra và lưu theo bước 4–5. Sau khi lưu thành công, hệ thống về checkout và tự điền tên người nhận, số điện thoại nhận hàng và địa chỉ. Nếu dữ liệu không hợp lệ, hệ thống báo lỗi tại biểu mẫu hồ sơ. Khách có thể đóng biểu mẫu và tiếp tục nhập thông tin nhận hàng ngay tại checkout.
 - **3a. Không thay đổi gì:** khách bấm "Lưu" khi không sửa trường nào — hệ thống báo thành công, dữ liệu giữ nguyên.
-- **3b. Quản lý sổ địa chỉ:** khách mở «Sổ địa chỉ» / «Thay đổi địa chỉ» → UC-41.
 
 ## Exceptions
 - **E1. Số điện thoại trùng tài khoản khác:** hệ thống báo số điện thoại đã được sử dụng, không lưu hồ sơ.
@@ -40,7 +39,7 @@ Khách hàng mở trang hồ sơ hoặc bấm "Sử dụng thông tin hồ sơ" 
 
 ### AC-1: Cập nhật thành công
 Given: Khách hàng đang đăng nhập
-When: khách đổi họ tên, ngày sinh rồi bấm "Lưu"
+When: khách đổi họ tên, ngày sinh và địa chỉ nhận hàng (số nhà, phường/xã, tỉnh/thành phố) rồi bấm "Lưu"
 Then: hệ thống lưu thông tin mới vào account
 And: trang hồ sơ hiển thị thông tin mới
 
@@ -87,11 +86,11 @@ And: ngày sinh chỉ lưu trong hồ sơ
 - **External Systems:** —
 
 ## Notes
-- Địa chỉ giao hàng không còn «chỉ 1 địa chỉ sửa trên hồ sơ»; dùng sổ `shipping_address` (UC-41).
+- Mỗi khách chỉ có 1 địa chỉ nhận hàng (sổ nhiều địa chỉ là Out of Scope).
 
 ### Quyết định đã chốt
-- Thông tin cá nhân (họ tên, ngày sinh) nằm trong account cùng email, số điện thoại (đã chốt 21/11/2026).
-- Sổ nhiều địa chỉ giao hàng + 1 mặc định (đã chốt 27/11/2026); `account_*` địa chỉ = mirror mặc định.
+- Thông tin cá nhân (họ tên, ngày sinh, 1 địa chỉ nhận hàng: số nhà, phường/xã, tỉnh/thành phố) nằm trong account cùng email, số điện thoại (đã chốt 21/11/2026, data model v2, thay quyết định tách hồ sơ Customer ngày 15/11/2026).
+- Bỏ thuộc tính quốc gia khỏi hồ sơ và đơn hàng (đã chốt 28/11/2026).
 - Email và số điện thoại unique, dùng để đăng nhập; không có username riêng (đã chốt 15/11/2026).
 - Mã tài khoản không sửa được (đã chốt 21/11/2026).
 - Khách hàng tự cập nhật hồ sơ ở storefront. Admin cũng được cập nhật hồ sơ Khách hàng qua UC-07 ở portal quản trị (đã chốt 23/11/2026).
@@ -108,3 +107,4 @@ And: ngày sinh chỉ lưu trong hồ sơ
 - v5 (2026-11-23): chốt quyền cập nhật hồ sơ Khách hàng cho chủ tài khoản và Admin qua UC-07.
 - v6 (2026-11-26): email chỉ xem trên hồ sơ storefront, AC-3 kiểm tra số điện thoại trùng.
 - v7 (2026-11-27): thêm luồng cập nhật hồ sơ tại checkout và tự điền sau khi lưu hợp lệ.
+- v8 (2026-11-29): bỏ thuộc tính quốc gia khỏi hồ sơ và đơn hàng.

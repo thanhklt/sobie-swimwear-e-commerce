@@ -91,7 +91,7 @@ async def shopping_home(request: Request, db: DbSession):
     hero = next((p for p in products if p.get("image_url")), products[0] if products else None)
     return templates.TemplateResponse(
         request,
-        "shopping_home.html",
+        "shopping/shopping_home.html",
         {
             "title": "Thử shopping",
             "demo_email": DEMO_EMAIL,
@@ -113,7 +113,7 @@ async def products_listing(request: Request, db: DbSession):
     )
     return templates.TemplateResponse(
         request,
-        "shopping_products.html",
+        "shopping/shopping_products.html",
         {
             "title": "Sản phẩm",
             "demo_email": DEMO_EMAIL,
@@ -139,7 +139,7 @@ async def product_detail(request: Request, db: DbSession, product_key: UUID):
     colors = {v["color_name"] for v in product["variants"]}
     return templates.TemplateResponse(
         request,
-        "shopping_product_detail.html",
+        "shopping/shopping_product_detail.html",
         {
             "title": product["name"],
             "demo_email": DEMO_EMAIL,
@@ -161,7 +161,7 @@ async def cart_page():
 @router.get("/cart/mini")
 async def cart_mini(request: Request, db: DbSession):
     cart, display = await _cart_bundle(db)
-    html = templates.env.get_template("_mini_cart_body.html").render(
+    html = templates.env.get_template("shopping/_mini_cart_body.html").render(
         request=request,
         cart=cart,
         display=display,
@@ -201,7 +201,7 @@ async def wishlist_mini(request: Request, db: DbSession):
         account_key=account_key,
         catalog=adapters.SeedProductCatalog(db),
     )
-    html = templates.env.get_template("_mini_wishlist_body.html").render(
+    html = templates.env.get_template("shopping/_mini_wishlist_body.html").render(
         request=request,
         wishlist=wishlist,
     )

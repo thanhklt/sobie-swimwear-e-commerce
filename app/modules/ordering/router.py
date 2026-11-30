@@ -135,7 +135,7 @@ async def ordering_home(request: Request, db: DbSession):
     hero = next((p for p in products if p.get("image_url")), products[0] if products else None)
     return templates.TemplateResponse(
         request,
-        "ordering_home.html",
+        "ordering/ordering_home.html",
         {
             "title": "Thử ordering",
             "demo_customer": DEMO_CUSTOMER_EMAIL,
@@ -212,7 +212,7 @@ async def checkout_page(request: Request, db: DbSession):
     new_total = request.query_params.get("new_total")
     return templates.TemplateResponse(
         request,
-        "ordering_checkout.html",
+        "ordering/ordering_checkout.html",
         {
             "title": "Thanh toán",
             "demo_customer": DEMO_CUSTOMER_EMAIL,
@@ -466,7 +466,7 @@ async def orders_list(request: Request, db: DbSession):
         page = total_pages
     return templates.TemplateResponse(
         request,
-        "ordering_orders.html",
+        "ordering/ordering_orders.html",
         {
             "title": "Đơn của tôi",
             "demo_customer": DEMO_CUSTOMER_EMAIL,
@@ -506,7 +506,7 @@ async def order_detail(request: Request, db: DbSession, order_code: str):
 
     return templates.TemplateResponse(
         request,
-        "ordering_order_detail.html",
+        "ordering/ordering_order_detail.html",
         {
             "title": f"Đơn {view.order_code}",
             "demo_customer": DEMO_CUSTOMER_EMAIL,
@@ -553,7 +553,7 @@ async def order_invoice_customer(request: Request, db: DbSession, order_code: st
         )
     return templates.TemplateResponse(
         request,
-        "ordering_invoice.html",
+        "ordering/ordering_invoice.html",
         {
             "title": f"Hóa đơn {invoice.invoice_id}",
             "demo_customer": DEMO_CUSTOMER_EMAIL,

@@ -40,13 +40,20 @@ from app.modules.ordering.schemas import (
 from app.modules.shopping import service as shopping_service
 from app.config.settings import Config
 from app.database.transaction import transaction
-from app.money import line_amount, to_vnd
+from app.utils import line_amount, to_vnd
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _QR_PAYMENT_HOURS = 24
+
+
+async def preview_checkout(session_factory, account_key):
+    """API checkout (main): đọc các dòng giỏ để xem trước đơn."""
+    async with session_factory() as db:
+        return await shopping_service.get_checkout_items(db, account_key)
+
 _CUSTOMER_CANCEL_STATUSES = frozenset({"PENDING"})
 _EMPLOYEE_CANCEL_STATUSES = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
 

@@ -15,7 +15,7 @@ from sqlmodel import Field, SQLModel
 
 class AccountRef(SQLModel, table=True):
     __tablename__ = "account"
-    __table_args__ = {"schema": "identity"}
+    __table_args__ = {"schema": "identity", "extend_existing": True}
 
     account_key: UUID = Field(primary_key=True)
     account_email: str = Field(max_length=255, unique=True)
@@ -23,7 +23,7 @@ class AccountRef(SQLModel, table=True):
 
 class StockRef(SQLModel, table=True):
     __tablename__ = "stock"
-    __table_args__ = {"schema": "inventory"}
+    __table_args__ = {"schema": "inventory", "extend_existing": True}
 
     stock_key: UUID = Field(default_factory=uuid4, primary_key=True)
     stock_variant_key: UUID = Field(unique=True, index=True)
@@ -36,13 +36,13 @@ class StockRef(SQLModel, table=True):
 
 class VariantRef(SQLModel, table=True):
     __tablename__ = "variant"
-    __table_args__ = {"schema": "catalog"}
+    __table_args__ = {"schema": "catalog", "extend_existing": True}
 
     variant_key: UUID = Field(primary_key=True)
     variant_id: str = Field(max_length=60, unique=True)
     variant_product_key: UUID = Field(index=True)
     variant_size_key: UUID
-    variant_color_key: UUID
+    variant_color_key: UUID | None = None
     variant_sell_price: Decimal | None = Field(
         default=None,
         sa_column=Column(Numeric(12, 0), nullable=True),
@@ -51,7 +51,7 @@ class VariantRef(SQLModel, table=True):
 
 class ProductRef(SQLModel, table=True):
     __tablename__ = "product"
-    __table_args__ = {"schema": "catalog"}
+    __table_args__ = {"schema": "catalog", "extend_existing": True}
 
     product_key: UUID = Field(primary_key=True)
     product_id: str = Field(max_length=10, unique=True)
@@ -61,7 +61,7 @@ class ProductRef(SQLModel, table=True):
 
 class ColorRef(SQLModel, table=True):
     __tablename__ = "color"
-    __table_args__ = {"schema": "catalog"}
+    __table_args__ = {"schema": "catalog", "extend_existing": True}
 
     color_key: UUID = Field(primary_key=True)
     color_name: str = Field(max_length=50)
@@ -69,7 +69,7 @@ class ColorRef(SQLModel, table=True):
 
 class SizeRef(SQLModel, table=True):
     __tablename__ = "size"
-    __table_args__ = {"schema": "catalog"}
+    __table_args__ = {"schema": "catalog", "extend_existing": True}
 
     size_key: UUID = Field(primary_key=True)
     size_name: str = Field(max_length=50)
@@ -77,7 +77,7 @@ class SizeRef(SQLModel, table=True):
 
 class GalleryRef(SQLModel, table=True):
     __tablename__ = "gallery"
-    __table_args__ = {"schema": "catalog"}
+    __table_args__ = {"schema": "catalog", "extend_existing": True}
 
     gallery_key: UUID = Field(primary_key=True)
     gallery_product_key: UUID = Field(index=True)

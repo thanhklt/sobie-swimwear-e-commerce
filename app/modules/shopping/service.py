@@ -40,7 +40,7 @@ from app.modules.shopping.schemas import (
     WishlistView,
 )
 from app.database.transaction import transaction
-from app.money import line_amount, to_vnd
+from app.utils import line_amount, to_vnd
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -385,3 +385,18 @@ async def is_product_in_wishlist(
     if wishlist_key is None:
         raise WishlistNotFoundError()
     return await repository.wishlist_has_product(db, wishlist_key, product_key)
+
+
+# API production (main) — re-export cho catalog / identity / ordering.preview_checkout
+from app.modules.shopping.api_service import (  # noqa: E402
+    CartItemRejected,
+    CartMergeConflict,
+    WishlistProductNotFound,
+    add_cart_item,
+    get_cart_count,
+    get_checkout_items,
+    initialize_customer_shopping,
+    is_product_liked,
+    like_product,
+    unlike_product,
+)

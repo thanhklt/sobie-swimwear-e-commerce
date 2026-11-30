@@ -42,7 +42,7 @@ SELECT
   a.account_house_number,
   a.account_ward,
   a.account_city,
-  COALESCE(a.account_country, 'Việt Nam'),
+  'Việt Nam',
   true
 FROM identity.account a
 JOIN identity.role r ON r.role_key = a.account_role_key

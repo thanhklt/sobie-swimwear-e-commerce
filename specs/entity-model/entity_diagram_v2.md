@@ -19,7 +19,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 | Module | Entity | Không phải entity |
 |---|---|---|
 | identity | Role, Account, Session | — |
-| catalog | Category, Collection, Gender, Size, Color, Product, Variant, Gallery | — |
+| catalog | Category, Collection, Gender, Size, Product, Variant, Gallery | — |
 | shopping | Cart, CartItem, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
 | ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính, hạn thanh toán QR (tính ra), mã VietQR (sinh khi hiển thị) |
 | payment | BankTransaction | — |
@@ -46,7 +46,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một người dùng của hệ thống — Khách hàng, Nhân viên hoặc Admin — gồm thông tin đăng nhập và thông tin cá nhân.
 - **Bảng:** `identity.account`
 - **Mã:** `KH-<YYYYMMDD ngày đăng ký>-<4 số>` | `NV-<HỌ TÊN>-<YYYYMMDD ngày sinh>-<4 số>` | `AD-<HỌ TÊN>-<YYYYMMDD ngày sinh>-<4 số>`
-- **Trường:** email, phone_number, hash_password, google_sub, status, name, date_of_birth, house_number, ward, city, country, created_at (ngày đăng ký)
+- **Trường:** email, phone_number, hash_password, google_sub, status, name, date_of_birth, house_number, ward, city, created_at (ngày đăng ký)
 - **Trạng thái:** Hoạt động (`ACTIVE`) | Bị khóa (`LOCKED`)
 - **Thuộc:** Role (đúng 1)
 - **Có một:** Cart, Wishlist (chỉ Khách hàng)
@@ -89,9 +89,9 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 # Entity Model — catalog (BR-002)
 
-## Category / Collection / Gender / Size / Color
-- **Đại diện:** danh mục, bộ sưu tập, giới tính, size, màu — thuộc tính phân loại sản phẩm.
-- **Bảng:** `catalog.category`, `catalog.collection`, `catalog.gender`, `catalog.size`, `catalog.color`
+## Category / Collection / Gender / Size
+- **Đại diện:** danh mục, bộ sưu tập, giới tính, size — thuộc tính phân loại sản phẩm.
+- **Bảng:** `catalog.category`, `catalog.collection`, `catalog.gender`, `catalog.size`
 - **Trường:** name (duy nhất trong từng loại)
 - **Quy tắc:**
   - Danh mục một cấp `[GD]`. Không xóa giá trị đang được dùng `[GD]`.
@@ -112,16 +112,16 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
   - Không gắn với nhà cung cấp; một sản phẩm nhập được từ nhiều nhà cung cấp.
 
 ## Variant
-- **Đại diện:** một tổ hợp màu × size của sản phẩm — đơn vị được bán, nhập kho và tính tồn.
+- **Đại diện:** một size của sản phẩm — đơn vị được bán, nhập kho và tính tồn.
 - **Bảng:** `catalog.variant`
-- **Mã (SKU):** `<mã SP>-<MÀU>-<SIZE>`, ví dụ `SP-0001-XANHDUONG-M`
+- **Mã (SKU):** `<mã SP>-<SIZE>`, ví dụ `SP-0001-M`
 - **Trường:** sell_price, status
 - **Trạng thái:** Đang bán (`ACTIVE`) | Ngừng bán riêng biến thể (`INACTIVE`)
-- **Thuộc:** Product, Size, Color
+- **Thuộc:** Product, Size
 - **Có một:** Stock (module inventory)
 - **Quy tắc:**
-  - Mỗi tổ hợp màu × size chỉ 1 biến thể trong một sản phẩm.
-  - Giá bán chỉ đổi theo size: đặt giá cho 1 size thì ghi cùng giá cho mọi màu của size đó. Giá trống = size chưa có giá.
+  - Mỗi size chỉ có 1 biến thể trong một sản phẩm.
+  - Giá theo size là giá của biến thể size đó. Giá trống = size chưa có giá.
   - Tồn kho và giá vốn không nằm ở đây mà ở Stock.
 
 ## Gallery
@@ -129,7 +129,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Bảng:** `catalog.gallery`
 - **Trường:** order_no (thứ tự hiển thị), url
 - **Thuộc:** Product
-- **Quy tắc:** ảnh gắn theo sản phẩm, không theo màu.
+- **Quy tắc:** ảnh gắn theo sản phẩm.
 
 ---
 
@@ -171,7 +171,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một lần Khách hàng đặt hàng.
 - **Bảng:** `ordering.order`
 - **Mã:** `order_code` — 8 ký tự ngẫu nhiên Crockford Base32 (`0-9`, `A-Z` bỏ I, L, O, U), sinh bằng `secrets`, trùng thì sinh lại; tách khỏi khóa
-- **Trường:** thông tin nhận hàng chụp lúc đặt (customer_name, phone_number, house_number, ward, city, country), discount_amount, shipping_fee, total_price, payment_status, status, created_date, updated_date
+- **Trường:** thông tin nhận hàng chụp lúc đặt (customer_name, phone_number, house_number, ward, city), discount_amount, shipping_fee, total_price, payment_status, status, created_date, updated_date
 - **Trạng thái đơn:**
   ```
   Chưa xử lý ──► Đã xác nhận ──► Chờ lấy hàng ──► Đang giao ──► Giao thành công
@@ -216,7 +216,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** hóa đơn của một đơn đã giao thành công.
 - **Bảng:** `ordering.invoice`
 - **Mã:** `HD-<order_code>`
-- **Trường:** created_date (thời điểm xuất), snapshot (tên sản phẩm, màu, size, đơn giá gốc / sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng, người nhận, email, phương thức thanh toán)
+- **Trường:** created_date (thời điểm xuất), snapshot (tên sản phẩm, size, đơn giá gốc / sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng, người nhận, email, phương thức thanh toán)
 - **Thuộc:** Order (mỗi đơn tối đa 1 hóa đơn)
 - **Quy tắc:** tự xuất khi đơn sang Giao thành công, trong cùng transaction đổi trạng thái; chỉ xem, không sửa, không xuất lại. Admin không xem hóa đơn.
 
@@ -349,3 +349,4 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - v2 (2026-11-21): viết lại theo data model v2 — 9 module, gộp hồ sơ vào Account, tách Stock khỏi Variant, mã tự nhiên, khuyến mãi theo sản phẩm chỉ tạo rồi kết thúc, BankTransaction cho webhook SePay
 - v2.1 (2026-11-21): chốt bcrypt, múi giờ của mã `KH-` và giá nhập không âm, ghi giả định về thời điểm tạo giỏ hàng và danh sách yêu thích
 - v2.2 (2026-11-21): chốt tạo giỏ hàng và danh sách yêu thích cùng lúc tạo tài khoản Khách hàng (Q39)
+- v2.3 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

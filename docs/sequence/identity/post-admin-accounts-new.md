@@ -1,4 +1,4 @@
-# POST /admin/accounts/new
+# POST /api/v1/identity/portal/accounts/new
 
 UC-06 · Tạo tài khoản.
 
@@ -16,5 +16,7 @@ sequenceDiagram
     Service->>Data: Kiểm tra dữ liệu, cấp mã, băm mật khẩu và ghi account
     Service->>Data: Nếu vai trò Khách hàng, gọi ShoppingService tạo cart và wishlist trong cùng transaction
     Service-->>Route: Kết quả xử lý nghiệp vụ
-    Route-->>Browser: 303 về danh sách tài khoản hoặc 400 lỗi theo trường
+    Route-->>Browser: 303 về nhóm customers khi tạo Khách hàng, employees khi tạo Nhân viên/Admin; hoặc 400 lỗi theo trường
 ```
+
+Admin mới vẫn được tạo theo UC-06 nhưng không xuất hiện trong hai danh sách, theo quyết định giao diện ngày 30/11/2026.

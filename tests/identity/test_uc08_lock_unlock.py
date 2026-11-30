@@ -42,14 +42,15 @@ def test_uc08_ac1_ac3_ac4_admin_toggles_status_from_account_list(world):
     world.seed_member("admin@example.com", role="admin", phone="0901000001")
     key = world.seed_member("customer@example.com")
     admin = signed_in(world, "admin@example.com", portal=True)
-    page = f"{PORTAL}/accounts?q=customer%40example.com&page=1"
+    page = f"{PORTAL}/accounts?group=customers&q=customer%40example.com&page=1"
     lock_path = f"{PORTAL}/accounts/{key}/lock"
     unlock_path = f"{PORTAL}/accounts/{key}/unlock"
-    fields = {"source": "accounts", "q": "customer@example.com", "page": "1"}
+    fields = {"source": "accounts", "group": "customers", "q": "customer@example.com", "page": "1"}
 
     listing = admin.get(page)
     assert f'action="{lock_path}"' in listing.text
     assert 'name="source" value="accounts"' in listing.text
+    assert 'name="group" value="customers"' in listing.text
     assert 'type="hidden" name="q" value="customer@example.com"' in listing.text
     assert 'type="hidden" name="page" value="1"' in listing.text
     cancelled = lock(admin, page, key, confirm="no", **fields)
@@ -61,7 +62,7 @@ def test_uc08_ac1_ac3_ac4_admin_toggles_status_from_account_list(world):
     assert locked.status_code == 303
     destination = urlparse(locked.headers["location"])
     assert destination.path == f"{PORTAL}/accounts"
-    assert parse_qs(destination.query) == {"q": ["customer@example.com"], "page": ["1"], "lock": ["locked"]}
+    assert parse_qs(destination.query) == {"group": ["customers"], "q": ["customer@example.com"], "page": ["1"], "lock": ["locked"]}
     listing = admin.get(locked.headers["location"])
     assert listing.text.count("Đã khóa tài khoản") == 1
     assert f'action="{unlock_path}"' in listing.text

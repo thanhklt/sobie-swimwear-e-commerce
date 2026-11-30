@@ -22,11 +22,11 @@ class AdminAccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
-    async def search_accounts(self, *, customers_only: bool, search: str, page: int):
+    async def search_accounts(self, *, role: Role, search: str, page: int):
         size = 20
         async with self.session_factory() as db:
             rows = await self.accounts.list_accounts(
-                db, customers=customers_only, search=search, offset=(page - 1) * size, limit=size + 1
+                db, role=role, search=search, offset=(page - 1) * size, limit=size + 1
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
 

@@ -11,29 +11,36 @@ def seed_admin(world, n=1):
 
 def test_uc07_ac1_account_list_paginates_25_accounts(world):
     _, email = seed_admin(world)
-    for n in range(24):
+    for n in range(25):
         world.seed_member(f"customer{n:02}@example.com", phone=f"09023456{n:02}")
     admin = signed_in(world, email, portal=True)
-    first = admin.get("/api/v1/identity/portal/accounts")
-    second = admin.get("/api/v1/identity/portal/accounts?page=2")
+    first = admin.get("/api/v1/identity/portal/accounts?group=customers")
+    second = admin.get("/api/v1/identity/portal/accounts?group=customers&page=2")
     assert first.status_code == second.status_code == 200
     assert first.headers["cache-control"] == second.headers["cache-control"] == "no-store"
-    assert first.text.count("<li>") == 20 and second.text.count("<li>") == 5
+    assert first.text.count("data-account-row") == 20 and second.text.count("data-account-row") == 5
     assert "Trang sau" in first.text and "Trang trước" in second.text
     assert "customer00@example.com" in first.text and "customer00@example.com" not in second.text
-    assert "customer23@example.com" in second.text and "customer23@example.com" not in first.text
+    assert "customer24@example.com" in second.text and "customer24@example.com" not in first.text
+    assert "group=customers&amp;q=&amp;page=2" in first.text
 
 
 @pytest.mark.parametrize("search", ["Sobie Test", "contact", "0981234567"])
 def test_uc07_ac2_ac3_list_search(world, search):
     _, email = seed_admin(world)
     world.seed_member("contact@example.com", phone="0981234567")
+    world.seed_member("staff@example.com", role="employee", phone="0987654321")
     admin = signed_in(world, email, portal=True)
-    index = admin.get("/api/v1/identity/portal/accounts")
+    path = "/api/v1/identity/portal/accounts"
+    index = admin.get(path, params={"group": "customers"})
     assert index.headers["cache-control"] == "no-store"
     assert all(text in index.text for text in ("contact@example.com", "0981234567", "Khách hàng", "Hoạt động"))
-    assert "contact@example.com" in admin.get("/api/v1/identity/portal/accounts", params={"q": search}).text
-    assert "Không tìm thấy tài khoản" in admin.get("/api/v1/identity/portal/accounts", params={"q": "no-match"}).text
+    assert "staff@example.com" not in index.text and email not in index.text
+    employees = admin.get(path)
+    assert "staff@example.com" in employees.text and "contact@example.com" not in employees.text and email not in employees.text
+    assert "contact@example.com" in admin.get(path, params={"group": "customers", "q": search}).text
+    assert "Không tìm thấy tài khoản" in admin.get(path, params={"group": "customers", "q": "no-match"}).text
+    assert "contact@example.com" not in admin.get(path, params={"group": "employees", "q": "contact"}).text
 
 
 def test_uc07_ac4_ac6_edit_fields_and_reject_duplicate(world):

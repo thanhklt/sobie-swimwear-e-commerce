@@ -15,14 +15,13 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Integer, Uuid, and_, any_, bindparam, case, cast, delete, false, func, literal, or_, true, union_all, update
+from sqlalchemy import Integer, Uuid, and_, any_, bindparam, case, cast, delete, func, literal, or_, true, union_all, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import models
-from app.modules.catalog.schemas import CatalogGroupKind
 
 
 def _product_cards_query(condition: ColumnElement[bool]):
@@ -52,17 +51,7 @@ def _product_cards_query(condition: ColumnElement[bool]):
     ).where(models.Product.product_status == "ACTIVE", condition).order_by(models.Product.product_id)
 
 
-_ACCESSORY_CATEGORY_KEY = (
-    select(models.Category.category_key)
-    .where(models.Category.category_name == "Phụ kiện")
-    .scalar_subquery()
-)
-_ACCESSORY_FILTER = models.Product.product_category_key == _ACCESSORY_CATEGORY_KEY
 _SIZE_ORDER = {"XXS": 1, "XS": 2, "S": 3, "M": 4, "L": 5, "XL": 6, "2XL": 7, "XXL": 7, "3XL": 8}
-_GROUP_COLUMNS = {
-    "danh-muc": (models.Category.category_key, models.Category.category_name),
-    "bo-suu-tap": (models.Collection.collection_key, models.Collection.collection_name),
-}
 _TAXONOMIES = {
     "categories": (models.Category, models.Category.category_key, models.Category.category_name),
     "collections": (models.Collection, models.Collection.collection_key, models.Collection.collection_name),
@@ -134,14 +123,6 @@ class CatalogRepository:
         ).order_by(models.Product.product_id)
         return (await db.exec(query)).all()
 
-    async def list_accessories_by_group(self, db: AsyncSession, name_patterns: tuple[str, ...]):
-        name_filter = or_(false(), *(models.Product.product_name.ilike(pattern) for pattern in name_patterns))
-        query = _product_cards_query(and_(_ACCESSORY_FILTER, name_filter))
-        return (await db.exec(query)).all()
-
-    async def list_accessory_cards(self, db: AsyncSession):
-        return (await db.exec(_product_cards_query(_ACCESSORY_FILTER))).all()
-
     async def list_related_products(
         self, db: AsyncSession, product_key: UUID, *, category_key: UUID, gender_key: UUID,
     ):
@@ -190,20 +171,6 @@ class CatalogRepository:
         ).where(collection_has_products)
         query = union_all(categories, collections).order_by("kind", "name", "group_key")
         return (await db.exec(query)).all()
-
-    async def find_group_name(self, db: AsyncSession, kind: CatalogGroupKind, group_key: UUID) -> str | None:
-        key, name = _GROUP_COLUMNS[kind]
-        return (await db.exec(select(name).where(key == group_key))).one_or_none()
-
-    async def list_group_products(self, db: AsyncSession, kind: CatalogGroupKind, group_key: UUID):
-        if kind == "danh-muc":
-            condition = models.Product.product_category_key == group_key
-        else:
-            condition = select(literal(1)).where(
-                models.ProductCollection.product_collection_product_key == models.Product.product_key,
-                models.ProductCollection.product_collection_collection_key == group_key,
-            ).exists()
-        return (await db.exec(_product_cards_query(condition))).all()
 
     async def find_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         keys = bindparam("variant_keys", list(variant_keys), type_=ARRAY(Uuid))
@@ -352,6 +319,10 @@ class CatalogRepository:
             ))
         if category_key := filters.get("category_key"):
             query = query.where(models.Product.product_category_key == category_key)
+        if exclude_category_key := filters.get("exclude_category_key"):
+            query = query.where(models.Product.product_category_key != exclude_category_key)
+        if name_patterns := filters.get("name_patterns"):
+            query = query.where(or_(*(models.Product.product_name.ilike(pattern) for pattern in name_patterns)))
         if gender_key := filters.get("gender_key"):
             query = query.where(models.Product.product_gender_key == gender_key)
         if size_key := filters.get("size_key"):

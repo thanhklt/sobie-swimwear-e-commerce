@@ -75,7 +75,7 @@ register_error_handlers(app)
 
 
 @app.get("/")
-def root(request: Request, catalog: CatalogServiceDep):
+async def root(request: Request, catalog: CatalogServiceDep):
     if "text/html" in request.headers.get("accept", ""):
-        return storefront_home(request, catalog)
+        return await storefront_home(request, catalog)
     return JSONResponse({"message": "Welcome to the Sobie Swimwear E-commerce API"}, headers={"Vary": "Accept"})

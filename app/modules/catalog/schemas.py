@@ -22,28 +22,6 @@ class ProductDetailParams(BaseModel):
     product_id: str = Field(pattern=r"^SP-[0-9]{4}$")
 
 
-class CatalogGroupParams(BaseModel):
-    kind: CatalogGroupKind
-    group_key: UUID
-
-    @field_validator("group_key", mode="before")
-    @classmethod
-    def parse_group_key(cls, value: object) -> object:
-        # Giữ các dạng UUID mà URL danh mục và bộ sưu tập đã chấp nhận.
-        return UUID(value) if isinstance(value, str) else value
-
-
-class AccessoryQuery(BaseModel):
-    nhom: str | None = None
-
-    @field_validator("nhom")
-    @classmethod
-    def validate_group(cls, value: str | None) -> str | None:
-        if value is not None and value not in ACCESSORY_GROUPS:
-            raise ValueError("Nhóm phụ kiện không tồn tại.")
-        return value
-
-
 @dataclass(frozen=True)
 class HomeProductCard:
     product_id: str
@@ -63,6 +41,7 @@ class HomeCategoryTile:
     image_url: str
     image_alt: str
     url: str
+    gender_name: str | None = None
 
     @property
     def name(self) -> str:
@@ -229,10 +208,13 @@ class CategoryProductsParams(BaseModel):
     category_key: UUID
 
 
-class ProductListQuery(BaseModel):
+class CollectionProductsParams(BaseModel):
+    collection_key: UUID
+
+
+class CollectionProductListQuery(BaseModel):
     gender_key: _optional_uuid = None
     size_key: _optional_uuid = None
-    collection_key: _optional_uuid = None
     sort: ProductSort = "newest"
     page: _page_number = 1
     min_price: _price_range_bound = None
@@ -248,8 +230,25 @@ class ProductListQuery(BaseModel):
         return self
 
 
+class ProductListQuery(CollectionProductListQuery):
+    collection_key: _optional_uuid = None
+
+
+AccessoryGroupSlug = Literal[*ACCESSORY_GROUPS]
+
+
+class AccessoryListQuery(ProductListQuery):
+    group: Annotated[AccessoryGroupSlug | None, BeforeValidator(_blank_to_none)] = None
+
+
 class SearchQuery(ProductListQuery):
-    q: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    q: str = ""
+    exclude_accessories: bool = False
+
+    @field_validator("q")
+    @classmethod
+    def normalize_query(cls, value: str) -> str:
+        return value.strip()[:100]
 
 
 class StaffProductListQuery(BaseModel):
@@ -409,6 +408,7 @@ _FIELD_MESSAGES = {
     "page": "Trang phải là số nguyên",
     "min_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
     "max_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
+    "group": "Nhóm phụ kiện không tồn tại",
     "kind": "Không tìm thấy loại phân loại",
     "slug": "Không tìm thấy trang",
 }
@@ -425,8 +425,6 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
         if code.startswith("catalog_"):
             field = error.get("ctx", {}).get("field", field)
             message = error["msg"]
-        elif field == "q":
-            message = "Từ khóa tối đa 100 ký tự" if code == "string_too_long" else "Vui lòng nhập từ khóa"
         elif field == "page" and code == "greater_than_equal":
             message = "Trang phải là số nguyên dương"
         elif field == "size_key" and code in {"missing", "too_short"}:

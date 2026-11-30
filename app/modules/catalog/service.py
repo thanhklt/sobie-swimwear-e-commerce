@@ -11,6 +11,9 @@ import logging
 import re
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from typing import Literal
+from urllib.parse import urlencode
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -18,13 +21,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database.transaction import transaction
 from app.modules.catalog import models, schemas
-from app.modules.catalog.accessory_groups import AccessoryGroup
+from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, AccessoryGroup
 from app.modules.catalog.home_sample import HOME_PAGE
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import (
     AccessoryEditorial,
     CatalogGroup,
-    CatalogGroupKind,
     CatalogProductCard,
     HomePage,
     ProductDetail,
@@ -263,16 +265,25 @@ class CatalogService:
     async def get_product_key(self, db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:
         return await self._repository.find_product_key(db, product_id, include_inactive=include_inactive)
 
-    def get_home_page(self) -> HomePage:
-        return HOME_PAGE
+    # UC-09 Xem trang chủ — Tạo liên kết ô Đồ bơi (specs/use-cases/catalog/UC-09-view-home-page.md)
+    async def get_home_page(self) -> HomePage:
+        try:
+            async with self._open_session() as db:
+                genders = await self._repository.list_taxonomy(db, "genders")
+        except (SQLAlchemyError, OSError):
+            _logger.exception("Catalog gender lookup failed for home page")
+            genders = []
 
-    async def get_accessory_index(self) -> tuple[CatalogProductCard, ...]:
-        async with self._open_session() as db:
-            return _product_cards(await self._repository.list_accessory_cards(db))
-
-    async def get_accessories_by_group(self, group: AccessoryGroup) -> tuple[CatalogProductCard, ...]:
-        async with self._open_session() as db:
-            return _product_cards(await self._repository.list_accessories_by_group(db, group.name_patterns))
+        gender_keys = {row["name"]: row["key"] for row in genders}
+        categories = []
+        for tile in HOME_PAGE.categories:
+            if tile.gender_name is not None:
+                gender_key = gender_keys.get(tile.gender_name)
+                params = {"gender_key": str(gender_key)} if gender_key is not None else {}
+                params["exclude_accessories"] = "true"
+                tile = replace(tile, url=f"/api/v1/catalog/search?{urlencode(params)}")
+            categories.append(tile)
+        return replace(HOME_PAGE, categories=tuple(categories))
 
     async def get_navigation_groups(self) -> tuple[CatalogGroup, ...]:
         async with self._open_session() as db:
@@ -280,15 +291,6 @@ class CatalogService:
                 CatalogGroup(row.group_key, row.name, row.kind)
                 for row in await self._repository.list_navigation_groups(db)
             )
-
-    async def get_catalog_group(
-        self, kind: CatalogGroupKind, group_key: UUID,
-    ) -> tuple[str, tuple[CatalogProductCard, ...]] | None:
-        async with self._open_session() as db:
-            group_name = await self._repository.find_group_name(db, kind, group_key)
-            if group_name is None:
-                return None
-            return group_name, _product_cards(await self._repository.list_group_products(db, kind, group_key))
 
     # UC-12 Xem chi tiết sản phẩm — Main 2; 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
     async def get_product_detail(self, product_id: str) -> ProductDetail | None:
@@ -357,7 +359,16 @@ class CatalogService:
 
     # UC-10 Xem sản phẩm theo danh mục — Lọc, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
     async def list_category_products(self, category_key: UUID, query: schemas.ProductListQuery) -> dict:
-        return await self._list_storefront_products(query, category_key=category_key)
+        return await self._list_storefront_products(query, listing_mode="category", category_key=category_key)
+
+    # UC-10 Xem sản phẩm theo danh mục — Lọc, sắp xếp và phân trang bộ sưu tập (specs/use-cases/catalog/UC-10-browse-category.md)
+    async def list_collection_products(self, collection_key: UUID, query: schemas.CollectionProductListQuery) -> dict:
+        return await self._list_storefront_products(query, listing_mode="collection", collection_key=collection_key)
+
+    # UC-10 Xem sản phẩm theo danh mục — Lọc theo nhóm phụ kiện, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
+    async def list_accessories(self, query: schemas.AccessoryListQuery) -> dict:
+        accessory_group = ACCESSORY_GROUPS[query.group] if query.group is not None else None
+        return await self._list_storefront_products(query, listing_mode="accessories", accessory_group=accessory_group)
 
     # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc giá và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
     async def search_products(self, query: schemas.SearchQuery) -> dict:
@@ -372,10 +383,20 @@ class CatalogService:
         return {"title": title, "content": content}
 
     async def _list_storefront_products(
-        self, query: schemas.ProductListQuery, *, category_key: UUID | None = None,
+        self,
+        query: schemas.CollectionProductListQuery,
+        *,
+        listing_mode: Literal["search", "category", "collection", "accessories"] = "search",
+        category_key: UUID | None = None,
+        collection_key: UUID | None = None,
+        accessory_group: AccessoryGroup | None = None,
     ) -> dict:
-        filters = query.model_dump(exclude={"page", "min_price", "max_price"}, exclude_none=True)
+        filters = query.model_dump(exclude={"page", "min_price", "max_price", "group"}, exclude_none=True)
+        exclude_accessories = filters.pop("exclude_accessories", False)
+        if filters.get("q") == "":
+            filters.pop("q")
         category_name = None
+        group_name = None
         async with self._read_session() as db:
             taxa = await self._taxonomies(db)
             if category_key is not None:
@@ -385,11 +406,41 @@ class CatalogService:
                 if category_name is None:
                     raise schemas.CatalogError("Không tìm thấy danh mục", 404)
                 filters["category_key"] = category_key
+                group_name = category_name
             for field, kind in _STOREFRONT_FILTERS.items():
                 selected = filters.get(field)
                 if selected is not None and all(row["key"] != selected for row in taxa[kind]):
                     filters.pop(field)
-            items = await self._repository.search_products(db, filters)
+
+            product_filters = filters.copy()
+            if exclude_accessories:
+                filters["exclude_accessories"] = True
+                accessory_category_key = next(
+                    (row["key"] for row in taxa["categories"] if row["name"] == "Phụ kiện"), None,
+                )
+                if accessory_category_key is not None:
+                    product_filters["exclude_category_key"] = accessory_category_key
+            if collection_key is not None:
+                group_name = next(
+                    (row["name"] for row in taxa["collections"] if row["key"] == collection_key), None,
+                )
+                if group_name is None:
+                    raise schemas.CatalogError("Không tìm thấy bộ sưu tập", 404)
+                product_filters["collection_key"] = collection_key
+            if listing_mode == "accessories":
+                accessory_category_name = "Phụ kiện"
+                accessory_category_key = next(
+                    (row["key"] for row in taxa["categories"] if row["name"] == accessory_category_name), None,
+                )
+                if accessory_category_key is None:
+                    raise schemas.CatalogError("Không tìm thấy danh mục phụ kiện", 404)
+                product_filters["category_key"] = accessory_category_key
+                group_name = accessory_category_name
+                if accessory_group is not None:
+                    product_filters["name_patterns"] = accessory_group.name_patterns
+                    filters["group"] = accessory_group.slug
+                    group_name = accessory_group.name
+            items = await self._repository.search_products(db, product_filters)
 
         lower, upper = query.min_price, query.max_price
         domain = [item["min_price"] for item in items if item["min_price"] is not None]
@@ -402,7 +453,7 @@ class CatalogService:
                 and (upper is None or item["min_price"] <= upper)
             ]
         page, pages, window = _pagination(len(items), query.page, page_size=12)
-        return {
+        context = {
             "items": tuple(
                 CatalogProductCard(item["product_id"], item["product_name"], item["image"], item["min_price"])
                 for item in items[window]
@@ -415,12 +466,30 @@ class CatalogService:
             },
             "taxa": taxa,
             "category_name": category_name,
+            "listing_mode": listing_mode,
+            "group_name": group_name,
+            "active_collection": str(collection_key) if collection_key is not None else None,
             "total": len(items),
             "pages": pages,
             "page": page,
             "staff": False,
             "price_filter": {"min": min(domain, default=0), "max": max(domain, default=0)},
         }
+        if listing_mode == "search":
+            if filters.get("q"):
+                page_title = "Kết quả tìm kiếm"
+            elif exclude_accessories:
+                gender_name = next(
+                    (row["name"] for row in taxa["genders"] if row["key"] == filters.get("gender_key")), None,
+                )
+                page_title = f"Đồ bơi {gender_name.lower()}" if gender_name else "Đồ bơi"
+            else:
+                page_title = "Tất cả sản phẩm"
+            context["page_title"] = page_title
+        if listing_mode == "accessories":
+            context["accessory_groups"] = tuple(ACCESSORY_GROUPS.values())
+            context["active_group"] = accessory_group.slug if accessory_group is not None else None
+        return context
 
     async def list_staff_products(self, query: schemas.StaffProductListQuery) -> dict:
         filters = query.model_dump(exclude={"page"}, exclude_none=True)

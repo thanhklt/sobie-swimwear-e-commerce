@@ -1,7 +1,25 @@
+{% macro taxonomy_button(path, name, active) %}
+  <button type="submit" class="filter-category" formaction="{{ path }}"{% if active %} aria-current="page"{% endif %}>
+    <span class="filter-indicator" aria-hidden="true">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg>
+    </span>
+    <span>{{ name }}</span>
+  </button>
+{% endmacro %}
+
+{% macro filter_choice(field, value, label, active) %}
+  <label class="filter-choice">
+    <input type="radio" name="{{ field }}" value="{{ value }}"{% if active %} checked{% endif %}>
+    <span>{{ label }}</span>
+  </label>
+{% endmacro %}
+
 <aside class="filter-sidebar" aria-labelledby="filter-sidebar-title">
   <h2 id="filter-sidebar-title">Bộ lọc</h2>
   <form id="catalog-filter-form" method="get">
     {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+    {% set exclude_accessories = filters.get('exclude_accessories') %}
+    {% if exclude_accessories %}<input type="hidden" name="exclude_accessories" value="true">{% endif %}
     {% set minimum = price_filter.min %}
     {% set maximum = price_filter.max %}
     <details class="filter-group" open>
@@ -29,44 +47,62 @@
         <span>{{ '{:,d}'.format(maximum).replace(',', '.') }}</span>
       </div>
     </details>
-    <details class="filter-group" open>
-      <summary>Danh mục</summary>
-      <nav class="filter-options" aria-label="Lọc theo danh mục">
-        {% for category in taxa.categories %}
-          <button type="submit" class="filter-category"
-                  formaction="{{ request.url_for('storefront_category_products', category_key=category.key).path }}"
-                  {% if filters.get('category_key') == category.key|string %}aria-current="page"{% endif %}>
-            <span class="filter-indicator" aria-hidden="true">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 10 4 4 8-8"/></svg>
-            </span>
-            <span>{{ category.name }}</span>
-          </button>
-        {% else %}
-          <p>Chưa có danh mục.</p>
-        {% endfor %}
-      </nav>
-    </details>
-    {% for field, kind, label in [('gender_key', 'genders', 'Giới tính'), ('size_key', 'sizes', 'Size'), ('collection_key', 'collections', 'Bộ sưu tập')] %}
+    {% if listing_mode == 'accessories' %}
+      <details class="filter-group" open>
+        <summary>Nhóm phụ kiện</summary>
+        <fieldset class="filter-options">
+          <legend class="sr-only">Nhóm phụ kiện — chọn một giá trị</legend>
+          {{ filter_choice('group', '', 'Tất cả', not active_group) }}
+          {% for group in accessory_groups %}
+            {{ filter_choice('group', group.slug, group.name, active_group == group.slug) }}
+          {% endfor %}
+        </fieldset>
+      </details>
+    {% else %}
+      <details class="filter-group" open>
+        <summary>Danh mục</summary>
+        <nav class="filter-options" aria-label="Lọc theo danh mục">
+          {% for category in taxa.categories %}
+            {{ taxonomy_button(request.url_for('storefront_category_products', category_key=category.key).path,
+                               category.name, filters.get('category_key') == category.key|string) }}
+          {% else %}
+            <p>Chưa có danh mục.</p>
+          {% endfor %}
+        </nav>
+      </details>
+    {% endif %}
+    {% set radio_filters = [('gender_key', 'genders', 'Giới tính'), ('size_key', 'sizes', 'Size')] %}
+    {% if listing_mode != 'collection' %}
+      {% set radio_filters = radio_filters + [('collection_key', 'collections', 'Bộ sưu tập')] %}
+    {% endif %}
+    {% for field, kind, label in radio_filters %}
       <details class="filter-group">
         <summary>{{ label }}</summary>
         <fieldset class="filter-options">
           <legend class="sr-only">{{ label }} — chọn một giá trị</legend>
-          <label class="filter-choice">
-            <input type="radio" name="{{ field }}" value="" {% if not filters.get(field) %}checked{% endif %}>
-            <span>Tất cả</span>
-          </label>
+          {{ filter_choice(field, '', 'Tất cả', not filters.get(field)) }}
           {% for row in taxa[kind] %}
-            <label class="filter-choice">
-              <input type="radio" name="{{ field }}" value="{{ row.key }}" {% if filters.get(field) == row.key|string %}checked{% endif %}>
-              <span>{{ row.name }}</span>
-            </label>
+            {{ filter_choice(field, row.key, row.name, filters.get(field) == row.key|string) }}
           {% endfor %}
         </fieldset>
       </details>
     {% endfor %}
+    {% if listing_mode == 'collection' %}
+      <details class="filter-group" open>
+        <summary>Bộ sưu tập</summary>
+        <nav class="filter-options" aria-label="Lọc theo bộ sưu tập">
+          {% for collection in taxa.collections %}
+            {{ taxonomy_button(request.url_for('storefront_collection_products', collection_key=collection.key).path,
+                               collection.name, active_collection == collection.key|string) }}
+          {% endfor %}
+        </nav>
+      </details>
+    {% endif %}
     <div class="filter-actions">
       <button>Áp dụng bộ lọc</button>
-      <a href="{{ request.url.path }}{% if filters.q %}?{{ {'q': filters.q} | urlencode }}{% endif %}">Xóa bộ lọc</a>
+      {% set clear_params = {'q': filters.q} if filters.q else {} %}
+      {% if exclude_accessories %}{% set clear_params = dict(clear_params, exclude_accessories='true') %}{% endif %}
+      <a href="{{ request.url.path }}{% if clear_params %}?{{ clear_params | urlencode }}{% endif %}">Xóa bộ lọc</a>
     </div>
   </form>
 </aside>

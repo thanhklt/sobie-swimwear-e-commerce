@@ -13,7 +13,7 @@
 {% endblock %}
 
 {% block storefront_content %}
-{% set category_url = request.url_for('storefront_catalog_group', kind='danh-muc', group_key=product.category_key).path %}
+{% set category_url = request.url_for('storefront_category_products', category_key=product.category_key).path %}
 {% set guide = product.size_guide %}
 {% set editorial = product.accessory_editorial %}
 <div id="chi-tiet">

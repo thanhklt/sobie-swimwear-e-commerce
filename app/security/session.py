@@ -32,9 +32,17 @@ class SessionMiddleware(BaseHTTPMiddleware):
         api_prefix: str,
         origin_exempt_paths: AbstractSet[str] = frozenset(),
         public_path_prefixes: tuple[str, ...] = (),
+        portal_path_prefixes: tuple[str, ...] = (),
     ) -> None:
         super().__init__(app)
         self.portal_prefix = f"{api_prefix}/identity/portal"
+        self.catalog_portal_prefix = f"{api_prefix}/catalog/staff"
+        self.portal_prefixes = (
+            self.portal_prefix,
+            self.catalog_portal_prefix,
+            STAFF_REPORTING_PREFIX,
+            *portal_path_prefixes,
+        )
         # Chỉ dành cho request máy-máy không có Origin (ví dụ webhook SePay).
         self.origin_exempt_paths = origin_exempt_paths
         self.public_path_prefixes = public_path_prefixes
@@ -63,7 +71,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
 
         if any(
             path == prefix or path.startswith(f"{prefix}/")
-            for prefix in (self.portal_prefix, STAFF_REPORTING_PREFIX)
+            for prefix in self.portal_prefixes
         ):
             cookie_name, portal = PORTAL_SESSION_COOKIE, SessionPortal.PORTAL
         else:

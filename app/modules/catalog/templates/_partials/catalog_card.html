@@ -5,6 +5,11 @@
     {% if product.image_url %}
       <img src="{{ product.image_url }}" width="360" height="400" alt="{{ product.name }}" loading="lazy" referrerpolicy="no-referrer">
     {% endif %}
+    <button type="button" class="home-card__heart" data-wishlist-toggle
+            data-product-id="{{ product.product_id }}"
+            aria-pressed="false" aria-label="Thêm vào yêu thích">
+      {{ icon("heart") }}
+    </button>
   </div>
   <div class="home-card__body">
     <h3>{{ product.name }}</h3>

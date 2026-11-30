@@ -2,6 +2,8 @@
 
 Menu Sản phẩm và Bộ sưu tập tải lựa chọn trong lần mở đầu tiên trên mỗi trang. Catalog chỉ đưa vào menu những danh mục và bộ sưu tập có sản phẩm Đang bán.
 
+Trường `url` của nhóm `danh-muc` dẫn đến `/api/v1/catalog/categories/{category_key}/products`. Trường `url` của nhóm `bo-suu-tap` dẫn đến `/api/v1/catalog/collections/{collection_key}/products`.
+
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
@@ -19,4 +21,4 @@ sequenceDiagram
     Browser->>Browser: Hiển thị nhóm trong menu đang mở
 ```
 
-[Trang danh sách theo nhóm](get-product-group.md)
+[Trang danh mục](get-category-products.md) · [Trang bộ sưu tập](get-collection-products.md)

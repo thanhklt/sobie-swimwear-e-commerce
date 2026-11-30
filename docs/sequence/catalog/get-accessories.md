@@ -1,8 +1,8 @@
-# GET /phu-kien
+# GET /api/v1/catalog/accessories
 
-Mục Phụ kiện hiển thị danh sách tất cả phụ kiện Đang bán theo mã sản phẩm, kèm ảnh đầu tiên và giá thấp nhất của các biến thể đang bán. Bộ chọn trên trang chi tiết cho phép chuyển giữa các phụ kiện đang bán.
+Trang hiển thị sản phẩm Đang bán thuộc danh mục “Phụ kiện” trong khung danh sách dùng chung. Tham số `group` tùy chọn nhận slug từ `ACCESSORY_GROUPS`. Khi có nhóm, tiêu đề là tên nhóm và danh sách chỉ chứa sản phẩm có tên khớp ít nhất một mẫu của nhóm.
 
-Menu Phụ kiện gửi tham số `nhom` để mở một nhóm trên cùng endpoint. Catalog lấy sản phẩm Đang bán theo mẫu tên của nhóm, kèm ảnh đầu tiên và giá thấp nhất của các biến thể hợp lệ.
+Các tham số lọc, sắp xếp và phân trang gồm `gender_key`, `size_key`, `collection_key`, `sort`, `page`, `min_price` và `max_price`. Phản hồi HTML có `Cache-Control: private, no-cache`.
 
 ```mermaid
 sequenceDiagram
@@ -11,20 +11,27 @@ sequenceDiagram
     participant Service as Catalog service
     participant Repo as Catalog repository
     participant DB as PostgreSQL
-    Browser->>Route: GET /phu-kien hoặc GET /phu-kien?nhom=...
-    alt Có nhóm hợp lệ
-        Route->>Service: get_accessories_by_group(group)
-        Service->>Repo: list_accessories_by_group(name_patterns)
-        Repo->>DB: Lọc phụ kiện ACTIVE, đọc ảnh đại diện và giá
-        Route-->>Browser: 200 HTML danh sách phụ kiện theo nhóm
-    else Có tham số nhóm nhưng mã không hợp lệ
-        Route-->>Browser: 404 HTML
-    else Mở mục Phụ kiện chung
-        Route->>Service: get_accessory_index()
-        Service->>Repo: list_accessory_cards()
-        Repo->>DB: Đọc phụ kiện ACTIVE, ảnh đại diện và giá theo mã sản phẩm
-        Route-->>Browser: 200 HTML product_group.html, có trạng thái rỗng khi danh sách trống
+    Browser->>Route: GET /api/v1/catalog/accessories
+    break Tham số truy vấn không hợp lệ
+        Route-->>Browser: HTML 400
     end
+    Route->>Service: list_accessories(AccessoryListQuery)
+    Service->>Repo: list_taxonomy cho bốn loại phân loại
+    Repo->>DB: SELECT danh mục, bộ sưu tập, giới tính và size
+    DB-->>Repo: Phân loại
+    Repo-->>Service: Danh sách lựa chọn
+    break Không tìm thấy danh mục Phụ kiện
+        Service-->>Route: CatalogError 404
+        Route-->>Browser: HTML 404
+    end
+    Service->>Repo: search_products với khóa danh mục và bộ lọc hợp lệ
+    Repo->>DB: SELECT sản phẩm ACTIVE trong danh mục, ảnh đầu tiên và min/max giá
+    Note over Repo,DB: Nếu chọn nhóm, yêu cầu tên khớp ít nhất một mẫu ILIKE của nhóm
+    DB-->>Repo: Sản phẩm và giá biến thể ACTIVE
+    Repo-->>Service: Sản phẩm đã sắp xếp
+    Service->>Service: Lọc theo giá trên thẻ, đếm và phân trang 12 sản phẩm
+    Service-->>Route: Kết quả, bộ lọc, nhóm phụ kiện và miền thanh giá
+    Route-->>Browser: HTML 200, accessories.html
 ```
 
 [Chi tiết sản phẩm](get-product-detail.md)

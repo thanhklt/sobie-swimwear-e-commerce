@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Bạn cần đăng nhập · Sobie{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">{% endblock %}
+{% block content %}
+<div class="portal-workspace" hx-history="false">
+  <h1>Bạn cần đăng nhập</h1>
+  <p>Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng nhập.</p>
+  <a class="button" href="{{ login }}">Đăng nhập portal</a>
+</div>
+{% endblock %}

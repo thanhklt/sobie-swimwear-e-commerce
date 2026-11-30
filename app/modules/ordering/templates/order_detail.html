@@ -1,0 +1,224 @@
+{% extends "storefront.html" %}
+{% from "_storefront/icons.html" import icon %}
+{% from "_storefront/order_icons.html" import order_icon %}
+
+{% block title %}Chi tiết đơn hàng · Sobie{% endblock %}
+
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+{% endblock %}
+
+{% macro badge_class(status) -%}
+{%- if status == 'PENDING' -%}pending
+{%- elif status in ['CONFIRMED', 'AWAITING_PICKUP'] -%}processing
+{%- elif status == 'SHIPPING' -%}shipping
+{%- elif status == 'DELIVERED' -%}delivered
+{%- elif status == 'CANCELLED' -%}cancelled
+{%- else -%}failed
+{%- endif -%}
+{%- endmacro %}
+
+{% macro timeline_icon(step) -%}
+{%- if step.done -%}{{ order_icon('check') }}
+{%- elif step.current and step.code == 'SHIPPING' -%}{{ order_icon('truck') }}
+{%- elif step.current and step.code == 'DELIVERED' -%}{{ order_icon('check') }}
+{%- elif step.code == 'PENDING' -%}{{ order_icon('box') }}
+{%- elif step.code == 'CONFIRMED' -%}{{ order_icon('check') }}
+{%- elif step.code == 'SHIPPING' -%}{{ order_icon('truck') }}
+{%- else -%}{{ order_icon('box') }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro menu_link(icon_name, label, href, current=false) %}
+  <a class="profile-menu-link" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
+    {{ icon(icon_name) }} <span>{{ label }}</span> {{ icon("chevron") }}
+  </a>
+{% endmacro %}
+
+{% block storefront_content %}
+<section class="profile-page order-page">
+  <div class="store-wrap">
+    <nav class="profile-breadcrumb" aria-label="Đường dẫn">
+      <ol>
+        <li><a href="{{ request.url_for('root').path }}">Trang chủ</a></li>
+        <li>{{ icon("chevron") }} <a href="{{ orders_url }}">Đơn hàng của tôi</a></li>
+        <li>{{ icon("chevron") }} <span aria-current="page">Chi tiết đơn hàng</span></li>
+      </ol>
+    </nav>
+
+    <div class="profile-layout">
+      <aside class="profile-sidebar" aria-label="Tài khoản">
+        <nav class="profile-menu" aria-label="Menu tài khoản">
+          {{ menu_link("user", "Hồ sơ tài khoản", profile_url) }}
+          {{ menu_link("box", "Đơn hàng của tôi", orders_url, true) }}
+          {{ menu_link("heart", "Sản phẩm yêu thích", "#") }}
+        </nav>
+      </aside>
+
+      <div class="profile-content orders-page" style="padding:0;max-width:none">
+        <div class="order-detail-head">
+          <div>
+            <h1 class="order-detail-head__title">Chi tiết đơn hàng</h1>
+            <p class="order-detail-head__meta muted">
+              Mã đơn hàng:
+              <strong id="order-code">#{{ order.order_code }}</strong>
+              <button type="button" class="order-copy" data-copy="#{{ order.order_code }}" aria-label="Sao chép mã đơn">
+                {{ order_icon('copy') }}
+              </button>
+              · {{ order.created_label }}
+            </p>
+          </div>
+          <span class="order-badge order-badge--{{ badge_class(order.order_status) }}">
+            {% if order.order_status == 'CANCELLED' %}
+            <span class="order-badge__icon">{{ order_icon('x') }}</span>
+            {% elif order.order_status == 'SHIPPING' %}
+            <span class="order-badge__icon">{{ order_icon('truck') }}</span>
+            {% elif order.order_status == 'DELIVERED' %}
+            <span class="order-badge__icon">{{ order_icon('check') }}</span>
+            {% elif order.order_status == 'PENDING' %}
+            <span class="order-badge__icon">{{ order_icon('clock') }}</span>
+            {% else %}
+            <span class="order-badge__icon">{{ order_icon('cog') }}</span>
+            {% endif %}
+            {{ order.status_label }}
+          </span>
+        </div>
+
+        {% if not order.cancelled %}
+        <section class="order-timeline-wrap" aria-label="Tiến trình đơn hàng">
+          <h2 class="order-timeline-wrap__title">Tiến trình đơn hàng</h2>
+          <ol class="order-timeline">
+            {% for step in order.timeline %}
+            <li class="{% if step.done %}is-done{% elif step.current %}is-current{% endif %}">
+              <span class="order-timeline__dot" aria-hidden="true">{{ timeline_icon(step) }}</span>
+              <span class="order-timeline__label">{{ step.label }}</span>
+              {% if step.time_label %}<span class="order-timeline__time">{{ step.time_label }}</span>{% endif %}
+            </li>
+            {% endfor %}
+          </ol>
+        </section>
+        {% else %}
+        <section class="order-timeline-wrap" aria-label="Đơn đã hủy">
+          <p class="muted" style="margin:0">Đơn hàng đã hủy.</p>
+        </section>
+        {% endif %}
+
+        {% if order.show_qr %}
+        <section class="co-card order-qr">
+          <h2 class="co-card__title">
+            <span class="co-card__ico" aria-hidden="true">{{ order_icon('card') }}</span>
+            Thanh toán QR
+          </h2>
+          <div class="order-qr__grid">
+            <div class="order-qr__info">
+              <p><strong>Số tiền:</strong> {{ order.total_label }}</p>
+              <p><strong>Nội dung CK:</strong> <code>{{ order.transfer_content }}</code></p>
+              {% if order.bank_account_no %}
+              <p><strong>Số tài khoản:</strong> {{ order.bank_account_no }}</p>
+              {% endif %}
+              {% if order.bank_account_name %}
+              <p><strong>Chủ tài khoản:</strong> {{ order.bank_account_name }}</p>
+              {% endif %}
+              <p class="muted">Hạn thanh toán: {{ order.payment_deadline }}</p>
+            </div>
+            {% if order.vietqr_image_url %}
+            <figure class="order-qr__figure">
+              <img src="{{ order.vietqr_image_url }}" alt="Mã VietQR thanh toán đơn {{ order.order_code }}" width="280" height="280" loading="lazy">
+            </figure>
+            {% endif %}
+          </div>
+        </section>
+        {% endif %}
+
+        <section class="co-card">
+          <h2 class="co-card__title">Sản phẩm trong đơn</h2>
+          <div class="order-lines">
+            {% for line in order.lines %}
+            <article class="order-line">
+              {% if line.image_url %}
+              <img src="{{ line.image_url }}" alt="" loading="lazy">
+              {% else %}
+              <div class="order-line__ph" aria-hidden="true"></div>
+              {% endif %}
+              <div>
+                <p class="order-line__name">{{ line.name }}</p>
+                <p class="muted">
+                  Size {{ "Một cỡ (OSFA)" if line.size == "OSFA" else line.size }}
+                  · x{{ line.quantity }}
+                  · {% if line.original_unit_price != line.unit_price %}
+                      <s>{{ line.original_unit_price | vnd }}</s>
+                    {% endif %}
+                  {{ line.unit_price | vnd }}/sp
+                </p>
+              </div>
+              <div class="order-line__price">{{ line.line_total | vnd }}</div>
+            </article>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="co-card">
+          <h2 class="co-card__title">Tổng quan đơn hàng</h2>
+          <ul class="co-totals">
+            <li>
+              <span class="muted">Tạm tính</span>
+              <span>{{ "{:,.0f}".format(order.subtotal).replace(",", ".") }}₫</span>
+            </li>
+            <li>
+              <span class="muted">Phí vận chuyển</span>
+              <span>{{ "{:,.0f}".format(order.shipping_fee).replace(",", ".") }}₫</span>
+            </li>
+            {% if order.discount_amount > 0 %}
+            <li class="co-totals__discount">
+              <span class="muted">Giảm giá</span>
+              <span>-{{ "{:,.0f}".format(order.discount_amount).replace(",", ".") }}₫</span>
+            </li>
+            {% endif %}
+            <li class="co-totals__grand">
+              <span>Tổng thanh toán</span>
+              <span>{{ order.total_label }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <div class="order-info-grid">
+          <section class="co-card">
+            <h2 class="co-card__title">
+              <span class="co-card__ico" aria-hidden="true">{{ order_icon('pin') }}</span>
+              Thông tin nhận hàng
+            </h2>
+            <p><strong>{{ order.order_customer_name }}</strong></p>
+            <p class="muted">{{ order.order_customer_phone_number }}</p>
+            <p class="muted">{{ order.address }}</p>
+          </section>
+          <section class="co-card">
+            <h2 class="co-card__title">
+              <span class="co-card__ico" aria-hidden="true">{{ order_icon('card') }}</span>
+              Phương thức thanh toán
+            </h2>
+            <p><strong>{{ order.payment_label }}</strong></p>
+            <p class="muted">{{ order.payment_note }}</p>
+            <p class="muted" style="margin-top:.65rem">{{ order.payment_status_label }}</p>
+          </section>
+        </div>
+
+        <div class="order-actions">
+          <a class="order-card__btn" href="{{ orders_url }}">‹ Quay lại danh sách đơn hàng</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+(() => {
+  const btn = document.querySelector("[data-copy]");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    const text = btn.getAttribute("data-copy") || "";
+    try { await navigator.clipboard.writeText(text); } catch {}
+  });
+})();
+</script>
+{% endblock %}

@@ -177,6 +177,7 @@ async function addToCart() {
       if (variant.inCart !== undefined) variant.inCart = result.quantity;
       setCartCount(result.cart_count);
       message = "Đã thêm vào giỏ hàng";
+      window.dispatchEvent(new Event("sobie:open-cart"));
     } else if (product.isCustomer) {
       message = "Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang.";
     } else {
@@ -184,6 +185,7 @@ async function addToCart() {
       if (variant.inCart !== undefined) {
         variant.inCart = guestQuantity(readGuestCart(), variant.key);
       }
+      window.dispatchEvent(new Event("sobie:open-cart"));
     }
   } catch {
     message = "Không thể cập nhật giỏ hàng. Vui lòng thử lại.";
@@ -221,6 +223,9 @@ wishlistButton.addEventListener("click", async () => {
     }
     wishlistButton.setAttribute("aria-pressed", String(result.liked));
     wishlistButton.setAttribute("aria-label", result.liked ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích");
+    if (window.SobieWishlist && typeof result.wishlist_count === "number") {
+      window.SobieWishlist.setCount(result.wishlist_count);
+    }
   } catch {
     status.textContent = "Không thể cập nhật yêu thích. Vui lòng thử lại.";
   } finally {

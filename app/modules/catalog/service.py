@@ -1,83 +1,53 @@
 """Tầng Service của module catalog: nghiệp vụ và điều phối transaction.
 
-<<<<<<< HEAD
-Service công khai cho module khác:
-- Lấy thông tin biến thể và giá bán hiện tại (cho shopping, ordering, reporting).
-- Lấy ảnh đại diện của sản phẩm (cho reporting).
-=======
 Facade cung cấp cho module khác:
-- Lấy thông tin biến thể và khả năng bán cho shopping.
->>>>>>> 3bd3ecb0a42cdb2b5a9d0e24f1bec09aa393b8e3
+- Lấy thông tin biến thể và khả năng bán cho shopping, ordering, reporting.
+- Lấy ảnh đại diện của sản phẩm cho reporting.
 - Kiểm tra sản phẩm / biến thể đang bán.
-
-Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service của module đó.
 """
 
-<<<<<<< HEAD
-from collections.abc import Awaitable
-from typing import Protocol
-=======
+import logging
 import re
-from collections.abc import Callable, Iterable
->>>>>>> 3bd3ecb0a42cdb2b5a9d0e24f1bec09aa393b8e3
+from collections.abc import AsyncIterator, Callable, Iterable
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from typing import Literal
+from urllib.parse import urlencode
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-<<<<<<< HEAD
-from app.modules.catalog import repository
-from app.modules.catalog.home_sample import HOME_PAGE
-from app.modules.catalog.schemas import HomePage, VariantSummary
-
-
-class CatalogVersionCache(Protocol):
-    def incr(self, key: str) -> Awaitable[int]: ...
-
-
-# UC-34 — Khóa sản phẩm cha trước rồi khóa biến thể trong transaction xác nhận phiếu.
-async def lock_products_and_variants(db: AsyncSession, variant_keys: set[UUID]) -> None:
-    if await repository.lock_products_and_variants(db, variant_keys) != variant_keys:
-        raise ValueError("Có biến thể trong phiếu nhập không còn tồn tại.")
-
-
-async def bump_catalog_version(cache: CatalogVersionCache) -> None:
-    await cache.incr("catalog_version")
-
-
-# UC-18–UC-20 — Tra thông tin biến thể và giá bán hiện tại cho giỏ hàng và đặt hàng.
-# UC-37 Xem dashboard — AC-3, AC-4 và AC-6 (specs/use-cases/reporting/UC-37-view-dashboard.md)
-async def get_variants(
-    db: AsyncSession, variant_keys: set[UUID]
-) -> dict[UUID, VariantSummary]:
-    """Tra cứu theo ID, bao gồm biến thể đã ngừng bán."""
-    if not variant_keys:
-        return {}
-    return await repository.get_variants(db, variant_keys)
-
-
-# UC-37 AC-3 và AC-4 — Tra ảnh đại diện cho sản phẩm bán chạy và các SKU tồn thấp.
-async def get_product_thumbnails(
-    db: AsyncSession, product_codes: set[str]
-) -> dict[str, str]:
-    if not product_codes:
-        return {}
-    return await repository.get_product_thumbnails(db, product_codes)
-=======
-from app.modules.catalog.accessory_groups import AccessoryGroup
+from app.database.transaction import transaction
+from app.modules.catalog import models, repository, schemas
+from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, AccessoryGroup
 from app.modules.catalog.home_sample import HOME_PAGE
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import (
     AccessoryEditorial,
     CatalogGroup,
-    CatalogGroupKind,
     CatalogProductCard,
+    CatalogVersionCache,
     HomePage,
     ProductDetail,
     ProductLink,
     ProductVariant,
     SizeGuide,
+    VariantSummary,
 )
 from app.modules.inventory.service import get_stock
+
+_UNAVAILABLE = "Chưa hỗ trợ trong phạm vi demo: cần service inventory/ordering/promotion để kiểm tra ràng buộc."
+NOTICE = "Demo catalog: chưa tích hợp tồn kho, khuyến mãi, bán chạy, giỏ hàng và yêu thích."
+_logger = logging.getLogger(__name__)
+
+_TAXONOMY_TABLES = {
+    "categories": "category",
+    "collections": "collection",
+    "genders": "gender",
+    "sizes": "size",
+}
+_STOREFRONT_FILTERS = {"gender_key": "genders", "size_key": "sizes", "collection_key": "collections"}
 
 _APPAREL_FEATURES = (
     (("tay dài",), "Tay dài"),
@@ -88,7 +58,6 @@ _APPAREL_FEATURES = (
     (("liền thân", "monokini"), "Kiểu liền thân"),
     (("2 mảnh", "hai mảnh"), "Kiểu hai mảnh"),
 )
->>>>>>> 3bd3ecb0a42cdb2b5a9d0e24f1bec09aa393b8e3
 
 
 # Dữ liệu bảng size và nội dung phụ kiện dùng khi render trang, kể cả khi tắt JavaScript.
@@ -289,19 +258,54 @@ class CatalogService:
     async def get_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         return await self._repository.find_cart_variants(db, variant_keys)
 
+    async def get_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        return await self._repository.find_products_by_keys(db, product_keys)
+
     async def get_product_key(self, db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:
         return await self._repository.find_product_key(db, product_id, include_inactive=include_inactive)
 
-    def get_home_page(self) -> HomePage:
-        return HOME_PAGE
+    # UC-34 — Khóa sản phẩm cha trước rồi khóa biến thể trong transaction xác nhận phiếu.
+    async def lock_products_and_variants(self, db: AsyncSession, variant_keys: set[UUID]) -> None:
+        if await self._repository.lock_products_and_variants(db, variant_keys) != variant_keys:
+            raise ValueError("Có biến thể trong phiếu nhập không còn tồn tại.")
 
-    async def get_accessory_index(self) -> tuple[CatalogProductCard, ...]:
-        async with self._open_session() as db:
-            return _product_cards(await self._repository.list_accessory_cards(db))
+    # UC-18–UC-20 — Tra thông tin biến thể và giá bán hiện tại cho giỏ hàng và đặt hàng.
+    # UC-37 Xem dashboard — AC-3, AC-4 và AC-6 (specs/use-cases/reporting/UC-37-view-dashboard.md)
+    async def get_variants(
+        self, db: AsyncSession, variant_keys: set[UUID]
+    ) -> dict[UUID, VariantSummary]:
+        """Tra cứu theo ID, bao gồm biến thể đã ngừng bán."""
+        if not variant_keys:
+            return {}
+        return await self._repository.get_variants(db, variant_keys)
 
-    async def get_accessories_by_group(self, group: AccessoryGroup) -> tuple[CatalogProductCard, ...]:
-        async with self._open_session() as db:
-            return _product_cards(await self._repository.list_accessories_by_group(db, group.name_patterns))
+    # UC-37 AC-3 và AC-4 — Tra ảnh đại diện cho sản phẩm bán chạy và các SKU tồn thấp.
+    async def get_product_thumbnails(
+        self, db: AsyncSession, product_codes: set[str]
+    ) -> dict[str, str]:
+        if not product_codes:
+            return {}
+        return await self._repository.get_product_thumbnails(db, product_codes)
+
+    # UC-09 Xem trang chủ — Tạo liên kết ô Đồ bơi (specs/use-cases/catalog/UC-09-view-home-page.md)
+    async def get_home_page(self) -> HomePage:
+        try:
+            async with self._open_session() as db:
+                genders = await self._repository.list_taxonomy(db, "genders")
+        except (SQLAlchemyError, OSError):
+            _logger.exception("Catalog gender lookup failed for home page")
+            genders = []
+
+        gender_keys = {row["name"]: row["key"] for row in genders}
+        categories = []
+        for tile in HOME_PAGE.categories:
+            if tile.gender_name is not None:
+                gender_key = gender_keys.get(tile.gender_name)
+                params = {"gender_key": str(gender_key)} if gender_key is not None else {}
+                params["exclude_accessories"] = "true"
+                tile = replace(tile, url=f"/api/v1/catalog/search?{urlencode(params)}")
+            categories.append(tile)
+        return replace(HOME_PAGE, categories=tuple(categories))
 
     async def get_navigation_groups(self) -> tuple[CatalogGroup, ...]:
         async with self._open_session() as db:
@@ -309,15 +313,6 @@ class CatalogService:
                 CatalogGroup(row.group_key, row.name, row.kind)
                 for row in await self._repository.list_navigation_groups(db)
             )
-
-    async def get_catalog_group(
-        self, kind: CatalogGroupKind, group_key: UUID,
-    ) -> tuple[str, tuple[CatalogProductCard, ...]] | None:
-        async with self._open_session() as db:
-            group_name = await self._repository.find_group_name(db, kind, group_key)
-            if group_name is None:
-                return None
-            return group_name, _product_cards(await self._repository.list_group_products(db, kind, group_key))
 
     # UC-12 Xem chi tiết sản phẩm — Main 2; 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
     async def get_product_detail(self, product_id: str) -> ProductDetail | None:
@@ -384,6 +379,387 @@ class CatalogService:
                 accessory_editorial=accessory_editorial,
             )
 
+    # UC-10 Xem sản phẩm theo danh mục — Lọc, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
+    async def list_category_products(self, category_key: UUID, query: schemas.ProductListQuery) -> dict:
+        return await self._list_storefront_products(query, listing_mode="category", category_key=category_key)
+
+    # UC-10 Xem sản phẩm theo danh mục — Lọc, sắp xếp và phân trang bộ sưu tập (specs/use-cases/catalog/UC-10-browse-category.md)
+    async def list_collection_products(self, collection_key: UUID, query: schemas.CollectionProductListQuery) -> dict:
+        return await self._list_storefront_products(query, listing_mode="collection", collection_key=collection_key)
+
+    # UC-10 Xem sản phẩm theo danh mục — Lọc theo nhóm phụ kiện, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
+    async def list_accessories(self, query: schemas.AccessoryListQuery) -> dict:
+        accessory_group = ACCESSORY_GROUPS[query.group] if query.group is not None else None
+        return await self._list_storefront_products(query, listing_mode="accessories", accessory_group=accessory_group)
+
+    # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc giá và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
+    async def search_products(self, query: schemas.SearchQuery) -> dict:
+        return await self._list_storefront_products(query)
+
+    # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 3, 6 (specs/use-cases/catalog/UC-13-view-info-pages.md)
+    async def get_info_page(self, slug: schemas.InfoPageSlug) -> dict[str, str]:
+        titles = {"about": "Giới thiệu", "policy": "Chính sách", "faq": "Câu hỏi thường gặp"}
+        return {"title": titles[slug], "template": f"catalog/info/{slug}.html"}
+
+    async def _list_storefront_products(
+        self,
+        query: schemas.CollectionProductListQuery,
+        *,
+        listing_mode: Literal["search", "category", "collection", "accessories"] = "search",
+        category_key: UUID | None = None,
+        collection_key: UUID | None = None,
+        accessory_group: AccessoryGroup | None = None,
+    ) -> dict:
+        filters = query.model_dump(exclude={"page", "min_price", "max_price", "group"}, exclude_none=True)
+        exclude_accessories = filters.pop("exclude_accessories", False)
+        if filters.get("q") == "":
+            filters.pop("q")
+        category_name = None
+        group_name = None
+        async with self._read_session() as db:
+            taxa = await self._taxonomies(db)
+            if category_key is not None:
+                category_name = next(
+                    (row["name"] for row in taxa["categories"] if row["key"] == category_key), None,
+                )
+                if category_name is None:
+                    raise schemas.CatalogError("Không tìm thấy danh mục", 404)
+                filters["category_key"] = category_key
+                group_name = category_name
+            for field, kind in _STOREFRONT_FILTERS.items():
+                selected = filters.get(field)
+                if selected is not None and all(row["key"] != selected for row in taxa[kind]):
+                    filters.pop(field)
+
+            product_filters = filters.copy()
+            if exclude_accessories:
+                filters["exclude_accessories"] = True
+                accessory_category_key = next(
+                    (row["key"] for row in taxa["categories"] if row["name"] == "Phụ kiện"), None,
+                )
+                if accessory_category_key is not None:
+                    product_filters["exclude_category_key"] = accessory_category_key
+            if collection_key is not None:
+                group_name = next(
+                    (row["name"] for row in taxa["collections"] if row["key"] == collection_key), None,
+                )
+                if group_name is None:
+                    raise schemas.CatalogError("Không tìm thấy bộ sưu tập", 404)
+                product_filters["collection_key"] = collection_key
+            if listing_mode == "accessories":
+                accessory_category_name = "Phụ kiện"
+                accessory_category_key = next(
+                    (row["key"] for row in taxa["categories"] if row["name"] == accessory_category_name), None,
+                )
+                if accessory_category_key is None:
+                    raise schemas.CatalogError("Không tìm thấy danh mục phụ kiện", 404)
+                product_filters["category_key"] = accessory_category_key
+                group_name = accessory_category_name
+                if accessory_group is not None:
+                    product_filters["name_patterns"] = accessory_group.name_patterns
+                    filters["group"] = accessory_group.slug
+                    group_name = accessory_group.name
+            items = await self._repository.search_products(db, product_filters)
+
+        lower, upper = query.min_price, query.max_price
+        domain = [item["min_price"] for item in items if item["min_price"] is not None]
+        domain.extend(bound for bound in (lower, upper) if bound is not None)
+        if lower is not None or upper is not None:
+            items = [
+                item for item in items
+                if item["min_price"] is not None
+                and (lower is None or item["min_price"] >= lower)
+                and (upper is None or item["min_price"] <= upper)
+            ]
+        page, pages, window = _pagination(len(items), query.page, page_size=12)
+        context = {
+            "items": tuple(
+                CatalogProductCard(item["product_id"], item["product_name"], item["image"], item["min_price"])
+                for item in items[window]
+            ),
+            "filters": {
+                **{field: str(value) if isinstance(value, UUID) else value for field, value in filters.items()},
+                "q": filters.get("q", ""),
+                "min_price": lower if lower is not None else "",
+                "max_price": upper if upper is not None else "",
+            },
+            "taxa": taxa,
+            "category_name": category_name,
+            "listing_mode": listing_mode,
+            "group_name": group_name,
+            "active_collection": str(collection_key) if collection_key is not None else None,
+            "total": len(items),
+            "pages": pages,
+            "page": page,
+            "staff": False,
+            "price_filter": {"min": min(domain, default=0), "max": max(domain, default=0)},
+        }
+        if listing_mode == "search":
+            if filters.get("q"):
+                page_title = "Kết quả tìm kiếm"
+            elif exclude_accessories:
+                gender_name = next(
+                    (row["name"] for row in taxa["genders"] if row["key"] == filters.get("gender_key")), None,
+                )
+                page_title = f"Đồ bơi {gender_name.lower()}" if gender_name else "Đồ bơi"
+            else:
+                page_title = "Tất cả sản phẩm"
+            context["page_title"] = page_title
+        if listing_mode == "accessories":
+            context["accessory_groups"] = tuple(ACCESSORY_GROUPS.values())
+            context["active_group"] = accessory_group.slug if accessory_group is not None else None
+        return context
+
+    async def list_staff_products(self, query: schemas.StaffProductListQuery) -> dict:
+        filters = query.model_dump(exclude={"page"}, exclude_none=True)
+        async with self._read_session() as db:
+            items = await self._repository.search_products(db, filters, staff=True)
+        page, pages, window = _pagination(len(items), query.page, page_size=20)
+        return {
+            "items": items[window],
+            "filters": filters,
+            "total": len(items),
+            "pages": pages,
+            "page": page,
+            "staff": True,
+        }
+
+    async def _taxonomies(self, db: AsyncSession) -> dict:
+        return {kind: await self._repository.list_taxonomy(db, kind) for kind in _TAXONOMY_TABLES}
+
+    async def get_taxonomy_page(self, kind: schemas.TaxonomyKind) -> dict:
+        async with self._read_session() as db:
+            return {"kind": kind, "items": await self._repository.list_taxonomy(db, kind)}
+
+    @asynccontextmanager
+    async def _read_session(self) -> AsyncIterator[AsyncSession]:
+        try:
+            async with self._open_session() as db:
+                yield db
+        except SQLAlchemyError:
+            _logger.exception("Catalog database read failed")
+            raise schemas.CatalogError("Không tải được sản phẩm, vui lòng thử lại", 503) from None
+
+    @asynccontextmanager
+    async def _write_transaction(self) -> AsyncIterator[AsyncSession]:
+        try:
+            async with self._open_session() as db:
+                async with transaction(db):
+                    yield db
+        except IntegrityError:
+            raise schemas.CatalogError(
+                "Dữ liệu trùng hoặc đang được sử dụng; không có thay đổi nào được lưu.", 409,
+            ) from None
+        except SQLAlchemyError:
+            _logger.exception("Catalog database write failed")
+            raise schemas.CatalogError("Không thể lưu dữ liệu, vui lòng thử lại.", 503) from None
+
+    async def _require_taxonomy_item(
+        self, db: AsyncSession, kind: schemas.TaxonomyKind, item_key: UUID,
+    ) -> None:
+        if await self._repository.find_taxonomy_item(db, kind, item_key, lock=True) is None:
+            raise schemas.CatalogError("Không tìm thấy mục", 404)
+
+    async def _require_unique_taxonomy_name(
+        self, db: AsyncSession, kind: schemas.TaxonomyKind, name: str, *, exclude_key: UUID | None = None,
+    ) -> None:
+        if await self._repository.find_taxonomy_by_name(db, kind, name, exclude_key=exclude_key) is not None:
+            raise schemas.CatalogError("Tên đã tồn tại", 409)
+
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Thêm phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    async def create_taxonomy(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm) -> None:
+        _validate_taxonomy_name(kind, body.name)
+        async with self._write_transaction() as db:
+            await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
+            await self._require_unique_taxonomy_name(db, kind, body.name)
+            await self._repository.insert_taxonomy(db, kind, body.name)
+
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa tên phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    async def rename_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.TaxonomyNameForm) -> None:
+        _validate_taxonomy_name(kind, body.name)
+        async with self._write_transaction() as db:
+            await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
+            await self._require_taxonomy_item(db, kind, item_key)
+            used = await self._repository.list_taxonomy_usage(db, kind, item_key)
+            for product_key in sorted(set(used)):
+                await self._require_product(db, product_key, lock=True)
+                await self._require_editable(db, product_key)
+            await self._require_unique_taxonomy_name(db, kind, body.name, exclude_key=item_key)
+            await self._repository.update_taxonomy(db, kind, item_key, body.name)
+
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Xóa phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    async def delete_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.ConfirmForm) -> None:
+        async with self._write_transaction() as db:
+            await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
+            await self._require_taxonomy_item(db, kind, item_key)
+            used = await self._repository.list_taxonomy_usage(db, kind, item_key)
+            if used:
+                raise schemas.CatalogError(f"Đang có {len(used)} liên kết sử dụng, không thể xóa", 409)
+            await self._repository.delete_taxonomy(db, kind, item_key)
+
+    async def _require_product(
+        self, db: AsyncSession, product_key: UUID, *, lock: bool = False,
+    ) -> models.Product:
+        product = await self._repository.find_product_by_key(db, product_key, lock=lock)
+        if product is None:
+            raise schemas.CatalogError("Không tìm thấy sản phẩm", 404)
+        return product
+
+    async def _require_editable(self, db: AsyncSession, product_key: UUID) -> None:
+        # Chưa có service inventory để xác nhận biến thể có phiếu nhập CONFIRMED.
+        if await self._repository.list_variants_by_product_key(db, product_key):
+            raise schemas.CatalogError(_UNAVAILABLE, 503)
+
+    async def get_new_product_page(self) -> dict:
+        async with self._read_session() as db:
+            return {"taxa": await self._taxonomies(db), "product": None, "collection_keys": [], "locked": False}
+
+    async def get_product_editor(self, product_key: UUID) -> dict:
+        async with self._read_session() as db:
+            product = await self._require_product(db, product_key)
+            variants = await self._repository.list_variants_by_product_key(db, product_key)
+            collection_keys = await self._repository.list_product_collection_keys(db, product_key)
+            return {
+                "product": product,
+                "variants": variants,
+                "gallery": await self._repository.list_gallery(db, product_key),
+                "taxa": await self._taxonomies(db),
+                "collection_keys": [str(key) for key in collection_keys],
+                "locked": bool(variants),
+            }
+
+    async def _lock_product_references(self, db: AsyncSession, body: schemas.ProductBase) -> None:
+        locked = await self._repository.lock_references(db, body.category_key, body.gender_key, body.collection_key)
+        if not locked:
+            raise schemas.CatalogError("Phân loại không còn tồn tại, vui lòng tải lại form", 409)
+
+    async def _lock_unique_product_name(
+        self, db: AsyncSession, name: str, *, exclude_key: UUID | None = None,
+    ) -> None:
+        await self._repository.lock_scope(db, "catalog.name.product")
+        if await self._repository.find_product_by_name(db, name, exclude_key=exclude_key) is not None:
+            raise schemas.CatalogError("Tên sản phẩm đã tồn tại", 409)
+
+    # UC-14 Quản lý sản phẩm — Tạo sản phẩm và ảnh ban đầu (specs/use-cases/catalog/UC-14-manage-products.md)
+    async def create_product(self, body: schemas.ProductCreate) -> UUID:
+        async with self._write_transaction() as db:
+            await self._lock_product_references(db, body)
+            await self._lock_unique_product_name(db, body.name)
+            code = await self._repository.next_product_code(db)
+            if code > 9999:
+                raise schemas.CatalogError("Đã hết dải mã sản phẩm", 409)
+            product_key = await self._repository.insert_product(
+                db,
+                models.Product(
+                    product_id=f"SP-{code:04d}",
+                    product_name=body.name,
+                    product_description=body.description,
+                    product_category_key=body.category_key,
+                    product_gender_key=body.gender_key,
+                ),
+            )
+            await self._repository.replace_collections(db, product_key, body.collection_key)
+            if body.image_url:
+                await self._repository.replace_gallery(
+                    db, product_key, [(None, order, url) for order, url in enumerate(body.image_url, 1)],
+                )
+            return product_key
+
+    # UC-14 Quản lý sản phẩm — Sửa thông tin và bộ sưu tập (specs/use-cases/catalog/UC-14-manage-products.md)
+    async def update_product(self, product_key: UUID, body: schemas.ProductUpdate) -> UUID:
+        async with self._write_transaction() as db:
+            await self._lock_product_references(db, body)
+            product = await self._require_product(db, product_key, lock=True)
+            current_collections = await self._repository.list_product_collection_keys(db, product_key)
+            changed = (
+                body.name != product.product_name
+                or body.category_key != product.product_category_key
+                or body.gender_key != product.product_gender_key
+                or set(body.collection_key) != set(current_collections)
+            )
+            changes = {"product_description": body.description}
+            if changed:
+                await self._require_editable(db, product_key)
+                await self._lock_unique_product_name(db, body.name, exclude_key=product_key)
+                changes.update(
+                    product_name=body.name,
+                    product_category_key=body.category_key,
+                    product_gender_key=body.gender_key,
+                )
+            product.sqlmodel_update(changes)
+            await self._repository.update_product(db, product)
+            if changed:
+                await self._repository.replace_collections(db, product_key, body.collection_key)
+            return product_key
+
+    # UC-14 Quản lý sản phẩm — Đổi trạng thái kinh doanh (specs/use-cases/catalog/UC-14-manage-products.md)
+    async def change_product_status(self, product_key: UUID, body: schemas.ProductStatusForm) -> None:
+        async with self._write_transaction() as db:
+            product = await self._require_product(db, product_key, lock=True)
+            await self._require_editable(db, product_key)
+            if body.status == "ACTIVE":
+                raise schemas.CatalogError("Cần ít nhất một biến thể, giá theo size và ảnh trước khi mở bán", 409)
+            product.sqlmodel_update({"product_status": body.status})
+            await self._repository.update_product(db, product)
+
+    # UC-14 Quản lý sản phẩm — Xóa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+    async def delete_product(self, product_key: UUID, body: schemas.ConfirmForm) -> None:
+        async with self._write_transaction() as db:
+            await self._require_product(db, product_key, lock=True)
+            raise schemas.CatalogError(_UNAVAILABLE, 503)
+
+    # UC-14 Quản lý sản phẩm — Cập nhật bộ ảnh (specs/use-cases/catalog/UC-14-manage-products.md)
+    async def replace_gallery(self, product_key: UUID, body: schemas.GalleryForm) -> None:
+        async with self._write_transaction() as db:
+            product = await self._require_product(db, product_key, lock=True)
+            await self._require_editable(db, product_key)
+            current = {image.gallery_key: image.gallery_url for image in await self._repository.list_gallery(db, product_key)}
+            images = []
+            for key, order, url in zip(body.gallery_key, body.order_no, body.image_url):
+                if key is not None and key not in current:
+                    raise schemas.CatalogError("Ảnh không thuộc sản phẩm", 400)
+                images.append((key, order, url or current[key]))
+            if product.product_status == "ACTIVE" and not images:
+                raise schemas.CatalogError("Không thể xóa ảnh cuối cùng khi đang bán", 409)
+            await self._repository.replace_gallery(db, product_key, images)
+
+    # UC-15 Quản lý biến thể theo size — Tạo biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
+    async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> None:
+        async with self._write_transaction() as db:
+            await self._require_product(db, product_key, lock=True)
+            sizes = await self._repository.list_taxonomy(db, "sizes")
+            if not set(body.size_key).issubset(size["key"] for size in sizes):
+                raise schemas.CatalogError("Không tìm thấy size", 404)
+            raise schemas.CatalogError(
+                "Chưa hỗ trợ tạo biến thể: cần inventory tạo tồn kho trong cùng transaction.", 503,
+            )
+
+    # UC-15 Quản lý biến thể theo size — Xóa biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
+    async def delete_variant(self, product_key: UUID, variant_key: UUID, body: schemas.ConfirmForm) -> None:
+        async with self._write_transaction() as db:
+            await self._require_product(db, product_key, lock=True)
+            variants = await self._repository.list_variants_by_product_key(db, product_key)
+            if all(row["variant_key"] != variant_key for row in variants):
+                raise schemas.CatalogError("Không tìm thấy biến thể thuộc sản phẩm", 404)
+            raise schemas.CatalogError(_UNAVAILABLE, 503)
+
+    # UC-16 Quản lý giá bán theo size — Lưu bảng giá (specs/use-cases/catalog/UC-16-manage-size-prices.md)
+    async def set_size_prices(self, product_key: UUID, body: schemas.SizePriceForm) -> None:
+        async with self._write_transaction() as db:
+            await self._require_product(db, product_key, lock=True)
+            raise schemas.CatalogError(_UNAVAILABLE, 503)
+
+
+def _validate_taxonomy_name(kind: schemas.TaxonomyKind, name: str) -> None:
+    limit = 50 if kind in {"genders", "sizes"} else 255
+    if len(name) > limit:
+        raise schemas.CatalogError(f"Tên bắt buộc, tối đa {limit} ký tự")
+
+
+def _pagination(total: int, requested_page: int, *, page_size: int) -> tuple[int, int, slice]:
+    pages = (total + page_size - 1) // page_size
+    page = min(requested_page, pages) if pages else 1
+    return page, pages, slice((page - 1) * page_size, page * page_size)
 
 def _accessory_size_guide(
     kind: str, label: str, name: str, variants: tuple[ProductVariant, ...],
@@ -506,3 +882,45 @@ def _product_cards(rows) -> tuple[CatalogProductCard, ...]:
         )
         for row in rows
     )
+
+
+async def invoice_variant_details(db, variant_keys):
+    """Lấy thông tin catalog cần chụp vào hóa đơn cho các dòng đơn."""
+    return await repository.invoice_variant_details(db, variant_keys)
+
+
+async def active_product_key(db, product_id: str):
+    """Trả khóa sản phẩm đang bán cho promotion; catalog vẫn sở hữu truy vấn."""
+    return await repository.active_product_key(db, product_id)
+
+
+async def active_products_for_promotion(db):
+    """Return only active products available for a new product promotion."""
+    return await repository.active_products_for_promotion(db)
+
+
+async def product_ids_by_keys(db, product_keys):
+    return await repository.product_ids_by_keys(db, product_keys)
+
+
+_default_catalog_service = CatalogService()
+
+
+async def lock_products_and_variants(db: AsyncSession, variant_keys: set[UUID]) -> None:
+    await _default_catalog_service.lock_products_and_variants(db, variant_keys)
+
+
+async def bump_catalog_version(cache: CatalogVersionCache) -> None:
+    await cache.incr("catalog_version")
+
+
+async def get_variants(
+    db: AsyncSession, variant_keys: set[UUID]
+) -> dict[UUID, VariantSummary]:
+    return await _default_catalog_service.get_variants(db, variant_keys)
+
+
+async def get_product_thumbnails(
+    db: AsyncSession, product_codes: set[str]
+) -> dict[str, str]:
+    return await _default_catalog_service.get_product_thumbnails(db, product_codes)

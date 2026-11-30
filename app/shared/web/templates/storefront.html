@@ -7,10 +7,69 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}">
   <script defer src="{{ request.url_for('static_js', path='/storefront-menu.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/cart-drawer.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/wishlist-drawer.js').path }}"></script>
 {% endblock %}
 
 {% block content %}
   {% include "_storefront/header.html" %}
-  {% block storefront_content %}{% endblock %}
+  <div id="main-content" hx-history="false">
+    {% block storefront_content %}{% endblock %}
+  </div>
   {% include "_storefront/footer.html" %}
+
+  <div class="cart-drawer-root" data-cart-url="{{ request.url_for('cart_get').path }}"
+       data-set-qty-url="{{ request.url_for('cart_set_qty').path }}"
+       data-remove-url="{{ request.url_for('cart_remove').path }}"
+       data-checkout-url="{{ request.url_for('checkout').path }}"
+       data-discount-url="{{ request.url_for('ordering_discount_preview').path }}"
+       data-login-url="{{ request.url_for('storefront_login').path }}"
+       data-is-customer="{{ '1' if request.state.auth_session and request.state.auth_session.role.value == 'customer' else '0' }}">
+    <div class="cart-drawer-backdrop" id="cart-drawer-backdrop" hidden></div>
+    <aside class="cart-drawer" id="cart-drawer" aria-label="Giỏ hàng" aria-hidden="true">
+      <header class="cart-drawer__head">
+        <h2>Giỏ hàng</h2>
+        <button type="button" class="cart-drawer__close" id="cart-drawer-close" aria-label="Đóng">×</button>
+      </header>
+      <div class="cart-drawer__body" id="cart-drawer-body">
+        <p class="cart-drawer__empty">Giỏ hàng trống.</p>
+      </div>
+      <footer class="cart-drawer__foot" id="cart-drawer-foot" hidden>
+        <form class="cart-drawer__voucher" id="cart-drawer-voucher" action="#" method="post">
+          <label for="cart-voucher-input">Mã giảm giá</label>
+          <div class="cart-drawer__voucher-row">
+            <input id="cart-voucher-input" type="text" maxlength="50" placeholder="Nhập mã voucher" autocomplete="off">
+            <button type="submit">Áp dụng</button>
+          </div>
+          <p class="cart-drawer__voucher-msg" id="cart-voucher-msg" role="status" hidden></p>
+        </form>
+        <div class="cart-drawer__subtotal">
+          <span>Tạm tính</span>
+          <strong id="cart-drawer-subtotal">0₫</strong>
+        </div>
+        <div class="cart-drawer__subtotal" id="cart-drawer-discount-row" hidden>
+          <span>Giảm giá</span>
+          <strong id="cart-drawer-discount">0₫</strong>
+        </div>
+        <a class="cart-drawer__checkout" id="cart-drawer-checkout" href="{{ request.url_for('checkout').path }}">Thanh toán</a>
+      </footer>
+    </aside>
+  </div>
+
+  <div class="wishlist-drawer-root"
+       data-wishlist-url="{{ request.url_for('wishlist_get').path }}"
+       data-wishlist-base="/api/v1/shopping/wishlist/items"
+       data-login-url="{{ request.url_for('storefront_login').path }}"
+       data-is-customer="{{ '1' if request.state.auth_session and request.state.auth_session.role.value == 'customer' else '0' }}">
+    <div class="cart-drawer-backdrop" id="wishlist-drawer-backdrop" hidden></div>
+    <aside class="cart-drawer wishlist-drawer" id="wishlist-drawer" aria-label="Danh sách yêu thích" aria-hidden="true">
+      <header class="cart-drawer__head">
+        <h2>Danh sách yêu thích</h2>
+        <button type="button" class="cart-drawer__close" id="wishlist-drawer-close" aria-label="Đóng">×</button>
+      </header>
+      <div class="cart-drawer__body" id="wishlist-drawer-body">
+        <p class="cart-drawer__empty">Chưa có sản phẩm yêu thích.</p>
+      </div>
+    </aside>
+  </div>
 {% endblock %}

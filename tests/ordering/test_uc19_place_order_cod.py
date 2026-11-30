@@ -1,0 +1,237 @@
+"""Kiểm tra các tiêu chí UC-19 ở tầng nghiệp vụ, với dữ liệu giả lập."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.modules.ordering import service as ordering_service
+from app.modules.promotion import service as promotion_service
+
+
+_ACCOUNT_KEY = "customer-key"
+_VARIANT_KEY = "variant-key"
+_PRODUCT_KEY = "product-key"
+_SHIPPING = {
+    "name": "Khách đặt COD",
+    "phone": "0900000000",
+    "house_number": "1 Đường A",
+    "ward": "Phường A",
+    "city": "Thành phố Hồ Chí Minh",
+}
+
+
+@pytest.fixture
+def checkout(monkeypatch):
+    stock_service = ordering_service.inventory_service
+    shopping_service = ordering_service.shopping_service
+    order_repository = ordering_service.repository
+    promotion_repository = promotion_service.repository
+    transaction_outcomes = []
+
+    @asynccontextmanager
+    async def begin():
+        try:
+            yield
+        except Exception:
+            transaction_outcomes.append("rollback")
+            raise
+        else:
+            transaction_outcomes.append("commit")
+
+    db = SimpleNamespace(begin=begin)
+
+    @asynccontextmanager
+    async def session_factory():
+        yield db
+
+    variant = SimpleNamespace(
+        variant_product_key=_PRODUCT_KEY,
+        variant_sell_price=500_000,
+        product_name="Đồ bơi",
+        size_name="M",
+        sellable=True,
+    )
+    cart_variants = AsyncMock(return_value={_VARIANT_KEY: variant})
+    monkeypatch.setattr(ordering_service, "STORE_SHIPPING_FEE", 12_000)
+    monkeypatch.setattr(ordering_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service.repository, "lock_cart", AsyncMock(return_value="cart-key"))
+    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: 1}))
+    monkeypatch.setattr(shopping_service, "remove_ordered_variants", AsyncMock())
+    monkeypatch.setattr(ordering_service.identity_service, "account_checkout_profile", AsyncMock(return_value=_SHIPPING))
+    monkeypatch.setattr(stock_service, "lock_stock_for_order", AsyncMock(return_value={_VARIANT_KEY: 1}))
+    monkeypatch.setattr(stock_service, "get_cost_price", AsyncMock(return_value=200_000))
+    deduct = AsyncMock()
+    monkeypatch.setattr(stock_service, "deduct_stock", deduct)
+
+    order = {"order_key": "new-order-key", "order_code": "TESTORDR"}
+    create_order = AsyncMock(return_value=order)
+    add_detail = AsyncMock()
+    monkeypatch.setattr(order_repository, "payment_key_by_name", AsyncMock(return_value="cod-key"))
+    monkeypatch.setattr(order_repository, "order_code_exists", AsyncMock(return_value=False))
+    monkeypatch.setattr(ordering_service, "_new_order_code", lambda: order["order_code"])
+    monkeypatch.setattr(order_repository, "create_customer_order", create_order)
+    monkeypatch.setattr(order_repository, "add_order_detail", add_detail)
+    monkeypatch.setattr(order_repository, "add_status_history", AsyncMock())
+
+    order_promotion = {
+        "promotion_key": "order-promotion-key",
+        "promotion_id": "KM-0001",
+        "discount_percentage": Decimal("10"),
+    }
+    now = datetime.now(UTC)
+    voucher = {
+        "promotion_key": "code-promotion-key",
+        "promotion_id": "KM-0002",
+        "code": "BOIBIEN",
+        "promotion_status": "ENABLED",
+        "promotion_start_date": now - timedelta(days=1),
+        "promotion_end_date": now + timedelta(days=1),
+        "promotion_used_amount": 0,
+        "promotion_quantity": 10,
+        "threshold_price": 0,
+        "discount_percentage": Decimal("10"),
+    }
+
+    async def increment_used(_db, key):
+        if key == voucher["promotion_key"]:
+            voucher["promotion_used_amount"] += 1
+        return True
+
+    eligible_order_promotions = AsyncMock(return_value=[order_promotion])
+    monkeypatch.setattr(promotion_repository, "find_eligible_order_promotions", eligible_order_promotions)
+    monkeypatch.setattr(promotion_repository, "find_code_promotion", AsyncMock(return_value=voucher))
+    monkeypatch.setattr(promotion_repository, "increment_used", increment_used)
+    consume = AsyncMock(wraps=promotion_service.consume_promotion)
+    monkeypatch.setattr(promotion_service, "consume_promotion", consume)
+    product_promotions = AsyncMock(return_value={})
+    monkeypatch.setattr(promotion_service, "product_promotions_for_products", product_promotions)
+
+    async def place(previous_quote, *, voucher_code=None):
+        return await ordering_service.place_cod_order(
+            session_factory,
+            account_key=_ACCOUNT_KEY,
+            shipping=_SHIPPING,
+            voucher_code=voucher_code,
+            previous_quote=previous_quote,
+        )
+
+    async def preview(*, voucher_code=None):
+        return await ordering_service.build_checkout_quote(
+            session_factory, _ACCOUNT_KEY, voucher_code=voucher_code,
+        )
+
+    return SimpleNamespace(
+        db=db,
+        variant=variant,
+        place=place,
+        preview=preview,
+        order=order,
+        order_promotion=order_promotion,
+        voucher=voucher,
+        transaction_outcomes=transaction_outcomes,
+        eligible_order_promotions=eligible_order_promotions,
+        product_promotions=product_promotions,
+        deduct=deduct,
+        consume=consume,
+        create_order=create_order,
+        add_detail=add_detail,
+    )
+
+
+def _previous_quote(checkout_quote):
+    return {
+        "subtotal": checkout_quote["subtotal"],
+        "selected_discount": checkout_quote["discount_amount"],
+        "selected_source": checkout_quote["selected_source"],
+    }
+
+
+@pytest.mark.parametrize("previous_quote", [
+    pytest.param({"subtotal": 500_000, "selected_discount": 45_000, "selected_source": "ORDER"}, id="discount"),
+    pytest.param({"subtotal": 500_000, "selected_discount": 50_000, "selected_source": "CODE"}, id="source"),
+    pytest.param({"subtotal": 510_000, "selected_discount": 50_000, "selected_source": "ORDER"}, id="subtotal"),
+    pytest.param(None, id="missing"),
+    pytest.param({"subtotal": "không hợp lệ", "selected_discount": 50_000, "selected_source": "ORDER"}, id="invalid"),
+])
+# UC-19 AC-9: Kiểm tra lại giá và khuyến mãi
+def test_uc19_ac9_reconfirm_when_discount_changed(checkout, previous_quote):
+    with pytest.raises(ordering_service.DiscountChangedError):
+        asyncio.run(checkout.place(previous_quote))
+
+    checkout.deduct.assert_not_awaited()
+    checkout.consume.assert_not_awaited()
+    checkout.create_order.assert_not_awaited()
+    assert checkout.transaction_outcomes == ["rollback"]
+
+
+# UC-19 AC-11: Lượt giảm nhưng khuyến mãi vẫn hợp lệ
+def test_uc19_ac11_no_reconfirm_when_only_usage_drops(checkout):
+    code = checkout.voucher["code"]
+    displayed = asyncio.run(checkout.preview(voucher_code=code))
+    assert checkout.voucher["promotion_used_amount"] == 0
+    assert displayed["selected_source"] == "CODE"
+    checkout.voucher["promotion_used_amount"] = 1
+
+    assert asyncio.run(checkout.place(_previous_quote(displayed), voucher_code=code)) == checkout.order
+
+    checkout.consume.assert_awaited_once_with(checkout.db, checkout.voucher["promotion_key"])
+    assert checkout.voucher["promotion_used_amount"] == 2
+    assert checkout.create_order.await_args.kwargs["discount_amount"] == displayed["discount_amount"]
+    assert checkout.create_order.await_args.kwargs["total_price"] == displayed["total_price"]
+    assert checkout.transaction_outcomes == ["commit"]
+
+
+# UC-19 AC-4: Đơn chỉ gắn 1 khuyến mãi
+def test_uc19_ac4_order_links_only_selected_promotion(checkout):
+    checkout.order_promotion["discount_percentage"] = Decimal("5")
+    code = checkout.voucher["code"]
+    displayed = asyncio.run(checkout.preview(voucher_code=code))
+
+    asyncio.run(checkout.place(_previous_quote(displayed), voucher_code=code))
+
+    checkout.create_order.assert_awaited_once()
+    order = checkout.create_order.await_args.kwargs
+    assert order["code_promotion_key"] == checkout.voucher["promotion_key"]
+    assert order["order_promotion_key"] is None
+    checkout.consume.assert_awaited_once_with(checkout.db, checkout.voucher["promotion_key"])
+
+
+# UC-19 AC-2: Tổng thanh toán đúng công thức
+def test_uc19_ac2_total_uses_product_promotion_subtotal(checkout):
+    checkout.variant.variant_sell_price = 625_000
+    checkout.product_promotions.return_value = {
+        _PRODUCT_KEY: {
+            "promotion_key": "product-promotion-key",
+            "promotion_id": "KM-0003",
+            "discount_percentage": Decimal("20"),
+        },
+    }
+
+    displayed = asyncio.run(checkout.preview())
+    assert displayed["subtotal"] == 500_000
+    assert displayed["discount_amount"] == 50_000
+    assert displayed["total_price"] == 462_000
+
+    asyncio.run(checkout.place(_previous_quote(displayed)))
+
+    assert checkout.eligible_order_promotions.await_args.args[1] == 500_000
+    checkout.create_order.assert_awaited_once()
+    order = checkout.create_order.await_args.kwargs
+    assert order["discount_amount"] == 50_000
+    assert order["shipping_fee"] == 12_000
+    assert order["total_price"] == 462_000
+    checkout.add_detail.assert_awaited_once_with(
+        checkout.db,
+        order_key=checkout.order["order_key"],
+        variant_key=_VARIANT_KEY,
+        quantity=1,
+        unit_price=625_000,
+        cost_price=200_000,
+        product_promotion_key="product-promotion-key",
+    )

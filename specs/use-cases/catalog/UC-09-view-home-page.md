@@ -32,7 +32,9 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 6. Người dùng có thể thực hiện một trong các thao tác:
    - Bấm vào một thẻ sản phẩm để xem chi tiết sản phẩm (UC-12).
    - Bấm vào một danh mục trên menu để xem sản phẩm theo danh mục (UC-10).
-   - Bấm vào ô tìm kiếm hoặc nhập từ khóa để tìm kiếm sản phẩm (UC-11).
+   - Gửi yêu cầu từ ô tìm kiếm, có thể để trống từ khóa (UC-11).
+   - Bấm ô "Đồ bơi nữ", "Đồ bơi nam" hoặc "Đồ bơi trẻ em" để tìm sản phẩm theo giới tính tương ứng và loại danh mục "Phụ kiện" (UC-11).
+   - Bấm "Xem tất cả sản phẩm" ở khối "Bán chạy trong tuần" hoặc "Khám phá thêm" để xem toàn bộ sản phẩm hợp lệ, mặc định sắp xếp "Mới nhất" (UC-11).
    - Bấm vào hotline để gọi điện hoặc link Zalo để mở liên kết ngoài.
 
 ## Alternative Flows
@@ -43,6 +45,8 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 - **6a. Người dùng bấm vào danh mục:** Hệ thống chuyển hướng sang trang duyệt danh mục tương ứng (UC-10).
 - **6b. Người dùng tìm kiếm:** Hệ thống chuyển hướng sang trang kết quả tìm kiếm (UC-11).
 - **6c. Người dùng bấm vào thẻ sản phẩm:** Hệ thống chuyển hướng sang trang chi tiết sản phẩm tương ứng (UC-12).
+- **6d. Người dùng bấm ô Đồ bơi:** Hệ thống mở trang tìm kiếm với `exclude_accessories=true` và `gender_key` của giới tính Nữ, Nam hoặc Trẻ em tương ứng. Khóa được tra theo tên khi render trang chủ. Nếu thiếu giới tính tương ứng, liên kết chỉ gửi `exclude_accessories=true`.
+- **6e. Người dùng bấm "Xem tất cả sản phẩm":** Cả hai liên kết mở `/api/v1/catalog/search` không kèm tham số.
 
 ## Exceptions
 - **E1. Lỗi khi tải dữ liệu sản phẩm:** Hệ thống vẫn hiển thị khung trang chủ (header, footer, menu) và hiển thị thông báo lỗi "Không tải được sản phẩm, vui lòng thử lại" ở vùng nội dung chính.
@@ -269,3 +273,4 @@ And: hệ thống tuyệt đối không truy vấn lấy thêm sản phẩm ngo�
 - v6 (2026-11-22): rà soát theo chỉ đạo coordinator: tinh chỉnh Dependencies tách khỏi UC-37, làm rõ ranh giới gọi service công khai (reporting/promotion/inventory) trong Notes fallback, bổ sung kịch bản tie-breaker theo product_id (AC-13), chuẩn hóa điều kiện 168 giờ UTC & đọc sau khi cache ở các AC bán chạy, bổ sung AC-18 (ảnh placeholder), AC-20 → AC-22 (điều hướng).
 - v7 (2026-11-23): đồng bộ theo quyết định developer duyệt tại Codex (UC-10-Q9/Q10/Q11 & UC-14-Q10): chuẩn hóa tập biến thể tính giá thẻ (ACTIVE, giá > 0), điều kiện nhãn Hết hàng (ACTIVE có giá > 0 và tồn kho > 0), quy tắc tạm ẩn sản phẩm cha không còn biến thể hợp lệ và bù suất trước khi giới hạn, kiểm tra trạng thái hiện hành từ DB cho top 15 bán chạy không phụ thuộc version cache, bổ sung AC-23 → AC-25 (tổng cộng 25 AC).
 - v8 (2026-11-29): khối Bán chạy lấy tối đa 4 sản phẩm hợp lệ trong top 15 và chỉ tính đơn chuyển sang "Giao thành công" trong 168 giờ gần nhất. Cập nhật tiêu chí phụ và AC tương ứng.
+- v9 (2026-11-30): cập nhật điều hướng các ô Đồ bơi theo giới tính và loại Phụ kiện. Hai liên kết "Xem tất cả sản phẩm" mở trang tìm kiếm với sắp xếp mặc định Mới nhất (dev chốt).

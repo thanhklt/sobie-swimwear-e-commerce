@@ -1,0 +1,19 @@
+{% from "_storefront/icons.html" import icon %}
+
+<section class="info-page__story" aria-labelledby="su-menh">
+  <img src="{{ request.url_for('static_images', path='/home/collection-resort.jpg').path }}"
+       alt="Người mẫu mặc đồ bơi xanh ô liu bên hồ" width="1536" height="1024">
+  <div class="info-page__section">
+    <h2 id="su-menh">Sứ mệnh của Sobie</h2>
+    <p>Sobie Swimwear là thương hiệu đồ bơi dành cho những buổi tập ở hồ bơi, ngày vui ngoài biển và những chuyến đi bên làn nước.</p>
+    <p>Sobie mong bạn tìm được bộ đồ bơi phù hợp với cách mình vận động và phong cách của mình, để tự tin hơn mỗi khi xuống nước.</p>
+  </div>
+</section>
+
+<section class="info-page__section info-page__contact" aria-labelledby="lien-he">
+  <div>
+    <h2 id="lien-he">Liên hệ Sobie</h2>
+    <p>Để được tư vấn về sản phẩm, kích cỡ hoặc đơn hàng, bạn có thể gọi hotline <a href="tel:{{ store.hotline }}">{{ store.hotline }}</a> hoặc nhắn qua Zalo.</p>
+  </div>
+  <a class="store-button" href="{{ store.zalo_url }}">Tư vấn qua Zalo {{ icon("arrow") }}</a>
+</section>

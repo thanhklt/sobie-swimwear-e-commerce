@@ -12,10 +12,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    CATALOG_DEMO: bool = False
     DATABASE_URL: str
     SECRET_KEY: str
     SHIPPING_FEE: str
     SEPAY_API_KEY: str
+    # Tài khoản nhận VietQR (UC-20) — demo an toàn [GD]
+    VIETQR_BANK_ID: str = "970422"
+    VIETQR_ACCOUNT_NO: str = "0123456789"
+    VIETQR_ACCOUNT_NAME: str = "SOBIE SWIMWEAR"
 
     REDIS_URL: str = ""
     SMTP_HOST: str = ""

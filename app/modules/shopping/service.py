@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from app.database.transaction import transaction
-from app.modules.catalog.facade import get_cart_variants, get_product_key
+from app.modules.catalog.facade import get_cart_variants, get_product_key, get_products_by_keys
 from app.modules.inventory.service import get_stock_for_cart_merge
 from app.modules.shopping import repository
 
@@ -89,7 +89,7 @@ async def is_product_liked(session_factory, account_key: UUID, product_key: UUID
 
 
 # UC-38 Quản lý danh sách yêu thích — Main 1–2; E1, E2 (specs/use-cases/shopping/UC-38-manage-wishlist.md)
-async def like_product(session_factory, account_key: UUID, product_id: str) -> None:
+async def like_product(session_factory, account_key: UUID, product_id: str) -> dict:
     async with session_factory() as db, transaction(db):
         product_key = await get_product_key(db, product_id)
         if product_key is None:
@@ -98,17 +98,46 @@ async def like_product(session_factory, account_key: UUID, product_id: str) -> N
         if wishlist_key is None:
             raise RuntimeError("Chưa khởi tạo danh sách yêu thích cho tài khoản Khách hàng.")
         await repository.insert_wishlist_item(db, wishlist_key, product_key)
+        count = await repository.count_wishlist_items(db, account_key)
+    return {"liked": True, "wishlist_count": count}
 
 
 # UC-38 Quản lý danh sách yêu thích — 1a, 4b (specs/use-cases/shopping/UC-38-manage-wishlist.md)
-async def unlike_product(session_factory, account_key: UUID, product_id: str) -> None:
+async def unlike_product(session_factory, account_key: UUID, product_id: str) -> dict:
     async with session_factory() as db, transaction(db):
         product_key = await get_product_key(db, product_id, include_inactive=True)
         if product_key is None:
-            return
+            count = await repository.count_wishlist_items(db, account_key)
+            return {"liked": False, "wishlist_count": count}
         wishlist_key = await repository.find_wishlist_key(db, account_key)
         if wishlist_key is not None:
             await repository.delete_wishlist_item(db, wishlist_key, product_key)
+        count = await repository.count_wishlist_items(db, account_key)
+    return {"liked": False, "wishlist_count": count}
+
+
+async def get_wishlist_count(session_factory, account_key: UUID) -> int:
+    async with session_factory() as db:
+        return await repository.count_wishlist_items(db, account_key)
+
+
+async def get_wishlist_view(session_factory, account_key: UUID) -> dict:
+    async with session_factory() as db:
+        product_keys = await repository.list_wishlist_product_keys(db, account_key)
+        products = await get_products_by_keys(db, product_keys)
+    items = []
+    for key in product_keys:
+        row = products.get(key)
+        if row is None:
+            continue
+        items.append({
+            "product_key": str(key),
+            "product_id": row.product_id,
+            "name": row.product_name,
+            "image_url": row.gallery_url,
+            "detail_url": f"/products/{row.product_id}",
+        })
+    return {"items": items, "wishlist_count": len(items)}
 
 
 async def merge_guest_cart(session_factory, account_key, merge_key, quantities):
@@ -152,6 +181,57 @@ async def get_checkout_items(db, account_key):
     quantities = await repository.cart_quantities(db, account_key)
     variants = await get_cart_variants(db, quantities)
     return [
-        {"name": variants[key].product_name, "size": variants[key].size_name, "quantity": quantity}
-        for key, quantity in quantities.items() if key in variants
+        {
+            "variant_key": str(key),
+            "name": variants[key].product_name,
+            "size": variants[key].size_name,
+            "quantity": quantity,
+            "unit_price": int(variants[key].variant_sell_price or 0),
+            "line_total": int(variants[key].variant_sell_price or 0) * quantity,
+            "sellable": bool(variants[key].sellable),
+            "image_url": getattr(variants[key], "image_url", None),
+        }
+        for key, quantity in quantities.items()
+        if key in variants
     ]
+
+
+async def get_cart_view(session_factory, account_key):
+    async with session_factory() as db:
+        items = await get_checkout_items(db, account_key)
+        cart_count = sum(item["quantity"] for item in items)
+        subtotal = sum(item["line_total"] for item in items)
+        return {"items": items, "cart_count": cart_count, "subtotal": subtotal}
+
+
+async def set_cart_item_quantity(session_factory, account_key, variant_key, quantity):
+    async with session_factory() as db, transaction(db):
+        cart_key = await repository.lock_cart(db, account_key)
+        current = await repository.cart_quantities(db, account_key)
+        if variant_key not in current and quantity > 0:
+            raise CartItemRejected("Không tìm thấy dòng giỏ.")
+        if quantity > 0:
+            variant = (await get_cart_variants(db, [variant_key])).get(variant_key)
+            if variant is None or not variant.sellable:
+                raise CartItemRejected("Biến thể này không còn được bán.")
+            stock = await get_stock_for_cart_merge(db, [variant_key])
+            available = stock.get(variant_key, 0)
+            if quantity > available:
+                message = f"Chỉ còn {available} sản phẩm" if available else "Tạm hết hàng"
+                raise CartItemRejected(message, available, current.get(variant_key, 0))
+        await repository.set_cart_quantity(db, cart_key, variant_key, quantity)
+        current = await repository.cart_quantities(db, account_key)
+        return {"cart_count": sum(current.values()), "quantity": current.get(variant_key, 0)}
+
+
+async def remove_cart_item(session_factory, account_key, variant_key):
+    return await set_cart_item_quantity(session_factory, account_key, variant_key, 0)
+
+
+async def remove_ordered_variants(db, account_key, variant_keys) -> None:
+    cart_key = await repository.lock_cart(db, account_key)
+    await repository.delete_cart_variants(db, cart_key, variant_keys)
+
+
+async def list_cart_variant_quantities(db, account_key) -> dict[UUID, int]:
+    return await repository.cart_quantities(db, account_key)

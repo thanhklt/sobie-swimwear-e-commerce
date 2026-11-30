@@ -237,6 +237,9 @@ class CatalogService:
     async def get_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         return await self._repository.find_cart_variants(db, variant_keys)
 
+    async def get_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        return await self._repository.find_products_by_keys(db, product_keys)
+
     async def get_product_key(self, db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:
         return await self._repository.find_product_key(db, product_id, include_inactive=include_inactive)
 

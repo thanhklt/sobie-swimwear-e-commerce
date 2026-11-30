@@ -196,11 +196,22 @@ class CatalogRepository:
             models.Product.product_status == "ACTIVE",
             models.Variant.variant_sell_price.is_not(None),
         )
+        image_url = (
+            select(models.Gallery.gallery_url)
+            .where(models.Gallery.gallery_product_key == models.Product.product_key)
+            .order_by(models.Gallery.gallery_order_no, models.Gallery.gallery_key)
+            .limit(1)
+            .correlate(models.Product)
+            .scalar_subquery()
+        )
         query = select(
             models.Variant.variant_key,
             models.Variant.variant_id,
+            models.Variant.variant_sell_price,
+            models.Variant.variant_product_key,
             models.Product.product_name,
             models.Size.size_name,
+            image_url.label("image_url"),
             sellable.label("sellable"),
         ).join(
             models.Product, models.Product.product_key == models.Variant.variant_product_key,
@@ -208,6 +219,27 @@ class CatalogRepository:
             models.Size, models.Size.size_key == models.Variant.variant_size_key,
         ).where(models.Variant.variant_key == any_(keys))
         return {row.variant_key: row for row in await db.exec(query)}
+
+    async def find_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        key_list = list(product_keys)
+        if not key_list:
+            return {}
+        keys = bindparam("product_keys", key_list, type_=ARRAY(Uuid))
+        image_url = (
+            select(models.Gallery.gallery_url)
+            .where(models.Gallery.gallery_product_key == models.Product.product_key)
+            .order_by(models.Gallery.gallery_order_no, models.Gallery.gallery_key)
+            .limit(1)
+            .correlate(models.Product)
+            .scalar_subquery()
+        )
+        query = select(
+            models.Product.product_key,
+            models.Product.product_id,
+            models.Product.product_name,
+            image_url.label("gallery_url"),
+        ).where(models.Product.product_key == any_(keys))
+        return {row.product_key: row for row in await db.exec(query)}
 
 
 _INVOICE_VARIANTS = text("""

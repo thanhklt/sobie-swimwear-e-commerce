@@ -1,6 +1,6 @@
 # Catalog demo
 
-Phạm vi đã chốt ngày 26/11/2026: catalog và UI HTML; không mở rộng inventory, ordering, promotion, reporting, shopping hoặc identity. Không thêm redirect /about, /policy, /faq. Trang thông tin dùng /api/v1/catalog/pages/{slug}.
+Phạm vi đã chốt ngày 26/11/2026: catalog và UI HTML; không mở rộng inventory, ordering, promotion, reporting, shopping hoặc identity. Trang thông tin dùng `/api/v1/about`, `/api/v1/policy` và `/api/v1/faq` theo quyết định ngày 30/11/2026.
 
 ## Chạy
 
@@ -35,7 +35,7 @@ Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi n�
 - Sản phẩm có biến thể vẫn được sửa mô tả; các trường còn lại giữ nguyên.
 - Xem danh sách biến thể, giá theo size, trạng thái sản phẩm và biểu mẫu cho từng endpoint.
 - POST thành công trả 303 với đích có `?saved=1`. HTMX nhận 200 và `HX-Redirect` tới cùng đích. Lỗi kiểm tra trường trả HTML 400, hiển thị thông báo tại trường và giữ dữ liệu nhập.
-- Trang thông tin tại `/api/v1/catalog/pages/{slug}` với `about`, `policies` hoặc `faq`.
+- Xem Giới thiệu tại `/api/v1/about`, Chính sách tại `/api/v1/policy` và Câu hỏi thường gặp tại `/api/v1/faq`. Liên kết ở chân trang nạp nội dung qua HTMX.
 
 ## Giới hạn do loại các module ngoài phạm vi
 

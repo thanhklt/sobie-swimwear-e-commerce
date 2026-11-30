@@ -107,7 +107,6 @@ async def storefront_product_detail(
 
 
 _CATALOG_CACHE = {"Cache-Control": "private, no-cache"}
-_INFO_NOT_FOUND = "Không tìm thấy trang"
 
 
 def _storefront_error(
@@ -130,8 +129,6 @@ class CatalogStorefrontRoute(APIRoute):
             try:
                 return await handle(request)
             except RequestValidationError as exc:
-                if self.name == "storefront_info_page":
-                    return _storefront_error(request, _INFO_NOT_FOUND, 404)
                 if self.name == "storefront_collection_products" and any(
                     error["loc"][:1] == ("path",) for error in exc.errors()
                 ):
@@ -200,15 +197,35 @@ async def storefront_search(
     )
 
 
-@storefront_router.get("/pages/{slug}", response_class=HTMLResponse)
-# UC-13 Xem trang giới thiệu, chính sách, FAQ — Luồng chính và trang không tồn tại (specs/use-cases/catalog/UC-13-view-info-pages.md)
-async def storefront_info_page(
-    request: Request, params: Annotated[schemas.InfoPageParams, Path()], catalog: CatalogServiceDep,
+async def _render_info_page(
+    request: Request, catalog: CatalogService, slug: schemas.InfoPageSlug,
 ) -> Response:
-    context = await catalog.get_info_page(params.slug)
+    is_htmx = request.headers.get("HX-Request") == "true"
+    template = "catalog/info/_fragment.html" if is_htmx else "catalog/info_page.html"
     return templates.TemplateResponse(
-        request, "catalog/info_page.html", context, headers=_CATALOG_CACHE,
+        request,
+        template,
+        {"page": await catalog.get_info_page(slug), "is_htmx": is_htmx},
+        headers=_CATALOG_CACHE | {"Vary": "HX-Request"},
     )
+
+
+@router.get("/api/v1/about", response_class=HTMLResponse)
+# UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def storefront_about(request: Request, catalog: CatalogServiceDep) -> Response:
+    return await _render_info_page(request, catalog, "about")
+
+
+@router.get("/api/v1/policy", response_class=HTMLResponse)
+# UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def storefront_policy(request: Request, catalog: CatalogServiceDep) -> Response:
+    return await _render_info_page(request, catalog, "policy")
+
+
+@router.get("/api/v1/faq", response_class=HTMLResponse)
+# UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def storefront_faq(request: Request, catalog: CatalogServiceDep) -> Response:
+    return await _render_info_page(request, catalog, "faq")
 
 
 router.include_router(storefront_router)

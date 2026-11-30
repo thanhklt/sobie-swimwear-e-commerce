@@ -30,7 +30,8 @@
       <button type="button" class="store-nav__trigger" id="collection-trigger" aria-expanded="false" aria-controls="collection-menu"{% if active_nav == "collections" %} aria-current="page"{% endif %}>Bộ sưu tập</button>
       <button type="button" class="store-nav__trigger" id="accessory-trigger" aria-expanded="false" aria-controls="accessory-menu"{% if active_nav == "accessories" %} aria-current="page"{% endif %}>Phụ kiện</button>
       <a href="#">Bảng size</a>
-      <a href="{{ request.url_for('storefront_info_page', slug='about').path }}">Giới thiệu</a>
+      {% set about_path = request.url_for('storefront_about').path %}
+      <a href="{{ about_path }}" hx-get="{{ about_path }}" hx-target="#main-content" hx-push-url="true">Giới thiệu</a>
     </nav>
     <form class="store-search" method="get" action="{{ request.url_for('storefront_search').path }}" role="search">
       <button type="submit" aria-label="Tìm kiếm">{{ icon("search") }}</button>

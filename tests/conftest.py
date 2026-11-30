@@ -4,10 +4,13 @@ import asyncio
 import json
 import os
 import re
+import socket
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
+from threading import Thread
+from time import monotonic, sleep
 from types import SimpleNamespace
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -171,3 +174,35 @@ def pr25(monkeypatch):
             sql=sql, product=product, customer=customer, client=client, next_product_id=next_product_id,
             origin={"Origin": "https://testserver"}, wishlist=wishlist, seed_like=seed_like, page_data=page_data,
         )
+
+
+@pytest.fixture
+def live_server(pr25, monkeypatch):
+    import uvicorn
+
+    from app.config.settings import Config
+    from app.main import app
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        host, port = listener.getsockname()
+        origin = f"http://{host}:{port}"
+        allowed_origins = ",".join(filter(None, (Config.ALLOWED_ORIGINS, origin)))
+        monkeypatch.setattr(Config, "ALLOWED_ORIGINS", allowed_origins)
+
+        config = uvicorn.Config(
+            app, host=host, port=port, lifespan="off", log_level="warning", timeout_graceful_shutdown=5,
+        )
+        server = uvicorn.Server(config)
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = monotonic() + 10
+            while not server.started and thread.is_alive() and monotonic() < deadline:
+                sleep(0.01)
+            assert server.started, "Uvicorn did not start the Playwright test server."
+            yield origin
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            assert not thread.is_alive(), "Uvicorn did not stop the Playwright test server."

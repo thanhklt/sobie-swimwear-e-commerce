@@ -142,7 +142,7 @@ class ProductDetail:
 
 
 TaxonomyKind = Literal["categories", "collections", "genders", "sizes"]
-InfoPageSlug = Literal["about", "policies", "faq"]
+InfoPageSlug = Literal["about", "policy", "faq"]
 ProductStatus = Literal["ACTIVE", "INACTIVE"]
 ProductSort = Literal["newest", "price_asc", "price_desc", "name_asc", "name_desc"]
 MAX_PRICE = 999_999_999_999
@@ -260,10 +260,6 @@ class StaffProductListQuery(BaseModel):
     @classmethod
     def normalize_query(cls, value: str) -> str:
         return value.strip()[:100]
-
-
-class InfoPageParams(BaseModel):
-    slug: InfoPageSlug
 
 
 class TaxonomyKindParams(BaseModel):

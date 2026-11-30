@@ -13,7 +13,9 @@
 
 {% block content %}
   {% include "_storefront/header.html" %}
-  {% block storefront_content %}{% endblock %}
+  <div id="main-content" hx-history="false">
+    {% block storefront_content %}{% endblock %}
+  </div>
   {% include "_storefront/footer.html" %}
 
   <div class="cart-drawer-root" data-cart-url="{{ request.url_for('cart_get').path }}"

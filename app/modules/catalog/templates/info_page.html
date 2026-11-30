@@ -1,23 +1,29 @@
 {% extends "storefront.html" %}
 
-{% block title %}{{ title }} · Sobie Swimwear{% endblock %}
+{% block title %}{{ page.title if page is defined else title }} · Sobie Swimwear{% endblock %}
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
+  {% if page is not defined %}
+    <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
+  {% endif %}
 {% endblock %}
 
 {% block storefront_content %}
-  <section class="store-wrap product-group catalog-info" aria-labelledby="catalog-info-title">
-    <nav class="product-group__breadcrumb" aria-label="Đường dẫn">
-      <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {{ title }}
-    </nav>
-    <h1 id="catalog-info-title">{{ title }}</h1>
-    {% if content %}<p>{{ content }}</p>{% endif %}
-    {% if errors %}
-      <ul role="alert">
-        {% for message in errors.values() | unique %}<li>{{ message }}</li>{% endfor %}
-      </ul>
-    {% endif %}
-  </section>
+  {% if page is defined %}
+    {% include "catalog/info/_fragment.html" %}
+  {% else %}
+    <section class="store-wrap product-group catalog-info" aria-labelledby="catalog-info-title">
+      <nav class="product-group__breadcrumb" aria-label="Đường dẫn">
+        <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {{ title }}
+      </nav>
+      <h1 id="catalog-info-title">{{ title }}</h1>
+      {% if content %}<p>{{ content }}</p>{% endif %}
+      {% if errors %}
+        <ul role="alert">
+          {% for message in errors.values() | unique %}<li>{{ message }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endif %}
 {% endblock %}

@@ -45,11 +45,6 @@ _TAXONOMY_TABLES = {
     "sizes": "size",
 }
 _STOREFRONT_FILTERS = {"gender_key": "genders", "size_key": "sizes", "collection_key": "collections"}
-_INFO_PAGES = {
-    "about": ("Giới thiệu", "Sobie Swimwear — đồ bơi."),
-    "policies": ("Chính sách", "Nội dung chính sách chính thức chưa được cung cấp."),
-    "faq": ("Câu hỏi thường gặp", "Chọn sản phẩm và size để xem giá."),
-}
 
 _APPAREL_FEATURES = (
     (("tay dài",), "Tay dài"),
@@ -375,13 +370,10 @@ class CatalogService:
     async def search_products(self, query: schemas.SearchQuery) -> dict:
         return await self._list_storefront_products(query)
 
-    # UC-13 Xem trang giới thiệu, chính sách, FAQ — Hiển thị nội dung theo slug (specs/use-cases/catalog/UC-13-view-info-pages.md)
+    # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 3, 6 (specs/use-cases/catalog/UC-13-view-info-pages.md)
     async def get_info_page(self, slug: schemas.InfoPageSlug) -> dict[str, str]:
-        page = _INFO_PAGES.get(slug)
-        if page is None:
-            raise schemas.CatalogError("Không tìm thấy trang", 404)
-        title, content = page
-        return {"title": title, "content": content}
+        titles = {"about": "Giới thiệu", "policy": "Chính sách", "faq": "Câu hỏi thường gặp"}
+        return {"title": titles[slug], "template": f"catalog/info/{slug}.html"}
 
     async def _list_storefront_products(
         self,

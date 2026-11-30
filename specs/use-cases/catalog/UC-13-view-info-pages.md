@@ -16,25 +16,25 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ (�
 - Website đang hoạt động.
 
 ## Main Flow
-1. Người dùng bấm vào liên kết của một trang thông tin ở chân trang (Footer) trên storefront: "Giới thiệu" (`/about`), "Chính sách" (`/policy`), hoặc "FAQ" (`/faq`).
+1. Người dùng bấm vào liên kết của một trang thông tin ở chân trang (Footer) trên storefront: "Giới thiệu" (`/api/v1/about`), "Chính sách" (`/api/v1/policy`), hoặc "FAQ" (`/api/v1/faq`).
 2. Trình duyệt gửi request HTMX (kèm header `HX-Request: true`) đến endpoint tương ứng của hệ thống.
 3. Hệ thống tiếp nhận và render nội dung template HTML tĩnh của trang thông tin được yêu cầu.
 4. Hệ thống trả về mảnh HTML nội dung tương ứng kèm HTTP header `Cache-Control: private, no-cache` và `Vary: HX-Request` (không có header `ETag`).
 5. Trình duyệt nạp mảnh nội dung vào vùng hiển thị chính (`#main-content`) và cập nhật URL trên thanh địa chỉ theo đường dẫn của trang (`hx-push-url="true"`). Trước khi rời trang, layout chứa nội dung gắn với phiên phải có `hx-history="false"` để HTMX không lưu DOM vào lịch sử `localStorage`, kể cả khi điều hướng từ checkout sang FAQ; `Cache-Control: no-store` không thay thế cơ chế này.
 6. Nội dung trang thông tin hiển thị hoàn chỉnh theo đúng loại trang được chọn:
-   - **Trang Giới thiệu (`/about`):** Thông tin thương hiệu đồ bơi Soobie, sứ mệnh, hotline và thông tin liên hệ của cửa hàng.
-   - **Trang Chính sách (`/policy`):** Quy định mua hàng, vận chuyển, bảo mật thông tin và hướng dẫn giải quyết đổi/trả ngoài hệ thống.
-   - **Trang FAQ (`/faq`):** Danh sách các câu hỏi thường gặp và câu trả lời liên quan đến sản phẩm, chọn size, cách đặt hàng và thanh toán.
+   - **Trang Giới thiệu (`/api/v1/about`):** Thông tin thương hiệu đồ bơi Soobie, sứ mệnh, hotline và thông tin liên hệ của cửa hàng.
+   - **Trang Chính sách (`/api/v1/policy`):** Quy định mua hàng, vận chuyển, bảo mật thông tin và hướng dẫn giải quyết đổi/trả ngoài hệ thống.
+   - **Trang FAQ (`/api/v1/faq`):** Danh sách các câu hỏi thường gặp và câu trả lời liên quan đến sản phẩm, chọn size, cách đặt hàng và thanh toán.
 
 ## Alternative Flows
 - **1a. Truy cập trực tiếp qua đường dẫn URL (Direct URL / Full page reload):**
-  - 1a1. Người dùng nhập trực tiếp URL `/about`, `/policy`, hoặc `/faq` trên thanh địa chỉ trình duyệt (hoặc mở từ bookmark, chia sẻ liên kết, tải lại trang F5).
+  - 1a1. Người dùng nhập trực tiếp URL `/api/v1/about`, `/api/v1/policy`, hoặc `/api/v1/faq` trên thanh địa chỉ trình duyệt (hoặc mở từ bookmark, chia sẻ liên kết, tải lại trang F5).
   - 1a2. Trình duyệt gửi request HTTP thông thường (không có header `HX-Request`).
   - 1a3. Hệ thống render toàn bộ trang HTML hoàn chỉnh (bao gồm layout chung: header, thanh menu, giỏ hàng, thông tin phiên người dùng, nội dung trang thông tin tương ứng và footer).
   - 1a4. Hệ thống trả về toàn bộ trang HTML hoàn chỉnh kèm HTTP header `Cache-Control: private, no-cache` và `Vary: HX-Request`.
   - 1a5. Trình duyệt hiển thị toàn bộ trang web; tiếp tục như bước 6 của Main Flow.
 - **6a. Chuyển đổi giữa các trang thông tin:**
-  - 6a1. Người dùng đang ở một trang thông tin (ví dụ `/about`) và bấm liên kết tới trang thông tin khác (ví dụ `/faq` ở Footer hoặc menu phụ).
+  - 6a1. Người dùng đang ở một trang thông tin (ví dụ `/api/v1/about`) và bấm liên kết tới trang thông tin khác (ví dụ `/api/v1/faq` ở Footer hoặc menu phụ).
   - 6a2. Hệ thống thực hiện nạp mảnh nội dung từ bước 2 của Main Flow để thay thế nội dung trang mới mà không cần tải lại toàn bộ trang.
 
 ## Exceptions
@@ -53,29 +53,29 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ (�
 ### AC-1: Xem trang Giới thiệu qua liên kết Footer (HTMX)
 Given: người dùng đang ở bất kỳ trang nào của storefront  
 When: người dùng bấm liên kết "Giới thiệu" ở chân trang  
-Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/about`  
+Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/api/v1/about`  
 And: hệ thống trả về mảnh HTML nội dung trang giới thiệu cửa hàng  
-And: thanh địa chỉ trình duyệt cập nhật URL thành `/about`  
+And: thanh địa chỉ trình duyệt cập nhật URL thành `/api/v1/about`  
 And: nội dung giới thiệu thương hiệu và sứ mệnh của Soobie được hiển thị  
 
 ### AC-2: Xem trang Chính sách qua liên kết Footer (HTMX)
 Given: người dùng đang ở bất kỳ trang nào của storefront  
 When: người dùng bấm liên kết "Chính sách" ở chân trang  
-Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/policy`  
+Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/api/v1/policy`  
 And: hệ thống trả về mảnh HTML nội dung trang chính sách chung  
-And: thanh địa chỉ trình duyệt cập nhật URL thành `/policy`  
+And: thanh địa chỉ trình duyệt cập nhật URL thành `/api/v1/policy`  
 And: nội dung chính sách mua hàng, giao nhận, bảo mật và hướng dẫn quy định chung được hiển thị  
 
 ### AC-3: Xem trang FAQ qua liên kết Footer (HTMX)
 Given: người dùng đang ở bất kỳ trang nào của storefront  
 When: người dùng bấm liên kết "FAQ" ở chân trang  
-Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/faq`  
+Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/api/v1/faq`  
 And: hệ thống trả về mảnh HTML nội dung câu hỏi thường gặp  
-And: thanh địa chỉ trình duyệt cập nhật URL thành `/faq`  
+And: thanh địa chỉ trình duyệt cập nhật URL thành `/api/v1/faq`  
 And: danh sách câu hỏi và câu trả lời thường gặp được hiển thị  
 
 ### AC-4: Truy cập trực tiếp đường dẫn URL của trang thông tin (Full page reload)
-Given: người dùng nhập trực tiếp đường dẫn `/about`, `/policy`, hoặc `/faq` trên thanh địa chỉ trình duyệt  
+Given: người dùng nhập trực tiếp đường dẫn `/api/v1/about`, `/api/v1/policy`, hoặc `/api/v1/faq` trên thanh địa chỉ trình duyệt  
 When: người dùng gửi request không có header `HX-Request`  
 Then: hệ thống trả về toàn bộ trang HTML hoàn chỉnh với mã trạng thái HTTP 200  
 And: trang hiển thị đầy đủ layout chung (header, menu, footer) cùng nội dung của trang thông tin tương ứng  
@@ -95,14 +95,14 @@ And: nội dung thông báo "Không tìm thấy trang" thực sự xuất hiện
 And: nút quay về Trang chủ hiển thị và hoạt động  
 
 ### AC-7: Kiểm tra HTTP response headers cho trang thông tin
-Given: request hợp lệ đến bất kỳ trang thông tin nào (`/about`, `/policy`, `/faq`)  
+Given: request hợp lệ đến bất kỳ trang thông tin nào (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`)  
 When: hệ thống phản hồi kết quả  
 Then: response có header `Cache-Control: private, no-cache`  
 And: response có header `Vary: HX-Request`  
 And: response không có header `ETag`  
 
 ### AC-8: Không thay đổi dữ liệu nghiệp vụ
-Given: người dùng duyệt qua các trang thông tin (`/about`, `/policy`, `/faq`)  
+Given: người dùng duyệt qua các trang thông tin (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`)  
 When: thao tác xem trang hoàn tất  
 Then: không có bất kỳ dữ liệu nghiệp vụ nào (thông tin trang, sản phẩm, giỏ hàng, đơn hàng...) bị thay đổi hoặc thêm mới  
 And: ngoại trừ thao tác kỹ thuật gia hạn phiên đăng nhập (`identity.session`) đối với người dùng đã đăng nhập theo quy định tại BR-GIAIDOAN1  
@@ -129,7 +129,7 @@ And: DOM sau thao tác Back không hiển thị địa chỉ, tài khoản hoặ
 ### Quyết định đã chốt
 - Nội dung trang giới thiệu, chính sách, FAQ cố định, không chỉnh sửa trên hệ thống; chỉ thông tin sản phẩm là sửa được (đã chốt 15/11/2026).
 - Chỉ có một trang chính sách chung duy nhất (đã chốt 22/11/2026, giải quyết [GD]).
-- Đường dẫn URL cố định cấp root: `/about`, `/policy`, `/faq`; trang không tồn tại trả HTTP 404 và hiển thị giao diện thông báo lỗi thân thiện kèm liên kết quay lại trang chủ (đã chốt 22/11/2026).
+- Đường dẫn URL cố định: `/api/v1/about`, `/api/v1/policy`, `/api/v1/faq` (dev chốt 30/11/2026). Trang không tồn tại trả HTTP 404 và hiển thị thông báo kèm liên kết quay lại trang chủ.
 - Cơ chế render: hỗ trợ cả truy cập URL trực tiếp (render đầy đủ layout) và nạp mảnh nội dung qua HTMX (kèm `hx-push-url="true"`) khi bấm liên kết từ footer; HTTP response header gồm `Cache-Control: private, no-cache` và `Vary: HX-Request`, không dùng `ETag` (đã chốt 22/11/2026 theo BR-GIAIDOAN1).
 - Lưu trữ nội dung: nội dung 3 trang được nhúng trực tiếp trong các template HTML/Jinja tĩnh phía backend, không tạo bảng trong database và không lưu Redis (đã chốt 22/11/2026).
 - Xử lý lỗi 404 khi điều hướng HTMX: Sử dụng sự kiện `htmx:beforeSwap` trên giao diện storefront, khi `evt.detail.xhr.status === 404` và target là `#main-content` thì đặt `detail.shouldSwap = true` và `detail.isError = false` để nạp mảnh lỗi vào DOM. Không bật swap cho toàn bộ 4xx/5xx, giữ nguyên xử lý lỗi session 401/403 (đã chốt 23/11/2026).
@@ -145,3 +145,4 @@ And: DOM sau thao tác Back không hiển thị địa chỉ, tài khoản hoặ
 - v5 (2026-11-23): ghi nhận [GD] cho phát hiện #8 về contract swap 404 qua HTMX (E1.3, AC-6, UC-13-Q5); chuẩn hóa dùng sự kiện htmx:beforeSwap (detail.shouldSwap / isError) theo tài liệu chính thức HTMX; chuyển status về draft chờ developer chốt phương án
 - v6 (2026-11-23): developer duyệt chốt xử lý swap 404 HTMX bằng sự kiện htmx:beforeSwap (Phương án 1), gỡ bỏ nhãn [GD] tại E1.3 và AC-6, cập nhật mục Quyết định đã chốt, chuyển trạng thái sang ready
 - v7 (2026-11-23): xử lý review PR #7 về lịch sử HTMX: ngăn lưu DOM gắn với phiên và bổ sung AC-9 kiểm tra Back sau đăng xuất, phân biệt lịch sử HTMX với HTTP cache.
+- v8 (2026-11-30): dev chốt URL `/api/v1/about`, `/api/v1/policy` và `/api/v1/faq`.

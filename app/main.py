@@ -68,7 +68,7 @@ register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
 register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
-register_templates("reporting", app_dir / "modules" / "reporting" / "templates")
+register_templates("reporting", app_dir / "modules" / "reporting" / "templates" / "reporting")
 templates.env.globals.update(
     accessory_groups=tuple(ACCESSORY_GROUPS.values()),
     accessory_menu_image=ACCESSORY_MENU_IMAGE,

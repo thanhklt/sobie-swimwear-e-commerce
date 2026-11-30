@@ -38,6 +38,20 @@ class ReportPeriod:
             ("Quý trước", cls(previous_quarter_start, previous_quarter_end)),
         )
 
+    @classmethod
+    def year_bounds(cls, year: int) -> tuple[datetime, datetime]:
+        return cls(date(year, 1, 1), date(year, 12, 31)).utc_bounds()
+
+    @classmethod
+    def quarter_bounds(cls, year: int) -> tuple[tuple[datetime, datetime], ...]:
+        quarters = (
+            (date(year, 1, 1), date(year, 3, 31)),
+            (date(year, 4, 1), date(year, 6, 30)),
+            (date(year, 7, 1), date(year, 9, 30)),
+            (date(year, 10, 1), date(year, 12, 31)),
+        )
+        return tuple(cls(start, end).utc_bounds() for start, end in quarters)
+
     def utc_bounds(self) -> tuple[datetime, datetime]:
         start = datetime.combine(self.start_date, time.min, REPORTING_TIME_ZONE)
         end = datetime.combine(
@@ -70,6 +84,31 @@ class Dashboard:
     top_products: list[TopProduct]
     low_stock: list[LowStock]
     purchase_totals: list[PurchaseTotal]
+
+
+@dataclass(frozen=True, slots=True)
+class AnnualFinancialSummary:
+    year: int
+    revenue: int
+    expense: int
+    net_profit: int
+
+
+@dataclass(frozen=True, slots=True)
+class QuarterlyTopProduct:
+    code: str
+    name: str
+    quarters: tuple[int, int, int, int]
+    total: int
+    image_url: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class QuarterlyStatistics:
+    year: int
+    annual_summaries: list[AnnualFinancialSummary]
+    top_products: list[QuarterlyTopProduct]
+    quarter_totals: tuple[int, int, int, int]
 
 
 @dataclass(frozen=True, slots=True)

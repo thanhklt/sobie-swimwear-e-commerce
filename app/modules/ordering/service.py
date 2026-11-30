@@ -135,6 +135,12 @@ async def get_sales_stats(
     return await repository.get_sales_stats(db, starts_at, ends_before)
 
 
+async def get_variant_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID, int]:
+    return await repository.get_variant_revenues(db, starts_at, ends_before)
+
+
 # UC-09 Xem trang chủ — AC-8, AC-9, AC-12 và AC-13
 # specs/use-cases/catalog/UC-09-view-home-page.md
 async def get_units_sold(

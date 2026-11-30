@@ -1,12 +1,13 @@
 {% set dashboard_url = request.url_for('reporting_dashboard').path %}
-<aside class="sidebar">
-  <a class="brand" href="{{ dashboard_url }}" aria-label="Sobie Swimwear, tổng quan">
+{% set statistics_url = request.url_for('reporting_statistics').path %}
+<aside class="sidebar" id="portal-sidebar"{% if oob_sidebar %} hx-swap-oob="outerHTML"{% endif %}>
+  <a class="brand" href="{{ dashboard_url }}"{% if active_nav != 'overview' %} hx-get="{{ dashboard_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %} aria-label="Sobie Swimwear, tổng quan">
     SOBIE
   </a>
   <nav class="portal-nav" aria-label="Điều hướng quản trị">
     <div class="portal-primary">
-      <a class="portal-item" href="{{ '#tong-quan' if active_nav == 'overview' else dashboard_url }}"{% if active_nav == 'overview' %} data-report-link aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">⌂</span>Tổng quan</a>
-      <a class="portal-item" href="#"{% if active_nav == 'statistics' %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">▥</span>Thống kê</a>
+      <a class="portal-item" href="{{ '#tong-quan' if active_nav == 'overview' else dashboard_url }}"{% if active_nav == 'overview' %} data-report-link aria-current="page"{% else %} hx-get="{{ dashboard_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span class="portal-icon" aria-hidden="true">⌂</span>Tổng quan</a>
+      <a class="portal-item" href="{{ statistics_url }}"{% if active_nav == 'statistics' %} aria-current="page"{% else %} hx-get="{{ statistics_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span class="portal-icon" aria-hidden="true">▥</span>Thống kê</a>
     </div>
     <section class="portal-group" aria-labelledby="portal-sales">
       <h2 id="portal-sales">Bán hàng</h2>

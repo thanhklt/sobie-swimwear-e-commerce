@@ -1,0 +1,194 @@
+{% set statistics_url = request.url_for('reporting_statistics').path %}
+<div id="statistics-results">
+  <div id="statistics-errors" aria-live="polite">{% if year_error %}{% include 'reporting/_date_error.html' %}{% endif %}</div>
+
+  <div class="stats-grid">
+    <section class="stat-card" aria-labelledby="fin-title">
+      <header class="stat-card__head">
+        <h2 id="fin-title">Thu, chi và lợi nhuận</h2>
+        <p class="stat-card__sub">3 năm gần nhất</p>
+      </header>
+      <div class="stat-card__body">
+        <div class="table-wrap">
+          <table class="fin-table" aria-labelledby="fin-title">
+            <thead>
+              <tr>
+                <th scope="col">Chỉ tiêu</th>
+                {% for item in stats.annual_summaries %}
+                  <th scope="col">{{ item.year }}</th>
+                {% endfor %}
+                <th scope="col" class="unit-col">Đơn vị</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="metric-label"><span class="dot dot--rev" aria-hidden="true"></span>Tổng thu</span></td>
+                {% for item in stats.annual_summaries %}
+                  <td class="num" title="{{ format_vnd(item.revenue) }}">{{ format_amount(item.revenue) }}</td>
+                {% endfor %}
+                <td class="unit-col">VNĐ</td>
+              </tr>
+              <tr>
+                <td><span class="metric-label"><span class="dot dot--exp" aria-hidden="true"></span>Tổng chi</span></td>
+                {% for item in stats.annual_summaries %}
+                  <td class="num" title="{{ format_vnd(item.expense) }}">{{ format_amount(item.expense) }}</td>
+                {% endfor %}
+                <td class="unit-col">VNĐ</td>
+              </tr>
+              <tr class="row-highlight">
+                <td><span class="metric-label"><span class="dot dot--profit" aria-hidden="true"></span>Lợi nhuận ròng</span></td>
+                {% for item in stats.annual_summaries %}
+                  <td class="num" title="{{ format_vnd(item.net_profit) }}">{{ format_amount(item.net_profit) }}</td>
+                {% endfor %}
+                <td class="unit-col">VNĐ</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="stat-card" aria-labelledby="annual-chart-title">
+      <header class="stat-card__head">
+        <h2 id="annual-chart-title">So sánh theo năm</h2>
+      </header>
+      <div class="stat-card__body">
+        <div class="chart-legend" aria-label="Chú giải biểu đồ năm">
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--teal)"></span>Tổng thu</span>
+          <span class="legend-item"><span class="legend-swatch" style="background: var(--slate-bar)"></span>Tổng chi</span>
+          <span class="legend-item"><span class="legend-swatch" style="background: #b5df3b"></span>Lợi nhuận ròng</span>
+          <span class="chart-unit">Đơn vị: triệu đồng</span>
+        </div>
+        <div class="bar-chart" role="img" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
+          <div class="y-axis" aria-hidden="true">
+            {% for tick in annual_ticks %}<span>{{ tick }}</span>{% endfor %}
+          </div>
+          <div class="plot-area">
+            <div class="plot-grid">
+              <div class="grid-lines" aria-hidden="true">
+                {% for _ in annual_ticks %}<span></span>{% endfor %}
+              </div>
+              <div class="bars-groups">
+                {% for bar in annual_bars %}
+                <div class="bar-group bar-group--grouped">
+                  <div class="bar-col">
+                    <div class="bar-fill{% if bar.revenue_pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.revenue_pct }}%; background: var(--teal)" title="{{ bar.year }} · Tổng thu: {{ bar.revenue_vnd }}"></div>
+                  </div>
+                  <div class="bar-col">
+                    <div class="bar-fill{% if bar.expense_pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.expense_pct }}%; background: var(--slate-bar)" title="{{ bar.year }} · Tổng chi: {{ bar.expense_vnd }}"></div>
+                  </div>
+                  <div class="bar-col">
+                    <div class="bar-fill{% if bar.profit_pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.profit_pct }}%; background: #b5df3b" title="{{ bar.year }} · Lợi nhuận ròng: {{ bar.profit_vnd }}"></div>
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="x-axis">
+              {% for bar in annual_bars %}<span>{{ bar.year }}</span>{% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stat-card" aria-labelledby="top10-title">
+      <header class="stat-card__head">
+        <h2 id="top10-title">Top 10 sản phẩm theo doanh thu</h2>
+      </header>
+      <div class="stat-card__body">
+        {% if product_rows %}
+        <div class="table-wrap">
+          <table class="heat-table" aria-labelledby="top10-title">
+            <thead>
+              <tr>
+                <th scope="col">Hạng</th>
+                <th scope="col">Sản phẩm</th>
+                <th scope="col">Q1</th>
+                <th scope="col">Q2</th>
+                <th scope="col">Q3</th>
+                <th scope="col">Q4</th>
+                <th scope="col">Tổng cộng</th>
+                <th scope="col" class="unit-col">Đơn vị</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in product_rows %}
+              <tr>
+                <td class="rank-col">{{ row.rank }}</td>
+                <td class="prod-col" title="{{ row.code }}">{{ row.name }}</td>
+                {% for cell in row.quarters %}
+                  <td class="heat-cell"><span class="heat-box" data-heat="{{ cell.heat }}" title="{{ cell.title }}">{{ cell.text }}</span></td>
+                {% endfor %}
+                <td class="total-col" title="{{ row.total_title }}">{{ row.total_text }}</td>
+                <td class="unit-col">VNĐ</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="empty-state">Chưa có sản phẩm giao thành công trong năm {{ stats.year }}.</p>
+        {% endif %}
+
+        <div class="card-foot">
+          <form class="year-filter" action="{{ statistics_url }}" method="get" hx-get="{{ statistics_url }}" hx-target="#statistics-results" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change from:#report-year, submit" hx-indicator="#statistics-results">
+            <label for="report-year">Năm</label>
+            <select id="report-year" name="year" class="year-select">
+              {% for option_year in year_options %}
+                <option value="{{ option_year }}"{% if option_year == stats.year %} selected{% endif %}>{{ option_year }}</option>
+              {% endfor %}
+            </select>
+            <input type="hidden" name="previous_year" value="{{ stats.year }}">
+            <noscript><button class="year-submit" type="submit">Xem</button></noscript>
+          </form>
+          <div class="heat-scale" aria-label="Thang mức doanh thu từ thấp đến cao">
+            <span>Thấp</span>
+            <span class="heat-scale__box" style="background: #dff1eb"></span>
+            <span class="heat-scale__box" style="background: #c1e4d9"></span>
+            <span class="heat-scale__box" style="background: #a0d5c5"></span>
+            <span class="heat-scale__box" style="background: #7cc3b0"></span>
+            <span>Cao</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stat-card" aria-labelledby="quarter-chart-title">
+      <header class="stat-card__head">
+        <h2 id="quarter-chart-title">Tổng doanh thu theo quý</h2>
+        <p class="stat-card__sub">10 sản phẩm đứng đầu</p>
+      </header>
+      <div class="stat-card__body">
+        <div class="chart-legend">
+          <span class="chart-unit">Đơn vị: triệu đồng</span>
+        </div>
+        <div class="bar-chart" role="img" aria-label="Biểu đồ tổng doanh thu theo quý của 10 sản phẩm đứng đầu năm {{ stats.year }}">
+          <div class="y-axis" aria-hidden="true">
+            {% for tick in quarter_ticks %}<span>{{ tick }}</span>{% endfor %}
+          </div>
+          <div class="plot-area">
+            <div class="plot-grid">
+              <div class="grid-lines" aria-hidden="true">
+                {% for _ in quarter_ticks %}<span></span>{% endfor %}
+              </div>
+              <div class="bars-groups">
+                {% for bar in quarter_bars %}
+                <div class="bar-group">
+                  <div class="bar-col">
+                    <span class="bar-val">{{ bar.value_text }}</span>
+                    <div class="bar-fill{% if bar.pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.pct }}%; background: {{ bar.color }}" title="{{ bar.label }}: {{ bar.vnd }}"></div>
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="x-axis">
+              {% for bar in quarter_bars %}<span>{{ bar.label }}</span>{% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

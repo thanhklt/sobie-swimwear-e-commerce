@@ -1,0 +1,10 @@
+{% extends 'reporting/_layout.html' %}
+{% block title %}Thống kê · Sobie Swimwear{% endblock %}
+{% block body %}
+  {% set active_nav = 'statistics' %}
+  <a class="skip-link" href="#main-content">Đến nội dung thống kê</a>
+  <div class="workspace" id="reporting-shell">
+    {% include 'reporting/_sidebar.html' %}
+    {% include 'reporting/_statistics_page.html' %}
+  </div>
+{% endblock %}

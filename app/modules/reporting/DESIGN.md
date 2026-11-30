@@ -35,10 +35,10 @@ Tiêu đề dùng nét đậm, hơi hẹp để gợi phong cách tiêu đề tr
 
 | Vị trí | Nội dung |
 |---|---|
-| Sidebar | SOBIE, Tổng quan và ba nhóm Bán hàng, Kho & nhập hàng, Tài khoản. Các nhóm nghiệp vụ hiển thị theo mẫu và chờ route tương ứng. |
-| Đầu trang | Tiêu đề và bốn tab báo cáo. Trên màn hình rộng, bộ lọc đặt năm lựa chọn nhanh cạnh hai ô ngày và nút Xem báo cáo. |
+| Sidebar | SOBIE, **Tổng quan**, **Thống kê** (ngay dưới Tổng quan) và ba nhóm Bán hàng, Kho & nhập hàng, Tài khoản. Các nhóm nghiệp vụ hiển thị theo mẫu và chờ route tương ứng. |
+| Đầu trang | Tiêu đề và năm tab báo cáo (`Tổng quan`, `Đơn theo trạng thái`, `Sản phẩm bán chạy`, `Tồn kho thấp`, `Tiền nhập hàng`). Bộ lọc gồm hai hàng: hàng trên đặt `Kỳ báo cáo` cạnh hai ô ngày và nút **Xem báo cáo**, hàng dưới đặt các lựa chọn nhanh. |
 | Khung chỉ số | Doanh thu, Lợi nhuận gộp, Đơn tạo trong kỳ và SKU tồn kho thấp nằm cùng hàng trên máy tính. |
-| Khung báo cáo | Lưới hai cột có đường phân cách. Hàng trên là biểu đồ đơn và Top 3, hàng dưới là tồn kho thấp và tiền nhập. |
+| Khung báo cáo | Lưới hai cột có đường phân cách. Hàng trên là biểu đồ đơn và Sản phẩm bán chạy (3 dòng đầu trên Tổng quan), hàng dưới là tồn kho thấp và tiền nhập. |
 
 Trên điện thoại, sidebar chuyển lên đầu trang, các tab cuộn ngang, chỉ số chia hai cột khi đủ chỗ, còn các khu vực báo cáo xếp một cột. Tên sản phẩm dài được xuống dòng và các cột số căn phải.
 
@@ -46,8 +46,9 @@ Trên điện thoại, sidebar chuyển lên đầu trang, các tab cuộn ngang
 
 | Tab | Nội dung hiển thị | Mốc lấy dữ liệu |
 |---|---|---|
-| **Tổng quan** | Bốn chỉ số, biểu đồ vòng đơn theo trạng thái và các khu vực tóm tắt. **Xem chi tiết** trong khung **Top 3 sản phẩm bán chạy** và **Xem thêm** trong khung **Tồn kho thấp** mở tab tương ứng. | Dùng kỳ báo cáo đang chọn. |
-| **Sản phẩm bán chạy** | Bảng Top 3 gồm Số thứ tự, sản phẩm kèm ảnh, mã sản phẩm và số lượng bán. | Tính theo ngày giao thành công trong kỳ và gộp các SKU theo sản phẩm. |
+| **Tổng quan** | Bốn chỉ số, biểu đồ vòng đơn theo trạng thái và các khu vực tóm tắt. **Xem Top 10** trong khung **Sản phẩm bán chạy** và **Xem N SKU khác** trong khung **Tồn kho thấp** mở tab tương ứng. | Dùng kỳ báo cáo đang chọn. |
+| **Đơn theo trạng thái** | Biểu đồ vòng đơn và chú giải 7 trạng thái ở toàn bộ chiều rộng nội dung. | Đếm theo ngày tạo đơn trong kỳ. |
+| **Sản phẩm bán chạy** | Bảng Top 10 gồm Số thứ tự, sản phẩm kèm ảnh, mã sản phẩm và số lượng bán. | Tính theo ngày giao thành công trong kỳ và gộp các SKU theo sản phẩm. |
 | **Tồn kho thấp** | Bảng sản phẩm kèm ảnh, SKU và số lượng tồn. Hiển thị cả SKU có tồn bằng ngưỡng. | Tồn hiện tại, kể cả khi kỳ báo cáo trống. |
 | **Tiền nhập hàng** | Bảng tên, mã nhà cung cấp, tiền nhập và dòng tổng tiền nhập. | Tính theo ngày lập phiếu trong kỳ. Phiếu phải ở trạng thái đã xác nhận tại thời điểm xem. |
 
@@ -74,6 +75,17 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 - **Khoảng ngày sai** — Khi thiếu mốc, sai định dạng hoặc ngày bắt đầu lớn hơn hay bằng ngày kết thúc, hiển thị lỗi ngay dưới bộ lọc và giữ kết quả kỳ hợp lệ trước đó nếu có. Endpoint trả HTTP `400`.
 - **Kỳ trống** — Doanh thu, lợi nhuận và số đơn hiển thị `0`. Sản phẩm bán chạy và tiền nhập có thông báo trống ở từng khu vực. Tồn kho thấp vẫn hiển thị theo dữ liệu tại thời điểm xem.
 - **Quyền truy cập** — Màn hình dành cho phiên Nhân viên. Luồng từ chối truy cập thực hiện theo UC-37 và màn hình xác thực hiện tại. [Sơ đồ R01](../../../docs/sequence/reporting/uc-37-get-dashboard.md)
+
+## Tab Thống kê (Sidebar dưới Tổng quan)
+
+- **Đường dẫn:** `GET /api/v1/reporting/staff/statistics` (phiên Nhân viên). [Sơ đồ R02](../../../docs/sequence/reporting/uc-37-get-statistics.md)
+- **Điều hướng & Đầu trang:** Dùng chung sidebar trái với màn hình Tổng quan (`SOBIE`, `Tổng quan`, **Thống kê** nằm ngay dưới `Tổng quan`, cùng các nhóm quản trị), tiêu đề `THỐNG KÊ`, nút lime **In báo cáo** (`window.print()`) và hai tab chuyển đổi `Tổng quan` / `Thống kê`.
+- **Lưới 4 khối (2×2):**
+  1. **Thu, chi và lợi nhuận (3 năm gần nhất):** Bảng `Tổng thu`, `Tổng chi`, `Lợi nhuận ròng` cho 3 năm gần nhất theo số nguyên VNĐ kèm cột `Đơn vị` (`VNĐ`) (`[GD]` Tổng chi đang tính theo giá vốn hàng bán của đơn giao thành công).
+  2. **So sánh theo năm:** Biểu đồ cột nhóm 3 năm gần nhất (triệu đồng) với 3 chuỗi màu (`#007683` Tổng thu, `#8E9FA8` Tổng chi, `#B5DF3B` Lợi nhuận ròng).
+  3. **Top 10 sản phẩm theo doanh thu:** Xếp hạng 1–10 theo tổng doanh thu năm giảm dần; bảng gồm `Hạng`, `Sản phẩm`, `Q1`, `Q2`, `Q3`, `Q4` (doanh thu từng quý theo số nguyên VNĐ, tô màu heatmap 5 mức từ thấp tới cao), `Tổng cộng` và cột `Đơn vị` (`VNĐ`), theo năm chọn từ ô `Năm` ở góc dưới trái.
+  4. **Tổng doanh thu theo quý (10 sản phẩm đứng đầu):** Biểu đồ cột 4 quý `Q1–Q4` (`#3B608C`, `#007683`, `#84C8BE`, `#F3B76B`) hiển thị tổng doanh thu của Top 10 trong năm đang xem.
+- **Xử lý lỗi năm:** Khi `year` không hợp lệ (`< 1900`, `> 9999` hoặc sai định dạng), trả HTTP `400`, hiển thị thông báo lỗi và giữ kết quả năm hợp lệ trước đó.
 
 Nhãn chữ, số lượng hoặc dấu trừ đi cùng màu trạng thái. Vòng focus bàn phím dùng lime trên nền tối và xanh nước trên nền sáng. Dữ liệu tiền hiển thị đầy đủ dạng `1.900.000 ₫` để tiện đối chiếu.
 

@@ -1,0 +1,28 @@
+{% set dashboard_url = request.url_for('reporting_dashboard').path %}
+{% set statistics_url = request.url_for('reporting_statistics').path %}
+{% if oob_sidebar %}
+<title>Thống kê · Sobie Swimwear</title>
+{% include 'reporting/_sidebar.html' %}
+{% endif %}
+<main id="main-content" class="main" tabindex="-1">
+  <div class="content" id="thong-ke">
+    <div class="page-head">
+      <h1>Thống kê</h1>
+      <button class="print-btn" type="button" onclick="window.print()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"/>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+          <rect x="6" y="14" width="12" height="8"/>
+        </svg>
+        In báo cáo
+      </button>
+    </div>
+
+    <nav class="sub-tabs" aria-label="Chế độ xem báo cáo">
+      <a href="{{ dashboard_url }}" hx-get="{{ dashboard_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true">Tổng quan</a>
+      <a href="{{ statistics_url }}" aria-current="page">Thống kê</a>
+    </nav>
+
+    {% include 'reporting/_statistics.html' %}
+  </div>
+</main>

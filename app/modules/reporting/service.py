@@ -10,18 +10,23 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from app.modules.catalog import service as catalog
+from app.modules.catalog import facade as catalog
 from app.modules.inventory import service as inventory
 from app.modules.ordering import service as ordering
 from app.modules.reporting.schemas import (
+    REPORTING_TIME_ZONE,
+    AnnualFinancialSummary,
     Dashboard,
     HomeBestseller,
     LowStock,
+    QuarterlyStatistics,
+    QuarterlyTopProduct,
     ReportPeriod,
     TopProduct,
 )
 
-DASHBOARD_BESTSELLERS_LIMIT = 3
+DASHBOARD_BESTSELLERS_LIMIT = 10
+STATISTICS_BESTSELLERS_LIMIT = 10
 HOME_BESTSELLERS_CACHE_KEY = "reporting:home_bestsellers"
 HOME_BESTSELLERS_TTL_SECONDS = 30 * 60
 _HOME_BESTSELLERS_WINDOW = timedelta(hours=168)
@@ -102,6 +107,89 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
             key=lambda item: (item.quantity, item.sku),
         ),
         purchase_totals=purchase_totals,
+    )
+
+
+async def get_quarterly_statistics(
+    year: int, *, reference_year: int | None = None,
+) -> QuarterlyStatistics:
+    """Thống kê thu-chi 3 năm gần nhất và Top 10 sản phẩm theo doanh thu 4 quý."""
+    from app.database.engine import session_factory
+
+    base_year = reference_year if reference_year is not None else datetime.now(REPORTING_TIME_ZONE).date().year
+    summary_years = [base_year - 2, base_year - 1, base_year]
+
+    async with session_factory() as db:
+        annual_summaries: list[AnnualFinancialSummary] = []
+        for summary_year in summary_years:
+            starts_at, ends_before = ReportPeriod.year_bounds(summary_year)
+            sales = await ordering.get_sales_stats(db, starts_at, ends_before)
+            # [GD] Tổng chi tạm lấy theo giá vốn hàng bán của đơn giao thành công trong năm.
+            annual_summaries.append(
+                AnnualFinancialSummary(
+                    year=summary_year,
+                    revenue=sales.revenue,
+                    expense=sales.cost_of_goods,
+                    net_profit=sales.revenue - sales.cost_of_goods,
+                )
+            )
+
+        quarter_revenues = [
+            await ordering.get_variant_revenues(db, starts_at, ends_before)
+            for starts_at, ends_before in ReportPeriod.quarter_bounds(year)
+        ]
+        variant_keys = {
+            variant_key
+            for revenues in quarter_revenues
+            for variant_key in revenues
+        }
+        if not variant_keys:
+            return QuarterlyStatistics(
+                year=year,
+                annual_summaries=annual_summaries,
+                top_products=[],
+                quarter_totals=(0, 0, 0, 0),
+            )
+
+        variants = await catalog.get_variants(db, variant_keys)
+        by_product: dict[str, list[int]] = {}
+        product_names: dict[str, str] = {}
+        for quarter_index, revenues in enumerate(quarter_revenues):
+            for variant_key, amount in revenues.items():
+                variant = variants[variant_key]
+                totals = by_product.setdefault(variant.product_code, [0, 0, 0, 0])
+                totals[quarter_index] += amount
+                product_names[variant.product_code] = variant.product_name
+
+        ranked = sorted(
+            by_product.items(),
+            key=lambda row: (-sum(row[1]), row[0]),
+        )[:STATISTICS_BESTSELLERS_LIMIT]
+        thumbnails = await catalog.get_product_thumbnails(
+            db, {code for code, _ in ranked}
+        )
+
+    top_products = [
+        QuarterlyTopProduct(
+            code=code,
+            name=product_names[code],
+            quarters=(totals[0], totals[1], totals[2], totals[3]),
+            total=sum(totals),
+            image_url=thumbnails.get(code),
+        )
+        for code, totals in ranked
+    ]
+    quarter_totals = (
+        sum(item.quarters[0] for item in top_products),
+        sum(item.quarters[1] for item in top_products),
+        sum(item.quarters[2] for item in top_products),
+        sum(item.quarters[3] for item in top_products),
+    )
+    return QuarterlyStatistics(
+        year=year,
+        annual_summaries=annual_summaries,
+        top_products=top_products,
+        quarter_totals=quarter_totals,
     )
 
 

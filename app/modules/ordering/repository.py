@@ -46,9 +46,7 @@ async def insert_order_details(
     await db.flush()
 
 
-async def get_sales_stats(
-    db: AsyncSession, starts_at: datetime, ends_before: datetime
-) -> SalesStats:
+def _delivered_orders_cte(starts_at: datetime, ends_before: datetime):
     delivered_in_period = (
         select(OrderStatusHistory.order_status_history_key)
         .where(
@@ -60,7 +58,7 @@ async def get_sales_stats(
         .correlate(Order)
         .exists()
     )
-    delivered = (
+    return (
         select(
             Order.order_key,
             (Order.order_total_price - Order.order_shipping_fee).label("revenue"),
@@ -68,6 +66,12 @@ async def get_sales_stats(
         .where(Order.order_status == "DELIVERED", delivered_in_period)
         .cte("delivered")
     )
+
+
+async def get_sales_stats(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> SalesStats:
+    delivered = _delivered_orders_cte(starts_at, ends_before)
     sold_variants = (
         select(
             OrderDetail.order_detail_variant_key.label("variant_key"),
@@ -152,6 +156,23 @@ async def get_units_sold(
         variant_key: VariantSales(quantity, latest_order_at)
         for variant_key, quantity, latest_order_at in result
     }
+
+
+async def get_variant_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID, int]:
+    delivered = _delivered_orders_cte(starts_at, ends_before)
+    statement = (
+        select(
+            OrderDetail.order_detail_variant_key,
+            func.sum(OrderDetail.order_detail_quantity * OrderDetail.order_detail_unit_price),
+        )
+        .select_from(OrderDetail)
+        .join(delivered, OrderDetail.order_detail_order_key == delivered.c.order_key)
+        .group_by(OrderDetail.order_detail_variant_key)
+    )
+    result = await db.exec(statement)
+    return {variant_key: int(amount) for variant_key, amount in result}
 
 
 async def shipping_orders(db) -> list[dict[str, Any]]:

@@ -19,9 +19,9 @@ sequenceDiagram
     Route->>Route: Kiểm tra vai trò Nhân viên và khoảng ngày
     alt Phiên hoặc vai trò không hợp lệ
         Route-->>Employee: Xử lý từ chối qua handler dùng chung
-    else Khoảng ngày sai và request HTMX
-        Route-->>Employee: HTTP 400, mảnh thông báo ở vùng lỗi, giữ kết quả kỳ trước
-    else Kỳ hợp lệ hoặc cần lấy lại kết quả kỳ trước cho trang đầy đủ
+    else Khoảng ngày sai và request HTMX lọc kỳ
+        Route-->>Employee: HTTP 400, mảnh thông báo ở #dashboard-errors (HX-Retarget), giữ kết quả kỳ trước
+    else Kỳ hợp lệ hoặc đổi trang qua HTMX (#main-content) hay trang đầy đủ
         Route->>Report: get_dashboard(kỳ báo cáo)
         Report->>Ordering: get_sales_stats(kỳ) lấy số liệu bán theo ngày giao và số đơn theo ngày tạo
         Ordering->>DB: Đọc dữ liệu đơn
@@ -35,14 +35,14 @@ sequenceDiagram
         Catalog->>DB: Đọc sản phẩm và biến thể
         DB-->>Catalog: Thông tin biến thể
         Catalog-->>Report: Thông tin hiển thị
-        Report->>Catalog: get_product_thumbnails(mã sản phẩm Top 3 và tồn thấp)
+        Report->>Catalog: get_product_thumbnails(mã sản phẩm Top 10 và tồn thấp)
         Catalog->>DB: Đọc ảnh thứ tự 1 theo mã sản phẩm
         DB-->>Catalog: URL ảnh đại diện
         Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
-        Report-->>Route: Sáu chỉ số, gồm Top 3 theo sản phẩm
+        Report-->>Route: Sáu chỉ số, gồm Top 10 theo sản phẩm
         alt Khoảng ngày hợp lệ hoặc dùng mặc định
-            Route-->>Employee: HTTP 200, HTML đầy đủ hoặc mảnh HTMX, no-store
-        else Khoảng ngày sai trên trang đầy đủ
+            Route-->>Employee: HTTP 200, mảnh HTMX (#dashboard-results + OOB #period-filter), mảnh trang (#main-content + OOB sidebar), hoặc HTML đầy đủ, no-store
+        else Khoảng ngày sai trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, trang kèm lỗi và kết quả kỳ trước nếu có, no-store
         end
     end

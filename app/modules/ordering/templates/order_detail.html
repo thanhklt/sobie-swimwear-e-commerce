@@ -147,9 +147,13 @@
                 <p class="muted">
                   Size {{ "Một cỡ (OSFA)" if line.size == "OSFA" else line.size }}
                   · x{{ line.quantity }}
+                  · {% if line.original_unit_price != line.unit_price %}
+                      <s>{{ line.original_unit_price | vnd }}</s>
+                    {% endif %}
+                  {{ line.unit_price | vnd }}/sp
                 </p>
               </div>
-              <div class="order-line__price">{{ "{:,.0f}".format(line.line_total).replace(",", ".") }}₫</div>
+              <div class="order-line__price">{{ line.line_total | vnd }}</div>
             </article>
             {% endfor %}
           </div>

@@ -84,7 +84,10 @@ async def promotion_create(
 ):
     if not _same_origin(request):
         return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
-    form = _raw_form(await request.body())
+    try:
+        form = _raw_form(await request.body())
+    except UnicodeDecodeError:
+        return RedirectResponse(_error_url("Dữ liệu gửi lên không hợp lệ."), status_code=303, headers=_NO_STORE)
     try:
         await service.create_promotion(db, form)
     except service.PromotionValidationError as exc:

@@ -172,13 +172,15 @@ async def create_customer_order(
     return dict(result.mappings().one())
 
 
-async def add_order_detail(db, *, order_key, variant_key, quantity, unit_price, cost_price):
+async def add_order_detail(
+    db, *, order_key, variant_key, quantity, unit_price, cost_price, product_promotion_key=None,
+):
     await db.exec(text('''
         INSERT INTO ordering.order_detail (
             order_detail_order_key, order_detail_variant_key, order_detail_quantity,
-            order_detail_unit_price, order_detail_cost_price
+            order_detail_unit_price, order_detail_cost_price, order_detail_product_promotion_key
         ) VALUES (
-            :order_key, :variant_key, :quantity, :unit_price, :cost_price
+            :order_key, :variant_key, :quantity, :unit_price, :cost_price, :product_promotion_key
         )
     '''), params={
         "order_key": order_key,
@@ -186,6 +188,7 @@ async def add_order_detail(db, *, order_key, variant_key, quantity, unit_price, 
         "quantity": quantity,
         "unit_price": unit_price,
         "cost_price": cost_price,
+        "product_promotion_key": product_promotion_key,
     })
 
 
@@ -275,7 +278,8 @@ async def get_order_for_account(db, account_key, order_code: str):
 
 async def list_order_details(db, order_key):
     result = await db.exec(text('''
-        SELECT order_detail_variant_key, order_detail_quantity, order_detail_unit_price
+        SELECT order_detail_variant_key, order_detail_quantity, order_detail_unit_price,
+               order_detail_product_promotion_key
         FROM ordering.order_detail
         WHERE order_detail_order_key = :order_key
         ORDER BY order_detail_key

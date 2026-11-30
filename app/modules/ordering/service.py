@@ -126,10 +126,11 @@ async def build_checkout_quote(session_factory, account_key, *, voucher_code: st
         # Đặt tên key `lines` (không dùng `items`) — Jinja `quote.items` sẽ trúng method dict.items.
         lines = await get_checkout_items(db, account_key)
         profile = await identity_service.account_checkout_profile(db, account_key)
-        subtotal = sum(item["line_total"] for item in lines)
+        sellable_lines = [item for item in lines if item["sellable"]]
+        subtotal = sum(item["line_total"] for item in sellable_lines)
         discount = (
             await promotion_service.quote_order_discount(db, subtotal, voucher_code=code)
-            if lines
+            if sellable_lines
             else {
                 "selected_discount": 0,
                 "selected_source": "NONE",
@@ -141,10 +142,11 @@ async def build_checkout_quote(session_factory, account_key, *, voucher_code: st
     discount_amount = int(discount.get("selected_discount") or 0)
     return {
         "lines": lines,
-        "item_count": sum(item["quantity"] for item in lines),
+        "item_count": sum(item["quantity"] for item in sellable_lines),
         "subtotal": subtotal,
         "shipping_fee": shipping_fee,
         "discount_amount": discount_amount,
+        "selected_source": discount["selected_source"],
         "discount_label": discount.get("selected_promotion_label"),
         "discount_notice": discount.get("notice"),
         "voucher_code": code or "",
@@ -161,7 +163,8 @@ async def preview_cart_discount(session_factory, account_key, *, voucher_code: s
 
 
 async def _place_order(
-    session_factory, *, account_key, payment_name: str, shipping: dict, voucher_code: str | None = None
+    session_factory, *, account_key, payment_name: str, shipping: dict,
+    voucher_code: str | None = None, previous_quote: dict | None = None,
 ):
     required = ("name", "phone", "house_number", "ward", "city")
     if any(not str(shipping.get(field, "")).strip() for field in required):
@@ -169,13 +172,17 @@ async def _place_order(
     code = (voucher_code or "").strip() or None
 
     async with session_factory() as db, transaction(db):
-        quantities = await shopping_service.list_cart_variant_quantities(db, account_key)
+        quantities = await shopping_service.list_cart_variant_quantities(db, account_key, for_update=True)
         if not quantities:
             raise EmptyCartError("Giỏ hàng trống.")
 
         variants = await get_cart_variants(db, quantities)
-        stock = await inventory_service.get_stock_for_cart_merge(db, quantities)
+        stock = await inventory_service.lock_stock_for_order(db, quantities)
+        product_promotions = await promotion_service.product_promotions_for_products(
+            db, {variant.variant_product_key for variant in variants.values() if variant.sellable},
+        )
         lines = []
+        product_lines = []
         subtotal = 0
         for variant_key, quantity in quantities.items():
             variant = variants.get(variant_key)
@@ -186,16 +193,37 @@ async def _place_order(
                 raise InsufficientStockError(f"Không đủ tồn cho {variant.product_name}.")
             unit_price = int(variant.variant_sell_price or 0)
             cost_price = int(await inventory_service.get_cost_price(db, variant_key) or 0)
-            lines.append((variant_key, quantity, unit_price, cost_price))
-            subtotal += unit_price * quantity
+            product_promotion = product_promotions.get(variant.variant_product_key)
+            product_promotion_key = None
+            sale_price = unit_price
+            if product_promotion is not None:
+                product_promotion_key = product_promotion["promotion_key"]
+                percentage = product_promotion["discount_percentage"]
+                sale_price = discounted_price(unit_price, percentage)
+                product_lines.append((unit_price, quantity, percentage))
+            lines.append((variant_key, quantity, unit_price, cost_price, product_promotion_key))
+            subtotal += sale_price * quantity
 
-        discount = await promotion_service.confirm_order_discount(
-            db, subtotal, voucher_code=code
+        valid_previous_quote = (
+            previous_quote is not None
+            and type(previous_quote.get("subtotal")) is int
+            and type(previous_quote.get("selected_discount")) is int
+            and previous_quote.get("selected_source") in ("NONE", "ORDER", "CODE")
         )
-        if discount.get("requires_reconfirm"):
+        discount = await promotion_service.confirm_order_discount(
+            db, subtotal, voucher_code=code,
+            previous_quote=previous_quote if valid_previous_quote else None,
+            product_lines=product_lines,
+        )
+        if code and discount.get("voucher_error"):
+            raise DiscountChangedError(discount["notice"])
+        if (
+            not valid_previous_quote
+            or previous_quote["subtotal"] != subtotal
+            or discount.get("requires_reconfirm")
+        ):
             raise DiscountChangedError(
-                discount.get("notice")
-                or "Mức giảm đã thay đổi. Vui lòng xác nhận lại trước khi đặt hàng."
+                "Vui lòng xác nhận lại tổng thanh toán trước khi đặt hàng."
             )
         discount_amount = int(discount.get("selected_discount") or 0)
         shipping_fee = int(STORE_SHIPPING_FEE)
@@ -219,14 +247,17 @@ async def _place_order(
         else:
             raise RuntimeError("Không tạo được mã đơn.")
 
-        for variant_key, quantity, _unit, _cost in lines:
+        selected_promotion_key = discount.get("selected_promotion_key")
+        if selected_promotion_key and not await promotion_service.consume_promotion(db, selected_promotion_key):
+            raise DiscountChangedError(
+                "Khuyến mãi vừa hết lượt hoặc không còn hiệu lực. Vui lòng xác nhận lại tổng thanh toán."
+            )
+
+        for variant_key, quantity, *_ in lines:
             try:
                 await inventory_service.deduct_stock(db, variant_key, quantity)
             except ValueError as exc:
                 raise InsufficientStockError(str(exc)) from exc
-
-        if discount.get("selected_promotion_key") and not discount.get("requires_reconfirm"):
-            await promotion_service.consume_promotion(db, discount["selected_promotion_key"])
 
         order = await repository.create_customer_order(
             db,
@@ -240,7 +271,7 @@ async def _place_order(
             order_promotion_key=order_promo_key,
             code_promotion_key=code_promo_key,
         )
-        for variant_key, quantity, unit_price, cost_price in lines:
+        for variant_key, quantity, unit_price, cost_price, product_promotion_key in lines:
             await repository.add_order_detail(
                 db,
                 order_key=order["order_key"],
@@ -248,6 +279,7 @@ async def _place_order(
                 quantity=quantity,
                 unit_price=unit_price,
                 cost_price=cost_price,
+                product_promotion_key=product_promotion_key,
             )
         await repository.add_status_history(
             db,
@@ -262,23 +294,31 @@ async def _place_order(
         return order
 
 
-async def place_cod_order(session_factory, *, account_key, shipping: dict, voucher_code: str | None = None):
+async def place_cod_order(
+    session_factory, *, account_key, shipping: dict, voucher_code: str | None = None,
+    previous_quote: dict | None = None,
+):
     return await _place_order(
         session_factory,
         account_key=account_key,
         payment_name="COD",
         shipping=shipping,
         voucher_code=voucher_code,
+        previous_quote=previous_quote,
     )
 
 
-async def place_qr_order(session_factory, *, account_key, shipping: dict, voucher_code: str | None = None):
+async def place_qr_order(
+    session_factory, *, account_key, shipping: dict, voucher_code: str | None = None,
+    previous_quote: dict | None = None,
+):
     return await _place_order(
         session_factory,
         account_key=account_key,
         payment_name="QR",
         shipping=shipping,
         voucher_code=voucher_code,
+        previous_quote=previous_quote,
     )
 
 
@@ -345,12 +385,22 @@ async def get_customer_order(session_factory, account_key, order_code: str):
         variants = await get_cart_variants(
             db, [row["order_detail_variant_key"] for row in details]
         )
+        promotion_keys = {
+            row["order_detail_product_promotion_key"] for row in details
+            if row["order_detail_product_promotion_key"] is not None
+        }
+        promotion_percentages = {
+            key: await promotion_service.product_promotion_discount(db, key)
+            for key in promotion_keys
+        }
     tz = ZoneInfo("Asia/Ho_Chi_Minh")
     lines = []
     subtotal = 0
     for row in details:
         variant = variants.get(row["order_detail_variant_key"])
-        unit = int(row["order_detail_unit_price"])
+        original_unit_price = int(row["order_detail_unit_price"])
+        percentage = promotion_percentages.get(row["order_detail_product_promotion_key"])
+        unit = discounted_price(original_unit_price, percentage) if percentage is not None else original_unit_price
         qty = int(row["order_detail_quantity"])
         line_total = unit * qty
         subtotal += line_total
@@ -358,6 +408,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
             "name": variant.product_name if variant else "Sản phẩm",
             "size": variant.size_name if variant else "",
             "quantity": qty,
+            "original_unit_price": original_unit_price,
             "unit_price": unit,
             "line_total": line_total,
             "image_url": getattr(variant, "image_url", None) if variant else None,

@@ -31,6 +31,20 @@ async def lock_stock_quantities(db, variant_keys):
     return {row.stock_variant_key: row.stock_quantity for row in rows}
 
 
+async def lock_stock_for_update(db, variant_keys):
+    if not variant_keys:
+        return {}
+    rows = await db.execute(
+        text("""
+            SELECT stock_variant_key, stock_quantity
+            FROM inventory.stock WHERE stock_variant_key = ANY(:variant_keys)
+            ORDER BY stock_variant_key FOR UPDATE
+        """),
+        {"variant_keys": list(variant_keys)},
+    )
+    return {row.stock_variant_key: row.stock_quantity for row in rows}
+
+
 async def restore_variant_stock(db, variant_key, quantity: int) -> None:
     result = await db.exec(
         text("""

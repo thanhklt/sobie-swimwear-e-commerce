@@ -54,6 +54,22 @@ async def _voucher_from_request(request: Request) -> str | None:
     return str(raw).strip() if raw else None
 
 
+async def _previous_quote_from_request(request: Request) -> dict | None:
+    form = await request.form()
+    subtotal = form.get("quoted_subtotal")
+    discount = form.get("quoted_discount")
+    source = form.get("quoted_source")
+    if source not in ("NONE", "ORDER", "CODE") or not all(
+        isinstance(value, str) and value.isascii() and value.isdecimal()
+        for value in (subtotal, discount)
+    ):
+        return None
+    try:
+        return {"subtotal": int(subtotal), "selected_discount": int(discount), "selected_source": source}
+    except ValueError:
+        return None
+
+
 def _checkout_error_redirect(request: Request, message: str, *, voucher: str | None = None):
     query = {"error": message}
     if voucher:
@@ -82,7 +98,7 @@ async def checkout(request: Request):
             "active_nav": "account",
             "quote": quote,
             "flash_error": request.query_params.get("error"),
-            "cart_count": sum(i["quantity"] for i in quote["lines"]),
+            "cart_count": quote["item_count"],
         },
         headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
     )
@@ -129,6 +145,7 @@ async def checkout_cod(request: Request):
             account_key=actor.account_key,
             shipping=shipping,
             voucher_code=voucher,
+            previous_quote=await _previous_quote_from_request(request),
         )
     except _PLACE_ERRORS as exc:
         return _checkout_error_redirect(request, str(exc), voucher=voucher)
@@ -155,6 +172,7 @@ async def checkout_qr(request: Request):
             account_key=actor.account_key,
             shipping=shipping,
             voucher_code=voucher,
+            previous_quote=await _previous_quote_from_request(request),
         )
     except _PLACE_ERRORS as exc:
         return _checkout_error_redirect(request, str(exc), voucher=voucher)

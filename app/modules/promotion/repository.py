@@ -5,8 +5,10 @@ Tăng / giảm lượt giữ UPDATE nguyên tử (chống race khi đặt / hủ
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from sqlalchemy import func, text
 from sqlmodel import col, select
@@ -175,6 +177,31 @@ async def product_promotion_for_product(db: AsyncSession, product_key) -> dict[s
         "promotion_key": promotion.promotion_key,
         "promotion_id": promotion.promotion_id,
         "discount_percentage": product.product_promotion_discount_percentage,
+    }
+
+
+async def product_promotions_for_products(
+    db: AsyncSession, product_keys: Iterable[UUID],
+) -> dict[UUID, dict[str, Any]]:
+    keys = list(product_keys)
+    if not keys:
+        return {}
+    statement = (
+        select(Promotion, ProductPromotion)
+        .join(ProductPromotion, col(ProductPromotion.promotion_key) == col(Promotion.promotion_key))
+        .where(
+            col(ProductPromotion.product_promotion_product_key).in_(keys),
+            Promotion.promotion_status == "ENABLED",
+        )
+    )
+    result = await db.exec(statement)
+    return {
+        product.product_promotion_product_key: {
+            "promotion_key": promotion.promotion_key,
+            "promotion_id": promotion.promotion_id,
+            "discount_percentage": product.product_promotion_discount_percentage,
+        }
+        for promotion, product in result.all()
     }
 
 

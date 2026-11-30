@@ -397,7 +397,7 @@
     });
 
     {% if error_field %}
-    const failedField = form.elements.namedItem('{{ error_field }}');
+    const failedField = form.elements.namedItem({{ error_field | tojson }});
     if (failedField) {
       failedField.setCustomValidity({{ error|tojson }});
       failedField.reportValidity();

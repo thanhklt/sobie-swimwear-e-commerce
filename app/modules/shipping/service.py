@@ -16,10 +16,9 @@ ACTION_TARGET_STATUS: dict[str, tuple[str, bool]] = {
     "failed": ("DELIVERY_FAILED", True),
 }
 
-_TERMINAL_ERROR_HINTS: tuple[tuple[str, str], ...] = (
-    ("Giao không thành công", "DELIVERY_FAILED"),
-    ("Giao thành công", "DELIVERED"),
-    ("Đã hủy", "CANCELLED"),
+_TERMINAL_ERROR_HINTS: tuple[tuple[str, str], ...] = tuple(
+    (ordering_service.ORDER_STATUS_LABELS[status], status)
+    for status in ("DELIVERED", "DELIVERY_FAILED", "CANCELLED")
 )
 
 

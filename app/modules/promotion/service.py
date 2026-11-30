@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
@@ -192,6 +193,12 @@ async def product_price(db, product_id: str, sell_price: int) -> tuple[int, str 
     return discounted_price(sell_price, Decimal(promotion["discount_percentage"])), promotion["promotion_id"]
 
 
+async def product_promotions_for_products(
+    db, product_keys: Iterable[UUID],
+) -> dict[UUID, dict[str, Any]]:
+    return await repository.product_promotions_for_products(db, product_keys)
+
+
 async def product_promotion_discount(db, promotion_key) -> Decimal | None:
     """Thông tin dùng để tính đơn giá sau giảm trong snapshot hóa đơn."""
     return await repository.product_promotion_discount(db, promotion_key)
@@ -221,10 +228,12 @@ async def quote_order_discount(
     source = "NONE"
     amount = 0
     notice = None
+    voucher_error = False
     if best_order:
         amount = percent_of(subtotal, Decimal(best_order["discount_percentage"]))
         selected, source = best_order, "ORDER"
     if voucher_code:
+        voucher_error = True
         voucher = await repository.find_code_promotion(db, voucher_code)
         if voucher is None or voucher["promotion_status"] == "DISABLED":
             notice = "Voucher không hợp lệ."
@@ -239,6 +248,7 @@ async def quote_order_discount(
                 f"Đơn hàng cần đạt tối thiểu {int(voucher['threshold_price']):,}đ để dùng voucher."
             )
         else:
+            voucher_error = False
             voucher_amount = percent_of(subtotal, Decimal(voucher["discount_percentage"]))
             if voucher_amount >= amount:
                 selected, source, amount = voucher, "CODE", voucher_amount
@@ -259,6 +269,7 @@ async def quote_order_discount(
         ),
         "selected_promotion_key": selected["promotion_key"] if selected else None,
         "notice": notice,
+        "voucher_error": voucher_error,
     }
 
 

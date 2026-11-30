@@ -161,8 +161,18 @@
         "</div></div>";
       li.querySelector("strong").textContent = item.name;
       const size = item.size === "OSFA" ? "Một cỡ (OSFA)" : item.size;
-      li.querySelector(".cart-drawer__meta").textContent =
-        "Size " + size + " · " + formatPrice(item.unit_price);
+      const meta = li.querySelector(".cart-drawer__meta");
+      meta.textContent = "Size " + size + " · " + formatPrice(item.unit_price);
+      if (item.product_promotion_key) {
+        const originalPrice = document.createElement("del");
+        originalPrice.textContent = formatPrice(item.original_unit_price);
+        meta.append(" ", originalPrice);
+      }
+      if (item.sellable === false) {
+        const status = document.createElement("span");
+        status.textContent = " · Ngừng bán";
+        meta.appendChild(status);
+      }
       li.querySelector("[data-qty]").textContent = String(item.quantity);
       li.querySelector("[data-line]").textContent = formatPrice(item.line_total);
       li.querySelector("[data-act='dec']").addEventListener("click", () =>
@@ -240,6 +250,16 @@
     });
     if (res.status === 401) {
       location.assign(root.dataset.loginUrl);
+      return;
+    }
+    if (!res.ok) {
+      const error = await res.json().catch(() => null);
+      await loadCart();
+      const message = document.createElement("p");
+      message.className = "cart-drawer__empty";
+      message.setAttribute("role", "alert");
+      message.textContent = error?.message || "Không cập nhật được số lượng. Vui lòng thử lại.";
+      body.prepend(message);
       return;
     }
     await loadCart();

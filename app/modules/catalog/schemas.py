@@ -1,10 +1,16 @@
 """Schema đầu vào / đầu ra của module catalog, tách biệt với model lưu trữ."""
 
+import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Any, Literal, Self
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from fastapi.exceptions import RequestValidationError
+from pydantic import (
+    BaseModel, BeforeValidator, Field, StringConstraints, ValidationError, field_validator, model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
 
@@ -154,3 +160,282 @@ class ProductDetail:
     related: tuple[CatalogProductCard, ...]
     size_guide: SizeGuide | None
     accessory_editorial: AccessoryEditorial | None
+
+
+TaxonomyKind = Literal["categories", "collections", "genders", "sizes"]
+InfoPageSlug = Literal["about", "policies", "faq"]
+ProductStatus = Literal["ACTIVE", "INACTIVE"]
+ProductSort = Literal["newest", "price_asc", "price_desc", "name_asc", "name_desc"]
+MAX_PRICE = 999_999_999_999
+MAX_GALLERY_ORDER = 2_147_483_647
+
+
+class CatalogError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _blank_to_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+def _ascii_digits(value: object) -> object:
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value) is None:
+        raise ValueError("Chỉ chấp nhận chữ số từ 0 đến 9")
+    return value
+
+
+def _price_input(value: object) -> object:
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}", value) is None:
+        raise ValueError("Giá phải có từ 1 đến 12 chữ số")
+    return value
+
+
+def _price_bound(value: object) -> object:
+    if isinstance(value, str):
+        value = _blank_to_none(value.strip())
+    return _price_input(value)
+
+
+def _sell_price(value: object) -> object:
+    return _price_input(_blank_to_none(value))
+
+
+def _image_url(value: str) -> str:
+    try:
+        parts = urlsplit(value)
+        is_http = parts.scheme in {"http", "https"} and parts.hostname and parts.username is None
+    except ValueError:
+        raise PydanticCustomError("catalog_image_url", "URL ảnh không hợp lệ") from None
+    is_static = value.startswith("/static/") and not parts.scheme and not parts.netloc
+    if len(value) > 500 or not (is_http or is_static):
+        raise PydanticCustomError(
+            "catalog_image_url", "Ảnh phải là URL http/https hoặc đường dẫn /static/",
+        )
+    return value
+
+
+_optional_uuid = Annotated[UUID | None, BeforeValidator(_blank_to_none)]
+_page_number = Annotated[int, Field(ge=1), BeforeValidator(_ascii_digits)]
+_price_range_bound = Annotated[int | None, Field(ge=0, le=MAX_PRICE), BeforeValidator(_price_bound)]
+_sell_price_value = Annotated[int | None, Field(ge=1, le=MAX_PRICE), BeforeValidator(_sell_price)]
+_gallery_order = Annotated[int, Field(ge=1, le=MAX_GALLERY_ORDER), BeforeValidator(_ascii_digits)]
+_stripped = Annotated[str, StringConstraints(strip_whitespace=True)]
+
+
+class CategoryProductsParams(BaseModel):
+    category_key: UUID
+
+
+class ProductListQuery(BaseModel):
+    gender_key: _optional_uuid = None
+    size_key: _optional_uuid = None
+    collection_key: _optional_uuid = None
+    sort: ProductSort = "newest"
+    page: _page_number = 1
+    min_price: _price_range_bound = None
+    max_price: _price_range_bound = None
+
+    @model_validator(mode="after")
+    def validate_price_range(self) -> Self:
+        if self.min_price is not None and self.max_price is not None and self.min_price > self.max_price:
+            raise PydanticCustomError(
+                "catalog_price_range", "Giá tối thiểu không được lớn hơn giá tối đa",
+                {"field": "min_price"},
+            )
+        return self
+
+
+class SearchQuery(ProductListQuery):
+    q: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class StaffProductListQuery(BaseModel):
+    q: str = ""
+    status: Annotated[ProductStatus | None, BeforeValidator(_blank_to_none)] = None
+    page: _page_number = 1
+
+    @field_validator("q")
+    @classmethod
+    def normalize_query(cls, value: str) -> str:
+        return value.strip()[:100]
+
+
+class InfoPageParams(BaseModel):
+    slug: InfoPageSlug
+
+
+class TaxonomyKindParams(BaseModel):
+    kind: TaxonomyKind
+
+
+class ProductKeyParams(BaseModel):
+    product_key: UUID
+
+
+class TaxonomyItemParams(TaxonomyKindParams):
+    key: UUID
+
+
+class VariantParams(ProductKeyParams):
+    variant_key: UUID
+
+
+class ProductBase(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    description: str = ""
+    category_key: UUID
+    gender_key: UUID
+    collection_key: list[UUID] = Field(default_factory=list)
+
+
+class ProductCreate(ProductBase):
+    image_url: list[_stripped] = Field(default_factory=list)
+
+    @field_validator("image_url")
+    @classmethod
+    def validate_images(cls, urls: list[str]) -> list[str]:
+        return [_image_url(url) for url in urls if url]
+
+
+class ProductUpdate(ProductBase):
+    pass
+
+
+class TaxonomyNameForm(BaseModel):
+    name: str = Field(min_length=1)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def normalize_name(cls, value: object) -> object:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+
+class ConfirmForm(BaseModel):
+    confirm: Literal["yes"]
+
+
+class ProductStatusForm(BaseModel):
+    status: ProductStatus
+
+
+class GalleryForm(BaseModel):
+    gallery_key: list[_optional_uuid] = Field(default_factory=list)
+    image_url: list[_stripped] = Field(default_factory=list)
+    order_no: list[_gallery_order] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def align_rows(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        keys = value.get("gallery_key", [])
+        urls = value.get("image_url", [])
+        orders = value.get("order_no", [])
+        if not all(isinstance(values, (list, tuple)) for values in (keys, urls, orders)):
+            return value
+
+        count = max(len(keys), len(urls))
+        if keys and len(keys) != count:
+            raise PydanticCustomError(
+                "catalog_gallery_alignment", "Danh sách khóa ảnh không hợp lệ", {"field": "gallery_key"},
+            )
+        if urls and len(urls) != count:
+            raise PydanticCustomError(
+                "catalog_gallery_alignment", "Danh sách URL ảnh không hợp lệ", {"field": "image_url"},
+            )
+        if len(orders) != count:
+            raise PydanticCustomError("catalog_gallery_order", "Thiếu thứ tự ảnh", {"field": "order_no"})
+
+        rows = [
+            (key, url, order)
+            for key, url, order in zip(keys or [None] * count, urls or [""] * count, orders)
+            if _blank_to_none(key) is not None or _blank_to_none(url) is not None
+        ]
+        return {
+            **value,
+            "gallery_key": [row[0] for row in rows],
+            "image_url": [row[1] for row in rows],
+            "order_no": [row[2] for row in rows],
+        }
+
+    @field_validator("image_url")
+    @classmethod
+    def validate_images(cls, urls: list[str]) -> list[str]:
+        return [_image_url(url) if url else "" for url in urls]
+
+    @model_validator(mode="after")
+    def validate_order_and_keys(self) -> Self:
+        if sorted(self.order_no) != list(range(1, len(self.order_no) + 1)):
+            raise PydanticCustomError(
+                "catalog_gallery_order", "Thứ tự ảnh phải liên tiếp từ 1, không trùng",
+                {"field": "order_no"},
+            )
+        keys = [key for key in self.gallery_key if key is not None]
+        if len(keys) != len(set(keys)):
+            raise PydanticCustomError(
+                "catalog_gallery_key", "Khóa ảnh không được trùng", {"field": "gallery_key"},
+            )
+        return self
+
+
+class VariantBatchForm(BaseModel):
+    size_key: list[UUID] = Field(min_length=1)
+
+
+class SizePriceForm(BaseModel):
+    size_key: list[UUID] = Field(default_factory=list)
+    sell_price: list[_sell_price_value] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_sizes(self) -> Self:
+        if not self.size_key or len(self.size_key) != len(self.sell_price) or len(set(self.size_key)) != len(self.size_key):
+            raise PydanticCustomError(
+                "catalog_size_prices", "Danh sách size/giá không hợp lệ", {"field": "size_key"},
+            )
+        return self
+
+
+_FIELD_MESSAGES = {
+    "name": "Tên bắt buộc, tối đa 255 ký tự",
+    "description": "Mô tả không hợp lệ",
+    "status": "Trạng thái không hợp lệ",
+    "confirm": "Cần xác nhận xóa",
+    "order_no": "Thứ tự ảnh phải là số nguyên dương",
+    "sell_price": "Giá phải là số nguyên VND từ 1 đến 999999999999",
+    "sort": "Sắp xếp không hợp lệ",
+    "page": "Trang phải là số nguyên",
+    "min_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
+    "max_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
+    "kind": "Không tìm thấy loại phân loại",
+    "slug": "Không tìm thấy trang",
+}
+
+
+def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str]:
+    errors = {}
+    for error in exc.errors():
+        loc = error["loc"]
+        if loc and loc[0] in {"query", "path", "body"}:
+            loc = loc[1:]
+        field = str(loc[0]) if loc else "form"
+        code = error["type"]
+        if code.startswith("catalog_"):
+            field = error.get("ctx", {}).get("field", field)
+            message = error["msg"]
+        elif field == "q":
+            message = "Từ khóa tối đa 100 ký tự" if code == "string_too_long" else "Vui lòng nhập từ khóa"
+        elif field == "page" and code == "greater_than_equal":
+            message = "Trang phải là số nguyên dương"
+        elif field == "size_key" and code in {"missing", "too_short"}:
+            message = "Vui lòng chọn size"
+        elif field in _FIELD_MESSAGES:
+            message = _FIELD_MESSAGES[field]
+        elif field == "key" or field.endswith("_key"):
+            message = "Khóa không hợp lệ"
+        else:
+            message = "Dữ liệu không hợp lệ"
+        errors.setdefault(field, message)
+    return errors

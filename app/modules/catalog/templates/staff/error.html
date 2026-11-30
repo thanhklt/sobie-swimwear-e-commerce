@@ -1,0 +1,19 @@
+{% extends "catalog/staff/layout.html" %}
+{% block catalog %}
+<div class="readable-content">
+  <h1>Không thể hoàn tất yêu cầu</h1>
+  {% if errors %}
+    <ul class="field-error" role="alert">{% for error in errors.values() %}<li>{{ error }}</li>{% endfor %}</ul>
+  {% endif %}
+  <div class="form-actions">
+    <a class="button" href="{{ request.url_for('root').path }}">Về trang chủ</a>
+    <a class="button button-secondary" href="{{ request.url_for('staff_products').path }}">Quản lý sản phẩm</a>
+  </div>
+  {% if submitted %}
+    <details class="panel" open>
+      <summary>Dữ liệu vừa gửi (chưa lưu)</summary>
+      <dl>{% for field, value in submitted %}<dt>{{ field }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+    </details>
+  {% endif %}
+</div>
+{% endblock %}

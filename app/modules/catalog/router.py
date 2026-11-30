@@ -7,9 +7,12 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.routing import APIRoute
 
 from app.error.handlers import register_validation_page, render_not_found_page
+from app.modules.catalog import schemas
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
 from app.modules.catalog.schemas import AccessoryQuery, CatalogGroupParams, ProductDetailParams
 from app.modules.catalog.service import CatalogService
@@ -139,3 +142,82 @@ async def storefront_product_detail(
         {"product": product, "page_data": page_data, "cart_count": cart_count},
         headers=_NO_STORE,
     )
+
+
+_CATALOG_CACHE = {"Cache-Control": "private, no-cache"}
+_INFO_NOT_FOUND = "Không tìm thấy trang"
+
+
+def _storefront_error(
+    request: Request, message: str, status: int, *, errors: dict[str, str] | None = None,
+) -> Response:
+    return templates.TemplateResponse(
+        request,
+        "catalog/info_page.html",
+        {"title": message, "errors": errors or {}},
+        status_code=status,
+        headers=_CATALOG_CACHE,
+    )
+
+
+class CatalogStorefrontRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def handle_page(request: Request) -> Response:
+            try:
+                return await handle(request)
+            except RequestValidationError as exc:
+                if self.name == "storefront_info_page":
+                    return _storefront_error(request, _INFO_NOT_FOUND, 404)
+                errors = schemas.field_errors(exc)
+                invalid_query = (
+                    "Bộ lọc không hợp lệ" if self.name == "storefront_category_products" else "Truy vấn không hợp lệ"
+                )
+                return _storefront_error(request, invalid_query, 400, errors=errors)
+            except schemas.CatalogError as exc:
+                return _storefront_error(request, exc.message, exc.status)
+
+        return handle_page
+
+
+storefront_router = APIRouter(prefix="/api/v1/catalog", route_class=CatalogStorefrontRoute)
+
+
+@storefront_router.get("/categories/{category_key}/products", response_class=HTMLResponse)
+# UC-10 Xem sản phẩm theo danh mục — Luồng chính, lọc, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
+async def storefront_category_products(
+    request: Request,
+    params: Annotated[schemas.CategoryProductsParams, Path()],
+    query: Annotated[schemas.ProductListQuery, Query()],
+    catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.list_category_products(params.category_key, query)
+    return templates.TemplateResponse(
+        request, "catalog/category_products.html", context, headers=_CATALOG_CACHE,
+    )
+
+
+@storefront_router.get("/search", response_class=HTMLResponse)
+# UC-11 Tìm kiếm sản phẩm — Luồng chính, xử lý từ khóa và bộ lọc (specs/use-cases/catalog/UC-11-search-products.md)
+async def storefront_search(
+    request: Request, query: Annotated[schemas.SearchQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.search_products(query)
+    return templates.TemplateResponse(
+        request, "catalog/search.html", context, headers=_CATALOG_CACHE,
+    )
+
+
+@storefront_router.get("/pages/{slug}", response_class=HTMLResponse)
+# UC-13 Xem trang giới thiệu, chính sách, FAQ — Luồng chính và trang không tồn tại (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def storefront_info_page(
+    request: Request, params: Annotated[schemas.InfoPageParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.get_info_page(params.slug)
+    return templates.TemplateResponse(
+        request, "catalog/info_page.html", context, headers=_CATALOG_CACHE,
+    )
+
+
+router.include_router(storefront_router)

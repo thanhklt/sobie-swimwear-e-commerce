@@ -1,0 +1,381 @@
+"""Trang HTML quản lý catalog của nhân viên."""
+
+import logging
+from collections.abc import Awaitable, Callable
+from functools import partial
+from itertools import zip_longest
+from typing import Annotated, Any, TypeVar
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.datastructures import FormData
+from starlette.exceptions import HTTPException
+
+from app.config.settings import Config
+from app.error.exceptions import SessionAccessError
+from app.modules.identity.facade import Role
+from app.security.session import require_roles
+from app.shared.web.rendering import templates
+
+from . import schemas
+from .router import CatalogServiceDep
+from .service import NOTICE, CatalogService
+
+logger = logging.getLogger(__name__)
+_STAFF_HEADERS = {
+    "Cache-Control": "no-store",
+    "Vary": "HX-Request",
+    "Referrer-Policy": "strict-origin",
+}
+_GALLERY_FIELDS = ("gallery_key", "image_url", "order_no")
+_require_employee = require_roles(Role.EMPLOYEE)
+FormModel = TypeVar("FormModel", bound=BaseModel)
+
+
+def _render(
+    request: Request, page: str, context: dict[str, Any], status: int = 200,
+) -> Response:
+    return templates.TemplateResponse(
+        request,
+        f"catalog/staff/{page}.html",
+        {"demo": Config.CATALOG_DEMO, "notice": NOTICE, **context},
+        status_code=status,
+        headers=_STAFF_HEADERS,
+    )
+
+
+def _redirect(request: Request, destination: str) -> Response:
+    if request.headers.get("HX-Request") == "true":
+        return Response(headers={**_STAFF_HEADERS, "HX-Redirect": destination})
+    return RedirectResponse(destination, status_code=303, headers=_STAFF_HEADERS)
+
+
+class CatalogStaffRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handler = super().get_route_handler()
+
+        async def staff_response(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except SessionAccessError as exc:
+                if exc.status_code == 401:
+                    login = request.url_for("portal_login").path
+                    if request.method == "GET":
+                        return _redirect(request, login)
+                    return _render(request, "unauthorized", {"login": login}, 401)
+                return _render(request, "error", {
+                    "message": "Tài khoản của bạn không được phép xem trang này.",
+                }, 403)
+            except RequestValidationError as exc:
+                locations = {tuple(error["loc"][:2]) for error in exc.errors()}
+                if ("path", "kind") in locations:
+                    return _render(request, "error", {"message": "Không tìm thấy loại phân loại"}, 404)
+                if any(location[0] == "path" for location in locations):
+                    return _render(request, "error", {"message": "Khóa không hợp lệ"}, 400)
+                errors = schemas.field_errors(exc)
+                return _render(request, "error", {"message": "Bộ lọc không hợp lệ", "errors": errors}, 400)
+
+        return staff_response
+
+
+async def employee(request: Request) -> None:
+    if not Config.CATALOG_DEMO:
+        await _require_employee(request)
+
+
+router = APIRouter(
+    prefix="/api/v1/catalog/staff",
+    tags=["catalog"],
+    dependencies=[Depends(employee)],
+    route_class=CatalogStaffRoute,
+    default_response_class=HTMLResponse,
+)
+
+
+async def _page(request: Request, page: str, load: Awaitable[dict[str, Any]]) -> Response:
+    try:
+        return _render(request, page, await load)
+    except schemas.CatalogError as exc:
+        return _render(request, "error", {"message": exc.message}, exc.status)
+    except SQLAlchemyError:
+        logger.exception("Catalog database read failed")
+        return _render(request, "error", {"message": "Không tải được sản phẩm, vui lòng thử lại"}, 503)
+
+
+def _gallery_values(form: FormData) -> dict[str, list[str]]:
+    grouped = {key: form.getlist(key) for key in _GALLERY_FIELDS}
+    row_count = len(grouped["order_no"])
+    if all(len(grouped[key]) in (0, row_count) for key in _GALLERY_FIELDS[:-1]):
+        return grouped
+
+    # Khi field tùy chọn bị bỏ qua, order_no kết thúc một dòng trên form.
+    ordered: dict[str, list[str]] = {key: [] for key in _GALLERY_FIELDS}
+    row: dict[str, str] = {}
+    for key, value in form.multi_items():
+        if key == "order_no":
+            if not row:
+                return grouped
+            row[key] = value
+            for column in _GALLERY_FIELDS:
+                ordered[column].append(row.get(column, ""))
+            row.clear()
+        elif key in row:
+            return grouped
+        elif key in ordered:
+            row[key] = value
+    return grouped if row else ordered
+
+
+async def _submit(
+    request: Request,
+    model: type[FormModel],
+    save: Callable[[FormModel], Awaitable[Any]],
+    destination: str | Callable[[Any], str],
+    *,
+    page: str,
+    load: Callable[[], Awaitable[dict[str, Any]]],
+    section: str,
+    item_key: UUID | None = None,
+    repeated: tuple[str, ...] = (),
+) -> Response:
+    form = FormData()
+    values: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+    message = None
+    status = 400
+    try:
+        async with request.form() as submitted:
+            form = FormData((key, value) for key, value in submitted.multi_items() if isinstance(value, str))
+            values = dict(form)
+            values.update(_gallery_values(form) if section == "gallery" else {
+                key: form.getlist(key) for key in repeated
+            })
+            if len(form.multi_items()) != len(submitted.multi_items()):
+                raise schemas.CatalogError("Chỉ nhận trường văn bản; gallery nhận URL ảnh")
+        result = await save(model.model_validate(values))
+        target = destination(result) if callable(destination) else destination
+        return _redirect(request, target + "?saved=1")
+    except ValidationError as exc:
+        errors = schemas.field_errors(exc)
+        if model is schemas.TaxonomyNameForm and "name" in errors:
+            if request.path_params["kind"] in {"genders", "sizes"}:
+                errors["name"] = "Tên bắt buộc, tối đa 50 ký tự"
+    except HTTPException as exc:
+        if exc.status_code != 400:
+            raise
+        message = "Dữ liệu biểu mẫu không hợp lệ"
+    except schemas.CatalogError as exc:
+        message, status = exc.message, exc.status
+    except SQLAlchemyError:
+        logger.exception("Catalog database write failed")
+        message, status = "Không thể lưu dữ liệu, vui lòng thử lại.", 503
+
+    failed_context = {"message": message, "errors": errors, "submitted": form.multi_items()}
+    try:
+        context = await load()
+    except (schemas.CatalogError, SQLAlchemyError):
+        return _render(request, "error", failed_context, status)
+    if item_key is not None:
+        rows, key_field = (context["items"], "key") if page == "taxonomy" else (context["variants"], "variant_key")
+        if not any(str(row[key_field]) == str(item_key) for row in rows):
+            return _render(request, "error", failed_context, status)
+
+    context.update(
+        message=message, errors=errors, form=form, form_section=section, form_item_key=item_key,
+    )
+    if section == "gallery":
+        context["submitted_gallery"] = list(zip_longest(
+            *(values.get(key, []) for key in _GALLERY_FIELDS),
+            fillvalue="",
+        ))
+    if section == "size-prices":
+        context["submitted_prices"] = list(zip_longest(
+            form.getlist("size_key"), form.getlist("sell_price"), fillvalue="",
+        ))
+    return _render(request, page, context, status)
+
+
+def _edit_url(request: Request, product_key: UUID) -> str:
+    return request.url_for("staff_product_edit", product_key=product_key).path
+
+
+async def _submit_editor(
+    request: Request,
+    catalog: CatalogService,
+    product_key: UUID,
+    model: type[FormModel],
+    save: Callable[[FormModel], Awaitable[Any]],
+    section: str,
+    *,
+    item_key: UUID | None = None,
+    repeated: tuple[str, ...] = (),
+    destination: str | None = None,
+) -> Response:
+    return await _submit(
+        request, model, save, destination or _edit_url(request, product_key),
+        page="edit", load=partial(catalog.get_product_editor, product_key),
+        section=section, item_key=item_key, repeated=repeated,
+    )
+
+
+@router.get("/products")
+# UC-14 Quản lý sản phẩm — Tìm kiếm, lọc và phân trang danh sách (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_products(
+    request: Request, query: Annotated[schemas.StaffProductListQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _page(request, "products", catalog.list_staff_products(query))
+
+
+@router.get("/products/new")
+# UC-14 Quản lý sản phẩm — Mở form thêm sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_new(request: Request, catalog: CatalogServiceDep) -> Response:
+    return await _page(request, "edit", catalog.get_new_product_page())
+
+
+@router.post("/products/new")
+# UC-14 Quản lý sản phẩm — Thêm sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_create(request: Request, catalog: CatalogServiceDep) -> Response:
+    return await _submit(
+        request, schemas.ProductCreate, catalog.create_product, partial(_edit_url, request),
+        page="edit", load=catalog.get_new_product_page, section="product",
+        repeated=("collection_key", "image_url"),
+    )
+
+
+@router.get("/products/{product_key}/edit")
+# UC-14 Quản lý sản phẩm — Mở trang chỉnh sửa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_edit(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _page(request, "edit", catalog.get_product_editor(params.product_key))
+
+
+@router.post("/products/{product_key}/edit")
+# UC-14 Quản lý sản phẩm — Lưu thông tin sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_update(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.ProductUpdate,
+        partial(catalog.update_product, params.product_key), "product", repeated=("collection_key",),
+    )
+
+
+@router.post("/products/{product_key}/status")
+# UC-14 Quản lý sản phẩm — Đổi trạng thái kinh doanh (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_status(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.ProductStatusForm,
+        partial(catalog.change_product_status, params.product_key), "status",
+    )
+
+
+@router.post("/products/{product_key}/delete")
+# UC-14 Quản lý sản phẩm — Xóa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_delete(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.ConfirmForm,
+        partial(catalog.delete_product, params.product_key), "delete",
+        destination=request.url_for("staff_products").path,
+    )
+
+
+@router.post("/products/{product_key}/gallery")
+# UC-14 Quản lý sản phẩm — Quản lý gallery và ảnh đại diện (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_gallery(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.GalleryForm,
+        partial(catalog.replace_gallery, params.product_key), "gallery",
+    )
+
+
+@router.post("/products/{product_key}/variants")
+# UC-15 Quản lý biến thể theo size — Tạo biến thể theo size (specs/use-cases/catalog/UC-15-manage-variants.md)
+async def staff_variants_create(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.VariantBatchForm,
+        partial(catalog.create_variants, params.product_key), "variants", repeated=("size_key",),
+    )
+
+
+@router.post("/products/{product_key}/variants/{variant_key}/delete")
+# UC-15 Quản lý biến thể theo size — Xóa biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
+async def staff_variant_delete(
+    request: Request, params: Annotated[schemas.VariantParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.ConfirmForm,
+        partial(catalog.delete_variant, params.product_key, params.variant_key), "variant-delete",
+        item_key=params.variant_key,
+    )
+
+
+@router.post("/products/{product_key}/size-prices")
+# UC-16 Quản lý giá bán theo size — Lưu bảng giá theo size (specs/use-cases/catalog/UC-16-manage-size-prices.md)
+async def staff_size_prices(
+    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit_editor(
+        request, catalog, params.product_key, schemas.SizePriceForm,
+        partial(catalog.set_size_prices, params.product_key), "size-prices",
+        repeated=("size_key", "sell_price"),
+    )
+
+
+@router.get("/taxonomy/{kind}")
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Xem danh sách (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+async def staff_taxonomy(
+    request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _page(request, "taxonomy", catalog.get_taxonomy_page(params.kind))
+
+
+@router.post("/taxonomy/{kind}")
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Thêm mục phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+async def staff_taxonomy_create(
+    request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit(
+        request, schemas.TaxonomyNameForm, partial(catalog.create_taxonomy, params.kind),
+        request.url_for("staff_taxonomy", kind=params.kind).path,
+        page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind), section="create",
+    )
+
+
+@router.post("/taxonomy/{kind}/{key}/edit")
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa tên mục phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+async def staff_taxonomy_edit(
+    request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit(
+        request, schemas.TaxonomyNameForm, partial(catalog.rename_taxonomy, params.kind, params.key),
+        request.url_for("staff_taxonomy", kind=params.kind).path,
+        page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind),
+        section="edit", item_key=params.key,
+    )
+
+
+@router.post("/taxonomy/{kind}/{key}/delete")
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Xóa mục phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+async def staff_taxonomy_delete(
+    request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _submit(
+        request, schemas.ConfirmForm, partial(catalog.delete_taxonomy, params.kind, params.key),
+        request.url_for("staff_taxonomy", kind=params.kind).path,
+        page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind),
+        section="delete", item_key=params.key,
+    )

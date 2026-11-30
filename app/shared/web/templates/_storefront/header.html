@@ -30,9 +30,9 @@
       <button type="button" class="store-nav__trigger" id="collection-trigger" aria-expanded="false" aria-controls="collection-menu"{% if active_nav == "collections" %} aria-current="page"{% endif %}>Bộ sưu tập</button>
       <button type="button" class="store-nav__trigger" id="accessory-trigger" aria-expanded="false" aria-controls="accessory-menu"{% if active_nav == "accessories" %} aria-current="page"{% endif %}>Phụ kiện</button>
       <a href="#">Bảng size</a>
-      <a href="#">Giới thiệu</a>
+      <a href="{{ request.url_for('storefront_info_page', slug='about').path }}">Giới thiệu</a>
     </nav>
-    <form class="store-search" method="get" action="/search" role="search">
+    <form class="store-search" method="get" action="{{ request.url_for('storefront_search').path }}" role="search">
       <button type="submit" aria-label="Tìm kiếm">{{ icon("search") }}</button>
       <input type="search" name="q" placeholder="Tìm sản phẩm" aria-label="Tìm sản phẩm">
     </form>

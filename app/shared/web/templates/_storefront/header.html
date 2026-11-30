@@ -37,7 +37,6 @@
       <input type="search" name="q" placeholder="Tìm sản phẩm" aria-label="Tìm sản phẩm">
     </form>
     <div class="store-header__actions">
-      <a class="store-icon-link" href="#" aria-label="Danh sách yêu thích">{{ icon("heart") }}</a>
       <details class="store-account">
         <summary class="store-icon-link{% if active_nav == 'account' %} store-icon-link--active{% endif %}" aria-label="Tài khoản">{{ icon("user") }}</summary>
         <div class="store-account__panel">
@@ -50,14 +49,14 @@
           {% endif %}
         </div>
       </details>
-      {% if cart_count is defined %}
-        <a class="store-icon-link store-cart-link" href="{{ request.url_for('checkout').path }}" aria-label="Giỏ hàng">
-          {{ icon("bag") }}
-          <output class="store-cart-count" id="cart-count" aria-label="Số lượng trong giỏ hàng"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</output>
-        </a>
-      {% else %}
-        <a class="store-icon-link" href="#" aria-label="Giỏ hàng">{{ icon("bag") }}</a>
-      {% endif %}
+      <button type="button" class="store-icon-link store-wish-link" id="wishlist-drawer-open" aria-label="Danh sách yêu thích" aria-controls="wishlist-drawer" aria-expanded="false">
+        {{ icon("heart") }}
+        <output class="store-cart-count" id="wishlist-count" aria-label="Số sản phẩm yêu thích"{% if wishlist_count is not defined or not wishlist_count %} hidden{% endif %}>{{ wishlist_count if wishlist_count is defined else 0 }}</output>
+      </button>
+      <button type="button" class="store-icon-link store-cart-link" id="cart-drawer-open" aria-label="Giỏ hàng" aria-controls="cart-drawer" aria-expanded="false">
+        {{ icon("bag") }}
+        <output class="store-cart-count" id="cart-count" aria-label="Số lượng trong giỏ hàng"{% if cart_count is not defined or not cart_count %} hidden{% endif %}>{{ cart_count if cart_count is defined else 0 }}</output>
+      </button>
     </div>
   </div>
   {{ catalog_menu("product-menu", "danh-muc", "Danh mục sản phẩm", "cat-one-piece.jpg", "Đồ bơi một mảnh Sobie") }}

@@ -15,7 +15,10 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Integer, Uuid, and_, any_, bindparam, case, cast, delete, func, literal, or_, true, union_all, update
+from sqlalchemy import (
+    Integer, Uuid, and_, any_, bindparam, case, cast, delete, false, func, literal, or_, text, true, union_all,
+    update,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
@@ -179,11 +182,22 @@ class CatalogRepository:
             models.Product.product_status == "ACTIVE",
             models.Variant.variant_sell_price.is_not(None),
         )
+        image_url = (
+            select(models.Gallery.gallery_url)
+            .where(models.Gallery.gallery_product_key == models.Product.product_key)
+            .order_by(models.Gallery.gallery_order_no, models.Gallery.gallery_key)
+            .limit(1)
+            .correlate(models.Product)
+            .scalar_subquery()
+        )
         query = select(
             models.Variant.variant_key,
             models.Variant.variant_id,
+            models.Variant.variant_sell_price,
+            models.Variant.variant_product_key,
             models.Product.product_name,
             models.Size.size_name,
+            image_url.label("image_url"),
             sellable.label("sellable"),
         ).join(
             models.Product, models.Product.product_key == models.Variant.variant_product_key,
@@ -420,3 +434,90 @@ class CatalogRepository:
                 if (await db.exec(query)).one_or_none() is None:
                     return False
         return True
+
+    async def find_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        key_list = list(product_keys)
+        if not key_list:
+            return {}
+        keys = bindparam("product_keys", key_list, type_=ARRAY(Uuid))
+        image_url = (
+            select(models.Gallery.gallery_url)
+            .where(models.Gallery.gallery_product_key == models.Product.product_key)
+            .order_by(models.Gallery.gallery_order_no, models.Gallery.gallery_key)
+            .limit(1)
+            .correlate(models.Product)
+            .scalar_subquery()
+        )
+        query = select(
+            models.Product.product_key,
+            models.Product.product_id,
+            models.Product.product_name,
+            image_url.label("gallery_url"),
+        ).where(models.Product.product_key == any_(keys))
+        return {row.product_key: row for row in await db.exec(query)}
+
+
+
+_INVOICE_VARIANTS = text("""
+    SELECT v.variant_key, v.variant_id, p.product_name, NULL AS color_name, s.size_name
+    FROM catalog.variant v
+    JOIN catalog.product p ON p.product_key = v.variant_product_key
+    JOIN catalog.size s ON s.size_key = v.variant_size_key
+    WHERE v.variant_key IN :variant_keys
+""").bindparams(bindparam("variant_keys", expanding=True))
+
+
+async def find_cart_variants(db, variant_keys):
+    rows = await db.execute(
+        text("""
+            SELECT v.variant_key, v.variant_id, p.product_name,
+                   (v.variant_status = 'ACTIVE' AND p.product_status = 'ACTIVE'
+                    AND v.variant_sell_price IS NOT NULL) AS sellable
+            FROM catalog.variant v
+            JOIN catalog.product p ON p.product_key = v.variant_product_key
+            WHERE v.variant_key = ANY(:variant_keys)
+        """),
+        {"variant_keys": list(variant_keys)},
+    )
+    return {row.variant_key: row for row in rows}
+
+
+async def invoice_variant_details(db, variant_keys):
+    if not variant_keys:
+        return {}
+    result = await db.exec(_INVOICE_VARIANTS, params={"variant_keys": variant_keys})
+    return {row["variant_key"]: dict(row) for row in result.mappings().all()}
+
+
+async def active_product_key(db, product_id: str):
+    result = await db.exec(
+        text("""
+            SELECT product_key FROM catalog.product
+            WHERE product_id = :product_id AND product_status = 'ACTIVE'
+        """),
+        params={"product_id": product_id},
+    )
+    row = result.first()
+    return row[0] if row else None
+
+
+async def active_products_for_promotion(db):
+    result = await db.exec(
+        text("""
+            SELECT product_id, product_name
+            FROM catalog.product
+            WHERE product_status = 'ACTIVE'
+            ORDER BY product_name, product_id
+        """)
+    )
+    return [dict(row) for row in result.mappings().all()]
+
+
+async def product_ids_by_keys(db, product_keys):
+    if not product_keys:
+        return {}
+    stmt = text(
+        "SELECT product_key, product_id FROM catalog.product WHERE product_key IN :keys"
+    ).bindparams(bindparam("keys", expanding=True))
+    result = await db.exec(stmt, params={"keys": product_keys})
+    return {row["product_key"]: row["product_id"] for row in result.mappings().all()}

@@ -3,8 +3,6 @@
 Facade cung cấp cho module khác:
 - Lấy thông tin biến thể và khả năng bán cho shopping.
 - Kiểm tra sản phẩm / biến thể đang bán.
-
-Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service của module đó.
 """
 
 import logging
@@ -20,7 +18,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database.transaction import transaction
-from app.modules.catalog import models, schemas
+from app.modules.catalog import models, repository, schemas
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, AccessoryGroup
 from app.modules.catalog.home_sample import HOME_PAGE
 from app.modules.catalog.repository import CatalogRepository
@@ -261,6 +259,9 @@ class CatalogService:
 
     async def get_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         return await self._repository.find_cart_variants(db, variant_keys)
+
+    async def get_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        return await self._repository.find_products_by_keys(db, product_keys)
 
     async def get_product_key(self, db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:
         return await self._repository.find_product_key(db, product_id, include_inactive=include_inactive)
@@ -863,3 +864,22 @@ def _product_cards(rows) -> tuple[CatalogProductCard, ...]:
         )
         for row in rows
     )
+
+
+async def invoice_variant_details(db, variant_keys):
+    """Lấy thông tin catalog cần chụp vào hóa đơn cho các dòng đơn."""
+    return await repository.invoice_variant_details(db, variant_keys)
+
+
+async def active_product_key(db, product_id: str):
+    """Trả khóa sản phẩm đang bán cho promotion; catalog vẫn sở hữu truy vấn."""
+    return await repository.active_product_key(db, product_id)
+
+
+async def active_products_for_promotion(db):
+    """Return only active products available for a new product promotion."""
+    return await repository.active_products_for_promotion(db)
+
+
+async def product_ids_by_keys(db, product_keys):
+    return await repository.product_ids_by_keys(db, product_keys)

@@ -72,7 +72,7 @@
 
           <nav class="profile-menu" aria-label="Menu tài khoản">
             {{ menu_link("user", "Hồ sơ tài khoản", profile_url, true) }}
-            {{ menu_link("box", "Đơn hàng của tôi", "#") }}
+            {{ menu_link("box", "Đơn hàng của tôi", request.url_for("customer_orders").path) }}
             {{ menu_link("heart", "Sản phẩm yêu thích", "#") }}
             {% if account.has_password %}
               {{ menu_link("lock", "Đổi mật khẩu", request.url_for("customer_password_form").path) }}

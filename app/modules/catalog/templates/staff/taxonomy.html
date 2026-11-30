@@ -1,0 +1,49 @@
+{% extends "catalog/staff/layout.html" %}
+{% from "catalog/staff/components.html" import taxonomy_nav, field_error, field_attributes %}
+{% block catalog %}
+{% set kind_labels = {'categories': 'Danh mục', 'collections': 'Bộ sưu tập', 'genders': 'Giới tính', 'sizes': 'Size'} %}
+{% set kind_label = kind_labels[kind] %}
+{% set max_length = 255 if kind in ('categories', 'collections') else 50 %}
+{% set create_form = form if form_section == 'create' else {} %}
+{% set create_errors = errors if form_section == 'create' else {} %}
+<div class="page-heading">
+  <div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1>{{ kind_label }}</h1><p class="muted">Quản lý danh sách phân loại và thuộc tính sản phẩm.</p></div>
+</div>
+{{ taxonomy_nav(request, kind) }}
+<section class="panel">
+  <div class="panel-heading"><h2>Thêm {{ kind_label|lower }}</h2></div>
+  <form method="post" action="{{ request.url_for('staff_taxonomy_create', kind=kind).path }}" class="taxonomy-create actions">
+    <label>Tên mới <span class="required" aria-hidden="true">*</span>
+      <input name="name" required maxlength="{{ max_length }}" placeholder="Nhập tên {{ kind_label|lower }}" value="{{ create_form.get('name', '') }}" {{ field_attributes(create_errors, 'name', 'taxonomy-create-name-error') }}>
+      {{ field_error(create_errors, 'name', 'taxonomy-create-name-error') }}
+    </label>
+    <button>Thêm mới</button>
+  </form>
+</section>
+<section class="panel">
+  <div class="panel-heading"><h2>Danh sách {{ kind_label|lower }}</h2><span class="muted">{{ items|length }} mục</span></div>
+  <div class="taxonomy-list">
+    {% for item in items %}
+      {% set editing = form_section == 'edit' and form_item_key|string == item.key|string %}
+      {% set deleting = form_section == 'delete' and form_item_key|string == item.key|string %}
+      {% set edit_errors = errors if editing else {} %}
+      <div class="taxonomy-row">
+        <form method="post" action="{{ request.url_for('staff_taxonomy_edit', kind=kind, key=item.key).path }}" class="actions">
+          <label>Tên
+            <input name="name" value="{{ form.get('name', '') if editing else item.name }}" required maxlength="{{ max_length }}" {{ field_attributes(edit_errors, 'name', 'taxonomy-edit-name-error') }}>
+            {{ field_error(edit_errors, 'name', 'taxonomy-edit-name-error') }}
+          </label>
+          <button class="button-secondary">Lưu tên</button>
+        </form>
+        <form method="post" action="{{ request.url_for('staff_taxonomy_delete', kind=kind, key=item.key).path }}" onsubmit="return confirm('Xác nhận xóa mục này?')">
+          <input type="hidden" name="confirm" value="yes">
+          <button class="button-danger">Xóa</button>
+          {% if deleting %}{{ field_error(errors, 'confirm', 'taxonomy-delete-confirm-error') }}{% endif %}
+        </form>
+      </div>
+    {% else %}
+      <div class="empty-state"><h3>Chưa có dữ liệu</h3><p>Thêm mục đầu tiên bằng biểu mẫu phía trên.</p></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

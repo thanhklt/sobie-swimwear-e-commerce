@@ -16,6 +16,7 @@ from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, ACCESSORY_MEN
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
 from app.modules.catalog.router import router as catalog_router
 from app.modules.catalog.service import CatalogService
+from app.modules.catalog.staff_router import router as catalog_staff_router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.service import build_identity_services
 from app.modules.notification import facade as notification_facade
@@ -76,6 +77,7 @@ app.mount("/static/images", StaticFiles(directory=app_dir / "static" / "images")
 app.mount("/static/identity", StaticFiles(directory=identity_dir / "css"), name="identity_css")
 app.include_router(identity_router)
 app.include_router(catalog_router)
+app.include_router(catalog_staff_router)
 app.include_router(ordering_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
@@ -84,7 +86,7 @@ register_error_handlers(app)
 
 
 @app.get("/")
-def root(request: Request, catalog: CatalogServiceDep):
+async def root(request: Request, catalog: CatalogServiceDep):
     if "text/html" in request.headers.get("accept", ""):
-        return storefront_home(request, catalog)
+        return await storefront_home(request, catalog)
     return JSONResponse({"message": "Welcome to the Sobie Swimwear E-commerce API"}, headers={"Vary": "Accept"})

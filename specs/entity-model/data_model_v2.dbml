@@ -21,6 +21,7 @@
 //         default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
 //       * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
 //         3 bảng con của promotion dùng promotion_key làm PK + FK.
+//       * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
 //   - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
 //     goods_receipt, promotion, invoice có thêm cột <x>_id
 //     varchar, NOT NULL, UNIQUE — hệ thống tự cấp, không cho sửa.
@@ -43,7 +44,7 @@
 //       identity  : role, account, session
 //       catalog   : category, collection, gender, size, product,
 //                   product_collection, variant, gallery
-//       shopping  : cart, cart_item, wishlist, wishlist_item
+//       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
 //       ordering  : payment (phương thức), order, order_detail,
 //                   order_status_history, invoice
 //       payment   : bank_transaction
@@ -495,20 +496,19 @@ Table shopping.cart_item {
 Ref: shopping.cart_item.cart_item_cart_key > shopping.cart.cart_key [delete: cascade]
 Ref: shopping.cart_item.cart_item_variant_key > catalog.variant.variant_key [delete: cascade]
 
-Table shopping.cart_merge_request {
-  cart_merge_request_key          uuid [pk, default: `gen_random_uuid()`, note: '[GD] UC-18 AC-10/11']
-  cart_merge_request_account_key  uuid [not null]
-  cart_merge_request_id           varchar(64) [not null, note: 'Mã gộp do trình duyệt sinh, cố định cho một lần gộp']
-  cart_merge_request_payload_hash char(64) [not null, note: 'SHA-256 payload gộp']
-  cart_merge_request_created_at   timestamptz [not null, default: `now()`]
+Table shopping.cart_merge {
+  cart_key     uuid     [not null]
+  merge_key    uuid     [not null, note: 'Mã gộp do trình duyệt sinh, cố định cho một lần gộp']
+  payload_hash char(64) [not null, note: 'SHA-256 dữ liệu gộp']
+  result       jsonb    [not null, note: 'Kết quả gộp đã lưu để trả lại khi gửi lại cùng yêu cầu']
 
   indexes {
-    (cart_merge_request_account_key, cart_merge_request_id) [unique]
+    (cart_key, merge_key) [pk]
   }
-  Note: '[GD] Chống cộng trùng khi gộp giỏ localStorage (UC-18 AC-10, AC-11). Nhánh feature/shopping.'
+  Note: 'Lưu kết quả cùng giao dịch cập nhật giỏ để chống cộng trùng (UC-18 AC-10, AC-11).'
 }
 
-Ref: shopping.cart_merge_request.cart_merge_request_account_key > identity.account.account_key [delete: cascade]
+Ref: shopping.cart_merge.cart_key > shopping.cart.cart_key [delete: cascade]
 
 Table ordering.payment {
   payment_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
@@ -652,6 +652,7 @@ TableGroup catalog {
 TableGroup shopping {
   shopping.cart
   shopping.cart_item
+  shopping.cart_merge
   shopping.wishlist
   shopping.wishlist_item
 }
@@ -884,6 +885,9 @@ TableGroup inventory {
 // 106 | catalog.variant.variant_id     | SKU <mã SP>-<SIZE>.
 // 107 | ordering.invoice              | Bỏ màu khỏi invoice_snapshot_json.
 // 108 | TableGroup catalog            | Bỏ catalog.color.
+//
+// v2.20 — Đồng bộ bản ghi gộp giỏ với PostgreSQL (30/11/2026)
+// 109 | shopping.cart_merge | Lưu mã gộp, hàm băm và kết quả theo khóa ghép (cart_key, merge_key).
 //
 // OPEN QUESTIONS [GD]
 //  Q1. [ĐÃ CHỐT] Bỏ product_supplier_id.

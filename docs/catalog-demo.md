@@ -24,7 +24,9 @@ Bộ mới theo seed main có 197 sản phẩm ACTIVE, 501 biến thể, 1.241 �
 Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi nạp ngày 28/11/2026, URL ảnh đại diện kiểm tra trả 403; dữ liệu sản phẩm/giá vẫn hiển thị nhưng ảnh bên ngoài có thể chưa tải được.
 
 - Menu Sản phẩm dẫn đến `/api/v1/catalog/categories/{category_key}/products`. Menu Bộ sưu tập dẫn đến `/api/v1/catalog/collections/{collection_key}/products`. Xem tất cả phụ kiện tại `/api/v1/catalog/accessories` hoặc chọn một nhóm, ví dụ `/api/v1/catalog/accessories?group=kinh-boi`.
-- Tìm theo tên hoặc mô tả không phân biệt dấu tại `/api/v1/catalog/search?q=...`. Chi tiết dùng `/products/{product_id}`, ví dụ `/products/SP-0001`.
+- Tìm theo tên hoặc mô tả không phân biệt dấu tại `/api/v1/catalog/search?q=...`. `q` là tùy chọn. Hệ thống cắt khoảng trắng hai đầu rồi tự lấy tối đa 100 ký tự đầu để tìm kiếm. Ô tìm kiếm trống và hai liên kết "Xem tất cả sản phẩm" ở trang chủ mở danh sách toàn bộ sản phẩm hợp lệ với sắp xếp mặc định "Mới nhất".
+- Các ô Đồ bơi nữ, nam và trẻ em mở `/api/v1/catalog/search?gender_key=<key>&exclude_accessories=true`. `exclude_accessories` mặc định là `false`. Giá trị `true` loại sản phẩm thuộc danh mục "Phụ kiện" và được giữ khi đổi bộ lọc, sắp xếp, chuyển trang hoặc bấm "Xóa bộ lọc" trên trang tìm kiếm.
+- Chi tiết dùng `/products/{product_id}`, ví dụ `/products/SP-0001`.
 - Lọc khoảng giá bằng hai ô nhập hoặc thanh kéo: `min_price`/`max_price` là VND nguyên, bao gồm biên; lọc theo giá thấp nhất trên thẻ trước khi đếm và phân trang. Một cận trống không giới hạn phía đó. Sắp xếp ở góc phải dùng chung form với sidebar để giữ các tiêu chí lọc.
 - Giá và Danh mục mở sẵn trên trang danh mục và tìm kiếm. Trang bộ sưu tập mở thêm mục Bộ sưu tập để đổi trang. Trang phụ kiện mở sẵn Giá và Nhóm phụ kiện. Sắp xếp hỗ trợ thêm Tên A–Z/Z–A (không phân biệt dấu và hoa/thường, khóa phụ mã sản phẩm tăng dần). Bán chạy nhất hiển thị nhưng bị khóa với nhãn chưa tích hợp theo quyết định developer, không dùng xếp hạng giả.
 - Xem gallery, mô tả, khoảng giá từ biến thể ACTIVE có giá; chọn/bỏ chọn size.
@@ -59,4 +61,4 @@ Sơ đồ C02, C03 và C05–C20 nằm tại [docs/sequence/catalog](sequence/ca
 
 Không có giả định nghiệp vụ mới cần chốt. Các giới hạn tích hợp ở trên xuất phát từ quyết định bỏ phần ngoài catalog. Không thêm test tự động theo yêu cầu; kiểm tra import/template và gọi thử HTTP với PostgreSQL tách biệt.
 
-Trang chủ dùng mẫu của main. Trang danh mục, bộ sưu tập, phụ kiện và tìm kiếm đọc PostgreSQL qua `CatalogService` và `CatalogRepository`.
+Trang chủ dùng dữ liệu mẫu và đọc khóa giới tính từ PostgreSQL qua `CatalogService` và `CatalogRepository`. Trang danh mục, bộ sưu tập, phụ kiện và tìm kiếm cũng dùng hai lớp này để đọc PostgreSQL.

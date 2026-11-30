@@ -319,6 +319,8 @@ class CatalogRepository:
             ))
         if category_key := filters.get("category_key"):
             query = query.where(models.Product.product_category_key == category_key)
+        if exclude_category_key := filters.get("exclude_category_key"):
+            query = query.where(models.Product.product_category_key != exclude_category_key)
         if name_patterns := filters.get("name_patterns"):
             query = query.where(or_(*(models.Product.product_name.ilike(pattern) for pattern in name_patterns)))
         if gender_key := filters.get("gender_key"):

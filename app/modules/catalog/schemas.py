@@ -41,6 +41,7 @@ class HomeCategoryTile:
     image_url: str
     image_alt: str
     url: str
+    gender_name: str | None = None
 
     @property
     def name(self) -> str:
@@ -241,7 +242,13 @@ class AccessoryListQuery(ProductListQuery):
 
 
 class SearchQuery(ProductListQuery):
-    q: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    q: str = ""
+    exclude_accessories: bool = False
+
+    @field_validator("q")
+    @classmethod
+    def normalize_query(cls, value: str) -> str:
+        return value.strip()[:100]
 
 
 class StaffProductListQuery(BaseModel):
@@ -418,8 +425,6 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
         if code.startswith("catalog_"):
             field = error.get("ctx", {}).get("field", field)
             message = error["msg"]
-        elif field == "q":
-            message = "Từ khóa tối đa 100 ký tự" if code == "string_too_long" else "Vui lòng nhập từ khóa"
         elif field == "page" and code == "greater_than_equal":
             message = "Trang phải là số nguyên dương"
         elif field == "size_key" and code in {"missing", "too_short"}:

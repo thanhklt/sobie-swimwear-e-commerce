@@ -33,11 +33,12 @@ async def get_catalog_service(request: Request) -> CatalogService:
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
 
 
-def storefront_home(request: Request, catalog: CatalogService) -> Response:
+# UC-09 Xem trang chủ — Hiển thị trang chủ và liên kết danh mục (specs/use-cases/catalog/UC-09-view-home-page.md)
+async def storefront_home(request: Request, catalog: CatalogService) -> Response:
     return templates.TemplateResponse(
         request,
         "catalog/home.html",
-        {"home": catalog.get_home_page()},
+        {"home": await catalog.get_home_page()},
         headers={
             "Cache-Control": "private, no-cache",
             "Referrer-Policy": "strict-origin",

@@ -88,18 +88,21 @@ HOME_PAGE = HomePage(
             f"{_R2_CATEGORY_IMAGES}/do-boi-nu.jpg",
             "Người mẫu mặc bikini hoa nhí đỏ bên biển",
             "#",
+            gender_name="Nữ",
         ),
         HomeCategoryTile(
             ("Đồ bơi", "nam"),
             f"{_R2_CATEGORY_IMAGES}/do-boi-nam.jpg",
             "Người mẫu mặc quần đùi bơi bên biển",
             "#",
+            gender_name="Nam",
         ),
         HomeCategoryTile(
             ("Đồ bơi", "trẻ em"),
             f"{_R2_CATEGORY_IMAGES}/do-boi-tre-em.jpg",
             "Bé gái mặc đồ bơi Sibling Sunny đỏ và trắng",
             "#",
+            gender_name="Trẻ em",
         ),
         HomeCategoryTile(
             ("Phụ kiện",),

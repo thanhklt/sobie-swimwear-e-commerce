@@ -1,0 +1,18 @@
+{% from "_storefront/icons.html" import icon %}
+
+<article class="home-card home-card--small">
+  <div class="home-card__media">
+    {% if product.image_url %}
+      <img src="{{ product.image_url }}" width="360" height="400" alt="{{ product.name }}" loading="lazy" referrerpolicy="no-referrer">
+    {% endif %}
+  </div>
+  <div class="home-card__body">
+    <h3>{{ product.name }}</h3>
+    {% if product.minimum_price is not none %}
+      <p class="home-card__price">Từ <strong>{{ product.minimum_price | vnd }}</strong></p>
+    {% endif %}
+    <div class="home-card__bottom">
+      <a href="{{ request.url_for('storefront_product_detail', product_id=product.product_id).path }}" aria-label="Xem chi tiết {{ product.name }}">Xem chi tiết {{ icon("arrow") }}</a>
+    </div>
+  </div>
+</article>

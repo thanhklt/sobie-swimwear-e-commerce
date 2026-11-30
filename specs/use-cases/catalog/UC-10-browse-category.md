@@ -135,7 +135,7 @@ And: giá gốc hiển thị gạch ngang `Từ 300.000đ`
 And: giá sau giảm hiển thị nổi bật `Từ 270.000đ` (300.000đ × 90%, làm tròn `ROUND_HALF_UP`)
 
 ### AC-7: Hiển thị nhãn Hết hàng trên thẻ sản phẩm
-Given: sản phẩm B có 2 biến thể (Đỏ×S và Đỏ×M, đều có `variant_status = ACTIVE` và có giá bán hợp lệ), cả 2 biến thể đều có tồn kho bằng 0 trong kho (`inventory.stock`)
+Given: sản phẩm B có 2 biến thể (size S và M, đều có `variant_status = ACTIVE` và có giá bán hợp lệ), cả 2 biến thể đều có tồn kho bằng 0 trong kho (`inventory.stock`)
 When: người dùng xem danh sách sản phẩm của danh mục
 Then: thẻ sản phẩm B vẫn hiển thị và có gắn nhãn "Hết hàng" (không bị ẩn)
 And: người dùng vẫn có thể bấm vào thẻ để xem chi tiết sản phẩm
@@ -292,7 +292,7 @@ Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng d�
 ## Dependencies
 - **Upstream UC:**
   - UC-14 Quản lý sản phẩm (cung cấp sản phẩm và trạng thái Đang bán/Ngừng bán).
-  - UC-15 Quản lý biến thể màu × size (cung cấp liên kết biến thể theo size và trạng thái biến thể `variant_status`).
+  - UC-15 Quản lý biến thể theo size (cung cấp liên kết biến thể theo size và trạng thái biến thể `variant_status`).
   - UC-16 Quản lý giá bán theo size (cung cấp giá bán `variant_sell_price`).
   - UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính (cung cấp danh mục, bộ sưu tập, giới tính, size cho bộ lọc).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (cung cấp chương trình giảm giá đang hiệu lực).
@@ -347,5 +347,6 @@ Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng d�
 - v7 (2026-11-23): tiếp nhận rà soát logic vòng 3 (Phát hiện #3); bổ sung tiêu chí sắp xếp phụ duy nhất (tie-breaker) `product_id ASC` vào Main Flow 4, Alternative Flow 4a và câu hỏi mở UC-10-Q11 để đảm bảo phân trang tất định (chống lặp/bỏ sót sản phẩm khi bằng giá hoặc bằng ngày tạo).
 - v8 (2026-11-23): developer phê duyệt chốt toàn bộ UC-10-Q9, Q10, Q11; hoàn thiện Main Flow 3, 4, 7, Alternative Flow 4a, 6b và Exception E4; bổ sung AC-24 (tập biến thể ACTIVE tính giá và nhãn hết hàng), AC-25 (tạm ẩn sản phẩm không có biến thể ACTIVE có giá), AC-26 (phân trang tất định không lặp/bỏ sót với 13 sản phẩm cùng giá), AC-27 (tie-breaker khi trùng ngày tạo); gỡ bỏ toàn bộ nhãn [GD]; cập nhật Quyết định đã chốt; chuyển Status sang ready (tổng cộng 27 ACs).
 - v9 (2026-11-23): tinh chỉnh Main 3 & Exception E4 loại trừ từng sản phẩm không đủ điều kiện trước khi tính tổng/phân trang; hoàn thiện AC-25 (fixture hỗn hợp 13 sp hợp lệ + 1 sp bị ẩn, trường hợp tất cả bị ẩn), AC-26 (kiểm chứng cả Giá tăng dần và Giá giảm dần đều giữ tie-breaker product_id ASC, reload nhất quán), cập nhật Given AC-1/2/26/27 đầy đủ điều kiện hợp lệ mới; cập nhật Notes/Quyết định Q3 dẫn chiếu rõ quy tắc Q9 thay thế tập xét nhãn Hết hàng trong khi vẫn bảo lưu quy tắc lọc size không xét tồn.
-- v10 (2026-11-28): developer chấp thuận bổ sung bộ lọc khoảng giá hoạt động thật theo giá trên thẻ; thêm min_price/max_price, quy tắc cận và AC-28..30.
-- v11 (2026-11-28): thêm sắp xếp Tên A–Z/Z–A, giữ bộ lọc và khóa phụ product_id ASC; bổ sung AC-31..32.
+- v10 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v11 (2026-11-28): developer chấp thuận bổ sung bộ lọc khoảng giá hoạt động thật theo giá trên thẻ; thêm min_price/max_price, quy tắc cận và AC-28..30.
+- v12 (2026-11-28): thêm sắp xếp Tên A–Z/Z–A, giữ bộ lọc và khóa phụ product_id ASC; bổ sung AC-31..32.

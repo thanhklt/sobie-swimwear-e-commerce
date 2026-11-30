@@ -1,157 +1,223 @@
-"""HTML endpoints C01–C21; route chỉ gọi service."""
-import logging
+"""Tầng Route của module catalog: nhận request, kiểm tra dữ liệu đầu vào, gọi service,
+trả response.
+Không gọi repository hoặc database trực tiếp.
+"""
 
-from fastapi import APIRouter, Depends, Request
-from sqlalchemy.exc import SQLAlchemyError
-from starlette.responses import RedirectResponse
+from typing import Annotated
+from urllib.parse import urlencode
 
-from app.config.settings import Config
-from app.security.session import require_roles
+from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.routing import APIRoute
+
+from app.error.handlers import register_validation_page, render_not_found_page
+from app.modules.catalog import schemas
+from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
+from app.modules.catalog.schemas import AccessoryQuery, CatalogGroupParams, ProductDetailParams
+from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import Role
-from app.security.origin import has_allowed_origin
+from app.modules.shopping.service import get_cart_count, is_product_liked
 from app.shared.web.rendering import templates
-from . import service
-from .schemas import CatalogError
 
-router = APIRouter(prefix="/api/v1/catalog", tags=["catalog"])
-logger = logging.getLogger(__name__)
+router = APIRouter()
+_NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "strict-origin"}
+_PRODUCT_NOT_FOUND = ("Không tìm thấy sản phẩm", "Sản phẩm đã ngừng bán hoặc không tồn tại.")
+_GROUP_NOT_FOUND = ("Không tìm thấy nhóm sản phẩm", "Danh mục hoặc bộ sưu tập này không tồn tại.")
 
-async def employee(request: Request):
-    if Config.CATALOG_DEMO:
-        return
-    await require_roles(Role.EMPLOYEE, login_route="portal_login")(request)
+register_validation_page("storefront_product_detail", *_PRODUCT_NOT_FOUND)
+register_validation_page("storefront_catalog_group", *_GROUP_NOT_FOUND)
+register_validation_page("storefront_accessories", *_PRODUCT_NOT_FOUND)
 
-def render(request, template, context=None, status=200):
-    return templates.TemplateResponse(request, "catalog/" + template + ".html",
-        {"base": "/api/v1/catalog", "demo": Config.CATALOG_DEMO, "notice": service.NOTICE, **(context or {})},
-        status_code=status, headers={"Cache-Control": "no-store" if "/staff/" in request.url.path else "private, no-cache", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"})
 
-async def page(request, template, operation):
-    try:
-        return render(request, template, await operation)
-    except CatalogError as exc:
-        return render(request, "error", {"message": exc.message}, exc.status)
-    except SQLAlchemyError:
-        logger.exception("Catalog database read failed")
-        return render(request, "error", {"message": "Không tải được sản phẩm, vui lòng thử lại"}, 503)
+async def get_catalog_service(request: Request) -> CatalogService:
+    return request.app.state.catalog
 
-async def form_data(request):
-    form = await request.form()
-    if any(not isinstance(value, str) for _, value in form.multi_items()):
-        raise CatalogError("Chỉ nhận trường văn bản; gallery nhận URL ảnh")
-    if not has_allowed_origin(request):
-        raise CatalogError("Nguồn gửi form không hợp lệ", 403)
-    return form
 
-async def write(request, operation, destination, error_template=None, error_context=None):
-    form = None
-    try:
-        form = await form_data(request)
-        result = await operation(form)
-        url = destination(result) if callable(destination) else destination
-        return RedirectResponse(url + "?saved=1", status_code=303)
-    except CatalogError as exc:
-        context = {"message": exc.message, "submitted": list(form.multi_items()) if form else []}
-        if error_template and form is not None:
+CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
+
+
+def storefront_home(request: Request, catalog: CatalogService) -> Response:
+    return templates.TemplateResponse(
+        request,
+        "catalog/home.html",
+        {"home": catalog.get_home_page()},
+        headers={
+            "Cache-Control": "private, no-cache",
+            "Referrer-Policy": "strict-origin",
+            "Vary": "Accept",
+        },
+    )
+
+
+@router.get("/phu-kien", response_class=HTMLResponse)
+async def storefront_accessories(
+    request: Request, query: Annotated[AccessoryQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
+    if query.nhom is None:
+        group_name = "Phụ kiện"
+        products = await catalog.get_accessory_index()
+    else:
+        group = ACCESSORY_GROUPS[query.nhom]
+        group_name = group.name
+        products = await catalog.get_accessories_by_group(group)
+    return templates.TemplateResponse(
+        request, "catalog/product_group.html",
+        {"group_name": group_name, "products": products, "active_nav": "accessories"},
+        headers=_NO_STORE,
+    )
+
+
+@router.get("/api/v1/catalog/navigation")
+async def storefront_navigation(request: Request, catalog: CatalogServiceDep) -> JSONResponse:
+    groups = await catalog.get_navigation_groups()
+    menus: dict[str, list[dict[str, str]]] = {"danh-muc": [], "bo-suu-tap": []}
+    for group in groups:
+        menus[group.kind].append({
+            "name": group.name,
+            "url": request.url_for(
+                "storefront_catalog_group", kind=group.kind, group_key=str(group.key),
+            ).path,
+        })
+    return JSONResponse(menus, headers=_NO_STORE)
+
+
+@router.get("/san-pham/{kind}/{group_key}", response_class=HTMLResponse)
+async def storefront_catalog_group(
+    request: Request, params: Annotated[CatalogGroupParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    result = await catalog.get_catalog_group(params.kind, params.group_key)
+    if result is None:
+        return render_not_found_page(request, *_GROUP_NOT_FOUND)
+    group_name, products = result
+    active_nav = "products" if params.kind == "danh-muc" else "collections"
+    return templates.TemplateResponse(
+        request, "catalog/product_group.html",
+        {"group_name": group_name, "products": products, "active_nav": active_nav},
+        headers=_NO_STORE,
+    )
+
+
+@router.get("/products/{product_id}", response_class=HTMLResponse)
+# UC-12 Xem chi tiết sản phẩm — Main 1–2; 2a, 2b, 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
+async def storefront_product_detail(
+    request: Request, params: Annotated[ProductDetailParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    product_id = params.product_id
+    product = await catalog.get_product_detail(product_id)
+    if product is None:
+        return render_not_found_page(request, *_PRODUCT_NOT_FOUND)
+
+    actor = request.state.auth_session
+    is_customer = actor is not None and actor.role == Role.CUSTOMER
+    cart_count = 0
+    liked = False
+    if is_customer:
+        shopping_sessions = request.app.state.shopping_session_factory
+        cart_count = await get_cart_count(shopping_sessions, actor.account_key)
+        liked = await is_product_liked(shopping_sessions, actor.account_key, product.key)
+    return_url = request.url_for("storefront_product_detail", product_id=product_id).path
+    login_url = request.url_for("storefront_login").path + "?" + urlencode({"return_url": return_url})
+    page_data = {
+        "name": product.name,
+        "category": product.category,
+        "gender": product.gender,
+        "isAccessory": product.category == "Phụ kiện",
+        "images": product.images,
+        "variants": [
+            {"key": str(variant.key), "label": variant.size,
+             "price": variant.price, "stockQuantity": variant.stock}
+            for variant in product.variants
+        ],
+        "minimumPrice": product.minimum_price,
+        "maximumPrice": product.maximum_price,
+        "isCustomer": is_customer,
+        "cartUrl": request.url_for("cart_add").path,
+        "liked": liked,
+        "wishlistUrl": request.url_for("wishlist_like", product_id=product_id).path,
+        "loginUrl": login_url,
+    }
+    return templates.TemplateResponse(
+        request, "catalog/product_detail.html",
+        {"product": product, "page_data": page_data, "cart_count": cart_count},
+        headers=_NO_STORE,
+    )
+
+
+_CATALOG_CACHE = {"Cache-Control": "private, no-cache"}
+_INFO_NOT_FOUND = "Không tìm thấy trang"
+
+
+def _storefront_error(
+    request: Request, message: str, status: int, *, errors: dict[str, str] | None = None,
+) -> Response:
+    return templates.TemplateResponse(
+        request,
+        "catalog/info_page.html",
+        {"title": message, "errors": errors or {}},
+        status_code=status,
+        headers=_CATALOG_CACHE,
+    )
+
+
+class CatalogStorefrontRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def handle_page(request: Request) -> Response:
             try:
-                context.update(await error_context())
-                context["form"] = form
-                return render(request, error_template, context, exc.status)
-            except (CatalogError, SQLAlchemyError):
-                pass
-        return render(request, "error", context, exc.status)
-    except SQLAlchemyError:
-        logger.exception("Catalog database write failed")
-        return render(request, "error", {"message": "Không thể lưu dữ liệu, vui lòng thử lại."}, 503)
+                return await handle(request)
+            except RequestValidationError as exc:
+                if self.name == "storefront_info_page":
+                    return _storefront_error(request, _INFO_NOT_FOUND, 404)
+                errors = schemas.field_errors(exc)
+                invalid_query = (
+                    "Bộ lọc không hợp lệ" if self.name == "storefront_category_products" else "Truy vấn không hợp lệ"
+                )
+                return _storefront_error(request, invalid_query, 400, errors=errors)
+            except schemas.CatalogError as exc:
+                return _storefront_error(request, exc.message, exc.status)
 
-@router.get("/home", name="storefront_home")
-async def storefront_home(request: Request):
-    return await page(request, "home", service.home())
+        return handle_page
 
-@router.get("/categories/{category_key}/products")
-async def category(request: Request, category_key: str):
-    return await page(request, "listing", service.listing(request.query_params, category_key=category_key))
 
-@router.get("/search")
-async def search(request: Request):
-    if not request.query_params.get("q", "").strip():
-        return render(request, "search", {"message": "Vui lòng nhập từ khóa"})
-    return await page(request, "listing", service.listing(request.query_params))
+storefront_router = APIRouter(prefix="/api/v1/catalog", route_class=CatalogStorefrontRoute)
 
-@router.get("/products/{product_key}")
-async def detail(request: Request, product_key: str):
-    return await page(request, "detail", service.detail(product_key, True, request.query_params))
 
-@router.get("/pages/{slug}")
-async def info(request: Request, slug: str):
-    pages = {"about": ("Giới thiệu", "Sobie Swimwear — đồ bơi."),
-             "policies": ("Chính sách", "Nội dung chính sách chính thức chưa được cung cấp."),
-             "faq": ("Câu hỏi thường gặp", "Chọn sản phẩm và size để xem giá. Giỏ hàng chưa tích hợp trong demo này.")}
-    if slug not in pages:
-        return render(request, "error", {"message": "Không tìm thấy trang"}, 404)
-    return render(request, "info", {"title": pages[slug][0], "content": pages[slug][1]})
+@storefront_router.get("/categories/{category_key}/products", response_class=HTMLResponse)
+# UC-10 Xem sản phẩm theo danh mục — Luồng chính, lọc, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
+async def storefront_category_products(
+    request: Request,
+    params: Annotated[schemas.CategoryProductsParams, Path()],
+    query: Annotated[schemas.ProductListQuery, Query()],
+    catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.list_category_products(params.category_key, query)
+    return templates.TemplateResponse(
+        request, "catalog/category_products.html", context, headers=_CATALOG_CACHE,
+    )
 
-@router.get("/staff/products", dependencies=[Depends(employee)])
-async def products(request: Request):
-    return await page(request, "listing", service.listing(request.query_params, True))
 
-@router.get("/staff/products/new", dependencies=[Depends(employee)])
-async def new_product(request: Request):
-    return await page(request, "edit", service.new_page())
+@storefront_router.get("/search", response_class=HTMLResponse)
+# UC-11 Tìm kiếm sản phẩm — Luồng chính, xử lý từ khóa và bộ lọc (specs/use-cases/catalog/UC-11-search-products.md)
+async def storefront_search(
+    request: Request, query: Annotated[schemas.SearchQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.search_products(query)
+    return templates.TemplateResponse(
+        request, "catalog/search.html", context, headers=_CATALOG_CACHE,
+    )
 
-@router.post("/staff/products/new", dependencies=[Depends(employee)])
-async def create(request: Request):
-    return await write(request, service.save_product, lambda key: f"/api/v1/catalog/staff/products/{key}/edit", "edit", service.new_page)
 
-@router.get("/staff/products/{product_key}/edit", dependencies=[Depends(employee)])
-async def edit(request: Request, product_key: str):
-    return await page(request, "edit", service.detail(product_key))
+@storefront_router.get("/pages/{slug}", response_class=HTMLResponse)
+# UC-13 Xem trang giới thiệu, chính sách, FAQ — Luồng chính và trang không tồn tại (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def storefront_info_page(
+    request: Request, params: Annotated[schemas.InfoPageParams, Path()], catalog: CatalogServiceDep,
+) -> Response:
+    context = await catalog.get_info_page(params.slug)
+    return templates.TemplateResponse(
+        request, "catalog/info_page.html", context, headers=_CATALOG_CACHE,
+    )
 
-@router.post("/staff/products/{product_key}/edit", dependencies=[Depends(employee)])
-async def update(request: Request, product_key: str):
-    return await write(request, lambda form: service.save_product(form, product_key),
-        f"/api/v1/catalog/staff/products/{product_key}/edit", "edit", lambda: service.detail(product_key))
 
-@router.post("/staff/products/{product_key}/status", dependencies=[Depends(employee)])
-async def product_status(request: Request, product_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "status", form), f"/api/v1/catalog/staff/products/{product_key}/edit")
-
-@router.post("/staff/products/{product_key}/delete", dependencies=[Depends(employee)])
-async def delete(request: Request, product_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "delete", form), "/api/v1/catalog/staff/products")
-
-@router.post("/staff/products/{product_key}/gallery", dependencies=[Depends(employee)])
-async def gallery(request: Request, product_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "gallery", form), f"/api/v1/catalog/staff/products/{product_key}/edit")
-
-@router.post("/staff/products/{product_key}/variants", dependencies=[Depends(employee)])
-async def variants(request: Request, product_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "variants", form), f"/api/v1/catalog/staff/products/{product_key}/edit")
-
-@router.post("/staff/products/{product_key}/variants/{variant_key}/delete", dependencies=[Depends(employee)])
-async def variant_delete(request: Request, product_key: str, variant_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "variant-delete", form, variant_key), f"/api/v1/catalog/staff/products/{product_key}/edit")
-
-@router.post("/staff/products/{product_key}/variants/{variant_key}/status", dependencies=[Depends(employee)])
-async def variant_status(request: Request, product_key: str, variant_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "variant-status", form, variant_key), f"/api/v1/catalog/staff/products/{product_key}/edit")
-
-@router.post("/staff/products/{product_key}/size-prices", dependencies=[Depends(employee)])
-async def prices(request: Request, product_key: str):
-    return await write(request, lambda form: service.product_action(product_key, "size-prices", form), f"/api/v1/catalog/staff/products/{product_key}/edit")
-
-@router.get("/staff/taxonomy/{kind}", dependencies=[Depends(employee)])
-async def taxonomy(request: Request, kind: str):
-    return await page(request, "taxonomy", service.taxonomy_page(kind))
-
-@router.post("/staff/taxonomy/{kind}", dependencies=[Depends(employee)])
-async def taxonomy_create(request: Request, kind: str):
-    return await write(request, lambda form: service.taxonomy_write(kind, "new", form), f"/api/v1/catalog/staff/taxonomy/{kind}")
-
-@router.post("/staff/taxonomy/{kind}/{key}/edit", dependencies=[Depends(employee)])
-async def taxonomy_edit(request: Request, kind: str, key: str):
-    return await write(request, lambda form: service.taxonomy_write(kind, "edit", form, key), f"/api/v1/catalog/staff/taxonomy/{kind}")
-
-@router.post("/staff/taxonomy/{kind}/{key}/delete", dependencies=[Depends(employee)])
-async def taxonomy_delete(request: Request, kind: str, key: str):
-    return await write(request, lambda form: service.taxonomy_write(kind, "delete", form, key), f"/api/v1/catalog/staff/taxonomy/{kind}")
+router.include_router(storefront_router)

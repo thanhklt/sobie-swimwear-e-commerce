@@ -143,7 +143,6 @@ def world(monkeypatch):
     )
     # Patch Starlette State's backing mapping so pytest restores the original value.
     monkeypatch.setitem(app.state._state, "identity", identity)
-    monkeypatch.setattr("app.modules.catalog.service.session_factory", session_factory)
 
     for method_name, failure_name in (("insert_cart", "cart"), ("insert_wishlist", "wishlist")):
         original = getattr(shopping, method_name)
@@ -215,7 +214,7 @@ def world(monkeypatch):
         row = sql("""SELECT account_key, account_id, account_email, account_hash_password,
                             account_google_sub, account_status, account_name, account_phone_number,
                             account_date_of_birth, account_house_number, account_ward, account_city,
-                            account_country, role_code
+                            role_code
                      FROM identity.account JOIN identity.role ON role_key = account_role_key
                      WHERE account_email = $1""", email)
         assert len(row) == 1
@@ -225,7 +224,7 @@ def world(monkeypatch):
         assert item["account_status"] == "ACTIVE" and item["role_code"] == "customer"
         assert all(item[name] is None for name in (
             "account_name", "account_phone_number", "account_date_of_birth", "account_house_number",
-            "account_ward", "account_city", "account_country"
+            "account_ward", "account_city"
         ))
         if password:
             assert bcrypt.checkpw(password.encode(), item["account_hash_password"].encode())

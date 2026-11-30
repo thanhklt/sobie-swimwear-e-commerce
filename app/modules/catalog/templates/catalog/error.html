@@ -1,6 +1,0 @@
-{% extends "catalog/layout.html" %}{% block catalog %}
-<div class="readable-content"><p class="eyebrow">SOBIE / THÔNG BÁO</p><h1>Không thể hoàn tất yêu cầu</h1>
-<p class="muted">Quay lại bằng nút Back của trình duyệt để chỉnh sửa form.</p>
-<div class="form-actions"><a class="button" href="{{base}}/home">Về trang chủ</a><a class="button button-secondary" href="{{base}}/staff/products">Quản lý sản phẩm</a></div>
-{% if submitted %}<details class="panel" open><summary>Dữ liệu vừa gửi (chưa lưu)</summary><dl>{% for field,value in submitted %}<dt>{{field}}</dt><dd>{{value}}</dd>{% endfor %}</dl></details>{% endif %}
-</div>{% endblock %}

@@ -55,7 +55,8 @@ class _Flow:
     verifier: str = ""
     allow_create: bool = True  # Giữ để đọc các lượt OIDC cũ trong Redis.
     retry_at: float = 0
-    checkout: bool = False
+    checkout: bool = False  # Giữ để đọc các lượt OIDC cũ trong Redis.
+    return_url: str | None = None
 
     def encode(self) -> str:
         return json.dumps(asdict(self), separators=(",", ":"))

@@ -49,6 +49,7 @@ class RegistrationResult:
     session_token: str = ""
     otp_locked: bool = False
     checkout: bool = False
+    return_url: str | None = None
     resend_after: int = 0
 
 
@@ -58,7 +59,6 @@ PROFILE_FIELDS = {
     "house_number": ("Số nhà", 255),
     "ward": ("Phường/xã", 100),
     "city": ("Tỉnh/thành phố", 255),
-    "country": ("Quốc gia", 100),
     "email": ("Email", 255),
     "phone_number": ("Số điện thoại", 20),
 }

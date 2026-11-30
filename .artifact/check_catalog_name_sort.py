@@ -1,27 +1,46 @@
-﻿"""Read-only PostgreSQL self-check of catalog name ordering."""
+"""Compile the catalog name-sort query for PostgreSQL without opening a session."""
 import asyncio
 import sys
-import unicodedata
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.database.engine import session_factory, engine
-from app.database.transaction import transaction
-from app.modules.catalog import repository
+from uuid import uuid4
 
-def normalized(name):
-    value=unicodedata.normalize('NFKD',name.replace(chr(272),'D').replace(chr(273),'d')).lower()
-    return ''.join(c for c in value if not unicodedata.combining(c))
+from sqlalchemy.dialects import postgresql
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.modules.catalog.repository import CatalogRepository
+
+
+class CompileOnlySession:
+    def __init__(self):
+        self.statement = None
+
+    async def exec(self, query):
+        self.statement = query.compile(dialect=postgresql.dialect())
+        return []
+
 
 async def check():
-    try:
-        async with session_factory() as db, transaction(db):
-            products=await repository.products(db,{'sort':'newest'})
-            base=sorted(products,key=lambda row:row['product_id'])
-            for order,descending in [('name_asc',False),('name_desc',True)]:
-                actual=await repository.products(db,{'sort':order})
-                expected=sorted(base,key=lambda row:normalized(row['product_name']),reverse=descending)
-                assert [row['product_id'] for row in actual] == [row['product_id'] for row in expected]
-        print('A-Z and Z-A ordering self-check passed')
-    finally:
-        await engine.dispose()
-asyncio.run(check())
+    repository = CatalogRepository()
+    session = CompileOnlySession()
+    for sort, direction in (("name_asc", "ASC"), ("name_desc", "DESC")):
+        await repository.search_products(session, {"sort": sort, "q": r"A%_\B", "size_key": uuid4()})
+        statement = session.statement
+        sql = str(statement)
+
+        assert "LEFT OUTER JOIN LATERAL" in sql
+        assert "prices.min_price IS NOT NULL" in sql
+        assert "unaccent(catalog.product.product_name) ILIKE" in sql
+        assert "unaccent(coalesce(catalog.product.product_description" in sql
+        assert "catalog.variant.variant_size_key" in sql
+        assert "ESCAPE" in sql
+        assert r"%A\%\_\\B%" in statement.params.values()
+        assert sql.endswith(
+            f"ORDER BY lower(unaccent(catalog.product.product_name)) {direction}, catalog.product.product_id ASC"
+        ), sql
+
+    print("PostgreSQL name sort, wildcard escaping and stable product ID order passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(check())

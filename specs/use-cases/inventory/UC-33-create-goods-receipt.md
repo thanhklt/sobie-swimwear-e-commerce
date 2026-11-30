@@ -19,7 +19,7 @@ Nhân viên chọn "Lập phiếu nhập" khi cửa hàng nhập hàng từ nhà
 
 ## Main Flow
 1. Nhân viên chọn nhà cung cấp.
-2. Nhân viên thêm các dòng: chọn biến thể (sản phẩm × màu × size), nhập số lượng và đơn giá nhập thực tế.
+2. Nhân viên thêm các dòng: chọn biến thể (sản phẩm × size), nhập số lượng và đơn giá nhập thực tế.
 3. Hệ thống tính thành tiền từng dòng = số lượng × đơn giá nhập thực tế, và tổng tiền phiếu = tổng thành tiền các dòng.
 4. Nhân viên lưu phiếu.
 5. Hệ thống lưu phiếu ở trạng thái "Nháp", kèm nhà cung cấp, Nhân viên lập phiếu, ngày tạo và tổng tiền. Tồn kho và giá vốn chưa thay đổi.
@@ -184,3 +184,4 @@ And: dữ liệu phiếu, các dòng chi tiết, tồn kho và giá vốn không
 - v5 (2026-11-22): đồng bộ khóa dòng phiếu, kiểm tra lại DRAFT và tính nguyên tử khi sửa/hủy với UC-34; mở rộng E5, thêm E6 và AC-7–AC-9; chốt E4 về chặn lưu sửa với nhà cung cấp ngừng hợp tác nhưng vẫn cho xác nhận phiếu nháp cũ
 - v6 (2026-11-22): giới hạn điều kiện nhà cung cấp theo thao tác; hoàn thiện hậu điều kiện, xử lý lỗi hủy và AC-10–AC-14 cho sửa/hủy thành công, từ chối phiếu không còn nháp, rollback khi hủy lỗi và tra cứu khi không còn nhà cung cấp đang hợp tác
 - v7 (2026-11-22): chuyển ba giả định về vòng đời phiếu, trùng biến thể và lọc danh sách sang quyết định đã chốt; bỏ tag giả định tương ứng trong luồng và ngoại lệ
+- v8 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

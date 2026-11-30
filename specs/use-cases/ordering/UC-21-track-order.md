@@ -18,7 +18,7 @@ Khách mở trang "Đơn hàng của tôi".
 ## Main Flow
 1. Hệ thống hiển thị danh sách đơn của khách, mới nhất trước `[GD]`, có phân trang: mã đơn, ngày đặt, tổng thanh toán, phương thức thanh toán, trạng thái đơn, trạng thái thanh toán (đơn QR).
 2. Khách chọn một đơn.
-3. Hệ thống hiển thị chi tiết: các dòng hàng (tên, màu, size, số lượng, đơn giá), tạm tính, mức giảm, phí vận chuyển, tổng thanh toán, thông tin nhận hàng, trạng thái đơn hiện tại.
+3. Hệ thống hiển thị chi tiết: các dòng hàng (tên, size, số lượng, đơn giá), tạm tính, mức giảm, phí vận chuyển, tổng thanh toán, thông tin nhận hàng, trạng thái đơn hiện tại.
 
 ## Alternative Flows
 - **3a. Đơn QR chưa thanh toán, còn hạn:** chỉ hiển thị mã QR và hạn thanh toán khi đơn ở "Chưa xử lý", "Chưa thanh toán" và còn hạn (UC-20); đơn đã hủy không hiển thị QR.
@@ -81,3 +81,4 @@ Then: không có nút "Hủy đơn"
 - v4 (2026-11-20): đồng bộ BR-GIAIDOAN1 — thêm trạng thái "Chờ lấy hàng", bỏ "Bị từ chối"; mã đơn ví dụ theo định dạng Crockford Base32
 - v5 (2026-11-22): thống nhất phí vận chuyển mặc định 12.000đ khi hiển thị chi tiết đơn.
 - v6 (2026-11-22): đồng bộ điều kiện hiển thị QR với UC-20, loại trừ đơn đã hủy.
+- v7 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

@@ -1,8 +1,6 @@
 # Data Model v2 — Soobin Swimwear
 
-> Catalog theo mô hình size-only của main, quyết định developer 29/11/2026; xem [quyết định đồng bộ](../decisions/2026-11-29-catalog-main.md).
-
-> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 27/11/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
+> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 30/11/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
 
 ## Quy ước
 
@@ -32,11 +30,11 @@
        * Phiếu nhập: PN-<4 số>
        * Khuyến mãi: KM-<4 số> (cả 3 loại dùng chung bộ đếm)
        * Hóa đơn   : HD-<order_code> (không có bộ đếm, 1 đơn 1 hóa đơn)
-     <HỌ TÊN>, <MÀU>, <SIZE>: bỏ dấu (Đ -> D), viết hoa, bỏ khoảng trắng.
+     <HỌ TÊN>, <SIZE>: bỏ dấu (Đ -> D), viết hoa, bỏ khoảng trắng.
    - Module (đã chốt 20/11/2026): 1 module = 1 schema PostgreSQL = 1 TableGroup
      = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
        identity  : role, account, session
-       catalog   : category, collection, gender, size, color, product,
+       catalog   : category, collection, gender, size, product,
                    product_collection, variant, gallery
        shopping  : cart, cart_item, wishlist, wishlist_item
        ordering  : payment (phương thức), order, order_detail,
@@ -259,7 +257,6 @@ erDiagram
         varchar(255) account_house_number
         varchar(100) account_ward
         varchar(255) account_city
-        varchar(100) account_country
         timestamptz account_created_at "NOT NULL - DEFAULT now()"
     }
     SESSION {
@@ -330,7 +327,6 @@ Khi cần, thêm identity.permission và identity.role_permission (N-N) mà khô
 | `account_house_number` | `varchar(255)` |  |  | [MOI] số nhà, đường |
 | `account_ward` | `varchar(100)` |  |  | [MOI] phường / xã |
 | `account_city` | `varchar(255)` |  |  | [MOI] tỉnh / thành phố |
-| `account_country` | `varchar(100)` |  |  | [MOI] quốc gia |
 | `account_created_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [MOI] thời điểm tạo tài khoản (đã chốt Q33) — "ngày đăng ký" trong mã KH- lấy từ đây; dùng để sắp danh sách tài khoản mới nhất |
 
 **Index / ràng buộc nhiều cột**
@@ -562,21 +558,22 @@ kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
 |---|---|---|---|---|
 | `variant_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
-| `variant_id` | `varchar(60)` | UK | NOT NULL | [KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (đã chốt Q20): <mã SP>-<SIZE>, ví dụ SP-0001-M |
+| `variant_id` | `varchar(60)` | UK | NOT NULL | [KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (Q20, chốt lại 30/11/2026): `<mã SP>-<SIZE>`, ví dụ `SP-0001-M`. CHECK `^SP-[0-9]{4}-[A-Z0-9]+$` |
 | `variant_product_key` | `uuid` | FK | NOT NULL | → `catalog.product.product_key` |
 | `variant_size_key` | `uuid` | FK | NOT NULL | → `catalog.size.size_key`. [KEY] |
-| `variant_sell_price` | `numeric(12,0)` |  |  | NULL = size chưa có giá. Giá theo size: ghi cùng giá cho mọi biến thể cùng product + size (UC-16, chốt 15/11/2026). CHECK > 0 |
-| `variant_status` | `varchar(20)` |  | NOT NULL DEFAULT `ACTIVE` | CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể này |
+| `variant_sell_price` | `numeric(12,0)` |  |  | NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0 |
+| `variant_status` | `varchar(20)` |  | NOT NULL DEFAULT `ACTIVE` | CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này |
 
 **Index / ràng buộc nhiều cột**
 
-- UNIQUE (variant_product_key, variant_size_key) — mỗi sản phẩm và size có một biến thể
+- UNIQUE (variant_product_key, variant_size_key) — [MOI] mỗi size 1 biến thể
 
 **Ghi chú**
 
 ```text
 [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
 inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá trị này.
+[BO] variant_color_key, bảng catalog.color (bỏ thuộc tính màu, chốt 29/11/2026).
 ```
 
 ### `catalog.gallery`
@@ -720,7 +717,6 @@ erDiagram
         varchar(255) order_customer_house_number "NOT NULL"
         varchar(100) order_customer_ward "NOT NULL"
         varchar(255) order_customer_city "NOT NULL"
-        varchar(100) order_customer_country "NOT NULL"
         numeric order_discount_amount "12,0 - NOT NULL - DEFAULT 0"
         numeric order_shipping_fee "12,0 - NOT NULL"
         numeric order_total_price "12,0 - NOT NULL"
@@ -809,7 +805,6 @@ erDiagram
 | `order_customer_house_number` | `varchar(255)` |  | NOT NULL |  |
 | `order_customer_ward` | `varchar(100)` |  | NOT NULL |  |
 | `order_customer_city` | `varchar(255)` |  | NOT NULL |  |
-| `order_customer_country` | `varchar(100)` |  | NOT NULL |  |
 | `order_discount_amount` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | [MOI] tiền giảm từ KM hóa đơn hoặc voucher (hiển thị trên hóa đơn) |
 | `order_shipping_fee` | `numeric(12,0)` |  | NOT NULL | Lấy từ biến môi trường lúc đặt, mặc định 12.000đ |
 | `order_total_price` | `numeric(12,0)` |  | NOT NULL | = tạm tính (sau KM sản phẩm) - discount_amount + shipping_fee |
@@ -881,7 +876,7 @@ Ghi mọi lần đổi order_status; đổi order_payment_status không ghi vào
 | `invoice_id` | `varchar(11)` | UK | NOT NULL | [KEY][MOI] mã hóa đơn, hệ thống cấp, không sửa (đã chốt Q21): HD-<order_code>, ví dụ HD-7K3M9Q2X; dùng để tìm hóa đơn (UC-27) |
 | `invoice_order_key` | `uuid` | FK, UK | NOT NULL | → `ordering.order.order_key`. Mỗi đơn tối đa 1 hóa đơn |
 | `invoice_created_date` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [SUA] thay invoice_payment_date: thời điểm xuất = lúc đơn chuyển DELIVERED |
-| `invoice_snapshot_json` | `jsonb` |  | NOT NULL | [MOI] (đã chốt Q4) chụp tên SP, màu, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT — để hóa đơn không đổi khi sản phẩm bị sửa |
+| `invoice_snapshot_json` | `jsonb` |  | NOT NULL | [MOI] (đã chốt Q4) chụp tên SP, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT — để hóa đơn không đổi khi sản phẩm bị sửa |
 
 **Ghi chú**
 

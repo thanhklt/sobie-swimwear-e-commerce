@@ -13,13 +13,13 @@ Khách vãng lai, Khách hàng
 Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, hoặc mở trang giỏ hàng.
 
 ## Preconditions
-- Biến thể (màu × size) tồn tại trong hệ thống.
+- Biến thể theo size tồn tại trong hệ thống.
 
 ## Main Flow
-1. Khách chọn màu, size, số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
+1. Khách chọn size và số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
 2. Hệ thống gọi Service công khai của `catalog` để kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và biến thể có `variant_status = ACTIVE`, rồi gọi Service công khai của `inventory` để lấy tồn kho khả dụng hiện hành; không dùng trạng thái/tồn kho từ cache storefront làm căn cứ. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7; nếu số lượng mới (kể cả cộng dồn với dòng đã có) vượt tồn kho thì áp dụng E1. Chỉ khi hợp lệ mới thêm hoặc cập nhật dòng vào giỏ.
 3. Khách mở trang giỏ hàng.
-4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, màu, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
+4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
 5. Khách đổi số lượng hoặc xóa dòng; hệ thống cập nhật lại thành tiền và tạm tính.
 
 ## Alternative Flows
@@ -46,18 +46,18 @@ Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, hoặc mở
 ## Acceptance Criteria
 
 ### AC-1: Thêm biến thể còn hàng vào giỏ
-Given: biến thể "Đỏ / M" còn 5 sản phẩm, giỏ đang trống
-When: khách thêm 2 sản phẩm "Đỏ / M" vào giỏ
-Then: giỏ có 1 dòng "Đỏ / M" số lượng 2
+Given: biến thể "size M" còn 5 sản phẩm, giỏ đang trống
+When: khách thêm 2 sản phẩm "size M" vào giỏ
+Then: giỏ có 1 dòng "size M" số lượng 2
 And: tạm tính = 2 × đơn giá hiện tại
 
 ### AC-2: Thêm biến thể đã có trong giỏ
-Given: giỏ có "Đỏ / M" số lượng 2, tồn kho 5
-When: khách thêm tiếp 1 sản phẩm "Đỏ / M"
-Then: giỏ vẫn có 1 dòng "Đỏ / M" với số lượng 3
+Given: giỏ có "size M" số lượng 2, tồn kho 5
+When: khách thêm tiếp 1 sản phẩm "size M"
+Then: giỏ vẫn có 1 dòng "size M" với số lượng 3
 
 ### AC-3: Vượt tồn kho
-Given: biến thể "Đỏ / M" còn 3 sản phẩm, giỏ có "Đỏ / M" số lượng 2
+Given: biến thể "size M" còn 3 sản phẩm, giỏ có "size M" số lượng 2
 When: khách đổi số lượng thành 4
 Then: hệ thống từ chối và báo "Chỉ còn 3 sản phẩm"
 And: số lượng trong giỏ vẫn là 2
@@ -73,29 +73,29 @@ When: khách thêm 1 sản phẩm vào giỏ rồi tải lại trang
 Then: giỏ vẫn còn sản phẩm đó
 
 ### AC-6: Gộp giỏ khi đăng nhập
-Given: khách vãng lai có "Đỏ / M" số lượng 2 trong giỏ trình duyệt; giỏ tài khoản có "Đỏ / M" số lượng 2; tồn kho 3
+Given: khách vãng lai có "size M" số lượng 2 trong giỏ trình duyệt; giỏ tài khoản có "size M" số lượng 2; tồn kho 3
 When: khách đăng nhập
-Then: giỏ tài khoản có "Đỏ / M" số lượng 3 (không vượt tồn kho)
+Then: giỏ tài khoản có "size M" số lượng 3 (không vượt tồn kho)
 And: giỏ trên trình duyệt được làm trống
 
 ### AC-7: Biến thể hết hàng trong giỏ
-Given: giỏ có "Xanh / S", tồn kho của biến thể này về 0
+Given: giỏ có "size S", tồn kho của biến thể này về 0
 When: khách mở giỏ hàng
-Then: dòng "Xanh / S" hiển thị "Hết hàng" và không tính vào tạm tính
+Then: dòng "size S" hiển thị "Hết hàng" và không tính vào tạm tính
 
 ### AC-8: Giỏ của Khách hàng lưu trên tài khoản
-Given: Khách hàng đã đăng nhập thêm "Đỏ / M" số lượng 1 vào giỏ trên máy A
+Given: Khách hàng đã đăng nhập thêm "size M" số lượng 1 vào giỏ trên máy A
 When: Khách hàng đăng nhập trên máy B và mở giỏ hàng
-Then: giỏ có dòng "Đỏ / M" số lượng 1
+Then: giỏ có dòng "size M" số lượng 1
 
 ### AC-9: Gộp giỏ khi tồn kho thay đổi
-Given: giỏ trình duyệt có biến thể "Đỏ / M" số lượng 2 nhưng tồn kho hiện tại chỉ còn 1
+Given: giỏ trình duyệt có biến thể "size M" số lượng 2 nhưng tồn kho hiện tại chỉ còn 1
 When: khách đăng nhập và hệ thống gộp hai giỏ
 Then: số lượng trong giỏ tài khoản là 1
 And: số lượng không vượt tồn kho hiện tại
 
 ### AC-10: Mất phản hồi sau khi lưu giỏ
-Given: giỏ tài khoản có "Đỏ / M" số lượng 1, giỏ trình duyệt có số lượng 2, tồn kho 10
+Given: giỏ tài khoản có "size M" số lượng 1, giỏ trình duyệt có số lượng 2, tồn kho 10
 When: máy chủ xử lý yêu cầu gộp M thành công nhưng phản hồi bị mất
 Then: giỏ tài khoản có số lượng 3; trình duyệt vẫn giữ dữ liệu gộp và mã M
 When: trình duyệt gửi lại cùng mã M và dữ liệu gộp
@@ -107,25 +107,25 @@ Given: giỏ tài khoản có số lượng 1, dữ liệu gộp có số lượ
 When: hai yêu cầu cùng mã gộp và cùng dữ liệu được xử lý đồng thời cho tài khoản đó
 Then: dữ liệu gộp chỉ được áp dụng một lần và số lượng cuối cùng là 3
 ### AC-12: Chặn thêm biến thể ngừng bán từ giao diện cũ
-Given: dữ liệu kiểm thử có sản phẩm cha ACTIVE, biến thể "Đỏ / M" đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED và hiện tồn 5; dữ liệu cũ trong trình duyệt vẫn thể hiện biến thể đang bán
-When: Khách hàng đã đăng nhập hoặc Khách vãng lai bấm thêm biến thể "Đỏ / M" từ trang cũ
+Given: dữ liệu kiểm thử có sản phẩm cha ACTIVE, biến thể "size M" đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED và hiện tồn 5; dữ liệu cũ trong trình duyệt vẫn thể hiện biến thể đang bán
+When: Khách hàng đã đăng nhập hoặc Khách vãng lai bấm thêm biến thể "size M" từ trang cũ
 Then: server đọc trạng thái hiện hành qua Service công khai của catalog và từ chối thêm theo E7
 And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho không bị trừ, khách nhận thông báo biến thể không còn được bán
 
 ### AC-13: Kiểm tra tồn kho hiện hành khi thêm từ giao diện cũ
-Given: biến thể "Đỏ / M" vẫn ACTIVE, cache storefront hiển thị tồn kho 5 nhưng Database hiện chỉ còn 1; giỏ đang trống
-When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 2 sản phẩm "Đỏ / M"
+Given: biến thể "size M" vẫn ACTIVE, cache storefront hiển thị tồn kho 5 nhưng Database hiện chỉ còn 1; giỏ đang trống
+When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 2 sản phẩm "size M"
 Then: hệ thống lấy tồn kho hiện hành qua Service công khai của inventory và từ chối theo E1 với thông báo "Chỉ còn 1 sản phẩm"
 And: giỏ trong DB hoặc localStorage giữ nguyên và tồn kho không bị trừ
 
 ### AC-14: Chặn thêm giỏ khi sản phẩm cha ngừng bán nhưng biến thể vẫn ACTIVE
-Given: dữ liệu kiểm thử có sản phẩm cha đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED, biến thể "Đỏ / M" vẫn ACTIVE và hiện tồn 5; trình duyệt đang giữ dữ liệu cũ thể hiện sản phẩm đang bán
-When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 1 sản phẩm "Đỏ / M"
+Given: dữ liệu kiểm thử có sản phẩm cha đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED, biến thể "size M" vẫn ACTIVE và hiện tồn 5; trình duyệt đang giữ dữ liệu cũ thể hiện sản phẩm đang bán
+When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 1 sản phẩm "size M"
 Then: Service catalog đọc trạng thái hiện hành của cả sản phẩm và biến thể; hệ thống từ chối thêm theo E7 do sản phẩm cha INACTIVE
 And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và khách nhận thông báo dòng không còn được bán
 
 ## Dependencies
-- **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể màu × size, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
+- **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
 - **Downstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR
 - **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể từ DB; `inventory` cung cấp tồn kho khả dụng hiện hành. Module shopping không truy cập trực tiếp Repository hoặc bảng của hai module này.
 - **External Systems:** Không có
@@ -163,3 +163,4 @@ And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và
 
 - v13 (2026-11-23): merge main, giữ xử lý gộp giỏ chống cộng lặp cùng kiểm tra DB hiện hành từ Catalog; E7 và AC-12..14 giữ các ca dữ liệu storefront cũ.
 - v14 (2026-11-23): sửa AC liên UC theo quy tắc chỉ sửa Mô tả sau CONFIRMED: trạng thái INACTIVE trong fixture được đặt trước xác nhận nhập; thao tác ngừng bán sau CONFIRMED bị từ chối, đặt hàng chờ khóa rồi đọc lại ACTIVE và tiếp tục khi đủ điều kiện. Không đổi luồng nghiệp vụ hoặc các giả định khác.
+- v15 (2026-11-29): đồng bộ lựa chọn biến thể và nội dung dòng giỏ theo size với UC-12.

@@ -19,7 +19,7 @@ sequenceDiagram
         Service->>Shopping: Lấy các dòng giỏ tài khoản
         Shopping->>Repo: Đọc giỏ và số lượng từng biến thể
         Repo->>DB: SELECT shopping.cart và shopping.cart_item
-        Shopping->>Shopping: Lấy tên sản phẩm và SKU qua Catalog service
+        Shopping->>Shopping: Lấy tên sản phẩm và kích cỡ qua Catalog service
         Service-->>Route: Giỏ tài khoản
         Route-->>Browser: 200 trang checkout và script gộp giỏ vãng lai
         opt Có giỏ trong localStorage

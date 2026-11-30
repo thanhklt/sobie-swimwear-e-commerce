@@ -53,21 +53,21 @@ Then: số đơn hiển thị đúng 3, 2, 1 cho từng trạng thái, các tr�
 
 ### AC-3: Sản phẩm bán chạy
 
-**Có đúng 3 sản phẩm bán chạy**
+**Có đúng 10-- sản phẩm bán chạy**
 
 Given: các đơn "Giao thành công" trong kỳ bán 6 đơn vị A, 8 đơn vị B và 2 đơn vị C. Biến thể đã bán của B hiện ở trạng thái "Ngừng bán".
 When: Nhân viên xem dashboard của kỳ đó
 Then: danh sách hiển thị lần lượt B (8), A (6), C (2)
 
-**Có hơn 3 sản phẩm bán chạy**
+**Có hơn 10 sản phẩm bán chạy**
 
 Given: các đơn "Giao thành công" trong kỳ bán 11 sản phẩm khác nhau từ A đến K, với số lượng lần lượt từ 1 đến 11 đơn vị
 When: Nhân viên xem dashboard của kỳ đó
-Then: danh sách hiển thị đúng 3 sản phẩm theo thứ tự K (11), J (10), I (9)
+Then: danh sách hiển thị đúng 10 sản phẩm theo thứ tự K (11), J (10), I (9)
 
 **Ảnh nhận diện sản phẩm**
 
-Given: sản phẩm A trong Top 3 có ảnh thứ tự 1 và 2, sản phẩm B chưa có ảnh đại diện
+Given: sản phẩm A trong Top 10 có ảnh thứ tự 1 và 2, sản phẩm B chưa có ảnh đại diện
 When: Nhân viên xem danh sách sản phẩm bán chạy
 Then: dòng A hiển thị ảnh thứ tự 1, dòng B hiển thị ảnh mặc định. Tên, mã, số lượng và thứ hạng vẫn hiển thị đủ.
 

@@ -41,6 +41,7 @@ small { font-size: 12px; }
 .sidebar { align-self: start; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; background: var(--navy); color: var(--nav-text); padding: 21px 15px 19px; }
 .brand { align-self: start; padding-inline: 9px; text-decoration: none; font-family: var(--display-font); font-size: 40px; line-height: 1; font-weight: 900; letter-spacing: -.045em; color: var(--paper); }
 .portal-nav { display: grid; gap: 14px; margin: 24px 0; }
+.portal-primary { display: grid; gap: 4px; }
 .portal-group { border-top: 1px solid var(--nav-line); padding-top: 13px; }
 .portal-group h2 { margin: 0 10px 6px; color: var(--nav-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; }
 .portal-group ul { display: grid; gap: 2px; list-style: none; padding: 0; margin: 0; }
@@ -204,6 +205,7 @@ tfoot td, tfoot th { border-bottom: 0; }
   .sidebar { position: static; height: auto; overflow: visible; padding: 12px; }
   .brand { padding-inline: 0; font-size: 28px; }
   .portal-nav { display: flex; align-items: center; overflow-x: auto; gap: 10px; margin: 8px 0 0; padding: 3px; }
+  .portal-primary { display: flex; gap: 4px; }
   .portal-group { padding: 0 0 0 8px; border: 0; border-left: 1px solid var(--nav-line); }
   .portal-group ul { display: flex; }
   .portal-item { min-height: 36px; gap: 4px; padding-inline: 6px; white-space: nowrap; }

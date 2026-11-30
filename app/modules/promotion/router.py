@@ -14,9 +14,11 @@ from app.modules.identity.facade import Role
 from app.modules.promotion import service
 from app.security.origin import has_allowed_origin
 from app.security.session import require_roles
+from app.shared.web.rendering import format_vnd
 
 router = APIRouter(prefix="/admin/promotions", tags=["promotion"])
 templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
+templates.env.filters["vnd"] = format_vnd
 employee_only = require_roles(Role.EMPLOYEE, login_route="portal_login")
 _NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"}
 

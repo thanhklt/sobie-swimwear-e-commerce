@@ -274,3 +274,44 @@ def test_promotion_list_optional_date_filters_do_not_return_422(query, monkeypat
     assert response.headers["cache-control"] == "no-store"
     if "not-a-date" in query:
         assert "Ngày lọc không hợp lệ." in response.text
+
+
+def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.modules.promotion import router as promotion_router
+    from app.modules.catalog import service as catalog_service
+
+    async def rows(_db, *_args):
+        return [{
+            "promotion_id": "KM-0001",
+            "promotion_type": "CODE",
+            "code": "HE2026",
+            "product_id": None,
+            "discount_percentage": Decimal("15"),
+            "threshold_price": 300000,
+            "used_amount": 0,
+            "quantity": 100,
+            "start_date": datetime(2026, 6, 1, tzinfo=UTC),
+            "end_date": datetime(2026, 6, 30, tzinfo=UTC),
+            "status": "Đang hiệu lực",
+        }]
+
+    async def products(_db):
+        return []
+
+    async def fake_db():
+        yield object()
+
+    monkeypatch.setattr(promotion_service, "list_promotions", rows)
+    monkeypatch.setattr(catalog_service, "active_products_for_promotion", products)
+    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._db] = fake_db
+    try:
+        response = TestClient(app).get("/admin/promotions")
+    finally:
+        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._db, None)
+    assert response.status_code == 200
+    assert "HE2026" in response.text
+    assert "300.000₫" in response.text

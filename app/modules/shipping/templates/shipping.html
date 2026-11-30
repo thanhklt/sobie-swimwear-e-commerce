@@ -1,12 +1,306 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trạng thái vận chuyển | Sobie</title>
-<style>body{font:16px system-ui,sans-serif;max-width:900px;margin:36px auto;padding:0 18px;background:#f8f7f4;color:#252525}h1{margin-bottom:4px}.hint{color:#666}article{background:white;border:1px solid #e7e2db;border-radius:12px;padding:16px;margin:12px 0;display:flex;gap:14px;align-items:center;justify-content:space-between}.code{font-weight:700;letter-spacing:.06em}.status{display:inline-block;background:#f2eee7;border-radius:99px;padding:5px 10px}form{display:inline}button{font:inherit;padding:8px 12px;border:0;border-radius:7px;background:#262626;color:white;cursor:pointer}.fail{background:#8f3535}.error{color:#a21b1b}</style></head>
-<body><h1>Trạng thái vận chuyển</h1><p class="hint">Website giả lập · Chỉ hiển thị mã đơn và trạng thái, không hiển thị thông tin cá nhân.</p>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% for order in orders %}<article><div><span class="code">{{ order.order_code }}</span><br><span class="status">{{ order.status_label }}</span></div><div>
-{% if order.status == 'AWAITING_PICKUP' %}<form method="post" action="/shipping/orders/{{ order.order_code }}/status"><input type="hidden" name="action" value="received"><button>Đã nhận hàng</button></form>
-{% else %}<form method="post" action="/shipping/orders/{{ order.order_code }}/status"><input type="hidden" name="action" value="delivered"><button>Đã giao</button></form>
-<form method="post" action="/shipping/orders/{{ order.order_code }}/status"><input type="hidden" name="action" value="failed"><button class="fail">Giao không thành công</button></form>{% endif %}</div></article>
-{% else %}<article>Hiện chưa có đơn đang chờ lấy hoặc đang giao.</article>{% endfor %}
-</body></html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Điều phối vận chuyển | Sobie</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="/static/css/shipping.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <div class="brand-group">
+        <span class="brand-logo">SOBIE</span>
+        <span class="brand-badge">Shipping Simulator · :8001</span>
+      </div>
+      <div class="privacy-pill">
+        <span>Trang giả lập công khai · Không cần đăng nhập · Ẩn hoàn toàn PII &amp; COD</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="ship-hero">
+    <img class="ship-hero__bg" src="/static/images/home/hero.jpg" alt="">
+    <div class="ship-hero__scrim"></div>
+    <div class="wrap ship-hero__grid">
+      <div>
+        <p class="eyebrow">Website Vận Chuyển Độc Lập · UC-36</p>
+        <h1 class="hero-title">Cập nhật<br>Giao hàng.</h1>
+        <p class="hero-desc">Chỉ hiển thị mã đơn và trạng thái của đơn «Chờ lấy hàng» và «Đang giao». Không công khai tên, số điện thoại, địa chỉ hay số tiền của khách.</p>
+      </div>
+      <div class="hero-kpis">
+        <div class="hero-kpi hero-kpi--lime">
+          <span>Chờ lấy hàng</span>
+          <strong id="kpi-awaiting">{{ orders | selectattr('status', 'equalto', 'AWAITING_PICKUP') | list | length }}</strong>
+        </div>
+        <div class="hero-kpi">
+          <span>Đang giao</span>
+          <strong id="kpi-shipping">{{ orders | selectattr('status', 'equalto', 'SHIPPING') | list | length }}</strong>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="lime-strip">
+    <div class="wrap lime-strip__grid">
+      <div class="lime-strip__item">Chờ lấy hàng → Bấm «Đã nhận hàng» sang Đang giao</div>
+      <div class="lime-strip__item">Đã giao → Tự xuất hóa đơn (UC-26)</div>
+      <div class="lime-strip__item">Giao thất bại → Tự hoàn tồn kho (UC-35)</div>
+    </div>
+  </div>
+
+  <main class="wrap main-body">
+    <div id="shipping-alert">
+      {% if error %}
+        <p class="alert-banner" role="alert">{{ error }}</p>
+      {% endif %}
+    </div>
+
+    <section class="toolbar-card">
+      <form class="toolbar-form" id="filter-form" method="get" action="/">
+        <label>Tìm theo mã đơn
+          <input name="q" id="filter-q" value="{{ q }}" placeholder="VD: C8V6 hoặc C8V6N3Q5" autocomplete="off">
+        </label>
+        <label>Trạng thái
+          <select name="status" id="filter-status">
+            <option value="">Tất cả đơn đang giao nhận</option>
+            <option value="AWAITING_PICKUP" {{ 'selected' if status == 'AWAITING_PICKUP' }}>Chờ lấy hàng</option>
+            <option value="SHIPPING" {{ 'selected' if status == 'SHIPPING' }}>Đang giao</option>
+          </select>
+        </label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="submit" class="btn btn--navy">Tìm đơn</button>
+          <a href="/" class="btn btn--outline">Xóa lọc</a>
+        </div>
+      </form>
+    </section>
+
+    <div id="shipping-root" class="table-card">
+      <table class="shipment-table">
+        <thead>
+          <tr>
+            <th>Mã đơn (Ẩn PII &amp; COD)</th>
+            <th>Trạng thái hiện tại</th>
+            <th style="text-align:right">Cập nhật giao hàng (UC-36)</th>
+          </tr>
+        </thead>
+        <tbody id="shipping-tbody">
+          {% for order in orders %}
+            <tr data-order-code="{{ order.order_code }}">
+              <td><span class="order-code">{{ order.order_code }}</span></td>
+              <td><span class="status-pill status-pill--{{ order.status }}">{{ order.status_label }}</span></td>
+              <td>
+                <div class="action-group">
+                  {% if order.status == 'AWAITING_PICKUP' %}
+                    <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
+                      <button type="submit" name="action" value="received" class="btn btn--lime">Đã nhận hàng</button>
+                    </form>
+                  {% elif order.status == 'SHIPPING' %}
+                    <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
+                      <button type="submit" name="action" value="delivered" class="btn btn--navy">Đã giao</button>
+                    </form>
+                    <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
+                      <button type="submit" name="action" value="failed" class="btn btn--fail">Giao không thành công</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="3" style="text-align:center;padding:38px;color:var(--sobie-muted)">
+                Chưa có đơn hàng ở trạng thái «Chờ lấy hàng» hoặc «Đang giao».
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap site-footer__inner">
+      <span><strong>SOBIE</strong> · Website Giả Lập Vận Chuyển Độc Lập (UC-36)</span>
+      <span>Trang công khai không cần đăng nhập · Tuyệt đối không hiển thị PII hoặc số tiền COD</span>
+    </div>
+  </footer>
+
+  <script id="shipping-seed" type="application/json">{{ {"orders": orders, "q": q, "status": status} | tojson }}</script>
+  <script type="module">
+  {% raw %}
+    import React, { useEffect, useRef, useState } from "https://esm.sh/react@19.0.0";
+    import { createRoot } from "https://esm.sh/react-dom@19.0.0/client";
+    import htm from "https://esm.sh/htm@3.1.1";
+    import gsap from "https://esm.sh/gsap@3.12.7";
+    import { useGSAP } from "https://esm.sh/@gsap/react@2.1.2?deps=react@19.0.0,gsap@3.12.7";
+
+    gsap.registerPlugin(useGSAP);
+    const html = htm.bind(React.createElement);
+    const seed = JSON.parse(document.getElementById("shipping-seed").textContent || "{}");
+
+    function ShippingApp() {
+      const [orders, setOrders] = useState(seed.orders || []);
+      const [q, setQ] = useState(seed.q || "");
+      const [statusFilter, setStatusFilter] = useState(seed.status || "");
+      const [feedback, setFeedback] = useState(null);
+      const [busyCode, setBusyCode] = useState(null);
+      const tableRef = useRef(null);
+
+      useEffect(() => {
+        const aw = document.getElementById("kpi-awaiting");
+        const sh = document.getElementById("kpi-shipping");
+        if (aw) aw.textContent = String(orders.filter((o) => o.status === "AWAITING_PICKUP").length);
+        if (sh) sh.textContent = String(orders.filter((o) => o.status === "SHIPPING").length);
+      }, [orders]);
+
+      useGSAP(() => {
+        gsap.from(".ship-row", { y: 10, autoAlpha: 0, duration: 0.35, stagger: 0.04, clearProps: "transform" });
+      }, { scope: tableRef, dependencies: [orders.length] });
+
+      const { contextSafe } = useGSAP({ scope: tableRef });
+
+      const reloadList = async (nextQ, nextStatus) => {
+        const params = new URLSearchParams();
+        if (nextQ) params.set("q", nextQ);
+        if (nextStatus) params.set("status", nextStatus);
+        const res = await fetch(`/?${params.toString()}`, { headers: { Accept: "application/json" } });
+        if (res.ok) {
+          const data = await res.json();
+          setOrders(data.orders || []);
+        }
+      };
+
+      useEffect(() => {
+        const form = document.getElementById("filter-form");
+        if (!form) return;
+        const onSubmit = async (e) => {
+          e.preventDefault();
+          const qVal = document.getElementById("filter-q")?.value || "";
+          const stVal = document.getElementById("filter-status")?.value || "";
+          setQ(qVal);
+          setStatusFilter(stVal);
+          await reloadList(qVal, stVal);
+        };
+        form.addEventListener("submit", onSubmit);
+        return () => form.removeEventListener("submit", onSubmit);
+      }, []);
+
+      const handleAction = contextSafe(async (orderCode, action) => {
+        setBusyCode(orderCode);
+        setFeedback(null);
+        try {
+          const res = await fetch(`/orders/${orderCode}/status`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              Accept: "application/json",
+            },
+            body: new URLSearchParams({ action }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            setFeedback({ kind: "err", msg: data.error || "Không thể cập nhật trạng thái đơn." });
+            if (data.terminal) {
+              setOrders((prev) =>
+                prev.map((o) => (o.order_code === orderCode ? { ...o, ...data.terminal } : o))
+              );
+            }
+            return;
+          }
+          const updated = data.order;
+          setFeedback({
+            kind: "ok",
+            msg: `Đã cập nhật #${updated.order_code} → «${updated.status_label}».`,
+          });
+          setOrders((prev) => prev.map((o) => (o.order_code === orderCode ? updated : o)));
+        } catch (_err) {
+          setFeedback({ kind: "err", msg: "Lỗi kết nối khi cập nhật vận đơn." });
+        } finally {
+          setBusyCode(null);
+        }
+      });
+
+      return html`
+        <div ref=${tableRef}>
+          ${feedback && html`
+            <p className=${feedback.kind === "ok" ? "alert-banner alert-banner--ok" : "alert-banner"} style=${{ margin: "14px" }} role="alert">
+              ${feedback.msg}
+            </p>
+          `}
+          <table className="shipment-table">
+            <thead>
+              <tr>
+                <th>Mã đơn (Ẩn PII & COD)</th>
+                <th>Trạng thái hiện tại</th>
+                <th style=${{ textAlign: "right" }}>Cập nhật giao hàng (UC-36)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${orders.length === 0
+                ? html`
+                    <tr>
+                      <td colSpan="3" style=${{ textAlign: "center", padding: "38px", color: "var(--sobie-muted)" }}>
+                        Không có đơn hàng chờ lấy / đang giao phù hợp (${q || statusFilter ? "thử xóa bộ lọc" : "chờ Saler bàn giao UC-40"}).
+                      </td>
+                    </tr>
+                  `
+                : orders.map((order) => html`
+                    <tr key=${order.order_code} className=${`ship-row ${order.is_terminal ? "is-terminal" : ""}`}>
+                      <td><span className="order-code">${order.order_code}</span></td>
+                      <td><span className=${`status-pill status-pill--${order.status}`}>${order.status_label}</span></td>
+                      <td>
+                        <div className="action-group">
+                          ${order.is_terminal
+                            ? html`<span className="terminal-lock">Đã kết thúc · Khóa thao tác</span>`
+                            : order.status === "AWAITING_PICKUP"
+                              ? html`
+                                  <button
+                                    type="button"
+                                    disabled=${busyCode === order.order_code}
+                                    onClick=${() => handleAction(order.order_code, "received")}
+                                    className="btn btn--lime"
+                                  >
+                                    Đã nhận hàng
+                                  </button>
+                                `
+                              : order.status === "SHIPPING"
+                                ? html`
+                                    <button
+                                      type="button"
+                                      disabled=${busyCode === order.order_code}
+                                      onClick=${() => handleAction(order.order_code, "delivered")}
+                                      className="btn btn--navy"
+                                    >
+                                      Đã giao
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled=${busyCode === order.order_code}
+                                      onClick=${() => handleAction(order.order_code, "failed")}
+                                      className="btn btn--fail"
+                                    >
+                                      Giao không thành công
+                                    </button>
+                                  `
+                                : null}
+                        </div>
+                      </td>
+                    </tr>
+                  `)}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    const rootNode = document.getElementById("shipping-root");
+    if (rootNode) {
+      createRoot(rootNode).render(html`<${ShippingApp} />`);
+    }
+  {% endraw %}
+  </script>
+</body>
+</html>

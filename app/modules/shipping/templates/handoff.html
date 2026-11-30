@@ -1,5 +1,157 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bàn giao vận chuyển | Sobie</title>
-<style>body{font:16px system-ui,sans-serif;max-width:850px;margin:36px auto;padding:0 18px;background:#f8f7f4;color:#252525}article{background:#fff;border:1px solid #e7e2db;border-radius:12px;padding:16px;margin:12px 0;display:flex;justify-content:space-between;align-items:center}button{font:inherit;padding:8px 12px;border:0;border-radius:7px;background:#262626;color:white;cursor:pointer}.error{color:#a21b1b}</style></head>
-<body><h1>Bàn giao đơn cho vận chuyển</h1><p>UC-40 · Đơn đã xác nhận sẽ chuyển sang trạng thái “Chờ lấy hàng”.</p>{% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% for order in orders %}<article><span>{{ order.order_code }}</span><span>{{ order.order_created_date.strftime('%d/%m/%Y %H:%M') }}</span><form method="post" action="/admin/shipping/{{ order.order_code }}/handoff" onsubmit="return confirm('Bàn giao {{ order.order_code }} cho vận chuyển?')"><button>Bàn giao vận chuyển</button></form></article>{% else %}<article>Không có đơn đang chờ bàn giao.</article>{% endfor %}</body></html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bàn giao vận chuyển | Sobie</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="/static/css/shipping.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <div class="brand-group">
+        <a class="brand-logo" href="/api/v1/identity/portal">SOBIE</a>
+        <span class="brand-badge">Portal Nhân viên</span>
+      </div>
+      <nav class="portal-nav" aria-label="Điều hướng quản trị">
+        <a href="/api/v1/identity/portal">Tổng quan</a>
+        <a href="/admin/shipping" aria-current="page">Bàn giao vận chuyển</a>
+        <a href="/api/v1/identity/portal/customers">Khách hàng</a>
+        <a href="/api/v1/identity/portal/password">Đổi mật khẩu</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="ship-hero">
+    <img class="ship-hero__bg" src="/static/images/home/collection-resort.jpg" alt="">
+    <div class="ship-hero__scrim"></div>
+    <div class="wrap ship-hero__grid">
+      <div>
+        <p class="eyebrow">Module Shipping · UC-40 Bàn Giao Đơn</p>
+        <h1 class="hero-title">Bàn giao<br>Vận chuyển.</h1>
+        <p class="hero-desc">Bàn giao từng đơn «Đã xác nhận» sang «Chờ lấy hàng». Sau khi bàn giao, đơn sẽ xuất hiện ngay trên Website Vận Chuyển Độc Lập.</p>
+      </div>
+      <div class="hero-kpis">
+        <div class="hero-kpi hero-kpi--lime">
+          <span>Chờ bàn giao</span>
+          <strong>{{ orders | length }}</strong>
+        </div>
+        <div class="hero-kpi">
+          <span>Quy tắc UC-40</span>
+          <strong style="font-size:1.55rem">1 đơn / lần</strong>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="lime-strip">
+    <div class="wrap lime-strip__grid">
+      <div class="lime-strip__item">Chỉ bàn giao đơn đang «Đã xác nhận»</div>
+      <div class="lime-strip__item">Đơn sang «Chờ lấy hàng» để vận chuyển nhận</div>
+      <div class="lime-strip__item">Tách biệt hoàn toàn với Website Shipping :8001</div>
+    </div>
+  </div>
+
+  <main class="wrap main-body">
+    {% if error %}
+      <p class="alert-banner" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <section class="toolbar-card">
+      <form class="toolbar-form" method="get" action="/admin/shipping">
+        <label>Tìm theo mã đơn
+          <input name="q" value="{{ q }}" placeholder="VD: 7K3M hoặc 7K3M9Q2X" autocomplete="off">
+        </label>
+        <div class="privacy-pill" style="height:42px;justify-content:center">
+          <span>Hiển thị <strong>{{ orders | length }}</strong> đơn chờ bàn giao</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="submit" class="btn btn--navy">Tìm</button>
+          <a href="/admin/shipping" class="btn btn--outline">Xóa lọc</a>
+        </div>
+      </form>
+    </section>
+
+    <div class="table-card">
+      <table class="shipment-table">
+        <thead>
+          <tr>
+            <th>Mã đơn hàng</th>
+            <th>Thời gian tạo (UTC+7)</th>
+            <th>Trạng thái</th>
+            <th style="text-align:right">Thao tác (UC-40)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            <tr>
+              <td><span class="order-code">{{ order.order_code }}</span></td>
+              <td>{{ order.order_created_date.strftime('%d/%m/%Y %H:%M') }}</td>
+              <td><span class="status-pill status-pill--SHIPPING" style="background:var(--sobie-cream);color:var(--sobie-navy)">Đã xác nhận</span></td>
+              <td style="text-align:right">
+                <form method="post" action="/admin/shipping/{{ order.order_code }}/handoff" class="handoff-form" data-code="{{ order.order_code }}">
+                  <button type="submit" class="btn btn--lime">Bàn giao vận chuyển →</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="4" style="text-align:center;padding:38px;color:var(--sobie-muted)">
+                Không có đơn khớp bộ lọc (hoặc không còn đơn «Đã xác nhận» chờ bàn giao).
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <div id="handoff-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-box__head">
+        <p class="eyebrow">Xác nhận UC-40</p>
+        <h3>Bàn giao vận chuyển</h3>
+      </div>
+      <div class="modal-box__body">
+        <p id="handoff-msg" style="margin:0"></p>
+        <div class="modal-actions">
+          <button type="button" id="handoff-cancel" class="btn btn--outline">Hủy</button>
+          <button type="button" id="handoff-accept" class="btn btn--lime">Xác nhận bàn giao</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap site-footer__inner">
+      <span><strong>SOBIE</strong> · Cổng Nhân Viên — Bàn Giao Vận Chuyển (UC-40)</span>
+      <span>Trang giả lập vận chuyển chạy độc lập qua app/shipping_main.py</span>
+    </div>
+  </footer>
+
+  <script>
+    const modal = document.querySelector('#handoff-modal');
+    const msg = document.querySelector('#handoff-msg');
+    const cancelBtn = document.querySelector('#handoff-cancel');
+    const acceptBtn = document.querySelector('#handoff-accept');
+    let activeForm = null;
+
+    document.querySelectorAll('.handoff-form').forEach((f) => {
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        activeForm = f;
+        msg.textContent = `Xác nhận bàn giao đơn ${f.dataset.code} cho đơn vị vận chuyển? Trạng thái đơn sẽ chuyển từ «Đã xác nhận» sang «Chờ lấy hàng».`;
+        modal.hidden = false;
+      });
+    });
+    cancelBtn?.addEventListener('click', () => { modal.hidden = true; activeForm = null; });
+    acceptBtn?.addEventListener('click', () => {
+      modal.hidden = true;
+      if (activeForm) activeForm.submit();
+    });
+  </script>
+</body>
+</html>

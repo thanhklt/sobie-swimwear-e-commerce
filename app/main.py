@@ -1,6 +1,6 @@
 """Điểm khởi tạo ứng dụng gồm 10 module và đăng ký các router.
 
-Module: identity, catalog, shopping, ordering, payment, promotion, inventory, shipping, reporting, notification.
+Website giả lập vận chuyển công khai chạy riêng qua app/shipping_main.py.
 """
 
 from contextlib import asynccontextmanager
@@ -21,6 +21,7 @@ from app.modules.identity.service import build_identity_services
 from app.modules.notification import facade as notification_facade
 from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
+from app.modules.shipping.router import router as shipping_router
 from app.modules.shopping.router import router as shopping_router
 from app.redis.engine import close_redis, get_redis
 from app.security.session import SessionMiddleware
@@ -63,6 +64,7 @@ register_templates("identity", identity_dir / "templates")
 register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
+register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
 templates.env.globals.update(
     accessory_groups=tuple(ACCESSORY_GROUPS.values()),
     accessory_menu_image=ACCESSORY_MENU_IMAGE,
@@ -77,6 +79,7 @@ app.include_router(catalog_router)
 app.include_router(ordering_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
+app.include_router(shipping_router)
 register_error_handlers(app)
 
 

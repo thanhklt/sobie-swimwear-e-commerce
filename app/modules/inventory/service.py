@@ -100,5 +100,10 @@ async def get_purchase_totals(
     return await repository.get_purchase_totals(db, starts_at, ends_before)
 
 
+async def get_stock(db, variant_keys):
+    """Đọc tồn kho hiện tại để hiển thị trên trang sản phẩm."""
+    return await repository.find_stock_quantities(db, variant_keys)
+
+
 async def get_stock_for_cart_merge(db, variant_keys):
     return await repository.lock_stock_quantities(db, variant_keys)

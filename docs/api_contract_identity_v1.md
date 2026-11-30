@@ -125,7 +125,7 @@ Các phản hồi HTML ở bước OTP đăng ký hiển thị thời gian chờ
 
 ## Hồ sơ (UC-04)
 
-- Khách hàng thao tác trên hồ sơ của chủ phiên tại `/api/v1/identity/account/profile`. Trang hiển thị mã tài khoản và email ở dạng chỉ xem. POST lưu `name`, `date_of_birth`, `house_number`, `ward`, `city`, `country`, `phone_number` và bỏ qua `email` nếu được gửi. Số điện thoại mới phải đúng định dạng và chưa được tài khoản khác dùng. Đổi số điện thoại không yêu cầu xác minh lại.
+- Khách hàng thao tác trên hồ sơ của chủ phiên tại `/api/v1/identity/account/profile`. Trang hiển thị mã tài khoản và email ở dạng chỉ xem. POST lưu `name`, `date_of_birth`, `house_number`, `ward`, `city`, `phone_number` và bỏ qua `email` nếu được gửi. Số điện thoại mới phải đúng định dạng và chưa được tài khoản khác dùng. Đổi số điện thoại không yêu cầu xác minh lại.
 - Admin sửa hồ sơ của khách hàng được chọn qua endpoint sửa tài khoản portal của UC-07.
 
 ## Đổi mật khẩu (UC-05)

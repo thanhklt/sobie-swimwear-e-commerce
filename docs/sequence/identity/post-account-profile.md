@@ -13,9 +13,13 @@ sequenceDiagram
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end
     Route->>Service: Cập nhật hồ sơ của chủ phiên Khách hàng
-    Service->>Service: Bỏ qua email nếu được gửi và kiểm tra dữ liệu được sửa
+    Service->>Service: Bỏ qua email nếu được gửi và kiểm tra dữ liệu được sửa (ngày sinh dd/mm/yyyy)
     Service->>Data: Khóa tài khoản, kiểm tra phiên và số điện thoại trùng
     Service->>Data: Lưu các trường được sửa trong transaction
     Service-->>Route: Kết quả xử lý nghiệp vụ
-    Route-->>Browser: 303 về hồ sơ kèm thông báo hoặc 400 lỗi theo trường
+    alt Lưu thành công
+        Route-->>Browser: 303 về chế độ Xem với saved=1
+    else Dữ liệu không hợp lệ
+        Route-->>Browser: 400, chế độ Sửa với dữ liệu vừa nhập và lỗi theo trường
+    end
 ```

@@ -48,7 +48,6 @@ def profile(**updates):
         "house_number": "12 Nguyễn Huệ",
         "ward": "Sài Gòn",
         "city": "TP. Hồ Chí Minh",
-        "country": "Việt Nam",
         "phone_number": "0912345678",
         "email": "new@example.com",
     } | updates

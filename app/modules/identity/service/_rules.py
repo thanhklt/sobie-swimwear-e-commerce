@@ -56,6 +56,14 @@ def profile_values(account) -> dict[str, str]:
     return {field: str(getattr(account, f"account_{field}") or "") for field in PROFILE_FIELDS}
 
 
+def _parse_birth_date(value: str) -> date:
+    # Storefront gửi dd/mm/yyyy; portal Admin dùng <input type="date"> gửi yyyy-mm-dd.
+    if match := re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", value):
+        day, month, year = map(int, match.groups())
+        return date(year, month, day)
+    return date.fromisoformat(value)
+
+
 def validate_profile(
     fields: dict[str, str], role: Role, *, creating: bool = False, include_email: bool = True
 ) -> dict:
@@ -79,7 +87,7 @@ def validate_profile(
         if field == "date_of_birth":
             if value:
                 try:
-                    value = date.fromisoformat(value)
+                    value = _parse_birth_date(value)
                 except ValueError as exc:
                     raise AccountFormError(field, "Ngày sinh không hợp lệ") from exc
                 if value > utc_now().date():

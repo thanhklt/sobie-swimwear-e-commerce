@@ -145,6 +145,7 @@ And: tiền nhập tháng 12 của X = 0đ
 - Kỳ báo cáo mặc định là tháng hiện tại, chọn được khoảng thời gian. Từ ngày bắt đầu: dd/mm/yyyy đến ngày kết thúc: dd/mm/yyyy, ngày bắt đầu phải nhỏ hơn ngày kết thúc. Nếu vi phạm như ngày bắt đầu lớn hơn hoặc bằng ngày kết thúc, thông báo lỗi cho người dùng để nhập lại.
 - Doanh thu, lợi nhuận gộp và danh sách sản phẩm bán chạy được ghi nhận vào kỳ chứa ngày đơn chuyển sang "Giao thành công" (đã chốt 22/11/2026).
 - Doanh thu là tiền hàng sau giảm, không gồm phí vận chuyển. Top 3 xếp theo số lượng bán.
+- Trang chủ nhân viên hiển thị 3 sản phẩm đầu của Top 10.
 - Tồn kho thấp: tồn kho ≤ ngưỡng.
 
 - Tiền nhập hàng theo nhà cung cấp lọc theo ngày tạo phiếu, chỉ tính phiếu đã xác nhận tại thời điểm xem; số liệu kỳ cũ có thể tăng khi xác nhận muộn. Không bổ sung thời điểm xác nhận phiếu nhập (đã chốt 22/11/2026, UC-34).

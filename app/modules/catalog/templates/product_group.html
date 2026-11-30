@@ -1,0 +1,29 @@
+{% extends "storefront.html" %}
+
+{% block title %}{{ group_name }} · Sobie Swimwear{% endblock %}
+
+{% block storefront_content %}
+<section class="store-wrap product-group" aria-labelledby="product-group-title">
+  <div class="product-group__breadcrumb">
+    <a href="{{ request.url_for('root').path }}">Trang chủ</a> /
+    {% if active_nav == "accessories" %}
+      <a href="{{ request.url_for('storefront_accessories').path }}">Phụ kiện</a>
+    {% elif active_nav == "collections" %}
+      <a href="{{ request.url_for('root').path }}#bo-suu-tap">Bộ sưu tập</a>
+    {% else %}
+      <a href="{{ request.url_for('root').path }}#danh-muc">Sản phẩm</a>
+    {% endif %} / {{ group_name }}
+  </div>
+  <h1 id="product-group-title">{{ group_name }}</h1>
+  {% if products %}
+    <p class="product-group__count">{{ products | length }} sản phẩm</p>
+    <div class="home-product-grid home-product-grid--new">
+      {% for product in products %}
+        {% include "catalog/_partials/catalog_card.html" %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="product-group__count">Nhóm này hiện chưa có sản phẩm đang bán.</p>
+  {% endif %}
+</section>
+{% endblock %}

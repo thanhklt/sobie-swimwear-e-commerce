@@ -88,6 +88,17 @@ async def get_purchase_totals(
     return [PurchaseTotal(code, name, int(amount)) for code, name, amount in result]
 
 
+async def find_stock_quantities(db, variant_keys):
+    if not variant_keys:
+        return {}
+    rows = await db.execute(text("""
+        SELECT stock_variant_key, stock_quantity
+        FROM inventory.stock
+        WHERE stock_variant_key = ANY(:variant_keys)
+    """), {"variant_keys": list(variant_keys)})
+    return {row.stock_variant_key: row.stock_quantity for row in rows}
+
+
 async def lock_stock_quantities(db, variant_keys):
     rows = await db.execute(text("""
         SELECT stock_variant_key, stock_quantity

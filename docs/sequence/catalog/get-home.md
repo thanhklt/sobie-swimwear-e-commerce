@@ -2,6 +2,10 @@
 
 Trang chủ catalog render dữ liệu demo từ `catalog/home_sample.py`. Bốn thẻ bán chạy theo thứ tự của seed demo. Trình duyệt tải ảnh danh mục và sản phẩm từ R2.
 
+Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Tab và thẻ Phụ kiện mở [mục Phụ kiện](get-accessories.md).
+
+Khi mở menu Sản phẩm hoặc Bộ sưu tập, trình duyệt gọi [API điều hướng Catalog](get-navigation.md).
+
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt

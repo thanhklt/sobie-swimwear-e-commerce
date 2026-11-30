@@ -32,7 +32,6 @@ class IdentityAccount(SQLModel, table=True):
     account_house_number: str | None = Field(default=None, max_length=255)
     account_ward: str | None = Field(default=None, max_length=100)
     account_city: str | None = Field(default=None, max_length=255)
-    account_country: str | None = Field(default=None, max_length=100)
     account_created_at: datetime | None = Field(default=None, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()")))
 
 

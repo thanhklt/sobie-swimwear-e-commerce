@@ -23,6 +23,11 @@ from ._web import (
 
 router = APIRouter()
 
+_CUSTOMER_PROFILE_FIELDS = {
+    field: PROFILE_FIELDS[field]
+    for field in ("name", "date_of_birth", "phone_number", "house_number", "ward", "city")
+}
+
 
 def storefront_identity_home(request: Request) -> Response:
     response = _protected_page(request, "identity/account/home.html", {})
@@ -57,11 +62,23 @@ def _account_form(request: Request, *, title: str, account: dict, values: dict, 
     }, 400 if error else 200)
 
 
+def _customer_profile_page(
+    request: Request, *, account: dict, values: dict, editing: bool, error: AccountFormError | None = None,
+) -> Response:
+    return _protected_page(request, "identity/account/profile.html", {
+        "account": account, "values": values, "fields": _CUSTOMER_PROFILE_FIELDS,
+        "editing": editing, "saved": not editing and request.query_params.get("saved") == "1",
+        "error": error, "active_nav": "account",
+    }, 400 if error else 200)
+
+
 @router.get("/account/profile", response_class=HTMLResponse)
 # UC-04 Main 1–2, AC-2 — Hiển thị email ở dạng chỉ xem.
 async def customer_profile(request: Request, account_service: AccountServiceDep, actor: Customer) -> Response:
     account = await _get_account(account_service, actor.account_key, customers_only=True)
-    return _account_form(request, title="Hồ sơ khách hàng", account=account, values=account, email_readonly=True)
+    return _customer_profile_page(
+        request, account=account, values=account, editing=request.query_params.get("edit") == "1",
+    )
 
 
 @router.post("/account/profile", response_class=HTMLResponse)
@@ -72,9 +89,7 @@ async def save_customer_profile(request: Request, account_service: AccountServic
         await account_service.update_profile(actor, fields)
     except AccountFormError as error:
         account = await _get_account(account_service, actor.account_key, customers_only=True)
-        return _account_form(
-            request, title="Hồ sơ khách hàng", account=account, values=fields, email_readonly=True, error=error
-        )
+        return _customer_profile_page(request, account=account, values=fields, editing=True, error=error)
     return _redirect(request.url_for("customer_profile").path + "?saved=1")
 
 

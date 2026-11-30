@@ -22,7 +22,7 @@ def test_uc06_ac1_ac2_ac4_ac6_admin_creates_account(world, role, prefix):
     response = submit(admin, path, **profile(role=role, password="open123"))
     assert response.status_code == 303
     listing = admin.get(response.headers["location"])
-    assert ("new@example.com" in listing.text) == (role != "admin")
+    assert "new@example.com" in listing.text
     assert "Tạo tài khoản thành công" in listing.text
     rows = world.sql(
         """SELECT account_id, role_code, account_status,

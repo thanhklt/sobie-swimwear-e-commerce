@@ -52,11 +52,11 @@ class AccountRepository:
         row = (await db.exec(query)).one_or_none()
         return (row[0], Role(row[1])) if row else None
 
-    async def list_accounts(self, db: AsyncSession, *, role: Role, search: str, offset: int, limit: int):
+    async def list_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str, offset: int, limit: int):
         query = select(IdentityAccount, IdentityRole.role_code).join(
             IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
         )
-        query = query.where(IdentityRole.role_code == role)
+        query = query.where(IdentityRole.role_code.in_(roles))
         if search:
             query = query.where(or_(
                 IdentityAccount.account_name.icontains(search, autoescape=True),

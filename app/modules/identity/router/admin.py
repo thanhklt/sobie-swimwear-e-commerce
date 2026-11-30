@@ -48,7 +48,7 @@ async def _account_list(
 ) -> Response:
     q = q.replace('\x00', '').strip()[:255]
     accounts, has_next = await admin_service.search_accounts(
-        role=Role.CUSTOMER if customers_only or group == "customers" else Role.EMPLOYEE,
+        roles=(Role.CUSTOMER,) if customers_only or group == "customers" else (Role.EMPLOYEE, Role.ADMIN),
         search=q, page=page,
     )
     return _protected_page(request, "identity/admin/accounts.html", {

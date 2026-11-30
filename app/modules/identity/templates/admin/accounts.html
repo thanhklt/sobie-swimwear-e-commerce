@@ -31,7 +31,7 @@
   {% if page > 1 %}<a href="?q={{ q | urlencode }}&amp;page={{ page-1 }}">Trang trước</a>{% endif %}
   {% if has_next %}<a href="?q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau</a>{% endif %}
 {% else %}
-  {% set group_label = 'Khách hàng' if group == 'customers' else 'Nhân viên' %}
+  {% set group_label = 'Khách hàng' if group == 'customers' else 'Nhân viên & Admin' %}
   <div class="page-heading">
     <div>
       <h1 id="identity-title">Quản lý tài khoản</h1>
@@ -44,7 +44,7 @@
   {% if request.query_params.get('lock') == 'locked' %}<p class="success" role="status">Đã khóa tài khoản.</p>{% endif %}
   {% if request.query_params.get('lock') == 'unlocked' %}<p class="success" role="status">Đã mở khóa tài khoản.</p>{% endif %}
   <nav class="account-groups" aria-label="Nhóm tài khoản">
-    {% for key, label in [('employees', 'Nhân viên'), ('customers', 'Khách hàng')] %}
+    {% for key, label in [('employees', 'Nhân viên & Admin'), ('customers', 'Khách hàng')] %}
       <a href="?group={{ key }}" {% if group == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
@@ -66,7 +66,7 @@
       <table class="account-table">
         <caption class="sr-only">Danh sách tài khoản {{ group_label | lower }} — trang {{ page }}</caption>
         <thead><tr>
-          <th scope="col">Họ tên / Mã tài khoản</th><th scope="col">Email</th><th scope="col">Số điện thoại</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th>
+          <th scope="col">Họ tên / Mã tài khoản</th><th scope="col">Email</th><th scope="col">Số điện thoại</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th>
         </tr></thead>
         <tbody>
           {% for account in accounts %}
@@ -77,6 +77,7 @@
               </th>
               <td class="account-email">{{ account.email }}</td>
               <td>{{ account.phone_number or '—' }}</td>
+              <td>{{ labels[account.role] }}</td>
               <td><span class="status-badge {{ 'active' if account.status == 'ACTIVE' else 'inactive' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
               <td>
                 <div class="account-actions">

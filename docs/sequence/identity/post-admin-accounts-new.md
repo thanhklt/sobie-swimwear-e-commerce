@@ -19,4 +19,4 @@ sequenceDiagram
     Route-->>Browser: 303 về nhóm customers khi tạo Khách hàng, employees khi tạo Nhân viên/Admin; hoặc 400 lỗi theo trường
 ```
 
-Admin mới vẫn được tạo theo UC-06 nhưng không xuất hiện trong hai danh sách, theo quyết định giao diện ngày 30/11/2026.
+Admin mới được tạo theo UC-06 và xuất hiện trong nhóm Nhân viên & Admin, phù hợp phạm vi quản lý tài khoản của UC-07/08.

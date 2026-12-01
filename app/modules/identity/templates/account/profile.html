@@ -21,15 +21,8 @@
   </div>
 {% endmacro %}
 
-{% macro menu_link(icon_name, label, href, current=false) %}
-  <a class="profile-menu-link" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
-    {{ icon(icon_name) }} <span>{{ label }}</span> {{ icon("chevron") }}
-  </a>
-{% endmacro %}
-
 {% block storefront_content %}
   {% set profile_url = request.url_for("customer_profile").path %}
-  {% set display_name = account.name.strip() or account.email.split("@", 1)[0] %}
   <section class="profile-page" aria-labelledby="profile-title">
     <div class="store-wrap">
       <nav class="profile-breadcrumb" aria-label="Đường dẫn">
@@ -53,44 +46,7 @@
       </div>
 
       <div class="profile-layout">
-        <aside class="profile-sidebar" aria-label="Tài khoản">
-          <div class="profile-account">
-            <div class="profile-account-person">
-              <span class="profile-avatar" aria-hidden="true">
-                {%- for word in display_name.split()[-2:] %}{{ word[0] | upper }}{% endfor -%}
-              </span>
-              <div>
-                <strong>{{ display_name }}</strong>
-                <p>Khách hàng SOBIE</p>
-              </div>
-            </div>
-            <div class="profile-account-code">
-              <span>Mã tài khoản</span>
-              <strong>{{ account.code }} {{ icon("lock") }}</strong>
-            </div>
-          </div>
-
-          <nav class="profile-menu" aria-label="Menu tài khoản">
-            {{ menu_link("user", "Hồ sơ tài khoản", profile_url, true) }}
-            {{ menu_link("box", "Đơn hàng của tôi", request.url_for("customer_orders").path) }}
-            {{ menu_link("heart", "Sản phẩm yêu thích", "#") }}
-            {% if account.has_password %}
-              {{ menu_link("lock", "Đổi mật khẩu", request.url_for("customer_password_form").path) }}
-            {% endif %}
-            <div class="profile-logout">
-              {{ icon("logout") }}
-              {% include "identity/_partials/logout.html" %}
-            </div>
-          </nav>
-
-          <a class="profile-support" href="{{ store.zalo_url }}">
-            <span class="profile-support-icon">{{ icon("chat") }}</span>
-            <span>
-              <strong>Bạn cần hỗ trợ?</strong>
-              <span class="profile-support-link">Tư vấn qua Zalo {{ icon("arrow") }}</span>
-            </span>
-          </a>
-        </aside>
+        {% include "identity/_partials/account_sidebar.html" %}
 
         <div class="profile-content">
           {% if saved %}<p class="profile-status" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}

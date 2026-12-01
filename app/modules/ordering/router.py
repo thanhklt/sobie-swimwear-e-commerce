@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app.error.exceptions import SessionAccessError
-from app.modules.identity.facade import Role
+from app.modules.identity.facade import Role, customer_account_sidebar
 from app.modules.ordering import service
 from app.modules.ordering.service import (
     DiscountChangedError,
@@ -194,12 +194,14 @@ async def customer_orders(request: Request, status: str | None = None):
         actor.account_key,
         status=status_filter,
     )
+    account = await customer_account_sidebar(request, actor.account_key)
     return templates.TemplateResponse(
         request,
         "ordering/orders.html",
         {
             "title": "Đơn hàng của tôi",
             "active_nav": "account",
+            "account": account,
             "orders": data["orders"],
             "counts": data["counts"],
             "total_count": data["total_count"],
@@ -219,6 +221,7 @@ async def customer_order_detail(request: Request, order_code: str):
         return _login_redirect(
             request, request.url_for("customer_order_detail", order_code=order_code).path
         )
+    account = await customer_account_sidebar(request, actor.account_key)
     order = await service.get_customer_order(
         request.app.state.shopping_session_factory, actor.account_key, order_code
     )
@@ -229,6 +232,7 @@ async def customer_order_detail(request: Request, order_code: str):
             {
                 "title": "Đơn hàng của tôi",
                 "active_nav": "account",
+                "account": account,
                 "orders": [],
                 "counts": {},
                 "total_count": 0,
@@ -247,6 +251,7 @@ async def customer_order_detail(request: Request, order_code: str):
         {
             "title": f"Đơn #{order['order_code']}",
             "active_nav": "account",
+            "account": account,
             "order": order,
             "orders_url": request.url_for("customer_orders").path,
             "profile_url": request.url_for("customer_profile").path,

@@ -640,10 +640,20 @@ button.mini-wish-unlike:hover {
 }
 
 
-.orders-page {
+/* Standalone (không nằm trong profile-layout hai cột) */
+.orders-page:not(.profile-content) {
   width: min(1100px, calc(100% - var(--store-gutter) * 2));
   margin: 0 auto;
   padding: clamp(1.1rem, 2.2vw, 1.75rem) 0 clamp(2.5rem, 4vw, 3.25rem);
+}
+
+/* Cột nội dung trong layout tài khoản — khớp profile-content */
+.profile-layout > .profile-content.orders-page {
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
 
 .orders-crumb {

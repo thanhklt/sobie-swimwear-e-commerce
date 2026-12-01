@@ -9,6 +9,7 @@ sequenceDiagram
   participant Service as ordering.service
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
+  participant Identity as identity.facade
   participant DB
 
   Browser->>Router: GET /api/v1/ordering/orders?status=
@@ -21,7 +22,8 @@ sequenceDiagram
     DB-->>Repo: rows
     Service->>Catalog: get_cart_variants (ảnh + tên)
     Service-->>Router: view model (tabs, thumbs)
-    Router-->>Browser: HTML orders.html
+    Router->>Identity: customer_account_sidebar
+    Router-->>Browser: HTML orders.html + sidebar tài khoản chung
   end
 ```
 
@@ -35,9 +37,11 @@ sequenceDiagram
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
   participant Promotion as promotion.service
+  participant Identity as identity.facade
   participant DB
 
   Browser->>Router: GET /orders/{code}
+  Router->>Identity: customer_account_sidebar
   Router->>Service: get_customer_order
   Service->>Repo: get_order_for_account + details + status_history
   Repo->>DB: SELECT order / detail / history
@@ -48,7 +52,7 @@ sequenceDiagram
   end
   Note over Service: VietQR khi payment=QR và chưa PAID
   Service-->>Router: timeline + lines + QR
-  Router-->>Browser: HTML order_detail.html
+  Router-->>Browser: HTML order_detail.html + sidebar tài khoản chung
 ```
 
 ## GET `/api/v1/ordering/checkout` + POST COD/QR

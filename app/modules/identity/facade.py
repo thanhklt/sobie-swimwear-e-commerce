@@ -12,6 +12,7 @@ __all__ = (
     "account_checkout_profile",
     "account_email",
     "authenticate_session",
+    "customer_account_sidebar",
 )
 
 
@@ -40,3 +41,10 @@ async def account_checkout_profile(db, account_key) -> dict | None:
         "city": (account.account_city or "").strip(),
         "email": account.account_email,
     }
+
+
+async def customer_account_sidebar(request: Request, account_key) -> dict | None:
+    """Đọc hồ sơ khách để render sidebar tài khoản dùng chung trên storefront."""
+    return await request.app.state.identity.account.get_account_details(
+        account_key, customers_only=True
+    )

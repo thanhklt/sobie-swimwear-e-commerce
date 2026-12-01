@@ -31,14 +31,8 @@
 {%- endif -%}
 {%- endmacro %}
 
-{% macro menu_link(icon_name, label, href, current=false) %}
-  <a class="profile-menu-link" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
-    {{ icon(icon_name) }} <span>{{ label }}</span> {{ icon("chevron") }}
-  </a>
-{% endmacro %}
-
 {% block storefront_content %}
-<section class="profile-page order-page">
+<section class="profile-page">
   <div class="store-wrap">
     <nav class="profile-breadcrumb" aria-label="Đường dẫn">
       <ol>
@@ -49,15 +43,9 @@
     </nav>
 
     <div class="profile-layout">
-      <aside class="profile-sidebar" aria-label="Tài khoản">
-        <nav class="profile-menu" aria-label="Menu tài khoản">
-          {{ menu_link("user", "Hồ sơ tài khoản", profile_url) }}
-          {{ menu_link("box", "Đơn hàng của tôi", orders_url, true) }}
-          {{ menu_link("heart", "Sản phẩm yêu thích", "#") }}
-        </nav>
-      </aside>
+      {% include "identity/_partials/account_sidebar.html" %}
 
-      <div class="profile-content orders-page" style="padding:0;max-width:none">
+      <div class="profile-content orders-page">
         <div class="order-detail-head">
           <div>
             <h1 class="order-detail-head__title">Chi tiết đơn hàng</h1>

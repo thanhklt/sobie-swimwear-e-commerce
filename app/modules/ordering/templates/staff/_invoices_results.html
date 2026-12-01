@@ -1,0 +1,72 @@
+{% if htmx %}
+<p id="staff-invoice-count" class="result-count" hx-swap-oob="true">{{ total }} hóa đơn</p>
+{% endif %}
+{% if error %}
+<p class="alert" role="alert">{{ error }}</p>
+{% endif %}
+{% if total == 0 and not error %}
+<p class="empty">Không tìm thấy hóa đơn phù hợp</p>
+{% elif invoices %}
+<div class="table-wrap">
+  <table class="orders-table">
+    <thead>
+      <tr>
+        <th>Mã hóa đơn</th>
+        <th>Mã đơn hàng</th>
+        <th>Khách hàng</th>
+        <th>Ngày xuất</th>
+        <th class="num">Tổng thanh toán</th>
+        <th>Phương thức</th>
+        <th class="col-actions">Thao tác</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for invoice in invoices %}
+      <tr>
+        <td><span class="code">{{ invoice.invoice_id }}</span></td>
+        <td><span class="code">#{{ invoice.order_code }}</span></td>
+        <td>
+          <strong>{{ invoice.customer_name }}</strong>
+          <span class="muted">{{ invoice.phone }}</span>
+        </td>
+        <td>{{ invoice.issued_label }}</td>
+        <td class="num">{{ invoice.total_label }}</td>
+        <td>
+          <span class="badge badge-pay-{{ invoice.payment_name }}">{{ invoice.payment_label }}</span>
+        </td>
+        <td class="col-actions">
+          <a
+            class="icon-btn"
+            href="{{ request.url_for('staff_view_invoice', code=invoice.order_code).path }}?from=invoices"
+            aria-label="Xem hóa đơn {{ invoice.invoice_id }}"
+            title="Xem hóa đơn"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" stroke="currentColor" stroke-width="1.8"/>
+              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+          </a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<nav class="pager" aria-label="Phân trang hóa đơn">
+  {% if prev_query is not none %}
+  <a href="{{ request.url_for('staff_orders').path }}?{{ prev_query }}"
+     hx-get="{{ request.url_for('staff_orders').path }}?{{ prev_query }}"
+     hx-target="#staff-invoice-results"
+     hx-swap="innerHTML"
+     hx-push-url="true">Trang trước</a>
+  {% endif %}
+  <span>Trang {{ page }} / {{ page_count }}</span>
+  {% if next_query is not none %}
+  <a href="{{ request.url_for('staff_orders').path }}?{{ next_query }}"
+     hx-get="{{ request.url_for('staff_orders').path }}?{{ next_query }}"
+     hx-target="#staff-invoice-results"
+     hx-swap="innerHTML"
+     hx-push-url="true">Trang sau</a>
+  {% endif %}
+</nav>
+{% endif %}

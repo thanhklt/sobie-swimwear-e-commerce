@@ -1,0 +1,111 @@
+{% extends "ordering/staff/layout.html" %}
+{% block page_title %}Chi tiết hóa đơn {{ invoice.invoice_id }}{% endblock %}
+{% block staff %}
+{% set orders_url = request.url_for('staff_orders').path %}
+{% set detail_url = request.url_for('staff_order_detail', code=invoice.order_code).path %}
+{% set invoices_url = orders_url ~ '?view=invoices' %}
+{% set back_url = invoices_url if invoice_from == 'invoices' else detail_url %}
+{% set back_label = 'Quay lại danh sách hóa đơn' if invoice_from == 'invoices' else 'Quay lại chi tiết đơn hàng' %}
+
+<nav class="breadcrumb invoice-detail-breadcrumb" aria-label="Đường dẫn">
+  <a class="invoice-back" href="{{ back_url }}" aria-label="{{ back_label }}">←</a>
+  <a href="{{ orders_url }}">Quản lý đơn hàng</a>
+  <span aria-hidden="true">/</span>
+  {% if invoice_from == 'invoices' %}
+  <a href="{{ invoices_url }}">Danh sách hóa đơn</a>
+  {% else %}
+  <a href="{{ detail_url }}">Chi tiết đơn hàng</a>
+  {% endif %}
+  <span aria-hidden="true">/</span>
+  <span>Chi tiết hóa đơn</span>
+</nav>
+
+<header class="page-head detail-head">
+  <div>
+    <h1 class="page-title">CHI TIẾT HÓA ĐƠN</h1>
+    <p class="invoice-id-line">{{ invoice.invoice_id }}</p>
+  </div>
+</header>
+
+<div class="invoice-info-grid">
+  <section class="panel">
+    <h2>Thông tin hóa đơn</h2>
+    <dl class="facts facts-grid">
+      <div><dt>Mã hóa đơn</dt><dd>{{ invoice.invoice_id }}</dd></div>
+      <div><dt>Mã đơn hàng</dt><dd>#{{ invoice.order_code }}</dd></div>
+      <div><dt>Ngày xuất hóa đơn</dt><dd>{{ invoice.issued_label }}</dd></div>
+      <div>
+        <dt>Phương thức thanh toán</dt>
+        <dd><span class="badge badge-pay-{{ invoice.payment_name }}">{{ invoice.payment_label }}</span></dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h2>Thông tin khách hàng và nhận hàng</h2>
+    <dl class="facts facts-grid">
+      <div><dt>Họ và tên</dt><dd>{{ invoice.customer_name or "—" }}</dd></div>
+      <div><dt>Số điện thoại</dt><dd>{{ invoice.phone or "—" }}</dd></div>
+      <div><dt>Email</dt><dd>{{ invoice.email or "—" }}</dd></div>
+      <div class="invoice-address-row">
+        <dt>Địa chỉ nhận hàng</dt>
+        <dd class="address">{{ invoice.address or "—" }}</dd>
+      </div>
+    </dl>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Danh sách sản phẩm</h2>
+  <div class="table-wrap">
+    <table class="orders-table invoice-lines-table">
+      <thead>
+        <tr>
+          <th>Sản phẩm</th>
+          <th>Phân loại/Size</th>
+          <th class="num col-qty">Số lượng</th>
+          <th class="num">Đơn giá</th>
+          <th class="num">Giảm giá</th>
+          <th class="num">Thành tiền</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in invoice.lines %}
+        <tr>
+          <td>
+            <div class="line-product">
+              {% if item.image_url %}
+              <img class="line-thumb" src="{{ item.image_url }}" alt="" width="48" height="48">
+              {% else %}
+              <span class="line-thumb line-thumb--empty" aria-hidden="true"></span>
+              {% endif %}
+              <span class="invoice-product-name">{{ item.name }}</span>
+            </div>
+          </td>
+          <td>{{ item.variant_label }}</td>
+          <td class="num col-qty">{{ item.quantity }}</td>
+          <td class="num">{{ item.unit_price | vnd }}</td>
+          <td class="num">{{ item.line_discount | vnd }}</td>
+          <td class="num">{{ item.line_total | vnd }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="empty">Không có dòng hàng</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="invoice-summary">
+    <dl class="totals invoice-totals">
+      <div><dt>Tạm tính</dt><dd>{{ invoice.subtotal | vnd }}</dd></div>
+      <div><dt>Giảm giá sản phẩm</dt><dd>{{ invoice.product_discount | vnd }}</dd></div>
+      <div><dt>Giảm giá đơn hàng</dt><dd>{{ invoice.order_discount | vnd }}</dd></div>
+      <div><dt>Phí vận chuyển</dt><dd>{{ invoice.shipping_fee | vnd }}</dd></div>
+    </dl>
+    <div class="invoice-total-box" role="status">
+      <span class="invoice-total-label">Tổng thanh toán</span>
+      <span class="invoice-total-value">{{ invoice.total | vnd }}</span>
+    </div>
+  </div>
+</section>
+{% endblock %}

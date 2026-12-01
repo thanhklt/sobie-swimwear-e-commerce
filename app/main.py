@@ -21,6 +21,7 @@ from app.modules.identity.router import router as identity_router
 from app.modules.identity.service import build_identity_services
 from app.modules.notification import facade as notification_facade
 from app.modules.ordering.router import router as ordering_router
+from app.modules.ordering.staff_router import router as ordering_staff_router
 from app.modules.promotion.router import router as promotion_router
 from app.modules.shipping.router import router as shipping_router
 from app.modules.shopping.router import router as shopping_router
@@ -58,12 +59,13 @@ app.add_middleware(
     SessionMiddleware,
     api_prefix=API_PREFIX,
     public_path_prefixes=("/static/",),
-    portal_path_prefixes=("/admin",),
+    portal_path_prefixes=("/admin", "/api/v1/ordering/staff"),
 )
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"
 register_templates("identity", identity_dir / "templates")
 register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
+register_templates("reporting", app_dir / "modules" / "reporting" / "templates" / "reporting")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
 register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
@@ -80,6 +82,7 @@ app.include_router(identity_router)
 app.include_router(catalog_router)
 app.include_router(catalog_staff_router)
 app.include_router(ordering_router)
+app.include_router(ordering_staff_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
 app.include_router(shipping_router)

@@ -2519,22 +2519,42 @@ INSERT INTO ordering.invoice
 SELECT 'HD-' || o.order_code, o.order_key, o.order_updated_date,
        jsonb_build_object(
          'order_code', o.order_code,
-         'customer_name', o.order_customer_name,
-         'customer_phone_number', o.order_customer_phone_number,
-         'customer_email', a.account_email,
-         'shipping_address', jsonb_build_object(
-           'house_number', o.order_customer_house_number, 'ward', o.order_customer_ward,
-           'city', o.order_customer_city
+         'items', jsonb_build_array(jsonb_build_object(
+           'product_name', p.product_name,
+           'size', size.size_name,
+           'color', '',
+           'image_url', COALESCE((
+             SELECT g.gallery_url
+             FROM catalog.gallery g
+             WHERE g.gallery_product_key = p.product_key
+             ORDER BY g.gallery_order_no, g.gallery_key
+             LIMIT 1
+           ), ''),
+           'unit_price', d.order_detail_unit_price,
+           'discounted_unit_price', d.order_detail_unit_price,
+           'quantity', d.order_detail_quantity,
+           'discount_amount', 0
+         )),
+         'subtotal', d.order_detail_unit_price * d.order_detail_quantity,
+         'product_discount', 0,
+         'order_discount', o.order_discount_amount,
+         'shipping_fee', o.order_shipping_fee,
+         'total_payment', o.order_total_price,
+         'customer', jsonb_build_object(
+           'name', o.order_customer_name,
+           'phone', o.order_customer_phone_number,
+           'email', a.account_email,
+           'address', concat_ws(', ',
+             NULLIF(o.order_customer_house_number, ''),
+             NULLIF(o.order_customer_ward, ''),
+             NULLIF(o.order_customer_city, '')
+           )
          ),
          'payment_method', pay.payment_name,
-         'shipping_fee', o.order_shipping_fee,
-         'discount_amount', o.order_discount_amount,
-         'total_price', o.order_total_price,
-         'items', jsonb_build_array(jsonb_build_object(
-           'product_name', p.product_name, 'size', size.size_name,
-           'unit_price', d.order_detail_unit_price, 'discounted_unit_price', d.order_detail_unit_price,
-           'quantity', d.order_detail_quantity
-         ))
+         'payment_status', CASE
+           WHEN pay.payment_name = 'COD' OR o.order_payment_status = 'PAID' THEN 'PAID'
+           ELSE o.order_payment_status
+         END
        )
 FROM sobie_seed_sales_orders s
 JOIN ordering."order" o ON o.order_code = s.order_code

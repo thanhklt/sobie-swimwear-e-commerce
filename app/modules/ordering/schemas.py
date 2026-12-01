@@ -1,2 +1,218 @@
-"""Schema đầu vào / đầu ra API của module ordering, tách biệt với model lưu trữ. Chưa triển khai.
-"""
+"""Schema đầu vào của trang đơn hàng Nhân viên."""
+
+from datetime import date, datetime
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+OrderStatus = Literal[
+    "PENDING", "CONFIRMED", "AWAITING_PICKUP", "SHIPPING",
+    "DELIVERED", "DELIVERY_FAILED", "CANCELLED",
+]
+TimePreset = Literal[
+    "all", "today", "last_7", "last_30", "last_90", "this_month", "last_month", "custom",
+]
+PaymentFilter = Literal["COD", "QR"]
+PaymentMethod = Literal["COD", "QR"]
+PaymentStatus = Literal["UNPAID", "PAID"]
+AmountPreset = Literal[
+    "all", "under_500k", "from_500k", "from_1m", "from_2m", "from_5m", "custom",
+]
+_ORDER_CODE = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_HCM = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _blank_to_none(value):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return value
+
+
+def _today_hcm() -> date:
+    return datetime.now(_HCM).date()
+
+
+def parse_cancel_reason(reason: str | None) -> str:
+    text = (reason or "").strip()
+    if not text:
+        raise ValueError("Vui lòng nhập lý do hủy.")
+    if len(text) > 500:
+        raise ValueError("Lý do hủy tối đa 500 ký tự.")
+    return text
+
+
+def _parse_amount_value(value):
+    value = _blank_to_none(value)
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError("Vui lòng nhập số tiền nguyên hợp lệ.")
+    if isinstance(value, int):
+        if value < 0:
+            raise ValueError("Giá trị không được là số âm.")
+        return value
+    text = str(value).strip()
+    if "đ" in text.lower() or "," in text:
+        raise ValueError("Vui lòng nhập số tiền nguyên hợp lệ.")
+    if text.startswith("-"):
+        raise ValueError("Giá trị không được là số âm.")
+    cleaned = text.replace(".", "")
+    if not cleaned or not cleaned.isdigit():
+        raise ValueError("Vui lòng nhập số tiền nguyên hợp lệ.")
+    return int(cleaned)
+
+
+def _normalize_custom_filters(*, preset: str, amount_preset: str, date_from, date_to, amount_from, amount_to):
+    if preset != "custom":
+        date_from = None
+        date_to = None
+    if amount_preset != "custom":
+        amount_from = None
+        amount_to = None
+    if preset == "custom":
+        today = _today_hcm()
+        if date_from is not None and date_from > today:
+            raise ValueError("Không được chọn ngày trong tương lai.")
+        if date_to is not None and date_to > today:
+            raise ValueError("Không được chọn ngày trong tương lai.")
+        if date_from is not None and date_to is not None and date_from > date_to:
+            raise ValueError("Từ ngày không được lớn hơn Đến ngày.")
+    if amount_preset == "custom":
+        if amount_from is not None and amount_from < 0:
+            raise ValueError("Giá trị không được là số âm.")
+        if amount_to is not None and amount_to < 0:
+            raise ValueError("Giá trị không được là số âm.")
+        if (
+            amount_from is not None
+            and amount_to is not None
+            and amount_from > amount_to
+        ):
+            raise ValueError("Giá trị từ không được lớn hơn giá trị đến.")
+    return date_from, date_to, amount_from, amount_to
+
+
+class StaffOrdersQuery(BaseModel):
+    status: OrderStatus | None = None
+    preset: TimePreset = "all"
+    date_from: date | None = None
+    date_to: date | None = None
+    q: str = ""
+    page: int = Field(default=1, ge=1)
+    amount_preset: AmountPreset = "all"
+    amount_from: int | None = None
+    amount_to: int | None = None
+    payment_method: PaymentMethod | None = None
+    payment_status: PaymentStatus | None = None
+
+    @field_validator(
+        "status", "date_from", "date_to", "payment_method", "payment_status",
+        mode="before",
+    )
+    @classmethod
+    def empty_as_none(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("preset", "amount_preset", mode="before")
+    @classmethod
+    def empty_preset(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "all"
+        return value
+
+    @field_validator("q")
+    @classmethod
+    def trim_query(cls, value: str) -> str:
+        return value.strip()[:100]
+
+    @field_validator("amount_from", "amount_to", mode="before")
+    @classmethod
+    def parse_amount(cls, value):
+        return _parse_amount_value(value)
+
+    @model_validator(mode="after")
+    def normalize_custom(self):
+        date_from, date_to, amount_from, amount_to = _normalize_custom_filters(
+            preset=self.preset,
+            amount_preset=self.amount_preset,
+            date_from=self.date_from,
+            date_to=self.date_to,
+            amount_from=self.amount_from,
+            amount_to=self.amount_to,
+        )
+        self.date_from = date_from
+        self.date_to = date_to
+        self.amount_from = amount_from
+        self.amount_to = amount_to
+        return self
+
+
+class StaffInvoicesQuery(BaseModel):
+    q: str = ""
+    page: int = Field(default=1, ge=1)
+    payment: PaymentFilter | None = None
+    preset: TimePreset = "all"
+    date_from: date | None = None
+    date_to: date | None = None
+    amount_preset: AmountPreset = "all"
+    amount_from: int | None = None
+    amount_to: int | None = None
+
+    @field_validator("payment", "date_from", "date_to", mode="before")
+    @classmethod
+    def empty_as_none(cls, value):
+        return _blank_to_none(value)
+
+    @field_validator("preset", "amount_preset", mode="before")
+    @classmethod
+    def empty_preset(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "all"
+        return value
+
+    @field_validator("q")
+    @classmethod
+    def trim_query(cls, value: str) -> str:
+        return value.strip()[:100]
+
+    @field_validator("amount_from", "amount_to", mode="before")
+    @classmethod
+    def parse_amount(cls, value):
+        return _parse_amount_value(value)
+
+    @model_validator(mode="after")
+    def normalize_custom(self):
+        date_from, date_to, amount_from, amount_to = _normalize_custom_filters(
+            preset=self.preset,
+            amount_preset=self.amount_preset,
+            date_from=self.date_from,
+            date_to=self.date_to,
+            amount_from=self.amount_from,
+            amount_to=self.amount_to,
+        )
+        self.date_from = date_from
+        self.date_to = date_to
+        self.amount_from = amount_from
+        self.amount_to = amount_to
+        return self
+
+
+class StaffCancelBody(BaseModel):
+    reason: str
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        return parse_cancel_reason(value)
+
+
+class OrderCodePath(BaseModel):
+    code: str
+
+    @field_validator("code")
+    @classmethod
+    def normalize_code(cls, value: str) -> str:
+        code = value.strip().upper()
+        if len(code) != 8 or any(char not in _ORDER_CODE for char in code):
+            raise ValueError("Mã đơn không hợp lệ.")
+        return code

@@ -1,0 +1,78 @@
+{% extends "ordering/staff/layout.html" %}
+{% block page_title %}Danh sách hóa đơn{% endblock %}
+{% block staff %}
+{% set orders_url = request.url_for('staff_orders').path %}
+<header class="page-head">
+  <div>
+    <h1 class="page-title">QUẢN LÝ ĐƠN HÀNG</h1>
+  </div>
+  <p id="staff-invoice-count" class="result-count">{{ total }} hóa đơn</p>
+</header>
+
+<nav class="list-tabs" aria-label="Loại danh sách">
+  <a class="list-tab" href="{{ orders_url }}">Danh sách đơn hàng</a>
+  <a class="list-tab" href="{{ orders_url }}?view=invoices" aria-current="page">Danh sách hóa đơn</a>
+</nav>
+
+<form
+  id="staff-invoice-filters"
+  class="filters"
+  method="get"
+  action="{{ orders_url }}"
+  data-staff-filters
+  hx-get="{{ orders_url }}"
+  hx-target="#staff-invoice-results"
+  hx-swap="innerHTML"
+  hx-push-url="true"
+  hx-trigger="submit, change from:[data-auto-submit], input changed delay:300ms from:#staff-invoice-q, input changed delay:300ms from:[data-amount-input]"
+>
+  <input type="hidden" name="view" value="invoices">
+  <div class="filters-primary">
+    <label class="search">
+      <span>Tìm kiếm</span>
+      <input
+        id="staff-invoice-q"
+        type="search"
+        name="q"
+        value="{{ filters.q }}"
+        placeholder="Tìm mã hóa đơn, mã đơn, tên khách, SĐT..."
+        autocomplete="off"
+        maxlength="100"
+      >
+    </label>
+    <label>
+      <span>Phương thức</span>
+      <select name="payment" data-auto-submit>
+        {% for code, label in payments %}
+        <option value="{{ code }}" {% if filters.payment == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>Thời gian</span>
+      <select name="preset" data-auto-submit>
+        {% for code, label in presets %}
+        <option value="{{ code }}" {% if filters.preset == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>Giá trị hóa đơn</span>
+      <select name="amount_preset" data-auto-submit>
+        {% for code, label in amount_presets %}
+        <option value="{{ code }}" {% if filters.amount_preset == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <a class="button-ghost filters-reset" href="{{ orders_url }}?view=invoices">Đặt lại bộ lọc</a>
+  </div>
+
+  {% include "ordering/staff/_filters_custom.html" %}
+</form>
+
+<div id="staff-invoice-results">
+  {% include "ordering/staff/_invoices_results.html" %}
+</div>
+
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-filters.js').path }}"></script>
+{% endblock %}

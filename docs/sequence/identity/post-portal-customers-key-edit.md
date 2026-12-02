@@ -1,0 +1,33 @@
+# POST /api/v1/identity/portal/customers/{account_key}/edit
+
+UC-07 AC-17, AC-18, AC-19 · Nhân viên chỉ sửa hồ sơ Khách hàng.
+
+```mermaid
+sequenceDiagram
+    actor Browser as Nhân viên
+    participant Route as Router và middleware
+    participant Service as AdminAccountService
+    participant Repo as AccountRepository và SessionRepository
+    participant DB as PostgreSQL
+    Browser->>Route: POST Origin, họ tên, ngày sinh, địa chỉ và số điện thoại
+    Route->>Route: Kiểm tra Origin, phiên Nhân viên, AccountParams và Khách hàng tồn tại
+    Route->>Service: edit_managed_account(actor, key, fields)
+    Service->>DB: BEGIN
+    Service->>Repo: Khóa actor và tài khoản đích; kiểm tra vai trò và phiên hiện tại
+    Repo->>DB: SELECT FOR UPDATE
+    Service->>Service: Đích phải là Khách hàng; từ chối các trường email và role
+    Service->>Service: Kiểm tra định dạng hồ sơ
+    Service->>Repo: Kiểm tra số điện thoại không trùng
+    Repo->>DB: SELECT kiểm tra duy nhất
+    alt Hợp lệ
+        Service->>Repo: Lưu hồ sơ, giữ email, vai trò, mã, mật khẩu và phiên
+        Repo->>DB: UPDATE và COMMIT
+        Route-->>Browser: 303 về hồ sơ Khách hàng với saved=1
+    else Dữ liệu không hợp lệ hoặc trùng
+        Service->>DB: ROLLBACK
+        Route-->>Browser: 400 form giữ nội dung đã nhập và lỗi theo trường
+    else Ngoài quyền hoặc phiên không hợp lệ
+        Service->>DB: ROLLBACK
+        Route-->>Browser: 403 không thay đổi dữ liệu
+    end
+```

@@ -23,7 +23,6 @@ from ._web import (
     AccountServiceDep,
     Admin,
     AdminServiceDep,
-    Employee,
     Internal,
 )
 from .account import _account_form, _get_account, _profile_submission
@@ -68,17 +67,6 @@ async def _account_list(
 async def admin_accounts(request: Request, admin_service: AdminServiceDep, actor: Admin, query: Annotated[AccountListQuery, Query()]) -> Response:
     return await _account_list(request, admin_service, customers_only=False, q=query.q,
                                page=max(1, min(query.page, 1000000)), group=query.group)
-
-
-@router.get("/portal/customers", response_class=HTMLResponse)
-async def employee_customers(request: Request, admin_service: AdminServiceDep, actor: Employee, q: str = "", page: int = 1) -> Response:
-    return await _account_list(request, admin_service, customers_only=True, q=q, page=max(1, min(page, 1000000)))
-
-
-@router.get("/portal/customers/{account_key}", response_class=HTMLResponse)
-async def employee_customer(request: Request, account_service: AccountServiceDep, account_key: UUID, actor: Employee) -> Response:
-    account = await _get_account(account_service, account_key, customers_only=True)
-    return _protected_page(request, "identity/admin/customer.html", {"account": account, "fields": PROFILE_FIELDS})
 
 
 @router.get("/portal/accounts/new", response_class=HTMLResponse)

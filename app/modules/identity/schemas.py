@@ -17,6 +17,15 @@ class AccountListQuery(BaseModel):
     page: int = 1
 
 
+class EmployeeAccountListQuery(BaseModel):
+    q: str = ""
+    page: int = 1
+
+
+class AccountParams(BaseModel):
+    account_key: UUID
+
+
 class Role(StrEnum):
     CUSTOMER = "customer"
     EMPLOYEE = "employee"

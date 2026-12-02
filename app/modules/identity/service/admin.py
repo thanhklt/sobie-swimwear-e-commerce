@@ -58,11 +58,13 @@ class AdminAccountService:
         try:
             async with self.session_factory() as db, transaction(db):
                 admin_key = await self.accounts.role_key(db, Role.ADMIN, lock=True)
-                await active_actor(self.accounts, self.sessions, db, actor, (Role.ADMIN,))
+                _, actor_role = await active_actor(self.accounts, self.sessions, db, actor, (Role.ADMIN, Role.EMPLOYEE))
                 record = await self.accounts.account_record(db, key, lock=True)
                 if record is None:
                     raise AccountFormError("", "Không tìm thấy tài khoản")
                 account, previous_role = record
+                if actor_role == Role.EMPLOYEE and (previous_role != Role.CUSTOMER or {"email", "role"} & fields.keys()):
+                    raise SessionAccessError(status_code=403)
                 role = self._submitted_role(fields["role"]) if "role" in fields else previous_role
                 changed_role = previous_role != role
                 if changed_role and Role.CUSTOMER in (role, previous_role):

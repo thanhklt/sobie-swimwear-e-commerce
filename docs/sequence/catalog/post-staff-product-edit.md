@@ -1,6 +1,6 @@
 # C10 — POST /api/v1/catalog/staff/products/{product_key}/edit
 
-Cập nhật thông tin và bộ sưu tập. Đổi cấu trúc sản phẩm đã có biến thể trả 503, sửa mô tả vẫn được. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Cập nhật thông tin và bộ sưu tập. Đổi cấu trúc sản phẩm có phiếu nhập đã xác nhận trả 409. Sửa mô tả vẫn được. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -32,7 +32,9 @@ sequenceDiagram
     Service->>Repo: lock_references và find_product_by_key
     Repo->>DB: SELECT FOR KEY SHARE trên phân loại trước SELECT FOR UPDATE trên sản phẩm
     Repo-->>Service: Sản phẩm hoặc lỗi 404
-    Service->>Repo: Kiểm tra biến thể và trùng tên nếu có đổi cấu trúc
+    participant Inventory as Inventory service
+    Service->>Inventory: Kiểm tra phiếu CONFIRMED khi đổi cấu trúc, sau khi khóa sản phẩm
+    Service->>Repo: Kiểm tra trùng tên khi đổi cấu trúc hợp lệ
     Repo->>DB: SELECT biến thể và kiểm tra tên dưới khóa advisory
     Service->>Repo: update_product và thay bộ sưu tập khi đổi cấu trúc hợp lệ
     Repo->>DB: Lưu thay đổi

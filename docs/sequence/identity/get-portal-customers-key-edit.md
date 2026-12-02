@@ -16,5 +16,5 @@ sequenceDiagram
     Repo->>DB: SELECT hồ sơ
     DB-->>Service: Dữ liệu hiện có
     Service-->>Route: Hồ sơ công khai hoặc không tìm thấy nếu sai vai trò
-    Route-->>Browser: 200 form hồ sơ không có trường vai trò/mật khẩu hoặc 404
+    Route-->>Browser: 200 form hồ sơ với email chỉ xem hoặc 404
 ```

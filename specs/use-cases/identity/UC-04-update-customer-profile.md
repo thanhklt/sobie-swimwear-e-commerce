@@ -25,6 +25,7 @@ Khách hàng mở trang hồ sơ hoặc bấm "Sử dụng thông tin hồ sơ" 
 
 ## Alternative Flows
 - **1a. Admin cập nhật hồ sơ Khách hàng:** Admin chọn tài khoản Khách hàng trong portal quản trị theo UC-07. Admin có thể sửa thông tin hồ sơ, bao gồm email. Hệ thống kiểm tra và lưu thay đổi theo UC-07.
+- **1b. Nhân viên cập nhật hồ sơ Khách hàng:** Nhân viên sửa họ tên, ngày sinh, địa chỉ và số điện thoại theo UC-07. Email chỉ xem và request gửi trường email bị từ chối toàn bộ.
 - **1b. Bổ sung hồ sơ trong checkout:** Checkout (UC-19 hoặc UC-20) mở biểu mẫu hồ sơ với dữ liệu đã lưu. Khách bổ sung hoặc sửa họ tên, ngày sinh, số điện thoại và địa chỉ nhận hàng. Hệ thống kiểm tra và lưu theo bước 4–5. Sau khi lưu thành công, hệ thống về checkout và tự điền tên người nhận, số điện thoại nhận hàng và địa chỉ. Nếu dữ liệu không hợp lệ, hệ thống báo lỗi tại biểu mẫu hồ sơ. Khách có thể đóng biểu mẫu và tiếp tục nhập thông tin nhận hàng ngay tại checkout.
 - **3a. Không thay đổi gì:** khách bấm "Lưu" khi không sửa trường nào — hệ thống báo thành công, dữ liệu giữ nguyên.
 
@@ -97,7 +98,7 @@ And: ngày sinh chỉ lưu trong hồ sơ
 - Khách có thể nhập tay tên người nhận, số điện thoại nhận hàng và địa chỉ nhận hàng. Khi khách bấm "Sử dụng thông tin hồ sơ", hệ thống tự điền ba thông tin nhận hàng nếu hồ sơ đã có đủ họ tên, ngày sinh, số điện thoại và địa chỉ hợp lệ. Nếu hồ sơ còn thiếu hoặc có dữ liệu không hợp lệ, hệ thống mở biểu mẫu cập nhật hồ sơ ngay trong checkout theo UC-04. Sau khi lưu hồ sơ hợp lệ, hệ thống tự điền thông tin nhận hàng và đưa khách về biểu mẫu đặt hàng. Khách có thể sửa các giá trị trước khi xác nhận. Đơn lưu thông tin nhận hàng cuối cùng tại thời điểm đặt. Ngày sinh là điều kiện hồ sơ đầy đủ (đã chốt 27/11/2026).
 
 - Đổi số điện thoại không cần xác minh lại (đã chốt 24/11/2026).
-- Khách hàng không tự đổi email. Email chỉ đổi qua Admin (UC-07) vì Sobie liên kết Google theo email đã xác minh (UC-01, UC-02) (đã chốt 26/11/2026).
+- Khách hàng và Nhân viên xem email ở chế độ chỉ đọc. Email chỉ đổi qua Admin (UC-07) vì Sobie liên kết Google theo email đã xác minh (UC-01, UC-02) (đã chốt 26/11/2026).
 
 ## History
 - v1 (2026-11-15): initial

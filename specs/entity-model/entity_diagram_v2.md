@@ -1,7 +1,7 @@
 # Entity Diagram v2 — Soobin Swimwear
 
 ## Metadata
-- **Phiên bản:** v2.1 (21/11/2026)
+- **Phiên bản:** v2.4 (30/11/2026)
 - **Nguồn:** [data_model_v2.dbml](data_model_v2.dbml) (bản vẽ: [data_model_v2.md](data_model_v2.md)), [BR-GIAIDOAN1.md](../business-requirements/BR-GIAIDOAN1.md), [use case](../README.md)
 
 ## Quy ước
@@ -10,7 +10,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 - Mỗi module là một bounded context: trong module đó một từ có đúng một nghĩa. Entity của module khác chỉ được tham chiếu bằng khóa và truy cập qua service công khai (AGENTS.md).
 - Mỗi entity ghi: **Đại diện**, **Bảng**, **Mã** (mã tự nhiên người dùng thấy), **Trường**, **Trạng thái**, quan hệ (**Có nhiều / Có một / Thuộc / Tham chiếu**) và **Quy tắc**.
-- Mọi entity có khóa kỹ thuật `<x>_key` (uuid), không ghi lại ở từng entity.
+- Entity thường có khóa kỹ thuật `<x>_key` (uuid). CartMerge được nhận diện bằng cặp giỏ hàng và mã gộp.
 - Tiền: số nguyên VND, làm tròn `ROUND_HALF_UP`. Thời gian: lưu UTC, hiển thị `Asia/Ho_Chi_Minh`.
 - `[GD]`: giả định chưa được developer chốt.
 
@@ -20,7 +20,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 |---|---|---|
 | identity | Role, Account, Session | — |
 | catalog | Category, Collection, Gender, Size, Product, Variant, Gallery | — |
-| shopping | Cart, CartItem, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
+| shopping | Cart, CartItem, CartMerge, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
 | ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính, hạn thanh toán QR (tính ra), mã VietQR (sinh khi hiển thị) |
 | payment | BankTransaction | — |
 | promotion | Promotion, ProductPromotion, OrderPromotion, Voucher | Trạng thái hiển thị (tính ra) |
@@ -136,6 +136,14 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
   - Giỏ không lưu giá, luôn hiển thị giá hiện tại.
   - Giỏ khách vãng lai lưu ở localStorage, gộp vào giỏ tài khoản khi đăng nhập (cộng dồn, không vượt tồn) `[GD]`.
   - Thêm vào giỏ không giữ chỗ tồn kho.
+
+## CartMerge
+
+- **Đại diện:** kết quả đã lưu của một yêu cầu gộp giỏ khách vãng lai vào giỏ tài khoản.
+- **Bảng:** `shopping.cart_merge`
+- **Trường:** mã gộp, hàm băm dữ liệu gộp, kết quả gộp.
+- **Thuộc:** Cart. Khi xóa giỏ, hệ thống xóa các kết quả gộp của giỏ đó.
+- **Quy tắc:** Cập nhật giỏ và lưu kết quả trong cùng giao dịch. Nếu gửi lại cùng mã và cùng dữ liệu cho giỏ đó, hệ thống trả kết quả đã lưu và giữ nguyên số lượng trong giỏ (UC-18 AC-10, AC-11).
 
 ## Wishlist / WishlistItem
 - **Đại diện:** danh sách yêu thích của Khách hàng / một sản phẩm được thả tim.
@@ -339,3 +347,4 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - v2.1 (2026-11-21): chốt bcrypt, múi giờ của mã `KH-` và giá nhập không âm, ghi giả định về thời điểm tạo giỏ hàng và danh sách yêu thích
 - v2.2 (2026-11-21): chốt tạo giỏ hàng và danh sách yêu thích cùng lúc tạo tài khoản Khách hàng (Q39)
 - v2.3 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v2.4 (2026-11-30): đồng bộ CartMerge theo bảng gộp giỏ, giữ kết quả cho yêu cầu gửi lại.

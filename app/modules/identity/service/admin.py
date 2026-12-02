@@ -22,12 +22,11 @@ class AdminAccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
-    async def search_accounts(self, *, customers_only: bool, search: str, page: int, role: Role | None = None):
+    async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int):
         size = 20
         async with self.session_factory() as db:
             rows = await self.accounts.list_accounts(
-                db, customers=customers_only, role=role,
-                search=search, offset=(page - 1) * size, limit=size + 1
+                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
 
@@ -64,7 +63,7 @@ class AdminAccountService:
                 if record is None:
                     raise AccountFormError("", "Không tìm thấy tài khoản")
                 account, previous_role = record
-                if actor_role == Role.EMPLOYEE and (previous_role != Role.CUSTOMER or "role" in fields):
+                if actor_role == Role.EMPLOYEE and (previous_role != Role.CUSTOMER or {"email", "role"} & fields.keys()):
                     raise SessionAccessError(status_code=403)
                 role = self._submitted_role(fields["role"]) if "role" in fields else previous_role
                 changed_role = previous_role != role

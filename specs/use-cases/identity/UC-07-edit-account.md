@@ -26,8 +26,8 @@ Admin mở khu vực quản lý tài khoản để xem hoặc sửa tài khoản
 7. Nếu vai trò được đổi, hệ thống cấp mã tài khoản mới theo vai trò (`NV-...` → `AD-...` hoặc ngược lại; mã cũ không dùng lại) và xóa mọi phiên (`identity.session`) của tài khoản trong cùng transaction ở bước 6, nên mọi phiên đang mở của tài khoản đó kết thúc ngay; vai trò mới có hiệu lực ngay.
 
 ## Alternative Flows
-- **1a. Nhân viên quản lý Khách hàng:** tab Khách hàng chỉ hiển thị tài khoản Khách hàng, có tìm kiếm và phân trang. Nhân viên xem hồ sơ, bấm Chỉnh sửa và cập nhật họ tên, ngày sinh, địa chỉ, email, số điện thoại. Dữ liệu được kiểm tra và lưu trong một transaction; trùng email/số điện thoại hoặc dữ liệu sai thì không lưu. Nhân viên không đổi vai trò, mã tài khoản hoặc mật khẩu; thao tác Khóa theo UC-08 và không có quyền mở khóa.
-- **1b. Nhân viên xem Nhân viên:** tab Nhân viên chỉ hiển thị tài khoản vai trò Nhân viên, gồm chính mình và Nhân viên khác, có tìm kiếm và phân trang. Trang hồ sơ chỉ đọc, không có thao tác sửa, khóa, mở khóa hoặc đổi vai trò. Không hiển thị tài khoản Admin.
+- **1a. Nhân viên quản lý Khách hàng:** tab Khách hàng chỉ hiển thị tài khoản Khách hàng, có tìm kiếm và phân trang. Nhân viên xem hồ sơ, bấm Chỉnh sửa và cập nhật họ tên, ngày sinh, địa chỉ và số điện thoại. Email chỉ xem. Hệ thống kiểm tra dữ liệu và số điện thoại trùng trước khi lưu trong một transaction. Nhân viên không đổi vai trò, mã tài khoản hoặc mật khẩu; thao tác Khóa theo UC-08 và không có quyền mở khóa.
+- **1b. Nhân viên xem Nhân viên:** tab Nhân viên chỉ hiển thị tài khoản vai trò Nhân viên, gồm chính mình và Nhân viên khác, có tìm kiếm và phân trang. Danh sách và trang hồ sơ hiển thị mã tài khoản, họ tên, ngày sinh, toàn bộ địa chỉ, email, số điện thoại, vai trò và trạng thái ở chế độ chỉ đọc. Không hiển thị tài khoản Admin.
 - **3a. Không tìm thấy:** từ khóa không khớp tài khoản nào — hệ thống hiển thị danh sách rỗng kèm thông báo "Không tìm thấy tài khoản".
 - **4a. Đổi Nhân viên sang Admin hoặc Admin sang Nhân viên:** lịch sử thao tác cũ (ví dụ người đổi trạng thái đơn, người lập phiếu nhập) được giữ nguyên vì gắn với tài khoản.
 - **4b. Admin tự đổi vai trò của chính mình (Admin → Nhân viên):** được phép, miễn sau khi đổi hệ thống vẫn còn ít nhất 1 Admin đang hoạt động (E4); đổi xong phiên của Admin đó bị kết thúc như mọi lần đổi vai trò.
@@ -38,7 +38,7 @@ Admin mở khu vực quản lý tài khoản để xem hoặc sửa tài khoản
 - **E3. Đổi vai trò giữa Khách hàng và Nhân viên / Admin** (theo bất kỳ chiều nào): hệ thống từ chối. Giao diện không hiển thị thao tác này; nếu có yêu cầu gửi thẳng lên hệ thống thì vẫn bị từ chối.
 - **E4. Đổi vai trò làm hệ thống hết Admin đang hoạt động:** nếu vai trò mới làm hệ thống không còn tài khoản Admin ở trạng thái Hoạt động, hệ thống từ chối. Vai trò và các phiên đăng nhập giữ nguyên.
 - **E5. Lỗi khi lưu:** hệ thống hủy toàn bộ transaction; thông tin và vai trò giữ nguyên, phiên đăng nhập không bị kết thúc.
-- **E6. Nhân viên thao tác ngoài phạm vi:** hệ thống từ chối xem tài khoản Admin, sửa tài khoản Nhân viên/Admin, gửi trường vai trò khi sửa Khách hàng hoặc truy cập chức năng quản lý tài khoản của Admin. Việc ẩn nút trên giao diện không thay thế kiểm tra quyền phía máy chủ.
+- **E6. Nhân viên thao tác ngoài phạm vi:** hệ thống từ chối xem tài khoản Admin, sửa tài khoản Nhân viên/Admin, gửi trường email hoặc vai trò khi sửa Khách hàng hoặc truy cập chức năng quản lý tài khoản của Admin. Việc ẩn nút trên giao diện không thay thế kiểm tra quyền phía máy chủ.
 
 ## Postconditions
 - Khi Admin sửa tài khoản hoặc Nhân viên sửa hồ sơ Khách hàng thành công, thông tin được cập nhật. Chỉ xem hồ sơ Khách hàng/Nhân viên không thay đổi dữ liệu nghiệp vụ; sửa hồ sơ không đổi vai trò, mã hoặc mật khẩu và không kết thúc phiên.
@@ -90,7 +90,7 @@ When: có yêu cầu đổi vai trò của tài khoản này thành Khách hàng
 Then: hệ thống từ chối, vai trò giữ nguyên Nhân viên
 And: danh sách vai trò có thể chọn cho tài khoản này chỉ gồm Nhân viên và Admin
 
-### AC-9: Nhân viên không sửa tài khoản nội bộ hoặc dùng chức năng Admin
+### AC-9: Giới hạn quyền sửa hồ sơ của Nhân viên
 Given: Nhân viên đang đăng nhập
 When: Nhân viên truy cập khu vực quản lý toàn bộ tài khoản của Admin hoặc yêu cầu sửa hồ sơ một Nhân viên/Admin
 Then: hệ thống từ chối yêu cầu và dữ liệu tài khoản giữ nguyên
@@ -134,22 +134,22 @@ Then: hệ thống từ chối yêu cầu
 Given: Nhân viên đăng nhập và hệ thống có tài khoản cả ba vai trò
 When: Nhân viên mở tab Nhân viên và chọn một hồ sơ
 Then: danh sách chỉ có vai trò Nhân viên, gồm chính mình và Nhân viên khác
-And: hồ sơ chỉ đọc, không có thao tác sửa, khóa/mở khóa hay đổi vai trò
+And: danh sách và hồ sơ hiển thị mã tài khoản, họ tên, ngày sinh, số nhà, phường/xã, tỉnh/thành phố, email, số điện thoại, vai trò và trạng thái ở chế độ chỉ đọc
 
 ### AC-17: Nhân viên sửa hồ sơ Khách hàng
 Given: Nhân viên đăng nhập và chọn một Khách hàng
 When: Nhân viên sửa thông tin hồ sơ hợp lệ rồi bấm Lưu
 Then: hệ thống lưu trong một transaction và báo thành công
-And: mã tài khoản, vai trò, mật khẩu và các phiên hiện có giữ nguyên
+And: email, mã tài khoản, vai trò, mật khẩu và các phiên hiện có giữ nguyên
 
 ### AC-18: Kiểm tra dữ liệu khi Nhân viên sửa Khách hàng
 Given: Nhân viên đang sửa hồ sơ Khách hàng
-When: gửi dữ liệu không hợp lệ hoặc email/số điện thoại trùng tài khoản khác
+When: gửi dữ liệu không hợp lệ hoặc số điện thoại trùng tài khoản khác
 Then: hệ thống báo lỗi tại trường tương ứng, giữ nội dung đã nhập và không lưu thay đổi
 
 ### AC-19: Từ chối sửa ngoài phạm vi bằng yêu cầu trực tiếp
 Given: Nhân viên đang đăng nhập
-When: gửi yêu cầu sửa tài khoản nội bộ hoặc gửi trường vai trò khi sửa Khách hàng
+When: gửi yêu cầu sửa tài khoản nội bộ hoặc gửi trường email hay vai trò khi sửa Khách hàng
 Then: hệ thống từ chối và dữ liệu tài khoản giữ nguyên
 
 ### AC-20: Tách giao diện Nhân viên và Admin
@@ -175,7 +175,7 @@ And: Admin dùng khu vực quản lý tài khoản riêng, không truy cập hai
 ### Quyết định đã chốt
 - Dùng một nút Lưu cho hồ sơ và vai trò. Khi gửi cả hai thay đổi, chúng cùng thành công hoặc cùng được hoàn tác (đã chốt 24/11/2026).
 - Admin chỉ quản lý tài khoản và gán vai trò cho tài khoản; mọi thao tác vận hành cửa hàng do Nhân viên thực hiện (đã chốt 15/11/2026).
-- Nhân viên được xem/sửa hồ sơ Khách hàng, khóa Khách hàng theo UC-08 và xem hồ sơ Nhân viên ở chế độ chỉ đọc (developer chốt lại trong phiên này). Quyền mở khóa và đổi vai trò thuộc Admin.
+- Nhân viên được xem/sửa hồ sơ Khách hàng với email chỉ xem, khóa Khách hàng theo UC-08 và xem đầy đủ hồ sơ của Nhân viên khác ở chế độ chỉ đọc (đã chốt 02/12/2026). Quyền đổi email trong portal, mở khóa và đổi vai trò thuộc Admin.
 - Chỉ đổi vai trò qua lại giữa Nhân viên và Admin. Không đổi Khách hàng sang Nhân viên / Admin và không đổi Nhân viên / Admin sang Khách hàng; không tạo vai trò mới hoặc cấu hình quyền (đã chốt 20/11/2026, thay quyết định cho đổi sang mọi vai trò cùng ngày).
 - Vai trò mới có hiệu lực ngay khi được đổi; nếu tài khoản đang đăng nhập thì bị đăng xuất (đã chốt 15/11/2026).
 - Admin được tự đổi vai trò của mình; ràng buộc duy nhất là hệ thống luôn có ít nhất 1 Admin đang hoạt động (đã chốt 20/11/2026, data model v2, Q23b, Q24).
@@ -189,7 +189,7 @@ And: Admin dùng khu vực quản lý tài khoản riêng, không truy cập hai
 - Admin sửa được thông tin mọi tài khoản.
 
 ## History
-- v14: developer chốt lại hai trang chỉ dành cho Nhân viên; cho phép Nhân viên sửa hồ sơ Khách hàng và xem Nhân viên khác ở chế độ chỉ đọc; tách giao diện Admin. Thay quyết định gộp Nhân viên + Admin trước đó trong phiên.
+- v14 (2026-12-02): Nhân viên được sửa hồ sơ Khách hàng với email chỉ xem và tra cứu đầy đủ hồ sơ Nhân viên ở chế độ chỉ đọc.
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt phạm vi quyền của Admin
 - v3 (2026-11-15): chốt Admin chỉ gán vai trò (Nhân viên ↔ Admin), không tạo vai trò mới

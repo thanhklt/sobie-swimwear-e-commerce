@@ -14,6 +14,7 @@
          default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
        * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
          3 bảng con của promotion dùng promotion_key làm PK + FK.
+       * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
    - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
      goods_receipt, promotion, invoice có thêm cột <x>_id
      varchar, NOT NULL, UNIQUE — hệ thống tự cấp, không cho sửa.
@@ -36,7 +37,7 @@
        identity  : role, account, session
        catalog   : category, collection, gender, size, product,
                    product_collection, variant, gallery
-       shopping  : cart, cart_item, wishlist, wishlist_item
+       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
        ordering  : payment (phương thức), order, order_detail,
                    order_status_history, invoice
        payment   : bank_transaction
@@ -163,6 +164,10 @@ erDiagram
         uuid cart_item_cart_key FK "NOT NULL"
         uuid cart_item_variant_key FK "NOT NULL"
     }
+    CART_MERGE {
+        uuid cart_key PK, FK "NOT NULL"
+        uuid merge_key PK "NOT NULL"
+    }
     PAYMENT {
         uuid payment_key PK
     }
@@ -219,6 +224,7 @@ erDiagram
     ACCOUNT ||--o| CART : "cart_account_key"
     CART ||--o{ CART_ITEM : "cart_item_cart_key"
     VARIANT ||--o{ CART_ITEM : "cart_item_variant_key"
+    CART ||--o{ CART_MERGE : "cart_key (ON DELETE CASCADE)"
     ACCOUNT ||--o{ ORDER : "order_account_key"
     PAYMENT ||--o{ ORDER : "order_payment_key"
     ORDER_PROMOTION |o--o{ ORDER : "order_order_promotion_key"
@@ -611,6 +617,12 @@ erDiagram
         uuid cart_item_variant_key FK "NOT NULL"
         int cart_item_quantity "NOT NULL - DEFAULT 1"
     }
+    CART_MERGE {
+        uuid cart_key PK, FK "NOT NULL"
+        uuid merge_key PK "NOT NULL"
+        char(64) payload_hash "NOT NULL"
+        jsonb result "NOT NULL"
+    }
     WISHLIST {
         uuid wishlist_key PK
         uuid wishlist_account_key FK, UK "NOT NULL"
@@ -636,6 +648,7 @@ erDiagram
     ACCOUNT ||--o| CART : "cart_account_key"
     CART ||--o{ CART_ITEM : "cart_item_cart_key"
     VARIANT ||--o{ CART_ITEM : "cart_item_variant_key"
+    CART ||--o{ CART_MERGE : "cart_key (ON DELETE CASCADE)"
 ```
 
 ### `shopping.cart`
@@ -669,6 +682,17 @@ Chỉ khách đã đăng nhập có giỏ trong DB; giỏ của khách vãng lai
 ```text
 Không lưu giá; luôn hiển thị giá hiện tại (đã chốt Q26).
 ```
+
+### `shopping.cart_merge`
+
+| Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
+|---|---|---|---|---|
+| `cart_key` | `uuid` | PK (ghép), FK | NOT NULL | → `shopping.cart.cart_key`, `ON DELETE CASCADE` |
+| `merge_key` | `uuid` | PK (ghép) | NOT NULL | Mã gộp do trình duyệt sinh, cố định cho một lần gộp |
+| `payload_hash` | `char(64)` |  | NOT NULL | SHA-256 dữ liệu gộp |
+| `result` | `jsonb` |  | NOT NULL | Kết quả gộp đã lưu |
+
+Khóa chính ghép `(cart_key, merge_key)` nhận diện từng yêu cầu theo giỏ. Cập nhật giỏ và lưu kết quả trong cùng giao dịch để trả lại kết quả đã lưu khi gửi lại cùng yêu cầu (UC-18 AC-10, AC-11).
 
 ### `shopping.wishlist`
 

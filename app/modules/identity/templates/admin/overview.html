@@ -1,4 +1,5 @@
-{% extends "identity/_layouts/portal.html" if role_label == 'Nhân viên' else "identity/_layouts/account.html" %}
+{% set portal_role = request.state.auth_session.role.value if request.state.auth_portal.value == 'portal' else 'customer' %}
+{% extends {'admin': 'identity/_layouts/admin.html', 'employee': 'identity/_layouts/portal.html'}.get(portal_role, 'identity/_layouts/account.html') %}
 {% set active_nav = 'overview' %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}
 {% block account_content %}
@@ -7,10 +8,14 @@
   <nav aria-label="Portal {{ role_label }}">
     <a href="{{ request.url_for(management_route).path }}">{{ management_label }}</a>
     {% if role_label == 'Nhân viên' %}
+      <a href="{{ request.url_for('employee_orders').path }}">Đơn hàng</a>
+      <a href="{{ request.url_for('staff_invoices').path }}">Hóa đơn</a>
+      <a href="{{ request.url_for('inventory_suppliers').path }}">Nhà cung cấp</a>
+      <a href="{{ request.url_for('inventory_receipts').path }}">Phiếu nhập</a>
+      <a href="{{ request.url_for('inventory_stock').path }}">Tồn kho</a>
       <a href="/admin/promotions">Quản lý khuyến mãi</a>
       <a href="/admin/shipping">Bàn giao vận chuyển</a>
     {% endif %}
     <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
   </nav>
-  {% if role_label != 'Nhân viên' %}{% include "identity/_partials/logout.html" %}{% endif %}
 {% endblock %}

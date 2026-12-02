@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{% endblock %}
+
+{% block content %}
+<a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
+<div class="portal-shell" hx-history="false">
+  <aside class="portal-sidebar">
+    <div class="sidebar-brand">
+      <a class="brand" href="{{ request.url_for('portal_home').path }}">SOBIE<span>SWIMWEAR</span></a>
+      <span class="portal-caption">PORTAL NHÂN VIÊN</span>
+    </div>
+    <details class="portal-menu" open>
+      <summary>Điều hướng quản lý</summary>
+      <nav aria-label="Quản lý cửa hàng">
+        <a href="{{ request.url_for('portal_home').path }}">Tổng quan</a>
+        <a href="{{ request.url_for('employee_orders').path }}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}>Đơn hàng</a>
+        <a href="{{ request.url_for('staff_invoices').path }}"{% if active_nav == 'invoices' %} aria-current="page"{% endif %}>Hóa đơn</a>
+        <a href="{{ request.url_for('shipping_handoff').path }}">Bàn giao vận chuyển</a>
+      </nav>
+    </details>
+  </aside>
+  <div class="portal-main">
+    <div class="portal-workspace" id="page-content">
+      {% block employee_content %}{% endblock %}
+    </div>
+  </div>
+</div>
+{% endblock %}

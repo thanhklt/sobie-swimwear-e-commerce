@@ -23,12 +23,16 @@
       <div class="table-scroll" role="region" aria-label="Bảng {{ page_title | lower }}" tabindex="0">
         <table>
           <caption class="sr-only">Danh sách {{ page_title | lower }}, trang {{ page }}</caption>
-          <thead><tr><th scope="col">Tài khoản</th><th scope="col">Liên hệ</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+          <thead><tr><th scope="col">Tài khoản</th><th scope="col">Liên hệ</th>{% if group == "employees" %}<th scope="col">Ngày sinh</th><th scope="col">Địa chỉ</th>{% endif %}<th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
           <tbody>
             {% for account in accounts %}
               <tr data-account-row>
                 <th scope="row"><a class="account-name" href="{{ request.url_for(detail_route, account_key=account.key).path }}">{{ account.name or account.email }}</a><span class="account-code">{{ account.code }}</span></th>
                 <td><span class="contact-value">{{ account.email }}</span><span class="muted">{{ account.phone_number or '—' }}</span></td>
+                {% if group == "employees" %}
+                  <td>{{ account.date_of_birth or '—' }}</td>
+                  <td>{{ [account.house_number, account.ward, account.city] | select | join(', ') or '—' }}</td>
+                {% endif %}
                 <td><span class="role-badge">{{ labels[account.role] }}</span></td>
                 <td><span class="status-badge {{ 'status-active' if account.status == 'ACTIVE' else 'status-locked' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
                 <td class="row-actions">

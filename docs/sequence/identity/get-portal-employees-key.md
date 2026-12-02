@@ -15,6 +15,6 @@ sequenceDiagram
     Service->>Repo: Đọc tài khoản và vai trò theo khóa
     Repo->>DB: SELECT theo khóa
     DB-->>Service: Tài khoản nếu có
-    Service-->>Route: Hồ sơ công khai, hoặc không tìm thấy nếu sai vai trò
-    Route-->>Browser: 200 hồ sơ chỉ đọc hoặc 404; không có nút sửa, khóa/mở khóa, đổi vai trò
+    Service-->>Route: Đầy đủ trường hồ sơ Nhân viên hoặc không tìm thấy nếu sai vai trò
+    Route-->>Browser: 200 hồ sơ chỉ đọc gồm mã, họ tên, ngày sinh, địa chỉ, email, điện thoại, vai trò và trạng thái hoặc 404
 ```

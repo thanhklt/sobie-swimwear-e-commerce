@@ -6,10 +6,11 @@
 {% endif %}
 {% if not is_locked or request.state.auth_session.role.value == "admin" %}
   <details>
-    <summary aria-label="{{ action }} tài khoản {{ account.code }}">{{ action }} tài khoản</summary>
+    <summary aria-label="{{ action }} tài khoản {{ account.code }}">{{ action }}{% if not from_account_list %} tài khoản{% endif %}</summary>
     <form method="post" action="{{ request.url_for('unlock_account' if is_locked else 'lock_account', account_key=account.key).path }}">
       {% if from_account_list %}
         <input type="hidden" name="source" value="accounts">
+        <input type="hidden" name="group" value="{{ group }}">
         <input type="hidden" name="q" value="{{ q }}">
         <input type="hidden" name="page" value="{{ page }}">
       {% endif %}

@@ -32,7 +32,7 @@ from app.modules.catalog.schemas import (
     ProductVariant,
     SizeGuide,
 )
-from app.modules.inventory.service import get_stock
+from app.modules.inventory import service as inventory
 
 _UNAVAILABLE = "Chưa hỗ trợ trong phạm vi demo: cần service inventory/ordering/promotion để kiểm tra ràng buộc."
 NOTICE = "Demo catalog: chưa tích hợp tồn kho, khuyến mãi, bán chạy, giỏ hàng và yêu thích."
@@ -296,7 +296,7 @@ class CatalogService:
                 return None
             images = await self._repository.find_product_images(db, product.product_key)
             rows = await self._repository.find_product_variants(db, product.product_key)
-            stock = await get_stock(db, [row.variant_key for row in rows])
+            stock = await inventory.get_stock(db, [row.variant_key for row in rows])
             variants = tuple(
                 ProductVariant(
                     key=row.variant_key,
@@ -580,9 +580,25 @@ class CatalogService:
         return product
 
     async def _require_editable(self, db: AsyncSession, product_key: UUID) -> None:
-        # Chưa có service inventory để xác nhận biến thể có phiếu nhập CONFIRMED.
-        if await self._repository.list_variants_by_product_key(db, product_key):
-            raise schemas.CatalogError(_UNAVAILABLE, 503)
+        variants = await self._repository.list_variants_by_product_key(db, product_key)
+        if await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]):
+            raise schemas.CatalogError("Sản phẩm đã có phiếu nhập xác nhận, chỉ được sửa mô tả", 409)
+
+    async def get_inventory_variants(
+        self, db: AsyncSession, variant_keys: list[UUID], *, lock: bool = False,
+    ) -> list[dict]:
+        return await self._repository.get_inventory_variants(db, variant_keys, lock=lock)
+
+    async def list_inventory_variants(
+        self, db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
+        offset: int = 0, limit: int | None = 20,
+    ) -> tuple[list[dict], int]:
+        return await self._repository.list_inventory_variants(
+            db, q=q, category_key=category_key, offset=offset, limit=limit,
+        )
+
+    async def inventory_categories(self, db: AsyncSession) -> list[dict]:
+        return await self._repository.inventory_categories(db)
 
     async def get_new_product_page(self) -> dict:
         async with self._read_session() as db:
@@ -599,7 +615,7 @@ class CatalogService:
                 "gallery": await self._repository.list_gallery(db, product_key),
                 "taxa": await self._taxonomies(db),
                 "collection_keys": [str(key) for key in collection_keys],
-                "locked": bool(variants),
+                "locked": await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]),
             }
 
     async def _lock_product_references(self, db: AsyncSession, body: schemas.ProductBase) -> None:

@@ -1,17 +1,18 @@
 """Endpoint portal để xem, tạo, sửa và khóa tài khoản."""
 
 import logging
+from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.error.exceptions import SessionAccessError
 from app.security.session import PORTAL_SESSION_COOKIE
 from app.shared.web.rendering import templates
 
-from ..schemas import AccountFormError, AuthenticatedSession, PROFILE_FIELDS, Role
+from ..schemas import AccountFormError, AccountGroup, AccountListQuery, AuthenticatedSession, PROFILE_FIELDS, Role
 from ..service import AccountService, AdminAccountService
 from ._web import (
     _COOKIE_FLAGS,
@@ -28,6 +29,11 @@ from .account import _account_form, _get_account, _profile_submission
 
 router = APIRouter()
 logger = logging.getLogger(__package__)
+_ACCOUNT_GROUP_ROLES: dict[AccountGroup, tuple[Role, ...]] = {
+    "all": tuple(Role),
+    "employees": (Role.EMPLOYEE, Role.ADMIN),
+    "customers": (Role.CUSTOMER,),
+}
 
 
 @router.get("/portal", response_class=HTMLResponse)
@@ -42,20 +48,25 @@ async def portal_home(request: Request, actor: Internal) -> Response:
 
 async def _account_list(
     request: Request, admin_service: AdminAccountService, *, customers_only: bool, q: str, page: int, error: AccountFormError | None = None,
+    group: AccountGroup = "all",
 ) -> Response:
+    q = q.replace('\x00', '').strip()[:255]
     accounts, has_next = await admin_service.search_accounts(
-        customers_only=customers_only, search=q.replace('\x00', '').strip()[:255], page=page
+        roles=_ACCOUNT_GROUP_ROLES["customers" if customers_only else group],
+        search=q, page=page,
     )
     return _protected_page(request, "identity/admin/accounts.html", {
         "accounts": accounts, "has_next": has_next, "page": page, "q": q,
         "customers_only": customers_only, "labels": _ROLE_LABELS,
+        "group": group,
         "notice": request.query_params.get("notice", ""), "error": error,
     }, 400 if error else 200)
 
 
 @router.get("/portal/accounts", response_class=HTMLResponse)
-async def admin_accounts(request: Request, admin_service: AdminServiceDep, actor: Admin, q: str = "", page: int = 1) -> Response:
-    return await _account_list(request, admin_service, customers_only=False, q=q, page=max(1, min(page, 1000000)))
+async def admin_accounts(request: Request, admin_service: AdminServiceDep, actor: Admin, query: Annotated[AccountListQuery, Query()]) -> Response:
+    return await _account_list(request, admin_service, customers_only=False, q=query.q,
+                               page=max(1, min(query.page, 1000000)), group=query.group)
 
 
 @router.get("/portal/accounts/new", response_class=HTMLResponse)
@@ -71,7 +82,8 @@ async def create_account(request: Request, admin_service: AdminServiceDep, actor
     except AccountFormError as error:
         return _account_form(request, title="Tạo tài khoản", account={}, values=fields,
                              roles=list(Role), creating=True, error=error)
-    return _redirect(request.url_for("admin_accounts").path + "?notice=created")
+    group = "customers" if fields.get("role") == Role.CUSTOMER else "employees"
+    return _redirect(request.url_for("admin_accounts").path + f"?group={group}&notice=created")
 
 
 def _edit_account_page(request: Request, account: dict, values: dict, error: AccountFormError | None = None) -> Response:
@@ -125,13 +137,19 @@ async def _lock_action(
     from_accounts = is_admin and form.get("source") == "accounts"
     query: dict[str, str | int] = {}
     if from_accounts:
+        submitted_group = str(form.get("group", "all"))
+        group: AccountGroup = "all"
+        if submitted_group == "customers":
+            group = "customers"
+        elif submitted_group == "employees":
+            group = "employees"
         q = str(form.get("q", "")).replace('\x00', '').strip()[:255]
         try:
             page = max(1, min(int(str(form.get("page", "1"))), 1000000))
         except ValueError:
             page = 1
         destination = request.url_for("admin_accounts").path
-        query = {"q": q, "page": page}
+        query = {"group": group, "q": q, "page": page}
     else:
         route = "edit_account_form" if is_admin else "employee_customer"
         destination = request.url_for(route, account_key=account_key).path
@@ -142,7 +160,7 @@ async def _lock_action(
         await admin_service.set_account_lock(actor, account_key, locked=locked)
     except AccountFormError as error:
         if from_accounts:
-            return await _account_list(request, admin_service, customers_only=False, q=q, page=page, error=error)
+            return await _account_list(request, admin_service, customers_only=False, q=q, page=page, error=error, group=group)
         account = await _get_account(account_service, account_key)
         return _edit_account_page(request, account, account, error)
     if locked and actor.account_key == account_key:

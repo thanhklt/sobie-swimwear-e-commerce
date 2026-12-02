@@ -1,13 +1,11 @@
-{% extends "identity/_layouts/account.html" %}
+{% extends "identity/_layouts/account.html" if customers_only else "identity/_layouts/admin.html" %}
 {% block title %}Quản lý tài khoản · Sobie{% endblock %}
 {% block account_content %}
-  <h1 id="identity-title">{{ "Quản lý khách hàng" if customers_only else "Quản lý tài khoản" }}</h1>
+{% if customers_only %}
+  <h1 id="identity-title">Quản lý khách hàng</h1>
   {% if notice == 'created' %}<p role="status">Tạo tài khoản thành công.</p>{% endif %}
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  {% if not customers_only and request.query_params.get('lock') == 'locked' %}<p role="status">Đã khóa tài khoản.</p>{% endif %}
-  {% if not customers_only and request.query_params.get('lock') == 'unlocked' %}<p role="status">Đã mở khóa tài khoản.</p>{% endif %}
   <nav>
-    {% if not customers_only %}<a href="{{ request.url_for('new_account_form').path }}">Tạo tài khoản</a>{% endif %}
     <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
     {% include "identity/_partials/logout.html" %}
   </nav>
@@ -20,15 +18,10 @@
     <ul>
       {% for account in accounts %}
         <li>
-          <a href="{{ request.url_for('employee_customer' if customers_only else 'edit_account_form', account_key=account.key).path }}">
+          <a href="{{ request.url_for('employee_customer', account_key=account.key).path }}">
             {{ account.name or account.email }}
           </a>
           <span>{{ account.email }} · {{ account.phone_number or "—" }} · {{ labels[account.role] }} · {{ "Hoạt động" if account.status == "ACTIVE" else "Bị khóa" }}</span>
-          {% if not customers_only %}
-            {% with from_account_list = true %}
-              {% include "identity/_partials/account_lock.html" %}
-            {% endwith %}
-          {% endif %}
         </li>
       {% endfor %}
     </ul>
@@ -37,4 +30,80 @@
   {% endif %}
   {% if page > 1 %}<a href="?q={{ q | urlencode }}&amp;page={{ page-1 }}">Trang trước</a>{% endif %}
   {% if has_next %}<a href="?q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau</a>{% endif %}
+{% else %}
+  {% set groups = {'all': 'Tất cả', 'employees': 'Nhân viên & Admin', 'customers': 'Khách hàng'} %}
+  {% set group_label = groups[group] %}
+  <div class="page-heading">
+    <div>
+      <h1 id="identity-title">Quản lý tài khoản</h1>
+      <p class="muted">Tra cứu thông tin và quản lý trạng thái tài khoản.</p>
+    </div>
+    <a class="button" href="{{ request.url_for('new_account_form').path }}">Tạo tài khoản {{ icon('arrow') }}</a>
+  </div>
+  {% if notice == 'created' %}<p class="success" role="status">Tạo tài khoản thành công.</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if request.query_params.get('lock') == 'locked' %}<p class="success" role="status">Đã khóa tài khoản.</p>{% endif %}
+  {% if request.query_params.get('lock') == 'unlocked' %}<p class="success" role="status">Đã mở khóa tài khoản.</p>{% endif %}
+  <nav class="account-groups" aria-label="Nhóm tài khoản">
+    {% for key, label in groups.items() %}
+      <a href="?group={{ key }}" {% if group == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form method="get" class="filters" role="search" aria-label="Tìm tài khoản {{ group_label | lower }}">
+    <input type="hidden" name="group" value="{{ group }}">
+    <label for="q">Tìm {{ 'tài khoản' if group == 'all' else group_label | lower }}
+      <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Họ tên, email hoặc số điện thoại">
+    </label>
+    <button type="submit">{{ icon('search') }} Tìm kiếm</button>
+    {% if q %}<a href="?group={{ group }}">Xóa tìm kiếm</a>{% endif %}
+  </form>
+  <div class="account-list-heading">
+    <h2>{{ group_label }}</h2>
+    <p class="muted">{{ accounts | length }} tài khoản trên trang {{ page }}</p>
+  </div>
+  {% if accounts %}
+    <p class="account-table-hint muted">Cuộn ngang để xem đầy đủ thông tin và thao tác.</p>
+    <div class="table-scroll" role="region" aria-label="Danh sách {{ group_label | lower }}" tabindex="0">
+      <table class="account-table">
+        <caption class="sr-only">Danh sách tài khoản {{ group_label | lower }} — trang {{ page }}</caption>
+        <thead><tr>
+          <th scope="col">Họ tên / Mã tài khoản</th><th scope="col">Email</th><th scope="col">Số điện thoại</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th>
+        </tr></thead>
+        <tbody>
+          {% for account in accounts %}
+            <tr data-account-row>
+              <th scope="row">
+                <a href="{{ request.url_for('edit_account_form', account_key=account.key).path }}">{{ account.name or account.email }}</a>
+                <small class="muted account-code">{{ account.code }}</small>
+              </th>
+              <td class="account-email">{{ account.email }}</td>
+              <td>{{ account.phone_number or '—' }}</td>
+              <td>{{ labels[account.role] }}</td>
+              <td><span class="status-badge {{ 'active' if account.status == 'ACTIVE' else 'inactive' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
+              <td>
+                <div class="account-actions">
+                  <a class="account-edit" href="{{ request.url_for('edit_account_form', account_key=account.key).path }}" aria-label="Sửa tài khoản {{ account.name or account.email }}">{{ icon('edit') }} Sửa</a>
+                  {% with from_account_list = true %}{% include "identity/_partials/account_lock.html" %}{% endwith %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h2>{{ 'Không tìm thấy tài khoản' if q else ('Chưa có tài khoản' if group == 'all' else 'Chưa có tài khoản ' ~ (group_label | lower)) }}</h2>
+      <p>{{ 'Thử tìm bằng họ tên, email hoặc số điện thoại khác.' if q else 'Tài khoản mới sẽ xuất hiện trong danh sách này.' }}</p>
+      {% if q %}<a class="button button-secondary" href="?group={{ group }}">Xóa tìm kiếm</a>{% endif %}
+    </div>
+  {% endif %}
+  {% if page > 1 or has_next %}
+    <nav aria-label="Phân trang">
+      {% if page > 1 %}<a href="?group={{ group }}&amp;q={{ q | urlencode }}&amp;page={{ page-1 }}">Trang trước</a>{% endif %}
+      <span>Trang {{ page }}</span>
+      {% if has_next %}<a href="?group={{ group }}&amp;q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau</a>{% endif %}
+    </nav>
+  {% endif %}
+{% endif %}
 {% endblock %}

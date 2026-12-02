@@ -17,9 +17,20 @@ sequenceDiagram
     Service->>Data: Khóa tài khoản, kiểm tra phiên và số điện thoại trùng
     Service->>Data: Lưu các trường được sửa trong transaction
     Service-->>Route: Kết quả xử lý nghiệp vụ
-    alt Lưu thành công
-        Route-->>Browser: 303 về chế độ Xem với saved=1
-    else Dữ liệu không hợp lệ
-        Route-->>Browser: 400, chế độ Sửa với dữ liệu vừa nhập và lỗi theo trường
+    alt Yêu cầu từ checkout (checkout=1, Accept application/json)
+        Note over Route,Service: Kiểm tra đủ tên, ngày sinh, điện thoại và địa chỉ trước khi lưu
+        alt Lưu thành công
+            Route-->>Browser: 200 JSON các trường nhận hàng đã lưu
+            Browser->>Browser: Đóng biểu mẫu hồ sơ và điền thông tin nhận hàng
+        else Dữ liệu không hợp lệ
+            Route-->>Browser: 400 JSON lỗi theo trường
+            Browser->>Browser: Giữ biểu mẫu hồ sơ để khách chỉnh sửa
+        end
+    else Yêu cầu từ màn hình hồ sơ
+        alt Lưu thành công
+            Route-->>Browser: 303 về chế độ Xem với saved=1
+        else Dữ liệu không hợp lệ
+            Route-->>Browser: 400, chế độ Sửa với dữ liệu vừa nhập và lỗi theo trường
+        end
     end
 ```

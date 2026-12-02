@@ -8,7 +8,7 @@ sequenceDiagram
     participant Route as Router và middleware
     participant Service as AdminAccountService
     participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, confirm và group, q, page của danh sách nếu có
+    Browser->>Route: Gửi Origin, confirm và group (mặc định all), q, page của danh sách nếu có
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end

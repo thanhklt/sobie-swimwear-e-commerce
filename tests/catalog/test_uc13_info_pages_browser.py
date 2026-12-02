@@ -108,7 +108,7 @@ def test_uc13_ac9_back_after_logout_does_not_restore_checkout(live_server, pr25,
         UPDATE identity.account
         SET account_name = $2, account_house_number = $3,
             account_phone_number = $4, account_ward = 'Phường Bến Thành',
-            account_city = 'Thành phố Hồ Chí Minh'
+            account_city = 'Thành phố Hồ Chí Minh', account_date_of_birth = DATE '1990-01-01'
         WHERE account_key = $1
     """, account.key, name, address, phone)
     pr25.sql("""
@@ -129,8 +129,11 @@ def test_uc13_ac9_back_after_logout_does_not_restore_checkout(live_server, pr25,
         _open_storefront(page, checkout_url)
         expect(page.locator('[hx-history="false"]').first).to_be_attached()
         assert page.evaluate("window.htmx.config.historyRestoreAsHxRequest") is False
-        expect(page.locator(".co-addr__name")).to_contain_text(name)
-        expect(page.locator(".co-addr__line")).to_contain_text(address)
+        shipping_name = page.get_by_role("textbox", name="Tên người nhận", exact=True)
+        expect(shipping_name).to_have_value("")
+        page.get_by_role("button", name="Sử dụng thông tin hồ sơ", exact=True).click()
+        expect(shipping_name).to_have_value(name)
+        expect(page.get_by_role("textbox", name="Số nhà, tên đường", exact=True)).to_have_value(address)
         expect(page.locator(".co-line__name")).to_have_text(product.name)
 
         _click_footer_link(page, faq_url, "Câu hỏi thường gặp", "Câu hỏi thường gặp")

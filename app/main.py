@@ -20,6 +20,8 @@ from app.modules.catalog.staff_router import router as catalog_staff_router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.service import build_identity_services
 from app.modules.notification import facade as notification_facade
+from app.modules.ordering.cancellation_router import router as ordering_cancellation_router
+from app.modules.ordering.invoice_router import router as ordering_invoice_router
 from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
 from app.modules.shipping.router import router as shipping_router
@@ -80,6 +82,8 @@ app.include_router(identity_router)
 app.include_router(catalog_router)
 app.include_router(catalog_staff_router)
 app.include_router(ordering_router)
+app.include_router(ordering_cancellation_router)
+app.include_router(ordering_invoice_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
 app.include_router(shipping_router)

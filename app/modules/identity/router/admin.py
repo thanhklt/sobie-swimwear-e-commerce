@@ -1,7 +1,7 @@
 """Endpoint portal để xem, tạo, sửa và khóa tài khoản."""
 
 import logging
-from typing import Annotated, Literal
+from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -12,7 +12,7 @@ from app.error.exceptions import SessionAccessError
 from app.security.session import PORTAL_SESSION_COOKIE
 from app.shared.web.rendering import templates
 
-from ..schemas import AccountFormError, AccountListQuery, AuthenticatedSession, PROFILE_FIELDS, Role
+from ..schemas import AccountFormError, AccountGroup, AccountListQuery, AuthenticatedSession, PROFILE_FIELDS, Role
 from ..service import AccountService, AdminAccountService
 from ._web import (
     _COOKIE_FLAGS,
@@ -30,6 +30,11 @@ from .account import _account_form, _get_account, _profile_submission
 
 router = APIRouter()
 logger = logging.getLogger(__package__)
+_ACCOUNT_GROUP_ROLES: dict[AccountGroup, tuple[Role, ...]] = {
+    "all": tuple(Role),
+    "employees": (Role.EMPLOYEE, Role.ADMIN),
+    "customers": (Role.CUSTOMER,),
+}
 
 
 @router.get("/portal", response_class=HTMLResponse)
@@ -44,11 +49,11 @@ async def portal_home(request: Request, actor: Internal) -> Response:
 
 async def _account_list(
     request: Request, admin_service: AdminAccountService, *, customers_only: bool, q: str, page: int, error: AccountFormError | None = None,
-    group: Literal["employees", "customers"] = "employees",
+    group: AccountGroup = "all",
 ) -> Response:
     q = q.replace('\x00', '').strip()[:255]
     accounts, has_next = await admin_service.search_accounts(
-        roles=(Role.CUSTOMER,) if customers_only or group == "customers" else (Role.EMPLOYEE, Role.ADMIN),
+        roles=_ACCOUNT_GROUP_ROLES["customers" if customers_only else group],
         search=q, page=page,
     )
     return _protected_page(request, "identity/admin/accounts.html", {
@@ -144,7 +149,12 @@ async def _lock_action(
     from_accounts = is_admin and form.get("source") == "accounts"
     query: dict[str, str | int] = {}
     if from_accounts:
-        group = "customers" if form.get("group") == "customers" else "employees"
+        submitted_group = str(form.get("group", "all"))
+        group: AccountGroup = "all"
+        if submitted_group == "customers":
+            group = "customers"
+        elif submitted_group == "employees":
+            group = "employees"
         q = str(form.get("q", "")).replace('\x00', '').strip()[:255]
         try:
             page = max(1, min(int(str(form.get("page", "1"))), 1000000))

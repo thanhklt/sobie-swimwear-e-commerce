@@ -1,0 +1,16 @@
+{% extends "ordering/employee_layout.html" %}
+{% set active_nav = "invoices" %}
+
+{% block title %}Hóa đơn {{ invoice.invoice_id }} · Sobie{% endblock %}
+
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/invoice.css').path }}">
+{% endblock %}
+
+{% block employee_content %}
+<main class="invoice-page" hx-history="false">
+  <a class="invoice-back" href="{{ request.url_for('staff_invoices').path }}">← Danh sách hóa đơn</a>
+  {% include "ordering/_invoice_body.html" %}
+</main>
+{% endblock %}

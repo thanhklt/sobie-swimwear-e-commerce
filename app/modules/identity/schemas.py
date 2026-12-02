@@ -8,8 +8,11 @@ from uuid import UUID
 from pydantic import BaseModel
 
 
+AccountGroup = Literal["all", "employees", "customers"]
+
+
 class AccountListQuery(BaseModel):
-    group: Literal["employees", "customers"] = "employees"
+    group: AccountGroup = "all"
     q: str = ""
     page: int = 1
 

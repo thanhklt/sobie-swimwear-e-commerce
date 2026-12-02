@@ -31,7 +31,8 @@
   {% if page > 1 %}<a href="?q={{ q | urlencode }}&amp;page={{ page-1 }}">Trang trước</a>{% endif %}
   {% if has_next %}<a href="?q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau</a>{% endif %}
 {% else %}
-  {% set group_label = 'Khách hàng' if group == 'customers' else 'Nhân viên & Admin' %}
+  {% set groups = {'all': 'Tất cả', 'employees': 'Nhân viên & Admin', 'customers': 'Khách hàng'} %}
+  {% set group_label = groups[group] %}
   <div class="page-heading">
     <div>
       <h1 id="identity-title">Quản lý tài khoản</h1>
@@ -44,13 +45,13 @@
   {% if request.query_params.get('lock') == 'locked' %}<p class="success" role="status">Đã khóa tài khoản.</p>{% endif %}
   {% if request.query_params.get('lock') == 'unlocked' %}<p class="success" role="status">Đã mở khóa tài khoản.</p>{% endif %}
   <nav class="account-groups" aria-label="Nhóm tài khoản">
-    {% for key, label in [('employees', 'Nhân viên & Admin'), ('customers', 'Khách hàng')] %}
+    {% for key, label in groups.items() %}
       <a href="?group={{ key }}" {% if group == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
   <form method="get" class="filters" role="search" aria-label="Tìm tài khoản {{ group_label | lower }}">
     <input type="hidden" name="group" value="{{ group }}">
-    <label for="q">Tìm {{ group_label | lower }}
+    <label for="q">Tìm {{ 'tài khoản' if group == 'all' else group_label | lower }}
       <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Họ tên, email hoặc số điện thoại">
     </label>
     <button type="submit">{{ icon('search') }} Tìm kiếm</button>
@@ -92,7 +93,7 @@
     </div>
   {% else %}
     <div class="empty-state">
-      <h2>{{ 'Không tìm thấy tài khoản' if q else 'Chưa có tài khoản ' ~ (group_label | lower) }}</h2>
+      <h2>{{ 'Không tìm thấy tài khoản' if q else ('Chưa có tài khoản' if group == 'all' else 'Chưa có tài khoản ' ~ (group_label | lower)) }}</h2>
       <p>{{ 'Thử tìm bằng họ tên, email hoặc số điện thoại khác.' if q else 'Tài khoản mới sẽ xuất hiện trong danh sách này.' }}</p>
       {% if q %}<a class="button button-secondary" href="?group={{ group }}">Xóa tìm kiếm</a>{% endif %}
     </div>

@@ -35,6 +35,7 @@ sequenceDiagram
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
   participant Promotion as promotion.service
+  participant Invoices as ordering.invoice_service
   participant DB
 
   Browser->>Router: GET /orders/{code}
@@ -48,7 +49,11 @@ sequenceDiagram
   end
   Note over Service: VietQR khi payment=QR và chưa PAID
   Service-->>Router: timeline + lines + QR
-  Router-->>Browser: HTML order_detail.html
+  opt Đơn đã giao thành công
+    Router->>Invoices: Tìm hóa đơn theo mã đơn và tài khoản trong phiên
+    Invoices-->>Router: Mã hóa đơn nếu đã xuất
+  end
+  Router-->>Browser: Chi tiết đơn, nút hủy khi PENDING, liên kết hóa đơn nếu có
 ```
 
 ## GET `/api/v1/ordering/checkout` + POST COD/QR
@@ -72,11 +77,21 @@ sequenceDiagram
   Service->>Identity: account_checkout_profile
   Service->>Promotion: quote_order_discount(tạm tính dòng còn bán, voucher)
   Service-->>Router: quote (tạm tính, mức giảm, nguồn, dòng giỏ và hồ sơ)
-  Router-->>Browser: checkout.html (form gửi quoted_subtotal, quoted_discount, quoted_source)
+  Router-->>Browser: checkout.html với thông tin nhận hàng có thể nhập tay hoặc sao chép từ hồ sơ
+  opt Khách áp dụng voucher
+    Browser->>Router: POST /discount-preview (voucher)
+    Router->>Service: preview_cart_discount
+    Router-->>Browser: Tổng tiền, mức giảm và nguồn ưu đãi
+    Browser->>Browser: Cập nhật báo giá và giữ các trường nhận hàng đang nhập
+  end
 
-  Browser->>Router: POST /checkout/cod hoặc /checkout/qr (voucher + quote đang hiển thị)
-  Router->>Service: build_checkout_quote (đọc thông tin hồ sơ)
-  Router->>Service: place_cod_order hoặc place_qr_order (previous_quote)
+  Browser->>Router: POST /checkout/cod hoặc /checkout/qr (thông tin nhận hàng + voucher + báo giá)
+  Router->>Service: place_cod_order hoặc place_qr_order (shipping, previous_quote)
+  Service->>Service: Kiểm tra dữ liệu nhận hàng theo biểu mẫu
+  break Thông tin nhận hàng chưa hợp lệ
+    Service-->>Router: MissingShippingInfoError
+    Router-->>Browser: 400 checkout giữ thông tin và phương thức thanh toán đã nhập
+  end
   Service->>DB: BEGIN
   Service->>Shopping: list_cart_variant_quantities(for_update=True)
   Shopping->>DB: Khóa giỏ rồi đọc số lượng từng dòng
@@ -91,7 +106,7 @@ sequenceDiagram
   alt Voucher lỗi hoặc quote thiếu, sai định dạng hay thay đổi
     Service->>DB: ROLLBACK
     Service-->>Router: DiscountChangedError
-    Router-->>Browser: 303 checkout?error=...&voucher=...
+    Router-->>Browser: 409 checkout với báo giá mới và thông tin nhận hàng đã nhập
   else thành công
     opt Có khuyến mãi hóa đơn hoặc voucher được chọn
       Service->>Promotion: consume_promotion (khuyến mãi được chọn)
@@ -100,16 +115,16 @@ sequenceDiagram
       break Tăng lượt thất bại
         Service->>DB: ROLLBACK
         Service-->>Router: DiscountChangedError
-        Router-->>Browser: 303 checkout?error=...&voucher=...
+        Router-->>Browser: 409 checkout với báo giá mới và thông tin nhận hàng đã nhập
       end
     end
     Service->>Inventory: deduct_stock (từng dòng)
     Service->>Repo: create_customer_order, add_order_detail, add_status_history
-    Note over Repo: Dòng đơn lưu đơn giá gốc và khóa khuyến mãi sản phẩm
+    Note over Repo: Đơn lưu thông tin nhận hàng cuối cùng trong form; mỗi dòng giữ đơn giá gốc và khóa khuyến mãi sản phẩm
     Service->>Shopping: remove_ordered_variants
     Service->>DB: COMMIT
     Service-->>Router: order
     Router-->>Browser: 303 order detail (hiển thị VietQR cho đơn QR chưa thanh toán)
   end
-  Note over Router,DB: Lỗi trong transaction rollback và chuyển về checkout nếu thuộc _PLACE_ERRORS
+  Note over Router,DB: Lỗi trong transaction rollback; checkout hiển thị lại dữ liệu đã nhập
 ```

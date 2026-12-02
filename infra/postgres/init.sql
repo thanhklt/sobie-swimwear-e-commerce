@@ -243,7 +243,8 @@ CREATE TABLE shopping.cart_item (
   CONSTRAINT cart_item_cart_variant_uq UNIQUE (cart_item_cart_key, cart_item_variant_key)
 );
 
-CREATE TABLE shopping.cart_merge (
+-- Khối này cũng dùng để bổ sung bảng gộp giỏ cho database hiện hữu (infra/README.md).
+CREATE TABLE IF NOT EXISTS shopping.cart_merge (
   cart_key     uuid NOT NULL REFERENCES shopping.cart (cart_key) ON DELETE CASCADE,
   merge_key    uuid NOT NULL,
   payload_hash char(64) NOT NULL,

@@ -11,18 +11,19 @@ def seed_admin(world, n=1):
 
 def test_uc07_ac1_account_list_paginates_25_accounts(world):
     _, email = seed_admin(world)
-    for n in range(25):
+    for n in range(24):
         world.seed_member(f"customer{n:02}@example.com", phone=f"09023456{n:02}")
     admin = signed_in(world, email, portal=True)
-    first = admin.get("/api/v1/identity/portal/accounts?group=customers")
-    second = admin.get("/api/v1/identity/portal/accounts?group=customers&page=2")
+    first = admin.get("/api/v1/identity/portal/accounts")
+    second = admin.get("/api/v1/identity/portal/accounts?page=2")
     assert first.status_code == second.status_code == 200
     assert first.headers["cache-control"] == second.headers["cache-control"] == "no-store"
     assert first.text.count("data-account-row") == 20 and second.text.count("data-account-row") == 5
     assert "Trang sau" in first.text and "Trang trước" in second.text
     assert "customer00@example.com" in first.text and "customer00@example.com" not in second.text
-    assert "customer24@example.com" in second.text and "customer24@example.com" not in first.text
-    assert "group=customers&amp;q=&amp;page=2" in first.text
+    assert "customer23@example.com" in second.text and "customer23@example.com" not in first.text
+    assert email in first.text
+    assert "group=all&amp;q=&amp;page=2" in first.text
 
 
 @pytest.mark.parametrize("search", ["Sobie Test", "contact", "0981234567"])
@@ -37,7 +38,10 @@ def test_uc07_ac2_ac3_list_search(world, search):
     assert index.headers["cache-control"] == "no-store"
     assert all(text in index.text for text in ("contact@example.com", "0981234567", "Khách hàng", "Hoạt động"))
     assert "staff@example.com" not in index.text and email not in index.text and other_admin_email not in index.text
-    employees = admin.get(path)
+    all_accounts = admin.get(path)
+    assert all(email in all_accounts.text for email in ("contact@example.com", "staff@example.com", other_admin_email))
+    assert "contact@example.com" in admin.get(path, params={"q": search}).text
+    employees = admin.get(path, params={"group": "employees"})
     assert "staff@example.com" in employees.text and "contact@example.com" not in employees.text
     assert email in employees.text and other_admin_email in employees.text
     assert '<th scope="col">Vai trò</th>' in employees.text

@@ -8,6 +8,9 @@
     {% if role_label == 'Nhân viên' %}
       <a href="{{ request.url_for('employee_orders').path }}">Đơn hàng</a>
       <a href="{{ request.url_for('staff_invoices').path }}">Hóa đơn</a>
+      <a href="{{ request.url_for('inventory_suppliers').path }}">Nhà cung cấp</a>
+      <a href="{{ request.url_for('inventory_receipts').path }}">Phiếu nhập</a>
+      <a href="{{ request.url_for('inventory_stock').path }}">Tồn kho</a>
       <a href="/admin/promotions">Quản lý khuyến mãi</a>
       <a href="/admin/shipping">Bàn giao vận chuyển</a>
     {% endif %}

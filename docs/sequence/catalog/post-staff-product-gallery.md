@@ -31,7 +31,9 @@ sequenceDiagram
     Service->>Service: Mở transaction
     Service->>Repo: Khóa sản phẩm và kiểm tra biến thể
     Repo->>DB: SELECT FOR UPDATE và SELECT biến thể
-    Repo-->>Service: Sản phẩm hoặc lỗi 404, có biến thể thì 503
+    Repo-->>Service: Sản phẩm hoặc lỗi 404
+    participant Inventory as Inventory service
+    Service->>Inventory: Kiểm tra phiếu CONFIRMED sau khi khóa sản phẩm, trả 409 nếu có
     Service->>Repo: list_gallery
     Repo->>DB: SELECT các ảnh của sản phẩm
     Repo-->>Service: Ảnh và khóa hiện có

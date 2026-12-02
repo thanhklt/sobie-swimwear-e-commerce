@@ -19,7 +19,7 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 1. Người dùng mở trang chủ website.
 2. Hệ thống hiển thị thanh điều hướng (header) gồm logo thương hiệu, menu danh mục sản phẩm (UC-10), ô tìm kiếm (UC-11), liên kết hotline, link Zalo (lấy từ cấu hình cửa hàng), biểu tượng giỏ hàng (UC-18), danh sách yêu thích (UC-38) và khu vực tài khoản người dùng (Khách hàng hiển thị tên tài khoản / Khách vãng lai hiển thị nút Đăng nhập, Đăng ký).
 3. Hệ thống tải và hiển thị các khối sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) và có ít nhất một biến thể Đang bán (`variant_status = ACTIVE`) với giá bán hợp lệ (`variant_sell_price > 0`). Các sản phẩm cha ACTIVE nhưng không còn biến thể ACTIVE nào có giá > 0 sẽ bị tạm ẩn khỏi các khối hiển thị (lọc bỏ trước khi áp dụng giới hạn số lượng sản phẩm của từng khối để bù suất bằng sản phẩm hợp lệ tiếp theo, không đổi trạng thái sản phẩm trong cơ sở dữ liệu) (đã chốt 23/11/2026):
-   - **Khối Bán chạy:** Tối đa 5 sản phẩm hợp lệ có tổng số lượng bán lớn nhất trong 168 giờ gần nhất từ danh sách top 15 của module `reporting` (đã chốt 21/11/2026, cập nhật 23/11/2026).
+   - **Khối Bán chạy:** Lấy tối đa 4 sản phẩm hợp lệ đầu tiên từ top 15 của module `reporting`. Xếp theo tổng số lượng bán, chỉ tính đơn chuyển sang "Giao thành công" trong 7 ngày (168 giờ UTC) gần nhất. Nếu bằng số lượng, ưu tiên sản phẩm có đơn giao thành công gần nhất, rồi theo `product_id` tăng dần (đã chốt 29/11/2026).
    - **Khối Hàng mới:** Tối đa 8 sản phẩm hợp lệ mới nhất, sắp xếp theo thời điểm tạo `product_created_at` giảm dần (đã chốt 22/11/2026, cập nhật 23/11/2026).
    - **Khối Sản phẩm theo bộ sưu tập:** Các bộ sưu tập đang có sản phẩm hợp lệ; mỗi bộ sưu tập hiển thị tên bộ sưu tập và tối đa 4 sản phẩm hợp lệ mới nhất thuộc bộ sưu tập đó (đã chốt 22/11/2026, cập nhật 23/11/2026).
 4. Mỗi sản phẩm trong các khối hiển thị dưới dạng thẻ sản phẩm gồm:
@@ -32,17 +32,21 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 6. Người dùng có thể thực hiện một trong các thao tác:
    - Bấm vào một thẻ sản phẩm để xem chi tiết sản phẩm (UC-12).
    - Bấm vào một danh mục trên menu để xem sản phẩm theo danh mục (UC-10).
-   - Bấm vào ô tìm kiếm hoặc nhập từ khóa để tìm kiếm sản phẩm (UC-11).
+   - Gửi yêu cầu từ ô tìm kiếm, có thể để trống từ khóa (UC-11).
+   - Bấm ô "Đồ bơi nữ", "Đồ bơi nam" hoặc "Đồ bơi trẻ em" để tìm sản phẩm theo giới tính tương ứng và loại danh mục "Phụ kiện" (UC-11).
+   - Bấm "Xem tất cả sản phẩm" ở khối "Bán chạy trong tuần" hoặc "Khám phá thêm" để xem toàn bộ sản phẩm hợp lệ, mặc định sắp xếp "Mới nhất" (UC-11).
    - Bấm vào hotline để gọi điện hoặc link Zalo để mở liên kết ngoài.
 
 ## Alternative Flows
 - **3a. Một khối không có sản phẩm nào:** Hệ thống ẩn khối đó (áp dụng cho khối Bán chạy khi không có sản phẩm bán được hợp lệ, khối Hàng mới khi không có sản phẩm hợp lệ nào, hoặc bộ sưu tập không có sản phẩm hợp lệ nào) (đã chốt 22/11/2026, cập nhật 23/11/2026).
-- **3b. Khối bán chạy còn dưới 5 sản phẩm sau khi lọc:** Nếu sau khi loại bỏ các sản phẩm Ngừng bán (`product_status = INACTIVE`) và các sản phẩm không còn biến thể ACTIVE có giá > 0 từ top 15 của `reporting`, danh sách còn từ 1 đến 4 sản phẩm, hệ thống hiển thị số lượng sản phẩm thực tế còn lại. Không lấy thêm sản phẩm ngoài top 15. Nếu còn 0 sản phẩm thì ẩn khối (đã chốt 22/11/2026, cập nhật 23/11/2026).
+- **3b. Khối bán chạy còn từ 1 đến 3 sản phẩm:** Sau khi lọc top 15 của `reporting` theo bước 3, hệ thống hiển thị đúng số sản phẩm hợp lệ còn lại. Danh sách chỉ lấy từ top 15. Nếu còn 0 sản phẩm thì ẩn khối (đã chốt 29/11/2026).
 - **3c. Sản phẩm cha ACTIVE không có biến thể ACTIVE có giá > 0:** Sản phẩm bị tạm ẩn khỏi các khối hiển thị (Hàng mới, Bộ sưu tập, Bán chạy); trạng thái trong DB không thay đổi; hệ thống tự động bù suất bằng sản phẩm hợp lệ tiếp theo để đảm bảo đủ số lượng tối đa của khối (nếu còn sản phẩm hợp lệ) (đã chốt 23/11/2026).
 - **4a. Sản phẩm hiển thị nhãn Hết hàng:** Thẻ sản phẩm vẫn hiển thị ảnh, tên, giá bán và nhãn "Hết hàng"; người dùng vẫn có thể bấm vào thẻ để xem chi tiết sản phẩm (UC-12) nhưng không thể đặt hàng (đã chốt 22/11/2026).
 - **6a. Người dùng bấm vào danh mục:** Hệ thống chuyển hướng sang trang duyệt danh mục tương ứng (UC-10).
 - **6b. Người dùng tìm kiếm:** Hệ thống chuyển hướng sang trang kết quả tìm kiếm (UC-11).
 - **6c. Người dùng bấm vào thẻ sản phẩm:** Hệ thống chuyển hướng sang trang chi tiết sản phẩm tương ứng (UC-12).
+- **6d. Người dùng bấm ô Đồ bơi:** Hệ thống mở trang tìm kiếm với `exclude_accessories=true` và `gender_key` của giới tính Nữ, Nam hoặc Trẻ em tương ứng. Khóa được tra theo tên khi render trang chủ. Nếu thiếu giới tính tương ứng, liên kết chỉ gửi `exclude_accessories=true`.
+- **6e. Người dùng bấm "Xem tất cả sản phẩm":** Cả hai liên kết mở `/api/v1/catalog/search` không kèm tham số.
 
 ## Exceptions
 - **E1. Lỗi khi tải dữ liệu sản phẩm:** Hệ thống vẫn hiển thị khung trang chủ (header, footer, menu) và hiển thị thông báo lỗi "Không tải được sản phẩm, vui lòng thử lại" ở vùng nội dung chính.
@@ -91,47 +95,47 @@ When: người dùng mở trang chủ
 Then: trang vẫn hiển thị khung header, footer và thông báo "Không tải được sản phẩm, vui lòng thử lại", không trả về trang trắng
 
 ### AC-8: Khối bán chạy xếp theo tổng số lượng bán trong 168 giờ
-Given: trong 168 giờ gần nhất tính từ thời điểm tác vụ tính, có đơn 1 mua 5 cái sản phẩm SP-0001 (A), đơn 2 và đơn 3 mỗi đơn mua 1 cái sản phẩm SP-0002 (B); các đơn đều ở trạng thái hợp lệ và cả A, B đều Đang bán hợp lệ
+Given: trong 168 giờ gần nhất tính từ thời điểm tác vụ tính, có 3 đơn chuyển sang "Giao thành công": đơn 1 mua 5 cái sản phẩm SP-0001 (A), đơn 2 và đơn 3 mỗi đơn mua 1 cái sản phẩm SP-0002 (B); cả A và B đều Đang bán hợp lệ
 When: tác vụ tính bán chạy đã chạy ghi cache và người dùng mở trang chủ
 Then: khối bán chạy hiển thị A trước B (tổng A = 5, tổng B = 2)
 
-### AC-9: Chỉ tính đơn trong 168 giờ gần nhất (UTC)
-Given: sản phẩm SP-0003 (C) chỉ có đơn đặt cách thời điểm tác vụ tính 170 giờ (ngoài khung 168 giờ UTC)
+### AC-9: Chỉ tính đơn chuyển sang Giao thành công trong 168 giờ gần nhất (UTC)
+Given: sản phẩm C chỉ có một đơn chuyển sang "Giao thành công" cách thời điểm tác vụ tính 170 giờ; sản phẩm D có một đơn đặt cách thời điểm đó 180 giờ nhưng chuyển sang "Giao thành công" cách 2 giờ; cả C và D đều Đang bán hợp lệ
 When: tác vụ tính bán chạy đã chạy ghi cache và người dùng mở trang chủ
-Then: C không nằm trong khối bán chạy
+Then: C không nằm trong khối bán chạy và D được tính vào khối
 
-### AC-10: Tối đa 5 sản phẩm cho khối bán chạy
-Given: trong 168 giờ gần nhất tính từ thời điểm tác vụ tính, có 7 sản phẩm Đang bán hợp lệ đều có đơn hàng ở trạng thái hợp lệ
+### AC-10: Tối đa 4 sản phẩm cho khối bán chạy
+Given: có 7 sản phẩm Đang bán hợp lệ đều có đơn chuyển sang "Giao thành công" trong 168 giờ gần nhất tính từ thời điểm tác vụ tính
 When: tác vụ tính bán chạy đã chạy ghi cache và người dùng mở trang chủ
-Then: khối bán chạy hiển thị đúng 5 sản phẩm có tổng số lượng bán lớn nhất
+Then: khối bán chạy hiển thị đúng 4 sản phẩm có tổng số lượng bán lớn nhất
 
 ### AC-11: Sản phẩm ngừng bán biến mất ngay khỏi khối bán chạy mà không chờ tác vụ 10 phút
-Given: sản phẩm SP-0001 (A) đang nằm trong top 5 bán chạy hiển thị trên trang chủ
+Given: sản phẩm SP-0001 (A) đang nằm trong 4 sản phẩm bán chạy hiển thị trên trang chủ
 When: Nhân viên chuyển sản phẩm A sang trạng thái Ngừng bán (UC-14), rồi người dùng tải lại trang chủ ngay sau đó
 Then: sản phẩm A không còn xuất hiện trong khối bán chạy
 And: hệ thống hiển thị sản phẩm hợp lệ tiếp theo trong top 15 đã cache mà không cần chờ lần chạy tiếp theo của tác vụ định kỳ 10 phút
 
 ### AC-12: Trạng thái đơn được tính vào khối bán chạy
 Given: trong 168 giờ gần nhất tính từ thời điểm tác vụ tính:
-  - Sản phẩm SP-0004 (D) có đơn ở trạng thái "Chưa xử lý"
-  - Sản phẩm SP-0005 (E) có đơn ở trạng thái "Đã hủy"
-  - Sản phẩm SP-0006 (F) có đơn ở trạng thái "Giao không thành công"
+  - Sản phẩm SP-0004 (D) có đơn chuyển sang "Giao thành công"
+  - Sản phẩm SP-0005 (E) chỉ có đơn ở trạng thái "Chưa xử lý", "Đã xác nhận", "Chờ lấy hàng" hoặc "Đang giao"
+  - Sản phẩm SP-0006 (F) chỉ có đơn ở trạng thái "Đã hủy" hoặc "Giao không thành công"
 When: tác vụ tính bán chạy đã chạy ghi cache và người dùng mở trang chủ
 Then: số lượng mua của sản phẩm D được tính vào khối bán chạy
 And: số lượng mua của sản phẩm E và sản phẩm F không được tính vào khối bán chạy
 
 ### AC-13: Tiêu chí phụ khi hòa số lượng bán trong khối bán chạy (Tie-breaker)
-**Kịch bản 1: Hòa số lượng bán, khác thời điểm đơn hàng gần nhất**
-Given: trong 168 giờ gần nhất, sản phẩm SP-0001 (A) và sản phẩm SP-0002 (B) đều có tổng số lượng bán là 4; đơn hàng gần nhất của A đặt lúc 10:00 UTC, đơn hàng gần nhất của B đặt lúc 09:00 UTC cùng ngày
+**Kịch bản 1: Hòa số lượng bán, khác thời điểm giao thành công gần nhất**
+Given: trong 168 giờ gần nhất, sản phẩm SP-0001 (A) và sản phẩm SP-0002 (B) đều có tổng số lượng bán là 4; đơn giao thành công gần nhất của A chuyển trạng thái lúc 10:00 UTC, của B lúc 09:00 UTC cùng ngày
 When: tác vụ tính bán chạy đã chạy ghi cache và người dùng mở trang chủ
 Then: sản phẩm A được xếp trước sản phẩm B trong khối bán chạy
 
-**Kịch bản 2: Hòa số lượng bán và cùng thời điểm đơn hàng gần nhất**
-Given: trong 168 giờ gần nhất, sản phẩm SP-0001 và sản phẩm SP-0002 đều có tổng số lượng bán là 3; đơn hàng gần nhất của cả hai sản phẩm được đặt cùng thời điểm 10:00 UTC (nằm trong cùng một đơn hàng)
+**Kịch bản 2: Hòa số lượng bán và cùng thời điểm giao thành công gần nhất**
+Given: trong 168 giờ gần nhất, sản phẩm SP-0001 và sản phẩm SP-0002 đều có tổng số lượng bán là 3; đơn giao thành công gần nhất của cả hai sản phẩm chuyển trạng thái cùng lúc 10:00 UTC (nằm trong cùng một đơn hàng)
 When: tác vụ tính bán chạy đã chạy ghi cache và người dùng mở trang chủ
 Then: sản phẩm SP-0001 được xếp trước sản phẩm SP-0002 do có mã `product_id` nhỏ hơn
 
-### AC-14: Khối bán chạy hiển thị số lượng thực tế khi còn dưới 5 sản phẩm
+### AC-14: Khối bán chạy hiển thị số lượng thực tế khi còn từ 1 đến 3 sản phẩm
 Given: trong 168 giờ gần nhất, sau khi tác vụ chạy và hệ thống lọc bỏ sản phẩm không hợp lệ từ top 15, chỉ còn 3 sản phẩm hợp lệ
 When: người dùng mở trang chủ
 Then: khối bán chạy hiển thị đúng 3 sản phẩm đó, không báo lỗi và không hiển thị ô trống
@@ -203,7 +207,7 @@ And: khối bộ sưu tập "Hè 2026" hiển thị tiêu đề bộ sưu tập 
 Given: tác vụ reporting đã ghi nhận danh sách top 15 bán chạy vào Redis theo thứ tự xếp hạng từ rank 1 đến rank 15 (sản phẩm R1 đến R15); sau đó sản phẩm ở rank 1 (R1) bị Nhân viên chuyển sang Ngừng bán (`product_status = INACTIVE`) hoặc toàn bộ biến thể bị chuyển sang `INACTIVE`, còn 14 sản phẩm từ rank 2 đến rank 15 (R2 đến R15) đều là sản phẩm Đang bán hợp lệ
 When: người dùng mở trang chủ (kể cả khi việc tăng số phiên bản cache catalog ở Redis gặp sự cố hoặc chưa hoàn tất)
 Then: khi render trang chủ, module `catalog` kiểm tra trực tiếp trạng thái hiện hành từ cơ sở dữ liệu, loại bỏ ngay sản phẩm R1 khỏi danh sách hiển thị
-And: khối Bán chạy hiển thị đúng 5 sản phẩm hợp lệ tiếp theo tương ứng với ranks 2, 3, 4, 5, 6 (R2 đến R6)
+And: khối Bán chạy hiển thị đúng 4 sản phẩm hợp lệ tiếp theo, từ hạng 2 đến hạng 5 (R2 đến R5)
 
 **Kịch bản 2: Toàn bộ top 15 bị loại bỏ và có sản phẩm hợp lệ ở rank 16 trong Database**
 Given: tác vụ reporting đã ghi nhận top 15 sản phẩm bán chạy vào Redis (R1 đến R15); trong cơ sở dữ liệu có sản phẩm R16 xếp hạng 16 về số lượng bán và đang ở trạng thái Đang bán hợp lệ; tại thời điểm render trang chủ, toàn bộ 15 sản phẩm trong top 15 đã cache (R1 đến R15) đều bị Ngừng bán hoặc không còn biến thể hợp lệ
@@ -231,17 +235,16 @@ And: hệ thống tuyệt đối không truy vấn lấy thêm sản phẩm ngo�
 
 ## Notes
 - Áp dụng constraint cache (BR-GIAIDOAN1, Constraints chung — Cache): Dữ liệu các khối trang chủ cache ở Redis theo số phiên bản catalog, TTL dự phòng 5 phút; HTML render lại mỗi request (do header có phần định danh riêng của từng người dùng) và trả `Cache-Control: private, no-cache`, không dùng `ETag` (đã chốt 21/11/2026).
-- Khối bán chạy theo BR-002 Constraints (đã chốt 21/11/2026, cập nhật 22/11/2026 và 23/11/2026):
-  - Tác vụ nền chạy mỗi 10 phút thuộc module `reporting` tính top 15 sản phẩm theo tổng số lượng bán (cộng dồn mọi biến thể) của các đơn đặt trong 168 giờ gần nhất (UTC), ghi vào Redis (TTL 30 phút, chỉ lưu `product_id` và số lượng bán).
-  - Trạng thái đơn được tính: `Chưa xử lý`, `Đã xác nhận`, `Chờ lấy hàng`, `Đang giao`, `Giao thành công`. Loại bỏ đơn `Đã hủy` và đơn `Giao không thành công`.
-  - Tie-breaker khi hòa số lượng bán: Ưu tiên sản phẩm có đơn hàng phát sinh gần nhất; nếu thời điểm đơn gần nhất vẫn trùng nhau thì sắp xếp theo `product_id` tăng dần.
+- Khối bán chạy theo BR-002 Constraints (cập nhật 29/11/2026):
+  - Tác vụ nền chạy mỗi 10 phút thuộc module `reporting` tính top 15 sản phẩm theo tổng số lượng bán (cộng dồn mọi biến thể). Chỉ tính đơn chuyển sang "Giao thành công" trong 168 giờ tính lùi từ thời điểm tác vụ tính (UTC). Ghi vào Redis (TTL 30 phút, chỉ lưu `product_id` và số lượng bán).
+  - Khi bằng số lượng bán, ưu tiên sản phẩm có đơn giao thành công gần nhất. Nếu vẫn bằng nhau, sắp theo `product_id` tăng dần.
   - Khi render trang chủ, module `catalog` đọc top 15 từ Redis. Module `catalog` kiểm tra trạng thái sản phẩm cha (`product_status = ACTIVE`) và tập biến thể hợp lệ (`variant_status = ACTIVE`, `variant_sell_price > 0`) hiện hành trực tiếp từ cơ sở dữ liệu. Nhờ đó, việc loại bỏ sản phẩm không hợp lệ diễn ra ngay lập tức tại thời điểm render mà không phụ thuộc vào việc tăng số phiên bản cache catalog ở Redis có thành công hay không (đã chốt 23/11/2026).
-  - `catalog` gọi service công khai của module `promotion` để lấy giá khuyến mãi theo sản phẩm, gọi service công khai của module `inventory` để lấy tồn kho biến thể, và kết hợp thông tin sản phẩm trong module `catalog` (tên, ảnh, giá theo size). Hệ thống lọc bỏ các sản phẩm Ngừng bán (INACTIVE) hoặc không còn biến thể ACTIVE có giá > 0 rồi lấy tối đa 5 sản phẩm đầu tiên; nếu thiếu thì hiển thị phần còn lại (1-4 sản phẩm); nếu không còn sản phẩm nào thì ẩn khối; tuyệt đối không lấy thêm sản phẩm ngoài top 15.
+  - `catalog` gọi service công khai của module `promotion` để lấy giá khuyến mãi theo sản phẩm, gọi service công khai của module `inventory` để lấy tồn kho biến thể, và kết hợp thông tin sản phẩm trong module `catalog` (tên, ảnh, giá theo size). Hệ thống lọc bỏ các sản phẩm Ngừng bán (INACTIVE) hoặc không còn biến thể ACTIVE có giá > 0 rồi lấy tối đa 4 sản phẩm hợp lệ đầu tiên trong top 15. Nếu còn 1–3 sản phẩm thì hiển thị số còn lại. Nếu còn 0 sản phẩm thì ẩn khối.
   - Xử lý fallback: Nếu Redis trống hoặc gặp sự cố kết nối, `catalog` gọi service công khai của module `reporting` để tính toán danh sách bán chạy trực tiếp từ Database, gọi service công khai của `promotion` và `inventory` tương ứng. Tuyệt đối không đọc trực tiếp bảng cơ sở dữ liệu của module khác.
   - Dữ liệu thực sự đọc từ cache công khai khác áp dụng ngoại lệ chung TTL. Không tuyên bố TTL tự cập nhật trên DOM đang mở của người dùng.
-- Phân biệt với dashboard (UC-37): Khối bán chạy trang chủ do tác vụ nền của module `reporting` tổng hợp cho 168 giờ gần nhất tính từ thời điểm đặt hàng (mọi đơn hợp lệ chưa hủy / chưa giao thất bại); dashboard (UC-37) tính theo kỳ báo cáo (tháng hoặc khoảng ngày chọn) và chỉ tính các đơn có ngày chuyển sang "Giao thành công".
+- Trang chủ lấy tối đa 4 sản phẩm từ top 15 của 168 giờ gần nhất. Dashboard (UC-37) lấy top 10 theo kỳ báo cáo (tháng hoặc khoảng ngày chọn). Cả hai dùng thời điểm đơn chuyển sang "Giao thành công".
 - Tập biến thể và hiển thị thẻ sản phẩm (đã chốt 23/11/2026):
-  - Sản phẩm cha ở trạng thái `ACTIVE` nhưng không còn biến thể `ACTIVE` nào có giá > 0 sẽ bị tạm ẩn khỏi các khối danh sách trên trang chủ; trạng thái sản phẩm trong DB không đổi; lọc trước khi giới hạn số lượng (8 cho Hàng mới, 4 cho mỗi BST, 5 cho Bán chạy) để bù suất bằng sản phẩm hợp lệ tiếp theo.
+  - Sản phẩm cha ở trạng thái `ACTIVE` nhưng không còn biến thể `ACTIVE` nào có giá > 0 sẽ bị tạm ẩn khỏi các khối danh sách trên trang chủ; trạng thái sản phẩm trong DB không đổi; lọc trước khi giới hạn số lượng (8 cho Hàng mới, 4 cho mỗi BST, 4 cho Bán chạy) để bù suất bằng sản phẩm hợp lệ tiếp theo.
   - Sản phẩm không tự ẩn chỉ vì mọi biến thể hết tồn kho (vẫn hiển thị bình thường kèm nhãn "Hết hàng").
   - Giá bán hiển thị trên thẻ là mức giá thấp nhất tính từ các biến thể `ACTIVE` có giá hợp lệ (`variant_sell_price > 0`). Tồn kho không tham gia điều kiện tính giá. Biến thể `INACTIVE` dù có giá rẻ hơn cũng không được tính vào giá thẻ.
   - Khuyến mãi theo sản phẩm tính trên giá thấp nhất này: `min_price * (100 - promotion_discount_percent) / 100`, làm tròn theo `ROUND_HALF_UP` thành số nguyên VND.
@@ -250,11 +253,8 @@ And: hệ thống tuyệt đối không truy vấn lấy thêm sản phẩm ngo�
 - Out of Scope (BR-GIAIDOAN1): Mega menu, thanh thông báo chạy, banner tùy chỉnh, thêm nhanh vào giỏ hàng từ thẻ sản phẩm.
 
 ### Quyết định đã chốt
-- Có khối bán chạy: Top 5 sản phẩm (không theo biến thể), 7 ngày gần nhất (168 giờ UTC), tính đơn từ lúc đặt; xếp theo tổng số lượng bán; Ngừng bán thì biến mất ngay khỏi khối (đã chốt 21/11/2026).
-- Trạng thái đơn tính vào khối bán chạy: `Chưa xử lý`, `Đã xác nhận`, `Chờ lấy hàng`, `Đang giao`, `Giao thành công`. Loại đơn `Đã hủy` và `Giao không thành công` (đã chốt 22/11/2026).
-- Tie-breaker bán chạy: Ưu tiên đơn đặt gần nhất, sau đó theo `product_id` tăng dần (đã chốt 22/11/2026).
-- Khối bán chạy còn dưới 5 sản phẩm sau khi lọc thì hiển thị số còn lại; còn 0 sản phẩm thì ẩn khối; không lấy thêm ngoài top 15 (đã chốt 22/11/2026, cập nhật 23/11/2026).
-- Ranh giới module Bán chạy: Tác vụ định kỳ 10 phút thuộc `reporting` ghi top 15 vào Redis; `catalog` đọc top 15, kiểm tra trực tiếp trạng thái hiện hành từ cơ sở dữ liệu (không phụ thuộc việc tăng version cache Redis) để lọc bỏ sản phẩm Ngừng bán hoặc không có biến thể hợp lệ rồi lấy 5 sản phẩm đầu; Redis lỗi thì fallback qua Database (đã chốt 22/11/2026, cập nhật 23/11/2026).
+- Khối Bán chạy tính theo tổng số lượng bán của mỗi sản phẩm. Chỉ tính đơn chuyển sang "Giao thành công" trong 168 giờ gần nhất (UTC) theo thời điểm chuyển trạng thái. Khi bằng số lượng, ưu tiên sản phẩm có đơn giao thành công gần nhất, rồi `product_id` tăng dần (đã chốt 29/11/2026).
+- Ranh giới module Bán chạy: Tác vụ định kỳ 10 phút thuộc `reporting` ghi top 15 vào Redis. `catalog` kiểm tra trực tiếp trạng thái hiện hành rồi lấy tối đa 4 sản phẩm hợp lệ đầu tiên trong top 15. Còn 1–3 sản phẩm thì hiển thị số còn lại, còn 0 thì ẩn khối. Redis lỗi thì fallback qua Database (cập nhật 29/11/2026).
 - Khối Hàng mới: Tối đa 8 sản phẩm Đang bán hợp lệ mới nhất, sắp xếp theo `product_created_at` giảm dần; không có sản phẩm thì ẩn (đã chốt 22/11/2026, cập nhật 23/11/2026).
 - Khối Bộ sưu tập: Mỗi bộ sưu tập có sản phẩm Đang bán hợp lệ hiển thị tối đa 4 sản phẩm mới nhất; không có sản phẩm thì ẩn (đã chốt 22/11/2026, cập nhật 23/11/2026).
 - Tập biến thể tính giá thẻ và tồn kho: Giá thẻ chỉ tính min từ các biến thể `ACTIVE` có `variant_sell_price > 0`; tồn kho không tham gia điều kiện tính giá; biến thể `INACTIVE` rẻ hơn không được tính. Nhãn "Hết hàng" hiển thị khi không có biến thể `ACTIVE` có giá > 0 nào còn tồn kho khả dụng > 0; biến thể `INACTIVE` còn tồn kho không được tính (đã chốt 23/11/2026 theo UC-10-Q9/Q10).
@@ -272,3 +272,5 @@ And: hệ thống tuyệt đối không truy vấn lấy thêm sản phẩm ngo�
 - v5 (2026-11-22): chốt toàn bộ giả định UC-09-Q1 → UC-09-Q4: quy cách khối Hàng mới (8 SP), khối Bộ sưu tập (4 SP/BST), tie-breaker và trạng thái đơn tính bán chạy (loại hủy và giao không thành công), ranh giới reporting/catalog, fallback Redis, quy cách thẻ giá min và ảnh đại diện, bổ sung AC-12 → AC-18.
 - v6 (2026-11-22): rà soát theo chỉ đạo coordinator: tinh chỉnh Dependencies tách khỏi UC-37, làm rõ ranh giới gọi service công khai (reporting/promotion/inventory) trong Notes fallback, bổ sung kịch bản tie-breaker theo product_id (AC-13), chuẩn hóa điều kiện 168 giờ UTC & đọc sau khi cache ở các AC bán chạy, bổ sung AC-18 (ảnh placeholder), AC-20 → AC-22 (điều hướng).
 - v7 (2026-11-23): đồng bộ theo quyết định developer duyệt tại Codex (UC-10-Q9/Q10/Q11 & UC-14-Q10): chuẩn hóa tập biến thể tính giá thẻ (ACTIVE, giá > 0), điều kiện nhãn Hết hàng (ACTIVE có giá > 0 và tồn kho > 0), quy tắc tạm ẩn sản phẩm cha không còn biến thể hợp lệ và bù suất trước khi giới hạn, kiểm tra trạng thái hiện hành từ DB cho top 15 bán chạy không phụ thuộc version cache, bổ sung AC-23 → AC-25 (tổng cộng 25 AC).
+- v8 (2026-11-29): khối Bán chạy lấy tối đa 4 sản phẩm hợp lệ trong top 15 và chỉ tính đơn chuyển sang "Giao thành công" trong 168 giờ gần nhất. Cập nhật tiêu chí phụ và AC tương ứng.
+- v9 (2026-11-30): cập nhật điều hướng các ô Đồ bơi theo giới tính và loại Phụ kiện. Hai liên kết "Xem tất cả sản phẩm" mở trang tìm kiếm với sắp xếp mặc định Mới nhất (dev chốt).

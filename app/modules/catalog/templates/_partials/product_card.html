@@ -11,7 +11,11 @@
         <span class="home-card__badge">Hết hàng</span>
       {% endif %}
     </div>
-    <span class="home-card__heart">{{ icon("heart") }}</span>
+    <button type="button" class="home-card__heart" data-wishlist-toggle
+            data-product-id="{{ product.product_id }}"
+            aria-pressed="false" aria-label="Thêm vào yêu thích">
+      {{ icon("heart") }}
+    </button>
   </div>
   <div class="home-card__body">
     <h3>{{ product.name }}</h3>

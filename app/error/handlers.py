@@ -7,6 +7,9 @@
 """
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import NoMatchFound
@@ -26,7 +29,8 @@ HOME_ROUTES = {
 }
 
 # Phản hồi gắn với phiên đăng nhập không được cache (BR-GIAIDOAN1, Cache).
-_NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request"}
+_NO_STORE = {"Cache-Control": "no-store"}
+_VALIDATION_PAGES: dict[str, tuple[str, str]] = {}
 
 _PAGES = {
     401: (
@@ -79,5 +83,51 @@ async def session_access_error(request: Request, exc: SessionAccessError) -> Res
     )
 
 
+def register_validation_page(route_name: str, title: str, message: str) -> None:
+    _VALIDATION_PAGES[route_name] = (title, message)
+
+
+def render_not_found_page(request: Request, title: str, message: str) -> Response:
+    return templates.TemplateResponse(
+        request,
+        "error.html",
+        {
+            "title": title,
+            "message": message,
+            "link_path": request.url_for("root").path,
+            "link_label": "Về trang chủ",
+        },
+        status_code=404,
+        headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
+    )
+
+
+async def request_validation_error(request: Request, exc: RequestValidationError) -> Response:
+    route_name = getattr(request.scope.get("route"), "name", None)
+    page = _VALIDATION_PAGES.get(route_name)
+    if page is None:
+        return await request_validation_exception_handler(request, exc)
+    return render_not_found_page(request, *page)
+
+
+# UC-13 Xem trang giới thiệu, chính sách, FAQ — E1 (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def unmatched_page_not_found(request: Request, exc: HTTPException) -> Response:
+    is_htmx = request.headers.get("HX-Request") == "true"
+    accepts_html = "text/html" in request.headers.get("Accept", "").lower()
+    if "endpoint" in request.scope or not (is_htmx or accepts_html):
+        return await http_exception_handler(request, exc)
+
+    template = "_storefront/not_found_fragment.html" if is_htmx else "storefront_not_found.html"
+    return templates.TemplateResponse(
+        request,
+        template,
+        {"is_htmx": is_htmx},
+        status_code=404,
+        headers={"Cache-Control": "private, no-cache", "Vary": "HX-Request"},
+    )
+
+
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(SessionAccessError, session_access_error)
+    app.add_exception_handler(RequestValidationError, request_validation_error)
+    app.add_exception_handler(404, unmatched_page_not_found)

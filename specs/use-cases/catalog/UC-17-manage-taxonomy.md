@@ -10,18 +10,18 @@
 Nhân viên
 
 ## Trigger
-Nhân viên mở mục Danh mục, Bộ sưu tập, Giới tính, Size trong khu vực quản trị.
+Nhân viên mở mục Danh mục, Bộ sưu tập, Giới tính hoặc Size trong khu vực quản trị.
 
 ## Preconditions
 - Nhân viên đã đăng nhập vào portal quản trị với vai trò Nhân viên (UC-02).
 
 ## Main Flow
-1. Nhân viên chọn loại cần quản lý: Danh mục, Bộ sưu tập, Giới tính, Size.
+1. Nhân viên chọn loại cần quản lý: Danh mục, Bộ sưu tập, Giới tính hoặc Size.
 2. Hệ thống hiển thị danh sách hiện có của loại đó (tên mục và số lượng sản phẩm hoặc biến thể đang liên kết).
-3. Nhân viên chọn thêm mới và nhập tên mục (ví dụ Giới tính: Nữ, Nam; Size: S, M, L).
+3. Nhân viên chọn thêm mới và nhập tên mục (ví dụ "Nữ" cho Giới tính, "M" cho Size).
 4. Hệ thống chuẩn hóa tên (cắt khoảng trắng đầu/cuối - trim, gom nhiều khoảng trắng liên tiếp bên trong thành một khoảng trắng đơn) và kiểm tra dữ liệu:
    - Tên không được để trống (xem E1).
-   - Độ dài tên không vượt quá quy định: tối đa 255 ký tự với Danh mục và Bộ sưu tập; tối đa 50 ký tự với Giới tính, Size (xem E1).
+   - Độ dài tên không vượt quá quy định: tối đa 255 ký tự với Danh mục và Bộ sưu tập; tối đa 50 ký tự với Giới tính và Size (xem E1).
    - Tên không trùng lặp (so sánh không phân biệt hoa/thường - case-insensitive) với các mục đã có trong cùng loại (xem E1).
 5. Hệ thống lưu bản ghi mới vào cơ sở dữ liệu PostgreSQL trong một transaction:
    - Việc kiểm tra trùng tên trên chuỗi đã chuẩn hóa (không phân biệt hoa/thường) phải được đảm bảo nguyên tử khi ghi (kể cả khi có thao tác đồng thời tạo mục cùng tên). Nếu trùng tên hoặc lỗi kết nối, transaction rollback, hệ thống dừng xử lý, không tăng phiên bản cache, chuyển sang E1 hoặc báo lỗi hệ thống.
@@ -67,7 +67,7 @@ Nhân viên mở mục Danh mục, Bộ sưu tập, Giới tính, Size trong khu
   - Cơ sở dữ liệu đã commit thành công nhưng việc gửi lệnh tăng `catalog_version` tới Redis thất bại (mất kết nối hoặc timeout): hệ thống ghi log cảnh báo (warning log), không rollback cơ sở dữ liệu, vẫn trả về thông báo thành công cho Nhân viên. Dữ liệu cache cũ trên storefront sẽ tự động làm mới khi hết hạn TTL dự phòng 5 phút hoặc ở lần cập nhật catalog thành công tiếp theo.
 
 ## Postconditions
-- Mục Danh mục, Bộ sưu tập, Giới tính, Size được tạo mới, cập nhật tên hoặc xóa thành công khỏi cơ sở dữ liệu PostgreSQL.
+- Mục Danh mục, Bộ sưu tập, Giới tính hoặc Size được tạo mới, cập nhật tên hoặc xóa thành công khỏi cơ sở dữ liệu PostgreSQL.
 - Khi cập nhật Redis thành công: số phiên bản catalog (`catalog_version`) trong Redis được tăng lên, làm mới cache dữ liệu công khai trên storefront (dữ liệu mới hiển thị ngay trên menu, bộ lọc và trang sản phẩm storefront).
 - Khi Redis gặp sự cố: xử lý theo ngoại lệ E4 (cơ sở dữ liệu đã commit thành công, giao diện báo thành công cho Nhân viên; dữ liệu cache cũ trên storefront sẽ tự động làm mới khi hết hạn TTL dự phòng 5 phút khi Redis còn truy xuất được).
 - Khi đổi tên Size: các biến thể cũ giữ nguyên mã SKU (`variant_id`).
@@ -100,8 +100,7 @@ Given: Nhân viên đang ở mục Bộ sưu tập
 When: Nhân viên thêm bộ sưu tập "Hè 2026"
 Then: bộ sưu tập "Hè 2026" xuất hiện trong danh sách và chọn được khi tạo hoặc sửa sản phẩm (UC-14)
 
-### AC-6: Ngừng áp dụng từ 28/11/2026
-Kịch bản thêm màu đã bị loại bỏ cùng catalog.color. Giữ mã AC để bảo toàn tham chiếu lịch sử; không dùng làm tiêu chí triển khai hoặc sinh test mới.
+### AC-6: (bỏ: không còn thuộc tính màu)
 
 ### AC-7: Thêm giới tính thành công
 Given: Nhân viên đang ở mục Giới tính
@@ -120,14 +119,15 @@ Then: danh mục được cập nhật tên mới trong cơ sở dữ liệu và
 And: 3 sản phẩm đang gắn danh mục này tự động hiển thị tên danh mục mới trên storefront
 
 ### AC-10: Chặn sửa tên trùng với mục khác cùng loại
-Given: có size M và L
-When: Nhân viên sửa L thành m
-Then: hệ thống không lưu và báo "Tên đã tồn tại"
+Given: đã có size "S" và "M"
+When: Nhân viên sửa size "M" thành "s"
+Then: hệ thống không lưu vào cơ sở dữ liệu và báo lỗi "Tên đã tồn tại"
 
-### AC-11: Sửa tên size giữ nguyên SKU cũ
-Given: SP-0001 có biến thể SP-0001-M gắn size M; mọi sản phẩm dùng size này chưa có phiếu CONFIRMED
-When: Nhân viên đổi tên M thành Medium
-Then: tên hiển thị cập nhật thành Medium qua khóa ngoại, SKU SP-0001-M giữ nguyên
+### AC-11: Sửa tên size giữ nguyên mã SKU biến thể cũ
+Given: sản phẩm SP-0001 có biến thể size "M" với mã SKU "SP-0001-M". Mọi sản phẩm dùng size này đều chưa có phiếu CONFIRMED
+When: Nhân viên sửa tên size "M" thành "Medium"
+Then: tên hiển thị của size đổi thành "Medium"
+And: mã SKU của biến thể vẫn là "SP-0001-M"
 
 ### AC-12: Chặn xóa danh mục đang có sản phẩm
 Given: danh mục "Bikini" đang có 3 sản phẩm liên kết
@@ -145,8 +145,7 @@ Given: giới tính "Nữ" đang gắn với 5 sản phẩm
 When: Nhân viên xóa giới tính "Nữ"
 Then: hệ thống từ chối xóa và báo lỗi "Đang có 5 sản phẩm thuộc giới tính này, không thể xóa"
 
-### AC-15: Ngừng áp dụng từ 28/11/2026
-Kịch bản xóa màu đã bị loại bỏ cùng catalog.color. Kiểm tra xóa size đang dùng tiếp tục theo AC-16; giữ mã AC-15 cho tham chiếu lịch sử.
+### AC-15: (bỏ: không còn thuộc tính màu)
 
 ### AC-16: Chặn xóa size đang có biến thể
 Given: size "M" đang được 6 biến thể sử dụng
@@ -196,37 +195,38 @@ When: Nhân viên thêm danh mục "Kính bơi" và cơ sở dữ liệu đã co
 Then: hệ thống ghi log cảnh báo lỗi Redis và vẫn trả về thông báo thêm thành công cho Nhân viên
 And: dữ liệu "Kính bơi" đã được lưu vĩnh viễn trong cơ sở dữ liệu; storefront sẽ nhận dữ liệu mới khi hết hạn TTL 5 phút của Redis
 
-### AC-25: Khóa đổi tên taxonomy liên quan sản phẩm đã nhập
-Given: A và B dùng chung danh mục, giới tính, bộ sưu tập, size M; A có phiếu CONFIRMED dù tồn đã về 0, B chưa nhập
-When: Nhân viên yêu cầu đổi tên từng mục dùng chung, gồm M thành Medium
-Then: mọi yêu cầu bị chặn theo E5 trong transaction có khóa; tên, liên kết, SKU SP-0001-M giữ nguyên, không tăng catalog_version
-And: không sao chép taxonomy hoặc đổi liên kết B để thực hiện một phần; chỉ cần biến thể khác của A đã nhập thì size dùng bởi biến thể chưa nhập của A cũng bị khóa
+### AC-25: Khóa đổi tên mọi taxonomy dùng chung với sản phẩm đã nhập
+Given: A và B cùng dùng danh mục, giới tính, bộ sưu tập và size M. A có phiếu CONFIRMED dù tồn kho đã về 0, B chưa nhập
+When: Nhân viên lần lượt yêu cầu đổi tên từng mục dùng chung, gồm đổi size M thành Medium
+Then: mọi yêu cầu đều bị chặn theo E5 dưới transaction có khóa. Tên và liên kết của cả A/B cùng SKU SP-0001-M giữ nguyên, không tăng catalog_version
+And: không tự sao chép taxonomy hoặc đổi liên kết B để thực hiện một phần request
+And: kể cả chỉ biến thể khác của A đã nhập thì tên size dùng bởi biến thể chưa nhập của A vẫn bị khóa
 
 ### AC-26: Mục chưa dùng cho sản phẩm nhập xác nhận vẫn đổi tên được
-Given: size XL chỉ dùng bởi sản phẩm có phiếu DRAFT/CANCELLED hoặc chưa có phiếu; tên mới hợp lệ, không trùng
-When: Nhân viên đổi XL thành Extra Large
-Then: cập nhật theo flow 3a, SKU cũ giữ nguyên; cache xử lý sau commit
+Given: size M chỉ được dùng bởi các sản phẩm có phiếu DRAFT/CANCELLED hoặc chưa có phiếu. Tên mới không trùng và hợp lệ
+When: Nhân viên đổi tên size M thành Medium
+Then: tên được cập nhật theo Flow 3a, giữ nguyên SKU cũ; cache xử lý sau commit theo hợp đồng hiện có
 
-### AC-27: Form đổi tên cũ không vượt khóa nhập kho
-Given: form đổi tên size M của A mở trước xác nhận; transaction đổi tên đã khóa size và chờ khóa A do transaction xác nhận nhập giữ
-When: xác nhận nhập commit CONFIRMED và transaction đổi tên nhận được khóa A
-Then: server đọc lại CONFIRMED qua Service inventory, từ chối theo E5; tên M, liên kết và SKU giữ nguyên, không tăng catalog_version
+### AC-27: Form đổi tên cũ không vượt khóa sau xác nhận nhập
+Given: form đổi tên size M của A đã mở trước nhập kho. Transaction xác nhận phiếu nhập A đang giữ khóa sản phẩm cha. Transaction đổi tên đã khóa size M và đang chờ khóa A
+When: xác nhận nhập commit CONFIRMED và transaction đổi tên tiếp tục sau khi được cấp khóa A
+Then: server đọc lại thấy phiếu CONFIRMED qua Service inventory và chặn toàn bộ đổi tên theo E5
+And: tên size M, mọi liên kết và SKU cũ giữ nguyên; không tăng catalog_version từ request đổi tên bị từ chối
 
 ### AC-28: Đổi tên size và tạo biến thể không chờ khóa vòng
-Given: A đang INACTIVE, chưa có CONFIRMED; size M chưa có biến thể của A; đồng thời tạo M và đổi tên M thành Medium, không có SKU xung đột
-When: chạy độc lập hai thứ tự cấp khóa taxonomy
-Then: nếu UC-15 lấy KEY SHARE trên size trước, đổi tên chờ trước khóa A; UC-15 tạo SP-0001-M và commit, sau đó đổi tên, giữ SKU đã cấp
-And: nếu đổi tên lấy FOR UPDATE trên size trước, UC-15 chờ trước khóa A; sau đổi tên commit, UC-15 đọc Medium và tạo SP-0001-MEDIUM
-And: cả hai request hoàn tất không có vòng chờ taxonomy–sản phẩm; SKU đã cấp không đổi, cache chỉ tăng sau commit ghi thành công
+Given: A chưa có phiếu CONFIRMED, đang INACTIVE và có size S với SKU SP-0001-S. Nhân viên tạo biến thể size M bằng `size_key` trong khi người khác đổi tên M thành Medium. Không có SKU xung đột
+When: chạy độc lập hai thứ tự cấp khóa taxonomy giữa UC-15 và Flow 3a
+Then: nếu UC-15 lấy KEY SHARE trên size M trước, đổi tên chờ taxonomy trước khi giữ khóa A. UC-15 tạo SP-0001-M rồi commit. Đổi tên sau đó thành công và giữ nguyên SKU này
+And: nếu đổi tên giữ FOR UPDATE trên size M trước, UC-15 chờ taxonomy và chưa giữ khóa A. Sau khi đổi tên commit, UC-15 đọc tên mới, khóa A và tạo SP-0001-MEDIUM
+And: cả hai request hợp lệ hoàn tất mà không hủy transaction do vòng chờ taxonomy–sản phẩm; SKU SP-0001-S cũ luôn giữ nguyên, cache chỉ làm mới sau mỗi commit thành công
 
 ## Dependencies
 - **Internal Services:** inventory kiểm tra phiếu CONFIRMED của sản phẩm liên quan qua Service công khai dùng cùng transaction, theo hợp đồng khóa tại Notes UC-14.
 - **Upstream UC:** UC-02 Đăng nhập
-- **Downstream UC:** UC-09 Xem trang chủ, UC-10 Xem sản phẩm theo danh mục, UC-11 Tìm kiếm sản phẩm, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể size
+- **Downstream UC:** UC-09 Xem trang chủ, UC-10 Xem sản phẩm theo danh mục, UC-11 Tìm kiếm sản phẩm, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể theo size
 - **External Systems:** Redis (cache `catalog_version`)
 
 ## Notes
-- Đồng bộ ngày 28/11/2026 theo yêu cầu developer: biến thể sản phẩm × size, UNIQUE(product, size), SKU `<mã SP>-<SIZE>`; quyết định này thay thế các quy tắc cũ phụ thuộc màu. Giữ mã AC để bảo toàn tham chiếu.
 - Thứ tự khóa chung: UC-14/15 lấy đủ taxonomy `FOR KEY SHARE` (tên bảng rồi UUID tăng dần) trước khóa/ghi sản phẩm; UC-17 sửa/xóa mục lấy `FOR UPDATE` trước sản phẩm. Không luồng nào giữ khóa sản phẩm rồi chờ khóa taxonomy. Luồng chỉ sửa giá/trạng thái/Mô tả và UC-34 không tạo tham chiếu taxonomy, nên không cần lấy khóa taxonomy. Đây là thứ tự thực thi của các khóa hiện có, không thêm khóa toàn bộ Catalog.
 - UC-17-Q7 đồng bộ UC-14-Q11 (developer chốt tại Codex 23/11/2026): chỉ sửa Mô tả khi sản phẩm có phiếu CONFIRMED; đổi tên taxonomy không được đi vòng quy tắc này. Q3 giữ SKU bất biến chỉ cho phép đổi tên khi không tác động sản phẩm đã nhập; kiểm tra qua Service inventory và hợp đồng khóa với xác nhận nhập kho tại Notes UC-14. Màn hình khóa nút sửa với mục đã bị ràng buộc, server vẫn kiểm tra lại trong transaction.
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung): Danh mục và thuộc tính sản phẩm công khai được cache ở Redis theo `catalog_version`. Mọi thao tác thêm, sửa, xóa thành công đều commit DB trước rồi mới gửi lệnh tăng `catalog_version` để làm mới cache trên storefront.
@@ -235,9 +235,9 @@ And: cả hai request hoàn tất không có vòng chờ taxonomy–sản phẩm
 
 ### Quyết định đã chốt
 - UC-17-Q7 (23/11/2026): theo UC-14-Q11 đã được developer chốt tại Codex, chặn đổi tên bất kỳ loại taxonomy nếu tác động sản phẩm có phiếu CONFIRMED; việc giữ SKU không tạo ngoại lệ. Các quyền đổi tên trước đây chỉ áp dụng khi không có sản phẩm bị khóa.
-- Phân loại gồm 4 loại: danh mục, bộ sưu tập, giới tính, size; mỗi loại là một danh sách tên (theo ERD, đã chốt 15/11/2026).
-- Thuộc tính sản phẩm gồm giới tính, size (theo ERD, đã chốt 15/11/2026).
-- Mỗi sản phẩm thuộc 1 danh mục, 1 giới tính và nhiều bộ sưu tập; biến thể = size (theo ERD, đã chốt 15/11/2026).
+- Phân loại gồm 4 loại: danh mục, bộ sưu tập, giới tính, size. Mỗi loại là một danh sách tên.
+- Thuộc tính sản phẩm gồm giới tính, size.
+- Mỗi sản phẩm thuộc 1 danh mục, 1 giới tính và nhiều bộ sưu tập. Biến thể = sản phẩm × size (đã chốt bỏ màu 29/11/2026).
 - Danh mục một cấp, không có danh mục con (đã chốt 22/11/2026).
 - Quy tắc chặn xóa mục đang dùng: Danh mục, Bộ sưu tập, Giới tính bị chặn khi có sản phẩm đang liên kết; Size bị chặn khi có biến thể đang liên kết; thông báo cụ thể số lượng đang sử dụng (đã chốt 22/11/2026, UC-17-Q1).
 - Chuẩn hóa tên: tự động trim khoảng trắng thừa đầu/cuối và gom khoảng trắng liên tiếp bên trong; so sánh trùng tên không phân biệt hoa/thường (case-insensitive); độ dài tối đa 255 ký tự với Danh mục/Bộ sưu tập, 50 ký tự với Giới tính/Size (đã chốt 22/11/2026, UC-17-Q2).
@@ -251,8 +251,6 @@ And: cả hai request hoàn tất không có vòng chờ taxonomy–sản phẩm
 - Không còn câu hỏi mở. UC-17-Q7 đã chốt theo UC-14-Q11: chặn đổi tên mục liên quan sản phẩm có phiếu CONFIRMED (23/11/2026).
 
 ## History
-- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
-
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): theo ERD — phân loại gồm danh mục, bộ sưu tập, giới tính, màu, size; chốt thuộc tính sản phẩm; thêm AC-5, AC-6
 - v3 (2026-11-22): chốt toàn bộ các câu hỏi mở UC-17-Q1 → UC-17-Q5 với developer: quy tắc chặn xóa chi tiết theo sản phẩm/biến thể, chuẩn hóa trim và kiểm tra trùng case-insensitive, giữ nguyên SKU biến thể khi đổi tên màu/size, tăng catalog_version làm mới cache Redis, bổ sung luồng và AC phân quyền.
@@ -262,3 +260,4 @@ And: cả hai request hoàn tất không có vòng chờ taxonomy–sản phẩm
 - v7 (2026-11-23): ghi nhận review PR #7 mục 3 và mở UC-17-Q7 phụ thuộc UC-14-Q11 về khóa thuộc tính sản phẩm đã nhập kho; chuyển draft chờ developer xác nhận phạm vi.
 - v8 (2026-11-23): chốt UC-17-Q7 theo UC-14-Q11: chặn đổi tên taxonomy tác động sản phẩm có phiếu CONFIRMED, kiểm tra toàn sản phẩm qua Service inventory trong transaction có khóa; thêm E5/AC-25..27, giới hạn fixture AC-9/11 trước nhập, khôi phục ready.
 - v9 (2026-11-23): xử lý vòng chờ taxonomy–sản phẩm cùng UC-14/15; sửa/xóa lấy taxonomy FOR UPDATE trước sản phẩm, tạo/đặt tham chiếu lấy KEY SHARE trước sản phẩm; thêm AC-28 kiểm chứng cả hai thứ tự đổi tên/tạo biến thể và bảo toàn SKU cũ.
+- v10 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

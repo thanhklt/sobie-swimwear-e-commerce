@@ -75,11 +75,10 @@ Then: không có nút "Hủy đơn"
 - Danh sách đơn sắp xếp mới nhất trước, có phân trang.
 
 ## History
-- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
-
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt bộ trạng thái đơn
 - v3 (2026-11-15): "Đang giao" do Nhân viên bàn giao (UC-40), trang giả lập chỉ cập nhật kết quả giao (UC-36); sửa AC-3
 - v4 (2026-11-20): đồng bộ BR-GIAIDOAN1 — thêm trạng thái "Chờ lấy hàng", bỏ "Bị từ chối"; mã đơn ví dụ theo định dạng Crockford Base32
 - v5 (2026-11-22): thống nhất phí vận chuyển mặc định 12.000đ khi hiển thị chi tiết đơn.
 - v6 (2026-11-22): đồng bộ điều kiện hiển thị QR với UC-20, loại trừ đơn đã hủy.
+- v7 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

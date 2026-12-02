@@ -53,7 +53,7 @@ Trang giả lập vận chuyển gửi yêu cầu cập nhật đơn sang "Giao 
 ## Acceptance Criteria
 
 ### AC-1: Cộng lại tồn kho khi giao không thành công
-Given: đơn D có dòng "Áo bơi A – M" số lượng 2, đang ở "Đang giao"; biến thể đang tồn 5, giá vốn 120.000đ
+Given: đơn D có dòng "Áo bơi A – Đỏ – M" số lượng 2, đang ở "Đang giao"; biến thể đang tồn 5, giá vốn 120.000đ
 When: Trang giả lập vận chuyển cập nhật đơn D sang "Giao không thành công"
 Then: tồn kho của biến thể = 7
 And: giá vốn của biến thể vẫn = 120.000đ
@@ -192,7 +192,6 @@ And: D vẫn ở `DELIVERY_FAILED` và không còn trong danh sách đang giao; 
 - Không còn giả định chưa xử lý trong UC-35; ba giả định của bản v2 và hai đề xuất xử lý lỗi cache / kết quả commit chưa xác định đã được đưa vào flow và AC theo yêu cầu ngày 22/11/2026.
 
 ## History
-- 2026-11-28: đồng bộ ví dụ AC theo biến thể sản phẩm × size của schema SQL mới trên main theo yêu cầu developer; giữ nguyên quy tắc hoàn tồn.
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): theo data model v1 — bỏ đánh dấu đơn đã cộng tồn, chống cộng hai lần bằng trạng thái đơn
 - v3 (2026-11-22): xử lý ba giả định; hoàn thiện main / alternative flows, exceptions và AC; bổ sung chống yêu cầu đồng thời, rollback lịch sử, làm mới cache và tham chiếu data model v2.

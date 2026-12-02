@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.error.exceptions import SessionAccessError
 
@@ -22,6 +22,11 @@ from ._web import (
 )
 
 router = APIRouter()
+
+_CUSTOMER_PROFILE_FIELDS = {
+    field: PROFILE_FIELDS[field]
+    for field in ("name", "date_of_birth", "phone_number", "house_number", "ward", "city")
+}
 
 
 def storefront_identity_home(request: Request) -> Response:
@@ -57,24 +62,45 @@ def _account_form(request: Request, *, title: str, account: dict, values: dict, 
     }, 400 if error else 200)
 
 
+def _customer_profile_page(
+    request: Request, *, account: dict, values: dict, editing: bool, error: AccountFormError | None = None,
+) -> Response:
+    return _protected_page(request, "identity/account/profile.html", {
+        "account": account, "values": values, "fields": _CUSTOMER_PROFILE_FIELDS,
+        "editing": editing, "saved": not editing and request.query_params.get("saved") == "1",
+        "error": error, "active_nav": "account",
+    }, 400 if error else 200)
+
+
 @router.get("/account/profile", response_class=HTMLResponse)
 # UC-04 Main 1–2, AC-2 — Hiển thị email ở dạng chỉ xem.
 async def customer_profile(request: Request, account_service: AccountServiceDep, actor: Customer) -> Response:
     account = await _get_account(account_service, actor.account_key, customers_only=True)
-    return _account_form(request, title="Hồ sơ khách hàng", account=account, values=account, email_readonly=True)
+    return _customer_profile_page(
+        request, account=account, values=account, editing=request.query_params.get("edit") == "1",
+    )
 
 
 @router.post("/account/profile", response_class=HTMLResponse)
 # UC-04 Main 3–5, E1, E2, AC-2 — Lưu các trường được sửa trên storefront.
 async def save_customer_profile(request: Request, account_service: AccountServiceDep, actor: Customer) -> Response:
     fields, _ = await _profile_submission(request)
+    checkout = request.query_params.get("checkout") == "1" and request.headers.get("accept") == "application/json"
     try:
-        await account_service.update_profile(actor, fields)
+        saved = await account_service.update_profile(actor, fields, require_complete=checkout)
     except AccountFormError as error:
+        if checkout:
+            return JSONResponse({"field": error.field, "message": str(error)}, status_code=400, headers=_NO_STORE)
         account = await _get_account(account_service, actor.account_key, customers_only=True)
-        return _account_form(
-            request, title="Hồ sơ khách hàng", account=account, values=fields, email_readonly=True, error=error
-        )
+        return _customer_profile_page(request, account=account, values=fields, editing=True, error=error)
+    if checkout:
+        return JSONResponse({
+            "name": saved["name"],
+            "phone": saved["phone_number"],
+            "house_number": saved["house_number"],
+            "ward": saved["ward"],
+            "city": saved["city"],
+        }, headers=_NO_STORE)
     return _redirect(request.url_for("customer_profile").path + "?saved=1")
 
 

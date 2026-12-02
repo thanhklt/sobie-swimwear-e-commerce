@@ -6,9 +6,12 @@ Bảng sở hữu: catalog.category, catalog.collection, catalog.gender, catalog
 Phạm vi:
 - Trang chủ, trang danh mục (lọc, sắp xếp, phân trang), tìm kiếm, chi tiết sản phẩm, trang thông tin cố định.
 - Quản lý sản phẩm, biến thể theo size, giá bán theo size, danh mục / bộ sưu tập / thuộc tính.
-- Cấp mã SP-<4 số> và SKU <mã SP>-<MÀU>-<SIZE>.
+- Cấp mã SP-<4 số> và SKU <mã SP>-<SIZE>.
 
 Phụ thuộc module khác (chỉ qua service công khai):
 - inventory: đọc tồn kho để hiện còn / hết hàng; tạo dòng tồn kho khi tạo biến thể.
 - promotion: đọc giá sau khuyến mãi theo sản phẩm để hiển thị.
+
+Service công khai dùng bởi promotion:
+- active_product_key, active_products_for_promotion, product_ids_by_keys.
 """

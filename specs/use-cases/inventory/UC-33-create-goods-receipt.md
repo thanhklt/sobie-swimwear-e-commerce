@@ -55,8 +55,8 @@ Nhân viên chọn "Lập phiếu nhập" khi cửa hàng nhập hàng từ nhà
 ## Acceptance Criteria
 
 ### AC-1: Lập phiếu nhập hợp lệ
-Given: nhà cung cấp X đang hợp tác, biến thể "Áo bơi A – M" tồn tại với tồn kho 10
-When: Nhân viên lập phiếu cho X với dòng "Áo bơi A – M", số lượng 20, giá nhập 130.000đ
+Given: nhà cung cấp X đang hợp tác, biến thể "Áo bơi A – Đỏ – M" tồn tại với tồn kho 10
+When: Nhân viên lập phiếu cho X với dòng "Áo bơi A – Đỏ – M", số lượng 20, giá nhập 130.000đ
 Then: phiếu được lưu ở trạng thái "Nháp" với tổng tiền 2.600.000đ
 And: phiếu ghi nhà cung cấp X, Nhân viên lập phiếu và ngày tạo
 And: tồn kho của biến thể vẫn là 10
@@ -72,7 +72,7 @@ When: Nhân viên nhập số lượng 0 hoặc giá nhập âm
 Then: hệ thống báo lỗi tại dòng tương ứng, không lưu
 
 ### AC-4: Trùng biến thể
-Given: phiếu đã có dòng "Áo bơi A – M"
+Given: phiếu đã có dòng "Áo bơi A – Đỏ – M"
 When: Nhân viên thêm dòng thứ hai cùng biến thể
 Then: hệ thống báo lỗi trùng biến thể
 
@@ -177,7 +177,6 @@ And: dữ liệu phiếu, các dòng chi tiết, tồn kho và giá vốn không
 - Không còn giả định chờ quyết định trong UC-33.
 
 ## History
-- 2026-11-28: đồng bộ biến thể sản phẩm × size với schema SQL mới trên main theo yêu cầu developer; bỏ màu trong flow và ví dụ AC, giữ nguyên quy tắc nhập hàng.
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): khớp thông tin phiếu nhập và chi tiết phiếu theo ERD
 - v3 (2026-11-15): chốt chỉ chọn nhà cung cấp "Đang hợp tác"; thêm AC-6
@@ -185,3 +184,4 @@ And: dữ liệu phiếu, các dòng chi tiết, tồn kho và giá vốn không
 - v5 (2026-11-22): đồng bộ khóa dòng phiếu, kiểm tra lại DRAFT và tính nguyên tử khi sửa/hủy với UC-34; mở rộng E5, thêm E6 và AC-7–AC-9; chốt E4 về chặn lưu sửa với nhà cung cấp ngừng hợp tác nhưng vẫn cho xác nhận phiếu nháp cũ
 - v6 (2026-11-22): giới hạn điều kiện nhà cung cấp theo thao tác; hoàn thiện hậu điều kiện, xử lý lỗi hủy và AC-10–AC-14 cho sửa/hủy thành công, từ chối phiếu không còn nháp, rollback khi hủy lỗi và tra cứu khi không còn nhà cung cấp đang hợp tác
 - v7 (2026-11-22): chuyển ba giả định về vòng đời phiếu, trùng biến thể và lọc danh sách sang quyết định đã chốt; bỏ tag giả định tương ứng trong luồng và ngoại lệ
+- v8 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

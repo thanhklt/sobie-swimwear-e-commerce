@@ -21,6 +21,7 @@
 //         default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
 //       * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
 //         3 bảng con của promotion dùng promotion_key làm PK + FK.
+//       * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
 //   - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
 //     goods_receipt, promotion, invoice có thêm cột <x>_id
 //     varchar, NOT NULL, UNIQUE — hệ thống tự cấp, không cho sửa.
@@ -43,7 +44,7 @@
 //       identity  : role, account, session
 //       catalog   : category, collection, gender, size, product,
 //                   product_collection, variant, gallery
-//       shopping  : cart, cart_item, wishlist, wishlist_item
+//       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
 //       ordering  : payment (phương thức), order, order_detail,
 //                   order_status_history, invoice
 //       payment   : bank_transaction
@@ -71,7 +72,7 @@ Project soobin_swimwear {
 // ---------------------------------------------------------------------
 //  account.account_status              ACTIVE Hoạt động | LOCKED Bị khóa
 //  product.product_status              ACTIVE Đang bán | INACTIVE Ngừng bán
-//  variant.variant_status              ACTIVE Đang bán | INACTIVE Ngừng bán riêng biến thể này (Q8)
+//  variant.variant_status              ACTIVE Đang bán | INACTIVE Ngừng bán riêng biến thể (size) này (Q8)
 //  supplier.supplier_status            ACTIVE Đang hợp tác | INACTIVE Ngừng hợp tác
 //  goods_receipt.goods_receipt_status  DRAFT Nháp | CONFIRMED Đã xác nhận | CANCELLED Đã hủy
 //  promotion.promotion_type            PRODUCT Theo sản phẩm | ORDER Theo hóa đơn | CODE Voucher
@@ -116,7 +117,6 @@ Table identity.account {
   account_house_number  varchar(255) [note: '[MOI] số nhà, đường']
   account_ward          varchar(100) [note: '[MOI] phường / xã']
   account_city          varchar(255) [note: '[MOI] tỉnh / thành phố']
-  account_country       varchar(100) [note: '[MOI] quốc gia']
   account_created_at    timestamptz  [not null, default: `now()`, note: '[MOI] thời điểm tạo tài khoản (đã chốt Q33) — "ngày đăng ký" trong mã KH- lấy từ đây; dùng để sắp danh sách tài khoản mới nhất']
 
   indexes {
@@ -208,7 +208,6 @@ Table catalog.size {
   size_name varchar(50) [not null, unique]
 }
 
-
 Table catalog.product {
   product_key                uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   product_id                 varchar(10) [not null, unique, note: '[KEY] mã tự nhiên, hệ thống cấp, không sửa (đã chốt): SP-<4 số tăng dần>, ví dụ SP-0001']
@@ -255,18 +254,19 @@ Ref: catalog.product_collection.product_collection_collection_key > catalog.coll
 
 Table catalog.variant {
   variant_key         uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
-  variant_id          varchar(60) [not null, unique, note: '[KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (đã chốt Q20): <mã SP>-<SIZE>, ví dụ SP-0001-M']
+  variant_id          varchar(60) [not null, unique, note: '[KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (Q20, chốt lại 30/11/2026): <mã SP>-<SIZE>, ví dụ SP-0001-M. CHECK ^SP-[0-9]{4}-[A-Z0-9]+$']
   variant_product_key uuid [not null]
   variant_size_key    uuid [not null, note: '[KEY]']
-  variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Mỗi product + size có một biến thể và một giá (đồng bộ 28/11/2026). CHECK > 0']
-  variant_status      varchar(20) [not null, default: 'ACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể này']
+  variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0']
+  variant_status      varchar(20) [not null, default: 'ACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này']
 
   indexes {
-    (variant_product_key, variant_size_key) [unique, note: 'mỗi size một biến thể trong sản phẩm']
+    (variant_product_key, variant_size_key) [unique, note: '[MOI] mỗi size 1 biến thể']
   }
   Note: '''
   [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
   inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá trị này.
+  [BO] variant_color_key, bảng catalog.color (bỏ thuộc tính màu, chốt 29/11/2026).
   '''
 }
 
@@ -282,7 +282,7 @@ Table catalog.gallery {
   indexes {
     (gallery_product_key, gallery_order_no) [unique]
   }
-  Note: 'Ảnh gắn theo sản phẩm, dùng chung cho các size (BR-002).'
+  Note: 'Ảnh gắn theo sản phẩm (BR-002).'
 }
 
 Ref: catalog.gallery.gallery_product_key > catalog.product.product_key [delete: cascade]
@@ -496,20 +496,19 @@ Table shopping.cart_item {
 Ref: shopping.cart_item.cart_item_cart_key > shopping.cart.cart_key [delete: cascade]
 Ref: shopping.cart_item.cart_item_variant_key > catalog.variant.variant_key [delete: cascade]
 
-Table shopping.cart_merge_request {
-  cart_merge_request_key          uuid [pk, default: `gen_random_uuid()`, note: '[GD] UC-18 AC-10/11']
-  cart_merge_request_account_key  uuid [not null]
-  cart_merge_request_id           varchar(64) [not null, note: 'Mã gộp do trình duyệt sinh, cố định cho một lần gộp']
-  cart_merge_request_payload_hash char(64) [not null, note: 'SHA-256 payload gộp']
-  cart_merge_request_created_at   timestamptz [not null, default: `now()`]
+Table shopping.cart_merge {
+  cart_key     uuid     [not null]
+  merge_key    uuid     [not null, note: 'Mã gộp do trình duyệt sinh, cố định cho một lần gộp']
+  payload_hash char(64) [not null, note: 'SHA-256 dữ liệu gộp']
+  result       jsonb    [not null, note: 'Kết quả gộp đã lưu để trả lại khi gửi lại cùng yêu cầu']
 
   indexes {
-    (cart_merge_request_account_key, cart_merge_request_id) [unique]
+    (cart_key, merge_key) [pk]
   }
-  Note: '[GD] Chống cộng trùng khi gộp giỏ localStorage (UC-18 AC-10, AC-11). Nhánh feature/shopping.'
+  Note: 'Lưu kết quả cùng giao dịch cập nhật giỏ để chống cộng trùng (UC-18 AC-10, AC-11).'
 }
 
-Ref: shopping.cart_merge_request.cart_merge_request_account_key > identity.account.account_key [delete: cascade]
+Ref: shopping.cart_merge.cart_key > shopping.cart.cart_key [delete: cascade]
 
 Table ordering.payment {
   payment_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
@@ -528,7 +527,6 @@ Table ordering.order {
   order_customer_house_number  varchar(255) [not null]
   order_customer_ward          varchar(100) [not null]
   order_customer_city          varchar(255) [not null]
-  order_customer_country       varchar(100) [not null]
   order_discount_amount        numeric(12,0) [not null, default: 0, note: '[MOI] tiền giảm từ KM hóa đơn hoặc voucher (hiển thị trên hóa đơn)']
   order_shipping_fee           numeric(12,0) [not null, note: 'Lấy từ biến môi trường lúc đặt, mặc định 12.000đ']
   order_total_price            numeric(12,0) [not null, note: '= tạm tính (sau KM sản phẩm) - discount_amount + shipping_fee']
@@ -654,6 +652,7 @@ TableGroup catalog {
 TableGroup shopping {
   shopping.cart
   shopping.cart_item
+  shopping.cart_merge
   shopping.wishlist
   shopping.wishlist_item
 }
@@ -686,8 +685,6 @@ TableGroup inventory {
 
 // =====================================================================
 // CHANGELOG so với ERD vẽ tay
-// 2026-11-28: bỏ catalog.color và variant_color_key; UNIQUE(product,size), SKU theo size. Lịch sử bên dưới không còn mô tả schema hiện hành.
-
 // ---------------------------------------------------------------------
 //  #  | Bảng                     | Thay đổi                                                     | Căn cứ
 //  1  | auth.account             | Bỏ account_username; thêm email, phone (UNIQUE), status       | BR-001 (chốt 15/11)
@@ -850,7 +847,7 @@ TableGroup inventory {
 //     | identity.admin                                   |
 // 87  | identity.account                                 | Thêm account_id (mã KH- / NV- / AD-), account_name,
 //     |                                                  | account_date_of_birth, account_house_number, account_ward,
-//     |                                                  | account_city, account_country, account_created_at (Q33)
+//     |                                                  | account_city, account_created_at (Q33)
 // 88  | shopping.cart.cart_customer_key                  | -> cart_account_key, FK -> identity.account
 // 89  | shopping.wishlist.wishlist_customer_key          | -> wishlist_account_key, FK -> identity.account
 // 90  | Quy ước mã tự nhiên (header)                     | 7 bảng có mã; account đếm 4 số riêng theo tiền tố KH, NV, AD
@@ -880,6 +877,18 @@ TableGroup inventory {
 // v2.18 — Đồng bộ UC-01/02/04 (27/11/2026)
 // 101 | identity.account | Thêm định danh Google duy nhất và đồng bộ tính tùy chọn của mật khẩu, họ tên và số điện thoại.
 //
+// v2.19 — Bỏ thuộc tính màu (đã chốt 29/11/2026; Q20 chốt lại 30/11/2026)
+// 102 | catalog.color                  | Xóa bảng.
+// 103 | catalog.variant                | Xóa variant_color_key và Ref tới catalog.color.
+// 104 | catalog.variant                | UNIQUE (product, size, color) -> (product, size).
+// 105 | catalog.variant                | Bỏ index thường (product, size).
+// 106 | catalog.variant.variant_id     | SKU <mã SP>-<SIZE>.
+// 107 | ordering.invoice              | Bỏ màu khỏi invoice_snapshot_json.
+// 108 | TableGroup catalog            | Bỏ catalog.color.
+//
+// v2.20 — Đồng bộ bản ghi gộp giỏ với PostgreSQL (30/11/2026)
+// 109 | shopping.cart_merge | Lưu mã gộp, hàm băm và kết quả theo khóa ghép (cart_key, merge_key).
+//
 // OPEN QUESTIONS [GD]
 //  Q1. [ĐÃ CHỐT] Bỏ product_supplier_id.
 //  Q2. [ĐÃ CHỐT] Mỗi khuyến mãi theo sản phẩm gắn đúng 1 sản phẩm (cách của ERD ảnh).
@@ -902,7 +911,7 @@ TableGroup inventory {
 //  Q17. [ĐÃ CHỐT] Mỗi tài khoản 1 vai trò (FK account -> role).
 //  Q18. [ĐÃ CHỐT] Bộ đếm 4 số đếm chung cho cả bảng.
 //  Q19. [HOÃN] Trường hợp vượt 9999 chưa xử lý.
-//  Q20. [ĐÃ CHỐT, cập nhật 28/11/2026] SKU biến thể <mã SP>-<SIZE>; thay quy tắc cũ theo yêu cầu developer.
+//  Q20. [ĐÃ CHỐT, chốt lại 30/11/2026] SKU biến thể <mã SP>-<SIZE> (thay <mã SP>-<MÀU>-<SIZE> do bỏ thuộc tính màu).
 //  Q21. [ĐÃ CHỐT] Thêm mã tự nhiên cho hóa đơn (HD-<order_code>), phiếu nhập (PN-<4 số>),
 //       khuyến mãi (KM-<4 số>).
 //  Q22. [ĐÃ CHỐT] Khuyến mãi đã tắt không bật lại được; chỉ tạo khuyến mãi mới.

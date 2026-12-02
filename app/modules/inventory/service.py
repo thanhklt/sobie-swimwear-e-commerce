@@ -3,10 +3,6 @@
 Service công khai cho module khác:
 - Đọc tồn kho theo biến thể (cho catalog, shopping, reporting).
 - Trừ / cộng tồn trong transaction của bên gọi (cho ordering).
-- Đọc giá vốn hiện tại (cho ordering, reporting).
-- Tạo dòng tồn kho khi tạo biến thể (cho catalog).
-
-Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service của module đó.
 """
 
 from contextlib import asynccontextmanager
@@ -17,7 +13,7 @@ from uuid import UUID
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.modules.catalog import service as catalog
+from app.modules.catalog import facade as catalog
 from app.modules.inventory import repository
 from app.modules.inventory.schemas import ReceiptInput, ReceiptStatus, SupplierInput
 from app.database.transaction import transaction
@@ -43,7 +39,7 @@ async def _database():
         async with session_factory() as db, transaction(db):
             yield db
     except IntegrityError as exc:
-        if "supplier_name_normalized_uq" in str(exc.orig):
+        if any(name in str(exc.orig) for name in ("supplier_name_normalized_uq", "supplier_supplier_name_key")):
             raise InventoryError("Tên nhà cung cấp đã tồn tại", status_code=409,
                                  field_errors={"name": "Tên nhà cung cấp đã tồn tại"}) from exc
         logger.error("Inventory database integrity failure: %s", type(exc).__name__)
@@ -53,9 +49,6 @@ async def _database():
         raise InventoryError("Không thể xử lý dữ liệu; vui lòng thử lại", status_code=503) from exc
     except ValueError as exc:
         code = str(exc)
-        if code == "duplicate_supplier_name":
-            raise InventoryError("Tên nhà cung cấp đã tồn tại", status_code=409,
-                                 field_errors={"name": "Tên nhà cung cấp đã tồn tại"}) from exc
         if code in {"supplier_code_exhausted", "receipt_code_exhausted"}:
             raise InventoryError("Đã hết dải mã tự nhiên được cấp", status_code=409) from exc
         if code == "supplier_not_found":
@@ -114,14 +107,6 @@ async def deactivate_supplier(supplier_key: UUID) -> None:
         if supplier["supplier_status"] != "ACTIVE":
             raise InventoryError("Nhà cung cấp đã ngừng hợp tác", status_code=409)
         await repository.deactivate_supplier(db, supplier_key)
-
-
-async def reactivate_supplier(supplier_key: UUID) -> None:
-    async with _database() as db:
-        supplier = await _supplier(db, supplier_key, lock=True)
-        if supplier["supplier_status"] != "INACTIVE":
-            raise InventoryError("Nhà cung cấp đang hợp tác", status_code=409)
-        await repository.reactivate_supplier(db, supplier_key)
 
 
 async def delete_supplier(supplier_key: UUID) -> None:
@@ -248,7 +233,8 @@ async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int
             raise InventoryError("Danh mục không hợp lệ")
         variants, total = await catalog.list_inventory_variants(db, q=q, category_key=category_key,
                                                                offset=offset, limit=PAGE_SIZE)
-        stocks = await get_stock(db, [row["variant_key"] for row in variants])
+        stock_rows = await repository.get_stocks(db, [row["variant_key"] for row in variants])
+        stocks = {row["stock_variant_key"]: row for row in stock_rows}
         if len(stocks) != len(variants):
             raise InventoryError("Thiếu dòng tồn kho", status_code=503)
         rows = [variant | {"stock_quantity": stocks[variant["variant_key"]]["stock_quantity"],
@@ -258,50 +244,35 @@ async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int
                     category_key=category_key, categories=categories)
 
 
-async def get_stock(db, variant_keys: list[UUID]) -> dict[UUID, dict]:
-    return {row["stock_variant_key"]: row for row in await repository.get_stocks(db, variant_keys)}
+async def has_confirmed_receipt(db, variant_keys: list[UUID]) -> bool:
+    """Catalog giữ khóa sản phẩm; đọc phiếu không khóa để tránh đảo thứ tự khóa."""
+    return await repository.has_confirmed_receipt(db, variant_keys)
 
 
-async def create_stock(db, variant_key: UUID) -> dict:
-    return await repository.create_stock(db, variant_key)
-
-
-def _quantities(quantities: dict[UUID, int]) -> None:
-    if any(not isinstance(key, UUID) or type(value) is not int or not 1 <= value <= MAX_QUANTITY
-           for key, value in quantities.items()):
-        raise InventoryError("Số lượng phải là số nguyên dương trong giới hạn lưu trữ")
-
-
-async def deduct_stock(db, quantities: dict[UUID, int]) -> dict[UUID, dict]:
-    """Caller owns transaction and order idempotency; never commits independently."""
-    _quantities(quantities)
-    stocks = await _locked_stocks(db, list(quantities))
-    if any(stocks[key]["stock_quantity"] < value for key, value in quantities.items()):
-        raise InventoryError("Không đủ tồn kho", status_code=409)
-    result = {}
-    for key in sorted(quantities):
-        row = await repository.adjust_stock(db, key, -quantities[key])
-        if row is None:
-            raise InventoryError("Không đủ tồn kho", status_code=409)
-        result[key] = row
-    return result
-
-
-async def restore_stock(db, quantities: dict[UUID, int]) -> None:
-    """UC-35: restore existing rows without changing cost or catalog sale status."""
-    _quantities(quantities)
-    stocks = await _locked_stocks(db, list(quantities))
-    if any(stocks[key]["stock_quantity"] + value > MAX_QUANTITY for key, value in quantities.items()):
-        raise InventoryError("Số lượng tồn vượt giới hạn lưu trữ", status_code=409)
-    for key in sorted(quantities):
-        if await repository.adjust_stock(db, key, quantities[key]) is None:
-            raise InventoryError("Không thể cộng lại tồn kho", status_code=503)
-
-
-async def has_receipt_references(db, variant_keys: list[UUID], *, confirmed_only: bool = False) -> bool:
-    """Catalog holds product locks; plain read avoids receipt/product lock inversion."""
-    return await repository.has_receipt_references(db, variant_keys, confirmed_only=confirmed_only)
+async def get_stock(db, variant_keys):
+    """Đọc tồn kho hiện tại để hiển thị trên trang sản phẩm."""
+    return await repository.find_stock_quantities(db, variant_keys)
 
 
 async def get_stock_for_cart_merge(db, variant_keys):
     return await repository.lock_stock_quantities(db, variant_keys)
+
+
+async def lock_stock_for_order(db, variant_keys):
+    """Khóa tồn kho để kiểm tra và trừ tồn trong transaction tạo đơn."""
+    return await repository.lock_stock_for_update(db, variant_keys)
+
+
+async def restore_failed_delivery_stock(db, variant_lines):
+    """Cộng lại từng dòng hàng; caller giữ transaction cùng cập nhật đơn."""
+    for variant_key, quantity in variant_lines:
+        await repository.restore_variant_stock(db, variant_key, quantity)
+
+
+async def deduct_stock(db, variant_key, quantity: int) -> None:
+    """Trừ tồn trong transaction của caller (ordering đặt hàng)."""
+    await repository.deduct_variant_stock(db, variant_key, quantity)
+
+
+async def get_cost_price(db, variant_key):
+    return await repository.cost_price_for_variant(db, variant_key)

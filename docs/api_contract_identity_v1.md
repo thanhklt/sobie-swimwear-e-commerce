@@ -125,7 +125,7 @@ Các phản hồi HTML ở bước OTP đăng ký hiển thị thời gian chờ
 
 ## Hồ sơ (UC-04)
 
-- Khách hàng thao tác trên hồ sơ của chủ phiên tại `/api/v1/identity/account/profile`. Trang hiển thị mã tài khoản và email ở dạng chỉ xem. POST lưu `name`, `date_of_birth`, `house_number`, `ward`, `city`, `country`, `phone_number` và bỏ qua `email` nếu được gửi. Số điện thoại mới phải đúng định dạng và chưa được tài khoản khác dùng. Đổi số điện thoại không yêu cầu xác minh lại.
+- Khách hàng thao tác trên hồ sơ của chủ phiên tại `/api/v1/identity/account/profile`. Trang hiển thị mã tài khoản và email ở dạng chỉ xem. POST lưu `name`, `date_of_birth`, `house_number`, `ward`, `city`, `phone_number` và bỏ qua `email` nếu được gửi. Số điện thoại mới phải đúng định dạng và chưa được tài khoản khác dùng. Đổi số điện thoại không yêu cầu xác minh lại.
 - Admin sửa hồ sơ của khách hàng được chọn qua endpoint sửa tài khoản portal của UC-07.
 
 ## Đổi mật khẩu (UC-05)
@@ -150,7 +150,7 @@ Các phản hồi HTML ở bước OTP đăng ký hiển thị thời gian chờ
 - `GET /api/v1/ordering/checkout` trả `303` đến trang đăng nhập storefront với query `return_url=/api/v1/ordering/checkout` khi chưa có phiên. Đăng nhập bằng mật khẩu hoặc Google thành công đều chuyển về checkout khi luồng khởi đầu từ checkout. Checkout hiển thị giỏ tài khoản. [Sơ đồ checkout](sequence/ordering/get-checkout.md)
 - Trình duyệt đọc key `sobie.guest-cart` trong `localStorage` có dạng `{"items":[{"variant_key":"<uuid>","quantity":2}]}`. Checkout thêm `merge_key` là UUID vào bản ghi trước lần gửi đầu tiên và giữ khóa khi thử lại. Khi nhận `200`, trình duyệt xóa bản ghi đã gửi nếu bản ghi chưa bị thay đổi và tải giỏ đã gộp.
 - `POST /api/v1/shopping/cart/merge` yêu cầu phiên Khách hàng và `Origin` hợp lệ. Form gửi `merge_key` và hai trường lặp `variant_key`, `quantity` theo từng cặp. `200` trả JSON `items` với `variant_key`, `sku`, `quantity`, `added` và `status` (`merged`, `limited`, `unavailable`). Dòng trùng cộng dồn tối đa bằng tồn kho. Biến thể hết hàng, ngừng bán hoặc không có giá bị bỏ qua. Dữ liệu sai trả `400`; gửi lại cùng khóa và cùng giỏ trả nguyên kết quả; cùng khóa với giỏ khác trả `409`. [Sơ đồ gộp giỏ](sequence/shopping/post-cart-merge.md)
-- Với PostgreSQL đã khởi tạo, áp dụng [lệnh cập nhật schema](../infra/postgres/uc02-cart-merge.sql) trước khi bật checkout.
+- Với PostgreSQL đã khởi tạo, [bổ sung bảng gộp giỏ từ `init.sql`](../infra/README.md#bổ-sung-bảng-gộp-giỏ-cho-postgresql-hiện-hữu) trước khi bật checkout.
 
 ### Câu hỏi mở
 

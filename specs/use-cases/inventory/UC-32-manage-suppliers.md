@@ -10,7 +10,7 @@
 Nhân viên
 
 ## Trigger
-Nhân viên mở màn hình quản lý nhà cung cấp để xem, thêm, sửa, xóa, ngừng hợp tác hoặc hợp tác lại với một nhà cung cấp.
+Nhân viên mở màn hình quản lý nhà cung cấp để xem, thêm, sửa, xóa hoặc ngừng hợp tác với một nhà cung cấp.
 
 ## Preconditions
 - Nhân viên đã đăng nhập (UC-02).
@@ -45,17 +45,11 @@ Nhân viên mở màn hình quản lý nhà cung cấp để xem, thêm, sửa, 
   1. Từ danh sách, Nhân viên chọn nhà cung cấp và chọn "Xóa".
   2. Hệ thống kiểm tra có bất kỳ phiếu nhập nào tham chiếu nhà cung cấp hay không, không phân biệt trạng thái phiếu. Nếu có, xử lý theo E3.
   3. Nếu không có phiếu nhập nào tham chiếu, hệ thống xóa hẳn nhà cung cấp; nhà cung cấp không còn trong danh sách quản lý.
-- **2d. Hợp tác lại:**
-  1. Từ danh sách, Nhân viên chọn "Hợp tác lại" trên nhà cung cấp "Ngừng hợp tác".
-  2. Hệ thống khóa và kiểm tra lại nhà cung cấp trong cùng transaction, chuyển trạng thái từ "Ngừng hợp tác" sang "Đang hợp tác".
-  3. Nhà cung cấp xuất hiện trở lại trong danh sách chọn khi lập phiếu nhập mới; thông tin nhà cung cấp và các phiếu nhập cũ giữ nguyên.
-  4. Nút "Hợp tác lại" chỉ hiển thị với nhà cung cấp "Ngừng hợp tác"; nếu yêu cầu tới khi nhà cung cấp đã "Đang hợp tác", xử lý theo E4.
 
 ## Exceptions
 - **E1. Thiếu hoặc sai dữ liệu:** thiếu tên (kể cả tên chỉ gồm khoảng trắng) hoặc số điện thoại, hoặc email sai định dạng → hệ thống báo lỗi theo từng trường, không lưu.
 - **E2. Trùng tên:** tên trùng với nhà cung cấp khác theo quy tắc ở bước 5 → hệ thống báo lỗi tại trường tên, không lưu.
 - **E3. Xóa nhà cung cấp đã có phiếu nhập:** nếu có bất kỳ phiếu nhập nào tham chiếu nhà cung cấp, kể cả "Nháp" hoặc "Đã hủy", hệ thống từ chối xóa, gợi ý chuyển sang "Ngừng hợp tác".
-- **E4. Hợp tác lại khi đã đang hợp tác:** hệ thống báo nhà cung cấp đang hợp tác, không thay đổi dữ liệu. Các yêu cầu đồng thời được tuần tự hóa bằng khóa dòng nhà cung cấp.
 
 ## Postconditions
 - Thông tin nhà cung cấp được lưu hoặc nhà cung cấp chưa có phiếu nhập được xóa hẳn; chỉ nhà cung cấp "Đang hợp tác" được chọn khi lập phiếu nhập (UC-33).
@@ -136,20 +130,6 @@ When: Nhân viên chọn "Tìm kiếm"
 Then: hệ thống hiển thị danh sách kết quả trống
 And: dữ liệu nhà cung cấp đã lưu không thay đổi
 
-### AC-13: Hợp tác lại với nhà cung cấp ngừng hợp tác
-Given: Nhân viên đã đăng nhập, nhà cung cấp X đang "Ngừng hợp tác", có hoặc chưa có phiếu nhập
-When: Nhân viên chọn nút "Hợp tác lại" trên X
-Then: hệ thống chuyển chính X sang "Đang hợp tác", không tạo nhà cung cấp mới
-And: X xuất hiện trở lại trong danh sách chọn khi lập phiếu nhập mới (UC-33)
-And: thông tin nhà cung cấp và các phiếu nhập cũ giữ nguyên
-And: danh sách quản lý hiển thị "Ngừng hợp tác" thay cho nút "Hợp tác lại" của X
-
-### AC-14: Chặn yêu cầu hợp tác lại lặp
-Given: nhà cung cấp X đã ở trạng thái "Đang hợp tác", kể cả vừa được một yêu cầu khác chuyển về trạng thái này
-When: Nhân viên gửi yêu cầu "Hợp tác lại" cho X
-Then: hệ thống từ chối với thông báo nhà cung cấp đang hợp tác, trạng thái và dữ liệu của X giữ nguyên
-And: nút "Hợp tác lại" không xuất hiện cho X trên danh sách mới nhất
-
 ## Dependencies
 - **Upstream UC:** UC-02
 - **Downstream UC:** UC-33, UC-37
@@ -160,7 +140,6 @@ And: nút "Hợp tác lại" không xuất hiện cho X trên danh sách mới n
 - Data model hiện đã có các cột tên, số điện thoại, email, địa chỉ và trạng thái (`supplier_status`) của nhà cung cấp.
 
 **Quyết định đã chốt**
-- Cho phép Nhân viên hợp tác lại với nhà cung cấp "Ngừng hợp tác" trên chính bản ghi cũ; nhà cung cấp trở lại danh sách chọn khi lập phiếu nhập, không thay đổi thông tin và các phiếu cũ (yêu cầu developer ngày 26/11/2026).
 - Thông tin nhà cung cấp gồm: tên, số điện thoại, email, địa chỉ (đã chốt 15/11/2026; đã có trong data model).
 - Nhà cung cấp có trạng thái "Đang hợp tác" / "Ngừng hợp tác"; chỉ nhà cung cấp "Đang hợp tác" được chọn khi lập phiếu nhập (đã chốt 15/11/2026; đã có cột `supplier_status` trong data model).
 - Cho phép xóa hẳn nhà cung cấp chưa có phiếu nhập; nếu có bất kỳ phiếu nhập nào tham chiếu, kể cả "Nháp" hoặc "Đã hủy", thì từ chối xóa và gợi ý chuyển sang "Ngừng hợp tác" (đã chốt 22/11/2026).
@@ -171,7 +150,6 @@ And: nút "Hợp tác lại" không xuất hiện cho X trên danh sách mới n
 - Không còn.
 
 ## History
-- v9 (2026-11-26): thêm nút Hợp tác lại, flow 2d, E4 và AC-13/14 theo yêu cầu developer.
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt thông tin nhà cung cấp gồm tên, SĐT, email, địa chỉ; ghi chú ERD cần bổ sung cột
 - v3 (2026-11-15): chốt trạng thái nhà cung cấp Đang hợp tác / Ngừng hợp tác (ERD thêm cột `supplier_status`)

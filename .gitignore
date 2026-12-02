@@ -13,6 +13,11 @@ htmlcov/
 # Biến môi trường thật
 .env
 
+# Generated from infra/postgres/seed_catalog_demo.py
+.artifact/catalog-demo-seed.sql
+
 # IDE
 .idea/
 .vscode/
+
+.artifact/

@@ -1,7 +1,7 @@
 # Entity Diagram v2 — Soobin Swimwear
 
 ## Metadata
-- **Phiên bản:** v2.2 (28/11/2026), đồng bộ biến thể chỉ có size
+- **Phiên bản:** v2.4 (30/11/2026)
 - **Nguồn:** [data_model_v2.dbml](data_model_v2.dbml) (bản vẽ: [data_model_v2.md](data_model_v2.md)), [BR-GIAIDOAN1.md](../business-requirements/BR-GIAIDOAN1.md), [use case](../README.md)
 
 ## Quy ước
@@ -10,7 +10,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 - Mỗi module là một bounded context: trong module đó một từ có đúng một nghĩa. Entity của module khác chỉ được tham chiếu bằng khóa và truy cập qua service công khai (AGENTS.md).
 - Mỗi entity ghi: **Đại diện**, **Bảng**, **Mã** (mã tự nhiên người dùng thấy), **Trường**, **Trạng thái**, quan hệ (**Có nhiều / Có một / Thuộc / Tham chiếu**) và **Quy tắc**.
-- Mọi entity có khóa kỹ thuật `<x>_key` (uuid), không ghi lại ở từng entity.
+- Entity thường có khóa kỹ thuật `<x>_key` (uuid). CartMerge được nhận diện bằng cặp giỏ hàng và mã gộp.
 - Tiền: số nguyên VND, làm tròn `ROUND_HALF_UP`. Thời gian: lưu UTC, hiển thị `Asia/Ho_Chi_Minh`.
 - `[GD]`: giả định chưa được developer chốt.
 
@@ -20,7 +20,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 |---|---|---|
 | identity | Role, Account, Session | — |
 | catalog | Category, Collection, Gender, Size, Product, Variant, Gallery | — |
-| shopping | Cart, CartItem, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
+| shopping | Cart, CartItem, CartMerge, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
 | ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính, hạn thanh toán QR (tính ra), mã VietQR (sinh khi hiển thị) |
 | payment | BankTransaction | — |
 | promotion | Promotion, ProductPromotion, OrderPromotion, Voucher | Trạng thái hiển thị (tính ra) |
@@ -46,7 +46,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một người dùng của hệ thống — Khách hàng, Nhân viên hoặc Admin — gồm thông tin đăng nhập và thông tin cá nhân.
 - **Bảng:** `identity.account`
 - **Mã:** `KH-<YYYYMMDD ngày đăng ký>-<4 số>` | `NV-<HỌ TÊN>-<YYYYMMDD ngày sinh>-<4 số>` | `AD-<HỌ TÊN>-<YYYYMMDD ngày sinh>-<4 số>`
-- **Trường:** email, phone_number, hash_password, google_sub, status, name, date_of_birth, house_number, ward, city, country, created_at (ngày đăng ký)
+- **Trường:** email, phone_number, hash_password, google_sub, status, name, date_of_birth, house_number, ward, city, created_at (ngày đăng ký)
 - **Trạng thái:** Hoạt động (`ACTIVE`) | Bị khóa (`LOCKED`)
 - **Thuộc:** Role (đúng 1)
 - **Có một:** Cart, Wishlist (chỉ Khách hàng)
@@ -110,7 +110,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Có một:** Stock (module inventory)
 - **Quy tắc:**
   - Mỗi size chỉ có 1 biến thể trong một sản phẩm.
-  - Giá bán chỉ đổi theo size: đặt giá cho 1 size thì ghi giá vào biến thể duy nhất của size đó. Giá trống = size chưa có giá.
+  - Giá theo size là giá của biến thể size đó. Giá trống = size chưa có giá.
   - Tồn kho và giá vốn không nằm ở đây mà ở Stock.
 
 ## Gallery
@@ -118,7 +118,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Bảng:** `catalog.gallery`
 - **Trường:** order_no (thứ tự hiển thị), url
 - **Thuộc:** Product
-- **Quy tắc:** ảnh gắn theo sản phẩm, dùng chung cho các size.
+- **Quy tắc:** ảnh gắn theo sản phẩm.
 
 ---
 
@@ -136,6 +136,14 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
   - Giỏ không lưu giá, luôn hiển thị giá hiện tại.
   - Giỏ khách vãng lai lưu ở localStorage, gộp vào giỏ tài khoản khi đăng nhập (cộng dồn, không vượt tồn) `[GD]`.
   - Thêm vào giỏ không giữ chỗ tồn kho.
+
+## CartMerge
+
+- **Đại diện:** kết quả đã lưu của một yêu cầu gộp giỏ khách vãng lai vào giỏ tài khoản.
+- **Bảng:** `shopping.cart_merge`
+- **Trường:** mã gộp, hàm băm dữ liệu gộp, kết quả gộp.
+- **Thuộc:** Cart. Khi xóa giỏ, hệ thống xóa các kết quả gộp của giỏ đó.
+- **Quy tắc:** Cập nhật giỏ và lưu kết quả trong cùng giao dịch. Nếu gửi lại cùng mã và cùng dữ liệu cho giỏ đó, hệ thống trả kết quả đã lưu và giữ nguyên số lượng trong giỏ (UC-18 AC-10, AC-11).
 
 ## Wishlist / WishlistItem
 - **Đại diện:** danh sách yêu thích của Khách hàng / một sản phẩm được thả tim.
@@ -160,7 +168,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một lần Khách hàng đặt hàng.
 - **Bảng:** `ordering.order`
 - **Mã:** `order_code` — 8 ký tự ngẫu nhiên Crockford Base32 (`0-9`, `A-Z` bỏ I, L, O, U), sinh bằng `secrets`, trùng thì sinh lại; tách khỏi khóa
-- **Trường:** thông tin nhận hàng chụp lúc đặt (customer_name, phone_number, house_number, ward, city, country), discount_amount, shipping_fee, total_price, payment_status, status, created_date, updated_date
+- **Trường:** thông tin nhận hàng chụp lúc đặt (customer_name, phone_number, house_number, ward, city), discount_amount, shipping_fee, total_price, payment_status, status, created_date, updated_date
 - **Trạng thái đơn:**
   ```
   Chưa xử lý ──► Đã xác nhận ──► Chờ lấy hàng ──► Đang giao ──► Giao thành công
@@ -335,8 +343,8 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 | Nội dung trang giới thiệu, chính sách, FAQ; bảng size chung | Hard-code |
 
 ## History
-- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
-
 - v2 (2026-11-21): viết lại theo data model v2 — 9 module, gộp hồ sơ vào Account, tách Stock khỏi Variant, mã tự nhiên, khuyến mãi theo sản phẩm chỉ tạo rồi kết thúc, BankTransaction cho webhook SePay
 - v2.1 (2026-11-21): chốt bcrypt, múi giờ của mã `KH-` và giá nhập không âm, ghi giả định về thời điểm tạo giỏ hàng và danh sách yêu thích
 - v2.2 (2026-11-21): chốt tạo giỏ hàng và danh sách yêu thích cùng lúc tạo tài khoản Khách hàng (Q39)
+- v2.3 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v2.4 (2026-11-30): đồng bộ CartMerge theo bảng gộp giỏ, giữ kết quả cho yêu cầu gửi lại.

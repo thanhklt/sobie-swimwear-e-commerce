@@ -45,7 +45,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 6. Hệ thống commit Database Transaction thành công, hiển thị thông báo "Thêm sản phẩm thành công" và chuyển đến màn hình chi tiết sản phẩm vừa tạo.
 7. Nhân viên tiếp tục cấu hình sản phẩm:
    - Bổ sung ảnh gallery nếu chưa có (Alternative Flow 2d).
-   - Tạo biến thể size qua UC-15.
+   - Tạo biến thể theo size qua UC-15.
    - Thiết lập giá bán theo size qua UC-16.
 8. Sau khi sản phẩm đã thỏa mãn đủ điều kiện mở bán, Nhân viên bấm "Chuyển sang Đang bán".
 9. Trong MỘT Database Transaction XUYÊN SUỐT từ trước kiểm tra đến commit:
@@ -438,7 +438,7 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
   - UC-10 Xem sản phẩm theo danh mục (lọc và duyệt sản phẩm công khai).
   - UC-11 Tìm kiếm sản phẩm (tìm kiếm sản phẩm công khai).
   - UC-12 Xem chi tiết sản phẩm (hiển thị thông tin chi tiết, gallery, giá và chọn biến thể).
-  - UC-15 Quản lý biến thể size (tạo các biến thể size cho sản phẩm; tuân thủ bất biến mở bán của sản phẩm cha).
+  - UC-15 Quản lý biến thể theo size (tạo các biến thể theo size cho sản phẩm; tuân thủ bất biến mở bán của sản phẩm cha).
   - UC-16 Quản lý giá bán theo size (định giá cho từng size của sản phẩm để đủ điều kiện mở bán).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (áp dụng mức giảm giá cho sản phẩm).
   - UC-33 Lập phiếu nhập (nhập hàng theo biến thể của sản phẩm).
@@ -487,8 +487,6 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - Không còn câu hỏi mở. UC-14-Q11 đã chốt: chỉ sửa Mô tả sau phiếu CONFIRMED; bao gồm khóa giá/trạng thái/biến thể và taxonomy liên quan (23/11/2026).
 
 ## History
-- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
-
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt chỉ Nhân viên quản lý sản phẩm
 - v3 (2026-11-15): theo ERD — thông tin sản phẩm gồm 1 danh mục, 1 giới tính, nhiều bộ sưu tập, gallery có thứ tự; review để giai đoạn 2; thêm AC-10 → AC-12
@@ -503,3 +501,4 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - v12 (2026-11-23): sửa review PR #7 mục 2/4: phân biệt điều kiện mở bán với hiển thị danh sách qua AC-6/AC-6b; bổ sung Hàng mới và Bộ sưu tập vào phạm vi cache và AC-26. Mở UC-14-Q11, giữ draft chờ chốt phạm vi khóa sản phẩm đã nhập kho (mục 3).
 - v13 (2026-11-23): developer chốt UC-14-Q11: sau phiếu CONFIRMED chỉ sửa Mô tả; khóa trường khác, gallery, trạng thái, giá và biến thể; thêm E10, AC-27..30 và hợp đồng tuần tự hóa với xác nhận nhập; đồng bộ fixture/điều kiện cũ, khôi phục ready.
 - v14 (2026-11-23): xử lý rà soát logic theo yêu cầu developer: taxonomy KEY SHARE trước khóa sản phẩm khi tạo/đặt tham chiếu, thêm AC-31; đồng bộ khóa phiếu/sản phẩm/biến thể với UC-34 và kiểm tra CONFIRMED sau chờ ở READ COMMITTED, không khóa phiếu ngược từ Catalog.
+- v15 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

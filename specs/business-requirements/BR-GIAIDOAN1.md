@@ -1,7 +1,5 @@
 # BR-GIAIDOAN1: Website bán đồ bơi — Đồ án Công nghệ phần mềm
 
-> Đồng bộ 28/11/2026 theo yêu cầu developer và schema `infra/postgres/init.sql`: biến thể chỉ theo size, mỗi sản phẩm × size có một biến thể, SKU `<mã SP>-<SIZE>`. Không còn taxonomy màu; quy tắc cũ phụ thuộc màu được thay thế trong phần đặc tả hiện hành. Khóa sau nhập CONFIRMED, transaction, tiền tệ và cache giữ nguyên.
-
 > Format mỗi BR theo *Template BR-XXX-Name.md* (Phụ lục B, SDD Ebook). Đã bỏ các trường Owner, Stakeholders, Target Quarter và mục Related Use Cases theo yêu cầu. In Scope và Out of Scope để chung ở phần Tổng quan, không chia theo BR.
 > `[GD]`: giả định của agent, chờ developer quyết định.
 
@@ -25,7 +23,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Tài khoản và phân quyền: Khách hàng tự đăng ký ở trang bán hàng (storefront) bằng email OTP rồi tạo mật khẩu Sobie, hoặc đăng ký với Google mà không cần mật khẩu Sobie. Thông tin hồ sơ được bổ sung sau khi đăng ký. Khách hàng đăng nhập ở storefront bằng mật khẩu Sobie hoặc dùng luồng Google chung cho cả đăng ký và đăng nhập. Nhân viên và Admin đăng nhập ở portal quản trị riêng. Có 3 vai trò cố định. Admin quản lý tài khoản và gán vai trò, còn Nhân viên vận hành cửa hàng.
 - Hồ sơ khách hàng: Khách hàng tự bổ sung hoặc sửa thông tin cá nhân. Admin cũng có thể cập nhật hồ sơ Khách hàng từ portal quản trị.
 - Đổi mật khẩu Sobie: Khách hàng, Nhân viên và Admin có thể tự đổi mật khẩu của mình.
-- Trang bán hàng: trang chủ (gồm khối 5 sản phẩm bán chạy nhất 7 ngày gần nhất, bổ sung 21/11/2026), trang danh mục có phân trang, sắp xếp (mặc định sản phẩm mới nhất) và lọc theo giới tính, size, danh mục, bộ sưu tập, tìm kiếm theo tên hoặc từ khóa, chi tiết sản phẩm (chọn size, ảnh, bảng size, tình trạng còn/hết hàng), các trang giới thiệu, chính sách, FAQ. Khách hàng thả tim để lưu sản phẩm vào danh sách yêu thích (wishlist)
+- Trang bán hàng: trang chủ (gồm khối 5 sản phẩm bán chạy nhất 7 ngày gần nhất, bổ sung 21/11/2026), trang danh mục có phân trang, sắp xếp (mặc định sản phẩm mới nhất) và lọc theo giới tính, size, danh mục, bộ sưu tập và khoảng giá (bổ sung 28/11/2026), tìm kiếm theo tên hoặc từ khóa, chi tiết sản phẩm (chọn size, ảnh, bảng size, tình trạng còn/hết hàng), các trang giới thiệu, chính sách, FAQ. Khách hàng thả tim để lưu sản phẩm vào danh sách yêu thích (wishlist)
 - Sản phẩm: quản lý sản phẩm, biến thể theo size, giá bán theo size, danh mục, bộ sưu tập và các thuộc tính
 - Giỏ hàng và đặt hàng: khách chưa đăng nhập vẫn dùng được giỏ hàng, nhưng phải đăng nhập mới đặt hàng được. Thanh toán bằng COD hoặc chuyển khoản qua mã QR. Mọi đơn chuyển khoản dùng chung 1 tài khoản ngân hàng của cửa hàng; hệ thống tự đối soát qua webhook của dịch vụ bên thứ 3 theo dõi biến động số dư, không cần ai bấm xác nhận đã thanh toán
 - Khuyến mãi 3 loại: theo sản phẩm, theo giá trị hóa đơn, voucher. Khuyến mãi theo sản phẩm giảm trực tiếp trên giá sản phẩm (hiển thị trên trang chi tiết sản phẩm). Hệ thống tự chọn mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher. Khuyến mãi theo sản phẩm được tính cùng với mức giảm được chọn đó. Mọi loại khuyến mãi giảm theo phần trăm, không có mức giảm tối đa
@@ -198,30 +196,31 @@ Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng t
 - Lọc sản phẩm theo giới tính, size, danh mục, bộ sưu tập (đã chốt 15/11/2026).
 - Sắp xếp ưu tiên sản phẩm mới nhất (đã chốt 15/11/2026).
 - Danh sách danh mục và tìm kiếm: Mới nhất sắp theo `product_created_at DESC, product_id ASC`; Giá tăng/giảm theo giá thực tế thấp nhất sau khuyến mãi (`effective_min_price ASC` hoặc `DESC`), luôn dùng `product_id ASC` làm khóa phụ cuối cùng. Tập dữ liệu cố định cho thứ tự nhất quán khi phân trang hoặc tải lại; không cam kết giữ nguyên các trang khi dữ liệu thay đổi (23/11/2026, UC-10-Q11; đồng bộ UC-11 theo duyệt tại Codex).
-- Giá bán chỉ thay đổi theo size; mỗi size có một biến thể và một giá (đã chốt 15/11/2026). ERD hiện để giá ở biến thể (`variant_sell_price`), cần điều chỉnh hoặc đảm bảo đồng bộ.
+- Bỏ thuộc tính màu: biến thể = sản phẩm × size (đã chốt 29/11/2026).
+- Giá bán chỉ thay đổi theo size (đã chốt 15/11/2026). Giá của từng size lưu ở `variant_sell_price` của biến thể tương ứng.
 - **Khóa sản phẩm sau nhập kho (review PR #7, developer chốt tại Codex 23/11/2026; UC-14-Q11/UC-17-Q7):** Có ít nhất một biến thể thuộc phiếu nhập `CONFIRMED` thì Nhân viên chỉ được sửa Mô tả của toàn sản phẩm. Khóa tên, danh mục, giới tính, bộ sưu tập, gallery, giá bán, trạng thái sản phẩm, thêm/xóa/đổi trạng thái mọi biến thể; không được đổi tên taxonomy dùng chung nếu tác động sản phẩm đã nhập. Không mở khóa khi tồn kho về 0; DRAFT/CANCELLED chưa kích hoạt khóa sửa này, nhưng điều kiện chặn xóa do từng liên kết phiếu nhập vẫn giữ nguyên. Quy tắc này ưu tiên hơn quyền đổi giá/ngừng bán/thêm biến thể đã chốt trước đó; phải cấu hình trước xác nhận nhập kho, không tự mở ngoại lệ cho sản phẩm đã nhập khi chưa định giá hoặc đang INACTIVE. Khóa áp dụng thao tác chỉnh sửa Catalog, không thay thế giao dịch tồn kho của module inventory. Server kiểm tra lại qua Service inventory trong cùng transaction sau khóa sản phẩm cha; xác nhận nhập phải dùng cùng hợp đồng tuần tự hóa tại Notes UC-14.
 - **Thứ tự khóa liên UC (đồng bộ theo yêu cầu xử lý rà soát tại Codex 23/11/2026):** UC-14/15 tạo/đặt tham chiếu phải lấy đủ khóa taxonomy `FOR KEY SHARE` theo tên bảng rồi UUID trước khóa sản phẩm; UC-17 sửa/xóa mục lấy `FOR UPDATE` trên taxonomy trước sản phẩm. Sản phẩm khóa theo product_key ASC trước biến thể theo variant_key ASC; không giữ khóa sản phẩm rồi chờ taxonomy. UC-34 khóa dòng phiếu nhập, gọi Service Catalog dùng cùng session khóa sản phẩm rồi biến thể trước xác nhận/cộng tồn. Catalog kiểm tra CONFIRMED bằng Service inventory chỉ đọc dữ liệu đã commit, không lấy khóa phiếu nhập sau khóa sản phẩm. Giao thức dùng READ COMMITTED; truy vấn kiểm tra CONFIRMED mới chạy sau khi được cấp khóa sản phẩm. Các Service giữ khóa đến commit/rollback và đọc lại sau khi chờ; DB và Redis vẫn tách biệt như chính sách cache.
 - Tập biến thể tính giá thẻ (UC-09/10/11) và khoảng giá chi tiết khi có tập hợp lệ (UC-12): chỉ gồm biến thể `variant_status = ACTIVE` có `variant_sell_price > 0`, không phụ thuộc tồn kho. Biến thể INACTIVE hoặc chưa có giá không tham gia min/max; biến thể ACTIVE có giá nhưng hết hàng vẫn tham gia. Giá sau khuyến mãi làm tròn theo `ROUND_HALF_UP`. Nhãn "Hết hàng" trên thẻ hiển thị khi không còn biến thể trong tập này có tồn kho khả dụng > 0 (23/11/2026, UC-10-Q9; developer duyệt đồng bộ tại Codex).
 - Điều kiện xuất hiện trong danh sách trang chủ/danh mục/tìm kiếm: sản phẩm cha ACTIVE và có ít nhất một biến thể ACTIVE có giá > 0. Loại từng sản phẩm không đủ điều kiện trước khi tính tổng số, tổng trang hoặc lấy giới hạn hiển thị; không đổi trạng thái DB và không ẩn sản phẩm chỉ vì hết tồn kho. Danh sách rỗng dùng thông báo/ẩn khối tương ứng, không sinh trang 0 (23/11/2026, UC-10-Q10; developer duyệt đồng bộ tại Codex).
 - URL chi tiết trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể ACTIVE có giá hợp lệ: vẫn trả HTTP 200, hiển thị tên/mô tả/ảnh và thông báo "Sản phẩm tạm ngừng kinh doanh", không hiển thị khoảng giá, vô hiệu hóa size/số lượng/thêm giỏ. Sản phẩm cha INACTIVE hoặc không tồn tại vẫn trả 404 theo UC-12 E1 (UC-12-Q9b, developer chốt và yêu cầu đồng bộ tại Codex 23/11/2026).
-- Ảnh sản phẩm (gallery) gắn theo sản phẩm, dùng chung cho các size (đã chốt 15/11/2026).
+- Ảnh sản phẩm (gallery) gắn theo sản phẩm (đã chốt 15/11/2026).
 - Bảng size dùng chung cho cả cửa hàng, nội dung cố định (đã chốt 15/11/2026).
 - Wishlist: Khách hàng thả tim để lưu sản phẩm vào danh sách yêu thích; mỗi sản phẩm chỉ có 1 lần trong danh sách của một tài khoản (đã chốt 15/11/2026, theo ERD).
 - Khách vãng lai bấm tim trên trang chi tiết đăng nhập xong quay lại trang đó qua UC-02; việc đăng nhập không tạo/xóa wishlist_item. Chưa lưu thì tim chưa chọn và khách chủ động bấm lại; đã lưu từ trước thì tim đã chọn, bảo toàn dữ liệu hiện có (UC-12-Q4/Q8, đồng bộ UC-38 theo yêu cầu tại Codex 23/11/2026).
 - Các khối sản phẩm trên trang chủ (đã chốt 22/11/2026, UC-09-Q1; cập nhật 23/11/2026 theo UC-10-Q10): khối Hàng mới hiển thị tối đa 8 sản phẩm hợp lệ mới nhất theo `product_created_at` giảm dần; mỗi bộ sưu tập có sản phẩm hợp lệ hiển thị tên bộ sưu tập và tối đa 4 sản phẩm hợp lệ mới nhất. Áp dụng điều kiện xuất hiện ở trên trước giới hạn 8/4, bù suất bằng sản phẩm hợp lệ tiếp theo; khối không còn sản phẩm hợp lệ thì ẩn.
-- Khối bán chạy trên trang chủ (đã chốt 21/11/2026, cập nhật 22/11/2026 theo UC-09-Q2, UC-09-Q4):
-  - Hiển thị 5 sản phẩm (tính theo sản phẩm, cộng mọi biến thể) có tổng số lượng bán lớn nhất trong 7 ngày gần nhất. Tính các đơn kể từ lúc đặt, không chờ giao thành công. Xếp theo tổng số lượng bán, không theo số đơn.
-  - "7 ngày gần nhất" là 168 giờ tính lùi từ thời điểm tác vụ tính, theo UTC. Tính đơn ở trạng thái "Chưa xử lý", "Đã xác nhận", "Chờ lấy hàng", "Đang giao", "Giao thành công"; loại đơn "Đã hủy" và "Giao không thành công".
-  - Nếu bằng tổng số lượng bán, ưu tiên sản phẩm có đơn đặt gần nhất; nếu vẫn bằng nhau thì sắp xếp theo `product_id` tăng dần.
-  - Một tác vụ chạy mỗi 10 phút tính top 15 sản phẩm và ghi vào Redis (chỉ lưu mã sản phẩm và số lượng, TTL 30 phút). Khi hiển thị, hệ thống đọc trạng thái sản phẩm và tập biến thể hợp lệ hiện hành từ DB, bỏ sản phẩm Ngừng bán hoặc không có biến thể ACTIVE có giá > 0 rồi lấy tối đa 5 sản phẩm đầu còn lại trong top 15; không lấy ngoài top 15. Nhờ đó ngừng bán được phản ánh ở request mới mà không chờ tác vụ 10 phút hoặc tăng catalog_version thành công. Tên, ảnh, giá lấy tại lúc hiển thị. Key trống (Redis mất dữ liệu hoặc tác vụ lỗi) thì tính lại từ Database. Việc lọc lúc hiển thị không thay đổi phép tổng hợp, xếp hạng và lịch chạy của reporting.
-  - Module `reporting` phụ trách tác vụ tổng hợp top 15, lấy số lượng bán qua service công khai của `ordering` và ghi vào Redis. Khi render trang chủ, `catalog` đọc danh sách này, lọc theo dữ liệu hiện hành của module catalog như trên rồi mới lấy tối đa 5 sản phẩm; khuyến mãi và tồn kho lấy qua service công khai của `promotion` và `inventory`. Nếu Redis trống hoặc mất kết nối, gọi service công khai của `reporting` để tính lại từ Database qua service của `ordering`; không truy cập trực tiếp bảng hoặc repository của module khác.
-  - Còn từ 1 đến 4 sản phẩm sau khi lọc thì hiển thị số còn lại; không có sản phẩm nào thì ẩn khối.
+- Khối bán chạy trên trang chủ (cập nhật 29/11/2026 theo UC-09):
+  - Hiển thị tối đa 4 sản phẩm hợp lệ, xếp theo tổng số lượng bán giảm dần và cộng số lượng của mọi biến thể thuộc cùng sản phẩm.
+  - Chỉ tính các đơn chuyển sang "Giao thành công" trong 168 giờ tính lùi từ thời điểm tác vụ tính (UTC), theo thời điểm chuyển trạng thái.
+  - Nếu bằng tổng số lượng bán, ưu tiên sản phẩm có đơn giao thành công gần nhất. Nếu vẫn bằng nhau, sắp theo `product_id` tăng dần.
+  - Một tác vụ chạy mỗi 10 phút tính top 15 sản phẩm và ghi vào Redis (chỉ lưu mã sản phẩm và số lượng, TTL 30 phút). Khi hiển thị, hệ thống đọc trạng thái sản phẩm và tập biến thể hợp lệ hiện hành từ DB, bỏ sản phẩm Ngừng bán hoặc không có biến thể ACTIVE có giá > 0 rồi lấy tối đa 4 sản phẩm đầu còn lại trong top 15; không lấy ngoài top 15. Nhờ đó ngừng bán được phản ánh ở request mới mà không chờ tác vụ 10 phút hoặc tăng catalog_version thành công. Tên, ảnh, giá lấy tại lúc hiển thị. Key trống (Redis mất dữ liệu hoặc tác vụ lỗi) thì tính lại từ Database. Việc lọc lúc hiển thị không thay đổi phép tổng hợp, xếp hạng và lịch chạy của reporting.
+  - Module `reporting` phụ trách tác vụ tổng hợp top 15, lấy số lượng bán qua service công khai của `ordering` và ghi vào Redis. Khi render trang chủ, `catalog` đọc danh sách này, lọc theo dữ liệu hiện hành của module catalog như trên rồi mới lấy tối đa 4 sản phẩm; khuyến mãi và tồn kho lấy qua service công khai của `promotion` và `inventory`. Nếu Redis trống hoặc mất kết nối, gọi service công khai của `reporting` để tính lại từ Database qua service của `ordering`; không truy cập trực tiếp bảng hoặc repository của module khác.
+  - Còn từ 1 đến 3 sản phẩm sau khi lọc thì hiển thị số còn lại. Không có sản phẩm nào thì ẩn khối.
 
 ### Open Questions
 
 - [X]  Nội dung trang giới thiệu, chính sách, FAQ có chỉnh sửa được trên hệ thống không? → Không, nội dung cố định (đã chốt 15/11/2026).
 - [X]  Trang danh mục sắp xếp theo những tiêu chí nào? → Ưu tiên sản phẩm mới nhất; lọc theo giới tính, size, danh mục, bộ sưu tập (đã chốt 15/11/2026).
-- [X]  "Các thuộc tính" của sản phẩm gồm những gì? → Giới tính, size; cùng với danh mục và bộ sưu tập (theo ERD).
+- [X]  "Các thuộc tính" của sản phẩm gồm những gì? → Giới tính, màu, size; cùng với danh mục và bộ sưu tập (theo ERD). → Bỏ màu (đã chốt 29/11/2026).
 
 ---
 
@@ -467,8 +466,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 ---
 
 ## History
-- 2026-11-28: đồng bộ mô hình chỉ có size theo schema SQL trên main và yêu cầu developer; phần lịch sử cũ bên dưới được bảo toàn.
-
 
 - v1: BRQ-001 — Goal, Success Metrics, In Scope, Out of Scope cho toàn bộ MVP
 - v2 (2026-11-15): đổi tên file thành BR-TUAN1.md; tách thành BR-001 → BR-007 theo template ebook; thêm constraint kiến trúc 3 tầng, cache danh sách, cấu hình cửa hàng hard-code
@@ -511,3 +508,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 - v39 (2026-11-23): chốt các giả định của UC-08 và xác nhận hệ thống luôn có ít nhất một Admin Hoạt động, kể cả khi khóa và đổi vai trò đồng thời.
 - v40 (2026-11-26): hợp nhất đăng ký và đăng nhập Google, cấp phiên ngay khi tạo tài khoản, liên kết theo email đã xác minh không qua OTP, và chuyển email hồ sơ storefront sang chỉ xem.
 - v41 (2026-11-27): đồng bộ dữ liệu xác thực khi tạo tài khoản và luồng bổ sung hồ sơ để tự điền tại checkout COD/QR.
+- v42 (2026-11-29): BR-002 cập nhật khối Bán chạy trang chủ lấy tối đa 4 sản phẩm hợp lệ từ top 15, chỉ tính đơn giao thành công trong 168 giờ gần nhất và xếp hạng phụ theo thời điểm giao thành công rồi mã sản phẩm.
+- v43 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v44 (2026-11-28, nhập 30/11/2026): bổ sung lọc khoảng giá theo giá thấp nhất trên thẻ cho UC-10/11.

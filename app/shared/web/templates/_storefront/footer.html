@@ -1,11 +1,14 @@
 {% from "_storefront/icons.html" import icon %}
+{% set about_path = request.url_for('storefront_about').path %}
+{% set policy_path = request.url_for('storefront_policy').path %}
+{% set faq_path = request.url_for('storefront_faq').path %}
 
 <footer class="store-footer" role="contentinfo">
   <div class="store-wrap store-footer__layout">
     <div class="store-footer__brand">
       <a class="store-logo" href="{{ request.url_for('root').path }}" aria-label="Sobie – Trang chủ">SOBIE</a>
       <p>Đồ bơi cho hiệu suất, phong cách và sự tự tin.</p>
-      <a href="#">Giới thiệu</a>
+      <a href="{{ about_path }}" hx-get="{{ about_path }}" hx-target="#main-content" hx-push-url="true">Giới thiệu</a>
       <a href="tel:{{ store.hotline }}">Hotline {{ store.hotline }}</a>
       <a href="{{ store.zalo_url }}">Tư vấn Zalo</a>
     </div>
@@ -15,17 +18,17 @@
         <a href="#">Đồ bơi nữ</a>
         <a href="#">Đồ bơi nam</a>
         <a href="#">Đồ bơi trẻ em</a>
-        <a href="#">Phụ kiện</a>
+        <a href="{{ request.url_for('storefront_accessories').path }}">Phụ kiện</a>
       </div>
       <div>
         <h2>Chính sách</h2>
-        <a href="#">Thanh toán</a>
-        <a href="#">Giao hàng</a>
-        <a href="#">Đổi trả</a>
+        <a href="{{ policy_path }}#thanh-toan" hx-get="{{ policy_path }}" hx-target="#main-content" hx-push-url="true">Thanh toán</a>
+        <a href="{{ policy_path }}#giao-hang" hx-get="{{ policy_path }}" hx-target="#main-content" hx-push-url="true">Giao hàng</a>
+        <a href="{{ policy_path }}#doi-tra" hx-get="{{ policy_path }}" hx-target="#main-content" hx-push-url="true">Đổi trả</a>
       </div>
       <div>
         <h2>FAQ</h2>
-        <a href="#">Câu hỏi thường gặp</a>
+        <a href="{{ faq_path }}" hx-get="{{ faq_path }}" hx-target="#main-content" hx-push-url="true">Câu hỏi thường gặp</a>
       </div>
       <div>
         <h2>Bảng size</h2>

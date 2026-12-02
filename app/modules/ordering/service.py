@@ -1,16 +1,604 @@
-"""Tầng Service của module ordering: nghiệp vụ và điều phối transaction. Chưa triển khai.
+"""Tầng Service của module ordering: điều phối checkout và vòng đời đơn hàng.
 
-Service công khai cho module khác:
-- Đổi trạng thái đơn khi bàn giao / vận chuyển (cho shipping).
-- Tìm đơn QR theo order_code và đánh dấu Đã thanh toán (cho payment).
-- Đọc số liệu đơn đã giao để làm báo cáo (cho reporting).
-
-Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service của module đó.
+Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service/facade của module đó.
 """
 
+from __future__ import annotations
+
+import secrets
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+
+from app.config.settings import Config
+from app.config.store import STORE_SHIPPING_FEE
+from app.database.transaction import transaction
+from app.modules.catalog import service as catalog_service
+from app.modules.catalog.facade import get_cart_variants
+from app.modules.identity import facade as identity_service
+from app.modules.inventory import service as inventory_service
+from app.modules.ordering import repository
+from app.modules.ordering.schemas import ShippingInfo
+from app.modules.promotion import service as promotion_service
+from app.modules.shopping import service as shopping_service
 from app.modules.shopping.service import get_checkout_items
+from app.utils import discounted_price
+
+ORDER_STATUS_LABELS = {
+    "PENDING": "Chờ xác nhận",
+    "CONFIRMED": "Đã xác nhận",
+    "AWAITING_PICKUP": "Chờ lấy hàng",
+    "SHIPPING": "Đang giao",
+    "DELIVERED": "Đã giao",
+    "DELIVERY_FAILED": "Giao thất bại",
+    "CANCELLED": "Đã hủy",
+}
+
+LIST_STATUS_LABELS = {
+    "PENDING": "Chờ xác nhận",
+    "CONFIRMED": "Đang xử lý",
+    "AWAITING_PICKUP": "Đang xử lý",
+    "SHIPPING": "Đang giao",
+    "DELIVERED": "Đã giao",
+    "DELIVERY_FAILED": "Giao thất bại",
+    "CANCELLED": "Đã hủy",
+}
+
+LIST_TAB_LABELS = {
+    "PENDING": "Chờ xác nhận",
+    "PROCESSING": "Đang xử lý",
+    "SHIPPING": "Đang giao",
+    "DELIVERED": "Đã giao",
+    "CANCELLED": "Đã hủy",
+}
+
+_LIST_TAB_STATUSES = {
+    "PENDING": ("PENDING",),
+    "PROCESSING": ("CONFIRMED", "AWAITING_PICKUP"),
+    "SHIPPING": ("SHIPPING",),
+    "DELIVERED": ("DELIVERED",),
+    "CANCELLED": ("CANCELLED",),
+}
+
+_CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_TIMELINE_STEPS = (
+    ("PENDING", "Đã đặt hàng"),
+    ("CONFIRMED", "Đã xác nhận"),
+    ("SHIPPING", "Đang giao hàng"),
+    ("DELIVERED", "Đã giao hàng"),
+)
+_TIMELINE_INDEX = {
+    "PENDING": 0,
+    "CONFIRMED": 1,
+    "AWAITING_PICKUP": 1,
+    "SHIPPING": 2,
+    "DELIVERED": 3,
+}
+
+
+def _vietqr_image_url(*, amount: int, transfer_content: str) -> str | None:
+    bank = (Config.VIETQR_BANK_ID or "").strip()
+    account = (Config.VIETQR_ACCOUNT_NO or "").strip()
+    name = (Config.VIETQR_ACCOUNT_NAME or "").strip()
+    if not bank or not account:
+        return None
+    query = urlencode({
+        "amount": str(int(amount)),
+        "addInfo": transfer_content,
+        "accountName": name,
+    })
+    return f"https://img.vietqr.io/image/{bank}-{account}-compact2.png?{query}"
+
+
+class EmptyCartError(Exception):
+    pass
+
+
+class MissingShippingInfoError(Exception):
+    pass
+
+
+class InsufficientStockError(Exception):
+    pass
+
+
+class DiscountChangedError(Exception):
+    pass
 
 
 async def preview_checkout(session_factory, account_key):
     async with session_factory() as db:
         return await get_checkout_items(db, account_key)
+
+
+def _new_order_code() -> str:
+    return "".join(secrets.choice(_CROCKFORD) for _ in range(8))
+
+
+async def build_checkout_quote(session_factory, account_key, *, voucher_code: str | None = None):
+    code = (voucher_code or "").strip() or None
+    async with session_factory() as db:
+        # Đặt tên key `lines` (không dùng `items`) — Jinja `quote.items` sẽ trúng method dict.items.
+        lines = await get_checkout_items(db, account_key)
+        profile = await identity_service.account_checkout_profile(db, account_key)
+        sellable_lines = [item for item in lines if item["sellable"]]
+        subtotal = sum(item["line_total"] for item in sellable_lines)
+        discount = (
+            await promotion_service.quote_order_discount(db, subtotal, voucher_code=code)
+            if sellable_lines
+            else {
+                "selected_discount": 0,
+                "selected_source": "NONE",
+                "selected_promotion_label": "Không có ưu đãi đơn hàng",
+                "notice": None,
+            }
+        )
+    shipping_fee = int(STORE_SHIPPING_FEE)
+    discount_amount = int(discount.get("selected_discount") or 0)
+    return {
+        "lines": lines,
+        "item_count": sum(item["quantity"] for item in sellable_lines),
+        "subtotal": subtotal,
+        "shipping_fee": shipping_fee,
+        "discount_amount": discount_amount,
+        "selected_source": discount["selected_source"],
+        "discount_label": discount.get("selected_promotion_label"),
+        "discount_notice": discount.get("notice"),
+        "voucher_code": code or "",
+        "total_price": subtotal - discount_amount + shipping_fee,
+        "profile": profile,
+        "profile_ready": bool(profile and profile.get("complete")),
+        "cart_empty": len(lines) == 0,
+    }
+
+
+async def preview_cart_discount(session_factory, account_key, *, voucher_code: str | None = None):
+    """Preview UC-31 cho giỏ / checkout mà không tạo đơn."""
+    return await build_checkout_quote(session_factory, account_key, voucher_code=voucher_code)
+
+
+async def _place_order(
+    session_factory, *, account_key, payment_name: str, shipping: dict,
+    voucher_code: str | None = None, previous_quote: dict | None = None,
+):
+    try:
+        recipient = ShippingInfo.model_validate(shipping)
+    except ValidationError as exc:
+        raise MissingShippingInfoError("Vui lòng nhập thông tin nhận hàng đầy đủ và hợp lệ.") from exc
+    code = (voucher_code or "").strip() or None
+
+    async with session_factory() as db, transaction(db):
+        quantities = await shopping_service.list_cart_variant_quantities(db, account_key, for_update=True)
+        if not quantities:
+            raise EmptyCartError("Giỏ hàng trống.")
+
+        variants = await get_cart_variants(db, quantities)
+        stock = await inventory_service.lock_stock_for_order(db, quantities)
+        product_promotions = await promotion_service.product_promotions_for_products(
+            db, {variant.variant_product_key for variant in variants.values() if variant.sellable},
+        )
+        lines = []
+        product_lines = []
+        subtotal = 0
+        for variant_key, quantity in quantities.items():
+            variant = variants.get(variant_key)
+            if variant is None or not variant.sellable:
+                raise InsufficientStockError("Có sản phẩm không còn bán.")
+            available = stock.get(variant_key, 0)
+            if quantity > available:
+                raise InsufficientStockError(f"Không đủ tồn cho {variant.product_name}.")
+            unit_price = int(variant.variant_sell_price or 0)
+            cost_price = int(await inventory_service.get_cost_price(db, variant_key) or 0)
+            product_promotion = product_promotions.get(variant.variant_product_key)
+            product_promotion_key = None
+            sale_price = unit_price
+            if product_promotion is not None:
+                product_promotion_key = product_promotion["promotion_key"]
+                percentage = product_promotion["discount_percentage"]
+                sale_price = discounted_price(unit_price, percentage)
+                product_lines.append((unit_price, quantity, percentage))
+            lines.append((variant_key, quantity, unit_price, cost_price, product_promotion_key))
+            subtotal += sale_price * quantity
+
+        valid_previous_quote = (
+            previous_quote is not None
+            and type(previous_quote.get("subtotal")) is int
+            and type(previous_quote.get("selected_discount")) is int
+            and previous_quote.get("selected_source") in ("NONE", "ORDER", "CODE")
+        )
+        discount = await promotion_service.confirm_order_discount(
+            db, subtotal, voucher_code=code,
+            previous_quote=previous_quote if valid_previous_quote else None,
+            product_lines=product_lines,
+        )
+        if code and discount.get("voucher_error"):
+            raise DiscountChangedError(discount["notice"])
+        if (
+            not valid_previous_quote
+            or previous_quote["subtotal"] != subtotal
+            or discount.get("requires_reconfirm")
+        ):
+            raise DiscountChangedError(
+                "Vui lòng xác nhận lại tổng thanh toán trước khi đặt hàng."
+            )
+        discount_amount = int(discount.get("selected_discount") or 0)
+        shipping_fee = int(STORE_SHIPPING_FEE)
+        total_price = subtotal - discount_amount + shipping_fee
+        payment_key = await repository.payment_key_by_name(db, payment_name)
+        order_promo_key = (
+            discount.get("selected_promotion_key")
+            if discount.get("selected_source") == "ORDER"
+            else None
+        )
+        code_promo_key = (
+            discount.get("selected_promotion_key")
+            if discount.get("selected_source") == "CODE"
+            else None
+        )
+
+        for _ in range(8):
+            order_code = _new_order_code()
+            if not await repository.order_code_exists(db, order_code):
+                break
+        else:
+            raise RuntimeError("Không tạo được mã đơn.")
+
+        selected_promotion_key = discount.get("selected_promotion_key")
+        if selected_promotion_key and not await promotion_service.consume_promotion(db, selected_promotion_key):
+            raise DiscountChangedError(
+                "Khuyến mãi vừa hết lượt hoặc không còn hiệu lực. Vui lòng xác nhận lại tổng thanh toán."
+            )
+
+        for variant_key, quantity, *_ in lines:
+            try:
+                await inventory_service.deduct_stock(db, variant_key, quantity)
+            except ValueError as exc:
+                raise InsufficientStockError(str(exc)) from exc
+
+        order = await repository.create_customer_order(
+            db,
+            order_code=order_code,
+            account_key=account_key,
+            payment_key=payment_key,
+            shipping=recipient.model_dump(),
+            shipping_fee=shipping_fee,
+            total_price=total_price,
+            discount_amount=discount_amount,
+            order_promotion_key=order_promo_key,
+            code_promotion_key=code_promo_key,
+        )
+        for variant_key, quantity, unit_price, cost_price, product_promotion_key in lines:
+            await repository.add_order_detail(
+                db,
+                order_key=order["order_key"],
+                variant_key=variant_key,
+                quantity=quantity,
+                unit_price=unit_price,
+                cost_price=cost_price,
+                product_promotion_key=product_promotion_key,
+            )
+        await repository.add_status_history(
+            db,
+            order_key=order["order_key"],
+            to_value="PENDING",
+            source="CUSTOMER",
+            changed_by=account_key,
+        )
+        await shopping_service.remove_ordered_variants(
+            db, account_key, [variant_key for variant_key, *_ in lines]
+        )
+        return order
+
+
+async def place_cod_order(
+    session_factory, *, account_key, shipping: dict, voucher_code: str | None = None,
+    previous_quote: dict | None = None,
+):
+    return await _place_order(
+        session_factory,
+        account_key=account_key,
+        payment_name="COD",
+        shipping=shipping,
+        voucher_code=voucher_code,
+        previous_quote=previous_quote,
+    )
+
+
+async def place_qr_order(
+    session_factory, *, account_key, shipping: dict, voucher_code: str | None = None,
+    previous_quote: dict | None = None,
+):
+    return await _place_order(
+        session_factory,
+        account_key=account_key,
+        payment_name="QR",
+        shipping=shipping,
+        voucher_code=voucher_code,
+        previous_quote=previous_quote,
+    )
+
+
+async def list_customer_orders(session_factory, account_key, *, status: str | None = None):
+    statuses = _LIST_TAB_STATUSES.get(status) if status else None
+    async with session_factory() as db:
+        rows = await repository.list_orders_for_account(
+            db, account_key, statuses=statuses
+        )
+        raw_counts = await repository.count_orders_for_account(db, account_key)
+        line_map = await repository.order_line_summaries_for_account(db, account_key)
+        variant_keys = [vk for lines in line_map.values() for vk, _qty in lines]
+        variants = await get_cart_variants(db, variant_keys) if variant_keys else {}
+    counts = {
+        tab: sum(int(raw_counts.get(code, 0)) for code in codes)
+        for tab, codes in _LIST_TAB_STATUSES.items()
+    }
+    tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    orders = []
+    for row in rows:
+        code = row["order_code"]
+        lines = line_map.get(code, [])
+        names = []
+        thumbs = []
+        item_count = 0
+        for variant_key, quantity in lines:
+            item_count += int(quantity)
+            variant = variants.get(variant_key)
+            if variant is None:
+                continue
+            names.append(variant.product_name)
+            image = getattr(variant, "image_url", None)
+            if image and len(thumbs) < 2:
+                thumbs.append(image)
+        orders.append({
+            **row,
+            "status_label": LIST_STATUS_LABELS.get(row["order_status"], row["order_status"]),
+            "created_label": row["order_created_date"].astimezone(tz).strftime("%d/%m/%Y %H:%M"),
+            "created_iso": row["order_created_date"].astimezone(tz).date().isoformat(),
+            "total_label": f'{int(row["order_total_price"]):,}'.replace(",", ".") + "₫",
+            "item_count": item_count,
+            "names_label": ", ".join(names[:2]) + ("…" if len(names) > 2 else ""),
+            "search_text": " ".join(
+                [code, *names]
+            ).lower(),
+            "thumbs": thumbs,
+            "extra_thumbs": max(0, len(lines) - len(thumbs)),
+        })
+    return {
+        "orders": orders,
+        "counts": counts,
+        "total_count": sum(raw_counts.values()),
+    }
+
+
+async def get_customer_order(session_factory, account_key, order_code: str):
+    code = order_code.strip().upper()
+    async with session_factory() as db:
+        order = await repository.get_order_for_account(db, account_key, code)
+        if order is None:
+            return None
+        details = await repository.list_order_details(db, order["order_key"])
+        history_rows = await repository.list_status_history(db, order["order_key"])
+        variants = await get_cart_variants(
+            db, [row["order_detail_variant_key"] for row in details]
+        )
+        promotion_keys = {
+            row["order_detail_product_promotion_key"] for row in details
+            if row["order_detail_product_promotion_key"] is not None
+        }
+        promotion_percentages = {
+            key: await promotion_service.product_promotion_discount(db, key)
+            for key in promotion_keys
+        }
+    tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    lines = []
+    subtotal = 0
+    for row in details:
+        variant = variants.get(row["order_detail_variant_key"])
+        original_unit_price = int(row["order_detail_unit_price"])
+        percentage = promotion_percentages.get(row["order_detail_product_promotion_key"])
+        unit = discounted_price(original_unit_price, percentage) if percentage is not None else original_unit_price
+        qty = int(row["order_detail_quantity"])
+        line_total = unit * qty
+        subtotal += line_total
+        lines.append({
+            "name": variant.product_name if variant else "Sản phẩm",
+            "size": variant.size_name if variant else "",
+            "quantity": qty,
+            "original_unit_price": original_unit_price,
+            "unit_price": unit,
+            "line_total": line_total,
+            "image_url": getattr(variant, "image_url", None) if variant else None,
+        })
+    status_times = {}
+    for row in history_rows:
+        to_value = row["order_status_history_to_value"]
+        mapped = "CONFIRMED" if to_value == "AWAITING_PICKUP" else to_value
+        status_times[mapped] = row["order_status_history_changed_time"].astimezone(tz)
+    if "PENDING" not in status_times:
+        status_times["PENDING"] = order["order_created_date"].astimezone(tz)
+    status = order["order_status"]
+    cur_idx = _TIMELINE_INDEX.get(status, -1)
+    timeline = []
+    for idx, (step_code, label) in enumerate(_TIMELINE_STEPS):
+        done = cur_idx >= 0 and idx < cur_idx
+        current = cur_idx >= 0 and idx == cur_idx
+        ts = status_times.get(step_code)
+        timeline.append({
+            "code": step_code,
+            "label": label,
+            "done": done,
+            "current": current,
+            "time_label": ts.strftime("%H:%M - %d/%m") if ts and (done or current) else "",
+        })
+    total = int(order["order_total_price"])
+    discount = int(order["order_discount_amount"] or 0)
+    shipping_fee = int(order["order_shipping_fee"])
+    payment_name = order["payment_name"]
+    unpaid = order["order_payment_status"] != "PAID"
+    show_qr = payment_name == "QR" and unpaid and status not in ("CANCELLED", "DELIVERED")
+    transfer = f"SOBIE{order['order_code']}"
+    deadline = order["order_created_date"] + timedelta(hours=24)
+    if payment_name == "COD":
+        payment_label = "Thanh toán khi nhận hàng (COD)"
+        payment_note = f"Bạn sẽ thanh toán {total:,}".replace(",", ".") + "₫ khi nhận hàng."
+    else:
+        payment_label = "Chuyển khoản QR"
+        payment_note = (
+            f"Thanh toán trước {deadline.astimezone(tz).strftime('%d/%m/%Y %H:%M')}."
+            if show_qr
+            else ("Đã nhận chuyển khoản." if not unpaid else "Chờ xác nhận chuyển khoản.")
+        )
+    return {
+        **order,
+        "status_label": LIST_STATUS_LABELS.get(status, status),
+        "created_label": order["order_created_date"].astimezone(tz).strftime("%d/%m/%Y lúc %H:%M"),
+        "total_label": f"{total:,}".replace(",", ".") + "₫",
+        "subtotal": subtotal,
+        "discount_amount": discount,
+        "shipping_fee": shipping_fee,
+        "address": ", ".join(
+            filter(
+                None,
+                [
+                    order["order_customer_house_number"],
+                    order["order_customer_ward"],
+                    order["order_customer_city"],
+                ],
+            )
+        ),
+        "lines": lines,
+        "timeline": timeline,
+        "cancelled": status == "CANCELLED",
+        "show_qr": show_qr,
+        "transfer_content": transfer,
+        "vietqr_image_url": (
+            _vietqr_image_url(amount=total, transfer_content=transfer) if show_qr else None
+        ),
+        "bank_account_no": (Config.VIETQR_ACCOUNT_NO or "").strip() if show_qr else None,
+        "bank_account_name": (Config.VIETQR_ACCOUNT_NAME or "").strip() if show_qr else None,
+        "payment_deadline": deadline.astimezone(tz).strftime("%d/%m/%Y %H:%M"),
+        "payment_label": payment_label,
+        "payment_note": payment_note,
+        "payment_status_label": (
+            "Đã thanh toán" if order["order_payment_status"] == "PAID" else "Chưa thanh toán"
+        ),
+    }
+
+
+async def list_shipping_orders(db):
+    async with transaction(db):
+        rows = await repository.shipping_orders(db)
+    return [
+        {
+            "order_code": row["order_code"],
+            "status": row["order_status"],
+            "status_label": ORDER_STATUS_LABELS[row["order_status"]],
+        }
+        for row in rows
+    ]
+
+
+async def update_shipping_status(db, order_code: str, action: str) -> str:
+    transitions = {
+        "received": ("AWAITING_PICKUP", "SHIPPING"),
+        "delivered": ("SHIPPING", "DELIVERED"),
+        "failed": ("SHIPPING", "DELIVERY_FAILED"),
+    }
+    if action not in transitions:
+        raise ValueError("Thao tác giao hàng không hợp lệ.")
+    old_status, new_status = transitions[action]
+    async with transaction(db):
+        order = await repository.shipping_order_for_update(db, order_code.strip().upper())
+        if order is None:
+            raise LookupError("Không tìm thấy đơn hàng.")
+        if order["order_status"] != old_status:
+            raise ValueError(
+                f"Đơn đang ở trạng thái {ORDER_STATUS_LABELS[order['order_status']]}; không thể thực hiện thao tác này."
+            )
+        lines = await repository.order_lines_for_delivery(db, order["order_key"])
+        if new_status == "DELIVERY_FAILED":
+            await inventory_service.restore_failed_delivery_stock(
+                db, [(line["order_detail_variant_key"], line["order_detail_quantity"]) for line in lines]
+            )
+        if new_status == "DELIVERED":
+            variants = await catalog_service.invoice_variant_details(
+                db, [line["order_detail_variant_key"] for line in lines]
+            )
+            items = []
+            product_discount = 0
+            subtotal = 0
+            for line in lines:
+                variant = variants.get(line["order_detail_variant_key"], {})
+                original = int(line["order_detail_unit_price"])
+                quantity = line["order_detail_quantity"]
+                promo_key = line["order_detail_product_promotion_key"]
+                percentage = await promotion_service.product_promotion_discount(db, promo_key) if promo_key else None
+                sale_price = discounted_price(original, percentage) if percentage is not None else original
+                line_discount = (original - sale_price) * quantity
+                subtotal += original * quantity
+                product_discount += line_discount
+                items.append({
+                    "product_name": variant.get("product_name", "Sản phẩm"),
+                    "variant_id": variant.get("variant_id"),
+                    "color": variant.get("color_name"),
+                    "size": variant.get("size_name"),
+                    "unit_price": original,
+                    "discounted_unit_price": sale_price,
+                    "quantity": quantity,
+                    "discount_amount": line_discount,
+                })
+            snapshot = {
+                "order_code": order["order_code"],
+                "created_at": datetime.now(UTC).isoformat(),
+                "items": items,
+                "subtotal": subtotal,
+                "product_discount": product_discount,
+                "order_discount": int(order["order_discount_amount"]),
+                "shipping_fee": int(order["order_shipping_fee"]),
+                "total_payment": int(order["order_total_price"]),
+                "customer": {
+                    "name": order["order_customer_name"],
+                    "phone": order["order_customer_phone_number"],
+                    "address": ", ".join(
+                        filter(
+                            None,
+                            [
+                                order["order_customer_house_number"],
+                                order["order_customer_ward"],
+                                order["order_customer_city"],
+                                order.get("order_customer_country"),
+                            ],
+                        )
+                    ),
+                    "email": await identity_service.account_email(db, order["order_account_key"]),
+                },
+                "payment_method": order["payment_name"],
+            }
+            await repository.create_delivery_invoice(db, order, snapshot)
+        await repository.update_shipping_status(db, order["order_key"], old_status, new_status)
+    return ORDER_STATUS_LABELS[new_status]
+
+
+async def handoff_order(db, order_code: str, employee_key) -> bool:
+    """UC-40: E2 LookupError khi không có đơn; E1 ValueError kèm trạng thái thực tế."""
+    async with transaction(db):
+        normalized_code = order_code.strip().upper()
+        order_key = await repository.handoff_order(db, normalized_code, employee_key)
+        if order_key is not None:
+            return True
+        current_status = await repository.order_status_by_code(db, normalized_code)
+        if current_status is None:
+            raise LookupError("Không tìm thấy đơn.")
+        label = ORDER_STATUS_LABELS.get(current_status, current_status)
+        raise ValueError(
+            f"Đơn đang ở trạng thái «{label}»; chỉ bàn giao được khi đơn «Đã xác nhận»."
+        )
+
+
+async def list_confirmed_orders(db):
+    async with transaction(db):
+        rows = await repository.confirmed_orders(db)
+    tz = ZoneInfo("Asia/Ho_Chi_Minh")
+    return [{**row, "order_created_date": row["order_created_date"].astimezone(tz)} for row in rows]

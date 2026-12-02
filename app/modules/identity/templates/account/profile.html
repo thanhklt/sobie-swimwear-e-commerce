@@ -1,0 +1,183 @@
+{% extends "storefront.html" %}
+{% from "_storefront/icons.html" import icon %}
+
+{% block title %}{{ "Chỉnh sửa hồ sơ tài khoản" if editing else "Hồ sơ tài khoản" }} · Sobie{% endblock %}
+
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
+{% endblock %}
+
+{% macro view_row(label, value, field) %}
+  <div class="profile-row">
+    <dt>{{ label }}</dt>
+    <dd data-field="{{ field }}">
+      {% if value %}
+        <span>{{ value }}</span>{% if field == "email" %}{{ icon("lock") }}{% endif %}
+      {% else %}
+        <span class="profile-empty">—</span>
+      {% endif %}
+    </dd>
+  </div>
+{% endmacro %}
+
+{% macro menu_link(icon_name, label, href, current=false) %}
+  <a class="profile-menu-link" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
+    {{ icon(icon_name) }} <span>{{ label }}</span> {{ icon("chevron") }}
+  </a>
+{% endmacro %}
+
+{% block storefront_content %}
+  {% set profile_url = request.url_for("customer_profile").path %}
+  {% set display_name = account.name.strip() or account.email.split("@", 1)[0] %}
+  <section class="profile-page" aria-labelledby="profile-title">
+    <div class="store-wrap">
+      <nav class="profile-breadcrumb" aria-label="Đường dẫn">
+        <ol>
+          <li><a href="{{ request.url_for('root').path }}">Trang chủ</a></li>
+          <li>{{ icon("chevron") }}
+            {% if editing %}<a href="{{ profile_url }}">Hồ sơ tài khoản</a>
+            {% else %}<span aria-current="page">Hồ sơ tài khoản</span>{% endif %}
+          </li>
+          {% if editing %}<li>{{ icon("chevron") }} <span aria-current="page">Chỉnh sửa</span></li>{% endif %}
+        </ol>
+      </nav>
+
+      <div class="profile-heading">
+        <h1 id="profile-title">Hồ sơ tài khoản</h1>
+        {% if not editing %}
+          <a class="profile-button profile-button--primary" href="{{ profile_url }}?edit=1">
+            {{ icon("edit") }} Chỉnh sửa
+          </a>
+        {% endif %}
+      </div>
+
+      <div class="profile-layout">
+        <aside class="profile-sidebar" aria-label="Tài khoản">
+          <div class="profile-account">
+            <div class="profile-account-person">
+              <span class="profile-avatar" aria-hidden="true">
+                {%- for word in display_name.split()[-2:] %}{{ word[0] | upper }}{% endfor -%}
+              </span>
+              <div>
+                <strong>{{ display_name }}</strong>
+                <p>Khách hàng SOBIE</p>
+              </div>
+            </div>
+            <div class="profile-account-code">
+              <span>Mã tài khoản</span>
+              <strong>{{ account.code }} {{ icon("lock") }}</strong>
+            </div>
+          </div>
+
+          <nav class="profile-menu" aria-label="Menu tài khoản">
+            {{ menu_link("user", "Hồ sơ tài khoản", profile_url, true) }}
+            {{ menu_link("box", "Đơn hàng của tôi", request.url_for("customer_orders").path) }}
+            {{ menu_link("heart", "Sản phẩm yêu thích", "#") }}
+            {% if account.has_password %}
+              {{ menu_link("lock", "Đổi mật khẩu", request.url_for("customer_password_form").path) }}
+            {% endif %}
+            <div class="profile-logout">
+              {{ icon("logout") }}
+              {% include "identity/_partials/logout.html" %}
+            </div>
+          </nav>
+
+          <a class="profile-support" href="{{ store.zalo_url }}">
+            <span class="profile-support-icon">{{ icon("chat") }}</span>
+            <span>
+              <strong>Bạn cần hỗ trợ?</strong>
+              <span class="profile-support-link">Tư vấn qua Zalo {{ icon("arrow") }}</span>
+            </span>
+          </a>
+        </aside>
+
+        <div class="profile-content">
+          {% if saved %}<p class="profile-status" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}
+          <section class="profile-card" aria-labelledby="profile-card-title">
+            <h2 id="profile-card-title">{{ "Chỉnh sửa thông tin" if editing else "Thông tin cá nhân" }}</h2>
+            {% if error and error.field not in fields %}
+              <p class="profile-form-error" role="alert">{{ error }}</p>
+            {% endif %}
+            {% if editing %}
+              <form method="post" action="{{ profile_url }}" class="profile-form">
+                <div class="profile-rows">
+                  {% for field, (label, limit) in fields.items() %}
+                    {% if field == "phone_number" %}
+                      <div class="profile-row">
+                        <label for="email">Email</label>
+                        <div class="profile-email">
+                          <input id="email" type="email" value="{{ account.email }}" readonly size="{{ account.email | length }}">
+                          {{ icon("lock") }}
+                        </div>
+                      </div>
+                    {% endif %}
+                    {% set label = {"name": "Họ và tên", "house_number": "Số nhà, tên đường"}.get(field, label) %}
+                    {% set field_error = error and error.field == field %}
+                    <div class="profile-row">
+                      <label for="{{ field }}">{{ label }}</label>
+                      <div>
+                        {% if field == "date_of_birth" %}
+                          {% set raw = values.get(field) or "" %}
+                          {% set shown = raw[8:10] ~ "/" ~ raw[5:7] ~ "/" ~ raw[:4] if raw | length == 10 and raw[4] == "-" else raw %}
+                          <div class="profile-date" data-date-field>
+                            <input id="{{ field }}" name="{{ field }}" maxlength="{{ limit }}" type="text"
+                              value="{{ shown }}" placeholder="dd/mm/yyyy" inputmode="numeric" autocomplete="bday"
+                              {% if field_error %}aria-invalid="true"{% endif %}>
+                            <button type="button" class="profile-date-button" aria-label="Chọn ngày sinh" hidden>{{ icon("calendar") }}</button>
+                            <input type="date" class="profile-date-picker" tabindex="-1" aria-hidden="true">
+                          </div>
+                        {% else %}
+                          <input id="{{ field }}" name="{{ field }}" maxlength="{{ limit }}"
+                            type="{{ 'tel' if field == 'phone_number' else 'text' }}"
+                            value="{{ values.get(field, '') }}"{% if field == "name" %} required{% endif %}
+                            {% if field_error %}aria-invalid="true"{% endif %}>
+                        {% endif %}
+                        {% if field_error %}<p role="alert">{{ error }}</p>{% endif %}
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+                <div class="profile-form-actions">
+                  <a class="profile-button profile-button--secondary" href="{{ profile_url }}">Hủy</a>
+                  <button class="profile-button profile-button--primary" type="submit">{{ icon("check") }} Lưu thay đổi</button>
+                </div>
+              </form>
+              <script>
+                // Ô ngày sinh nhập dd/mm/yyyy; nút lịch mở bộ chọn ngày của trình duyệt rồi điền lại dd/mm/yyyy.
+                document.querySelectorAll("[data-date-field]").forEach((box) => {
+                  const text = box.querySelector('input[type="text"]');
+                  const picker = box.querySelector(".profile-date-picker");
+                  const button = box.querySelector(".profile-date-button");
+                  if (!picker.showPicker) return;
+                  button.hidden = false;
+                  button.addEventListener("click", () => {
+                    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.value.trim());
+                    picker.value = match ? `${match[3]}-${match[2]}-${match[1]}` : "";
+                    picker.showPicker();
+                  });
+                  picker.addEventListener("change", () => {
+                    const [year, month, day] = picker.value.split("-");
+                    if (year) text.value = `${day}/${month}/${year}`;
+                    text.focus();
+                  });
+                });
+              </script>
+            {% else %}
+              {% set birthday = values.date_of_birth %}
+              {% set phone = values.phone_number %}
+              {% set address = [values.house_number, values.ward, values.city] | select | join(", ") %}
+              <dl class="profile-rows">
+                {{ view_row("Họ và tên", values.name, "name") }}
+                {{ view_row("Ngày sinh", birthday[8:10] ~ "/" ~ birthday[5:7] ~ "/" ~ birthday[:4] if birthday else "", "date_of_birth") }}
+                {{ view_row("Email", account.email, "email") }}
+                {{ view_row("Số điện thoại", phone[:3] ~ " " ~ phone[3:6] ~ " " ~ phone[6:] if phone | length == 10 and phone.isdigit() else phone, "phone_number") }}
+                {{ view_row("Địa chỉ", address, "address") }}
+              </dl>
+            {% endif %}
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+{% endblock %}

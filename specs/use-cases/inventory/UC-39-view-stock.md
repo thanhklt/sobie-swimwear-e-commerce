@@ -18,7 +18,7 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 ## Main Flow
 1. Nhân viên mở màn hình tồn kho.
 2. Hệ thống kiểm tra phiên đăng nhập còn hiệu lực và vai trò Nhân viên ở mỗi request xem danh sách, kể cả tìm kiếm, lọc và chuyển trang.
-3. Hệ thống đọc tồn kho hiện tại theo biến thể sản phẩm × size từ Database (`inventory.stock`), lấy tên sản phẩm, size và danh mục qua service công khai của catalog. Danh sách bao gồm cả sản phẩm/biến thể ngừng bán và biến thể tồn 0.
+3. Hệ thống đọc tồn kho hiện tại theo biến thể từ Database (`inventory.stock`), lấy tên sản phẩm, size và danh mục qua service công khai của catalog. Danh sách bao gồm cả sản phẩm/biến thể ngừng bán và biến thể tồn 0.
 4. Hệ thống sắp xếp theo tên sản phẩm, khi trùng tên thì theo SKU (`catalog.variant.variant_id`); cả hai tăng dần. Danh sách được phân trang 20 biến thể/trang.
 5. Hệ thống hiển thị trang đầu với tên sản phẩm, size, số lượng tồn; đánh dấu các biến thể tồn ≤ 5 (bao gồm tồn 0), không hiển thị giá vốn và không có thao tác sửa tay tồn kho. Response trả `Cache-Control: no-store`.
 
@@ -41,7 +41,7 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 ## Acceptance Criteria
 
 ### AC-1: Xem danh sách tồn kho
-Given: biến thể "Áo bơi A – M" tồn 30, "Áo bơi A – L" tồn 0
+Given: biến thể "Áo bơi A – Đỏ – M" tồn 30, "Áo bơi A – Xanh – L" tồn 0
 When: Nhân viên mở màn hình tồn kho
 Then: danh sách hiển thị cả hai biến thể với tên sản phẩm, size và số lượng tồn 30 và 0
 
@@ -163,7 +163,7 @@ And: response trả `Cache-Control: no-store`
 
 **Quyết định đã chốt**
 - Nhân viên quản lý hàng hóa nên xem được tồn kho theo biến thể ngoài dashboard (đã chốt 15/11/2026).
-- Danh sách có 20 biến thể/trang, mặc định sắp theo tên sản phẩm tăng dần, khi trùng tên thì theo SKU tăng dần; mỗi dòng gồm tên sản phẩm, size, số lượng tồn (đã chốt 22/11/2026; bỏ màu theo schema SQL mới và yêu cầu developer ngày 28/11/2026). SKU là thứ tự phụ duy nhất, không thêm cột hiển thị.
+- Danh sách có 20 biến thể/trang, mặc định sắp theo tên sản phẩm tăng dần, khi trùng tên thì theo SKU tăng dần; mỗi dòng gồm tên sản phẩm, size, số lượng tồn (đã chốt 22/11/2026). SKU là thứ tự phụ duy nhất, không thêm cột hiển thị.
 - Tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường, có phân biệt dấu; có lọc theo danh mục và kết hợp được với tìm kiếm (đã chốt 22/11/2026).
 - Ngưỡng tồn kho thấp hard-code là 5; đánh dấu khi tồn ≤ 5, bao gồm cả tồn 0 (đã chốt 22/11/2026).
 - Không hiển thị giá vốn (đã chốt 22/11/2026).
@@ -174,7 +174,7 @@ And: response trả `Cache-Control: no-store`
 - Không còn giả định chờ chốt trong UC-39.
 
 ## History
-- 2026-11-28: đồng bộ flow, AC-1 và Notes với schema SQL mới trên main: biến thể sản phẩm × size, không còn trường màu, theo yêu cầu developer.
 - v1 (2026-11-15): initial
 - v2 (2026-11-22): chốt phân trang, tìm kiếm, lọc danh mục, ngưỡng tồn kho thấp, không hiển thị giá vốn và hiển thị hàng ngừng bán; chuyển phân quyền sang quyết định đã chốt và bổ sung AC tương ứng.
 - v3 (2026-11-22): chốt SKU làm thứ tự phụ; hoàn thiện Main Flow, Alternative Flows, Exceptions và AC; đồng bộ quy định không cache, bỏ dependency UC-23 vì xác nhận đơn không thay đổi tồn kho.
+- v4 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.

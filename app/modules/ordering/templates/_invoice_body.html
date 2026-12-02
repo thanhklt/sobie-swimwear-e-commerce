@@ -1,0 +1,72 @@
+{% macro money(value) -%}
+  {% if value is not none %}{{ value | vnd }}{% else %}—{% endif %}
+{%- endmacro %}
+
+<article class="invoice">
+  <header class="invoice-header">
+    <div>
+      <h1>Hóa đơn {{ invoice.invoice_id }}</h1>
+      <p>Đơn #{{ invoice.order_code }}</p>
+    </div>
+    <p>Ngày phát hành <time datetime="{{ invoice.created_at.isoformat() }}">{{ invoice.created_at | vntime }}</time></p>
+  </header>
+
+  <section aria-labelledby="invoice-recipient-heading">
+    <h2 id="invoice-recipient-heading">Thông tin nhận hàng</h2>
+    <dl class="invoice-summary">
+      {% if invoice.recipient %}<div><dt>Người nhận</dt><dd>{{ invoice.recipient }}</dd></div>{% endif %}
+      {% if invoice.phone %}<div><dt>Số điện thoại</dt><dd>{{ invoice.phone }}</dd></div>{% endif %}
+      {% if invoice.email %}<div><dt>Email</dt><dd>{{ invoice.email }}</dd></div>{% endif %}
+      {% if invoice.address %}<div><dt>Địa chỉ</dt><dd>{{ invoice.address }}</dd></div>{% endif %}
+      {% if invoice.payment_method %}<div><dt>Phương thức thanh toán</dt><dd>{{ invoice.payment_method }}</dd></div>{% endif %}
+    </dl>
+  </section>
+
+  <section aria-labelledby="invoice-items-heading">
+    <h2 id="invoice-items-heading">Sản phẩm</h2>
+    {% if invoice["items"] %}
+    <div class="invoice-table-scroll">
+      <table class="invoice-table">
+        <thead>
+          <tr>
+            <th scope="col">Sản phẩm</th>
+            <th scope="col">Số lượng</th>
+            <th scope="col">Đơn giá gốc</th>
+            <th scope="col">Đơn giá sau giảm</th>
+            <th scope="col">Tiền giảm</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in invoice["items"] %}
+          <tr>
+            <td>
+              {{ item.name or "—" }}
+              {% if item.variant_id %}<small>{{ item.variant_id }}</small>{% endif %}
+              {% if item.size %}<small>Size {{ item.size }}</small>{% endif %}
+            </td>
+            <td>{{ item.quantity or "—" }}</td>
+            <td>{{ money(item.unit_price) }}</td>
+            <td>{{ money(item.discounted_unit_price) }}</td>
+            <td>{{ money(item.discount_amount) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p>Chi tiết sản phẩm không có trong bản lưu hóa đơn.</p>
+    {% endif %}
+  </section>
+
+  <dl class="invoice-summary invoice-totals">
+    <div><dt>Tạm tính</dt><dd>{{ money(invoice.subtotal) }}</dd></div>
+    {% if invoice.product_discount is not none %}
+      <div><dt>Giảm theo sản phẩm</dt><dd>{{ money(invoice.product_discount) }}</dd></div>
+    {% endif %}
+    {% if invoice.order_discount is not none %}
+      <div><dt>Giảm theo đơn</dt><dd>{{ money(invoice.order_discount) }}</dd></div>
+    {% endif %}
+    <div><dt>Phí vận chuyển</dt><dd>{{ money(invoice.shipping_fee) }}</dd></div>
+    <div class="invoice-grand-total"><dt>Tổng thanh toán</dt><dd>{{ money(invoice.total_payment) }}</dd></div>
+  </dl>
+</article>

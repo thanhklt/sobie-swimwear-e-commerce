@@ -1,6 +1,6 @@
 # Data Model v2 — Soobin Swimwear
 
-> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 28/11/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
+> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 30/11/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
 
 ## Quy ước
 
@@ -14,6 +14,7 @@
          default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
        * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
          3 bảng con của promotion dùng promotion_key làm PK + FK.
+       * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
    - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
      goods_receipt, promotion, invoice có thêm cột <x>_id
      varchar, NOT NULL, UNIQUE — hệ thống tự cấp, không cho sửa.
@@ -36,7 +37,7 @@
        identity  : role, account, session
        catalog   : category, collection, gender, size, product,
                    product_collection, variant, gallery
-       shopping  : cart, cart_item, wishlist, wishlist_item
+       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
        ordering  : payment (phương thức), order, order_detail,
                    order_status_history, invoice
        payment   : bank_transaction
@@ -163,6 +164,10 @@ erDiagram
         uuid cart_item_cart_key FK "NOT NULL"
         uuid cart_item_variant_key FK "NOT NULL"
     }
+    CART_MERGE {
+        uuid cart_key PK, FK "NOT NULL"
+        uuid merge_key PK "NOT NULL"
+    }
     PAYMENT {
         uuid payment_key PK
     }
@@ -219,6 +224,7 @@ erDiagram
     ACCOUNT ||--o| CART : "cart_account_key"
     CART ||--o{ CART_ITEM : "cart_item_cart_key"
     VARIANT ||--o{ CART_ITEM : "cart_item_variant_key"
+    CART ||--o{ CART_MERGE : "cart_key (ON DELETE CASCADE)"
     ACCOUNT ||--o{ ORDER : "order_account_key"
     PAYMENT ||--o{ ORDER : "order_payment_key"
     ORDER_PROMOTION |o--o{ ORDER : "order_order_promotion_key"
@@ -257,7 +263,6 @@ erDiagram
         varchar(255) account_house_number
         varchar(100) account_ward
         varchar(255) account_city
-        varchar(100) account_country
         timestamptz account_created_at "NOT NULL - DEFAULT now()"
     }
     SESSION {
@@ -328,7 +333,6 @@ Khi cần, thêm identity.permission và identity.role_permission (N-N) mà khô
 | `account_house_number` | `varchar(255)` |  |  | [MOI] số nhà, đường |
 | `account_ward` | `varchar(100)` |  |  | [MOI] phường / xã |
 | `account_city` | `varchar(255)` |  |  | [MOI] tỉnh / thành phố |
-| `account_country` | `varchar(100)` |  |  | [MOI] quốc gia |
 | `account_created_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [MOI] thời điểm tạo tài khoản (đã chốt Q33) — "ngày đăng ký" trong mã KH- lấy từ đây; dùng để sắp danh sách tài khoản mới nhất |
 
 **Index / ràng buộc nhiều cột**
@@ -511,8 +515,6 @@ erDiagram
 | `size_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `size_name` | `varchar(50)` | UK | NOT NULL |  |
 
-
-
 ### `catalog.product`
 
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
@@ -562,21 +564,22 @@ kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
 |---|---|---|---|---|
 | `variant_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
-| `variant_id` | `varchar(60)` | UK | NOT NULL | [KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (đã chốt Q20): <mã SP>-<SIZE>, ví dụ SP-0001-M |
+| `variant_id` | `varchar(60)` | UK | NOT NULL | [KEY] mã tự nhiên (SKU), hệ thống cấp, không sửa (Q20, chốt lại 30/11/2026): `<mã SP>-<SIZE>`, ví dụ `SP-0001-M`. CHECK `^SP-[0-9]{4}-[A-Z0-9]+$` |
 | `variant_product_key` | `uuid` | FK | NOT NULL | → `catalog.product.product_key` |
 | `variant_size_key` | `uuid` | FK | NOT NULL | → `catalog.size.size_key`. [KEY] |
-| `variant_sell_price` | `numeric(12,0)` |  |  | NULL = size chưa có giá. Mỗi product + size có một biến thể và một giá (đồng bộ 28/11/2026). CHECK > 0 |
-| `variant_status` | `varchar(20)` |  | NOT NULL DEFAULT `ACTIVE` | CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể này |
+| `variant_sell_price` | `numeric(12,0)` |  |  | NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0 |
+| `variant_status` | `varchar(20)` |  | NOT NULL DEFAULT `ACTIVE` | CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này |
 
 **Index / ràng buộc nhiều cột**
 
-- UNIQUE (variant_product_key, variant_size_key): mỗi sản phẩm chỉ có một biến thể cho mỗi size.
+- UNIQUE (variant_product_key, variant_size_key) — [MOI] mỗi size 1 biến thể
 
 **Ghi chú**
 
 ```text
 [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
 inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá trị này.
+[BO] variant_color_key, bảng catalog.color (bỏ thuộc tính màu, chốt 29/11/2026).
 ```
 
 ### `catalog.gallery`
@@ -595,7 +598,7 @@ inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá tr�
 **Ghi chú**
 
 ```text
-Ảnh gắn theo sản phẩm, dùng chung cho các size (BR-002).
+Ảnh gắn theo sản phẩm (BR-002).
 ```
 
 ## 3. shopping — giỏ hàng, danh sách yêu thích (BR-002, BR-003)
@@ -613,6 +616,12 @@ erDiagram
         uuid cart_item_cart_key FK "NOT NULL"
         uuid cart_item_variant_key FK "NOT NULL"
         int cart_item_quantity "NOT NULL - DEFAULT 1"
+    }
+    CART_MERGE {
+        uuid cart_key PK, FK "NOT NULL"
+        uuid merge_key PK "NOT NULL"
+        char(64) payload_hash "NOT NULL"
+        jsonb result "NOT NULL"
     }
     WISHLIST {
         uuid wishlist_key PK
@@ -639,6 +648,7 @@ erDiagram
     ACCOUNT ||--o| CART : "cart_account_key"
     CART ||--o{ CART_ITEM : "cart_item_cart_key"
     VARIANT ||--o{ CART_ITEM : "cart_item_variant_key"
+    CART ||--o{ CART_MERGE : "cart_key (ON DELETE CASCADE)"
 ```
 
 ### `shopping.cart`
@@ -672,6 +682,17 @@ Chỉ khách đã đăng nhập có giỏ trong DB; giỏ của khách vãng lai
 ```text
 Không lưu giá; luôn hiển thị giá hiện tại (đã chốt Q26).
 ```
+
+### `shopping.cart_merge`
+
+| Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
+|---|---|---|---|---|
+| `cart_key` | `uuid` | PK (ghép), FK | NOT NULL | → `shopping.cart.cart_key`, `ON DELETE CASCADE` |
+| `merge_key` | `uuid` | PK (ghép) | NOT NULL | Mã gộp do trình duyệt sinh, cố định cho một lần gộp |
+| `payload_hash` | `char(64)` |  | NOT NULL | SHA-256 dữ liệu gộp |
+| `result` | `jsonb` |  | NOT NULL | Kết quả gộp đã lưu |
+
+Khóa chính ghép `(cart_key, merge_key)` nhận diện từng yêu cầu theo giỏ. Cập nhật giỏ và lưu kết quả trong cùng giao dịch để trả lại kết quả đã lưu khi gửi lại cùng yêu cầu (UC-18 AC-10, AC-11).
 
 ### `shopping.wishlist`
 
@@ -720,7 +741,6 @@ erDiagram
         varchar(255) order_customer_house_number "NOT NULL"
         varchar(100) order_customer_ward "NOT NULL"
         varchar(255) order_customer_city "NOT NULL"
-        varchar(100) order_customer_country "NOT NULL"
         numeric order_discount_amount "12,0 - NOT NULL - DEFAULT 0"
         numeric order_shipping_fee "12,0 - NOT NULL"
         numeric order_total_price "12,0 - NOT NULL"
@@ -809,7 +829,6 @@ erDiagram
 | `order_customer_house_number` | `varchar(255)` |  | NOT NULL |  |
 | `order_customer_ward` | `varchar(100)` |  | NOT NULL |  |
 | `order_customer_city` | `varchar(255)` |  | NOT NULL |  |
-| `order_customer_country` | `varchar(100)` |  | NOT NULL |  |
 | `order_discount_amount` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | [MOI] tiền giảm từ KM hóa đơn hoặc voucher (hiển thị trên hóa đơn) |
 | `order_shipping_fee` | `numeric(12,0)` |  | NOT NULL | Lấy từ biến môi trường lúc đặt, mặc định 12.000đ |
 | `order_total_price` | `numeric(12,0)` |  | NOT NULL | = tạm tính (sau KM sản phẩm) - discount_amount + shipping_fee |

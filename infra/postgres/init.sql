@@ -18,6 +18,7 @@ BEGIN;
 
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE SCHEMA identity;
 CREATE SCHEMA catalog;
@@ -85,7 +86,6 @@ CREATE TABLE identity.account (
   account_house_number  varchar(255),
   account_ward          varchar(100),
   account_city          varchar(255),
-  account_country       varchar(100),
   account_created_at    timestamptz  NOT NULL DEFAULT now(),
   CONSTRAINT account_password_hash_ck CHECK (
     account_hash_password IS NULL OR
@@ -111,7 +111,7 @@ CREATE INDEX account_role_key_idx ON identity.account (account_role_key);
 -- Nếu không cấu hình, mật khẩu tạo ngẫu nhiên và không xuất ra log. Cần cấp hash trước khi đăng nhập.
 INSERT INTO identity.account (
   account_id, account_role_key, account_email, account_phone_number,
-  account_hash_password, account_name, account_date_of_birth, account_country
+  account_hash_password, account_name, account_date_of_birth
 )
 SELECT
   'AD-QUANTRIVIEN-19950101-' || identity.next_account_suffix('AD'),
@@ -122,7 +122,7 @@ SELECT
     NULLIF(current_setting('sobie.bootstrap_admin_password_hash', true), ''),
     crypt(encode(gen_random_bytes(32), 'hex'), gen_salt('bf', 10))
   ),
-  'Quản Trị Viên', DATE '1995-01-01', 'Việt Nam'
+  'Quản Trị Viên', DATE '1995-01-01'
 FROM identity.role
 WHERE role_code = 'admin';
 
@@ -150,21 +150,26 @@ CREATE TABLE catalog.category (
   category_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   category_name varchar(255) NOT NULL UNIQUE
 );
+-- Tên duy nhất sau chuẩn hóa khoảng trắng, không phân biệt hoa/thường (UC-17).
+CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regexp_replace(trim(category_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.collection (
   collection_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   collection_name varchar(255) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.gender (
   gender_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   gender_name varchar(50) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX gender_normalized_name_uq ON catalog.gender (lower(regexp_replace(trim(gender_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.size (
   size_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   size_name varchar(50) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX size_normalized_name_uq ON catalog.size (lower(regexp_replace(trim(size_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.product (
   product_key                uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -179,6 +184,8 @@ CREATE TABLE catalog.product (
   product_gender_key         uuid         NOT NULL REFERENCES catalog.gender (gender_key) ON DELETE RESTRICT
 );
 CREATE INDEX product_created_at_idx ON catalog.product (product_created_at DESC);
+-- Tên sản phẩm duy nhất, không phân biệt hoa/thường (UC-14).
+CREATE UNIQUE INDEX product_normalized_name_uq ON catalog.product (lower(trim(product_name)));
 
 CREATE TABLE catalog.product_collection (
   product_collection_product_key    uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
@@ -236,7 +243,8 @@ CREATE TABLE shopping.cart_item (
   CONSTRAINT cart_item_cart_variant_uq UNIQUE (cart_item_cart_key, cart_item_variant_key)
 );
 
-CREATE TABLE shopping.cart_merge (
+-- Khối này cũng dùng để bổ sung bảng gộp giỏ cho database hiện hữu (infra/README.md).
+CREATE TABLE IF NOT EXISTS shopping.cart_merge (
   cart_key     uuid NOT NULL REFERENCES shopping.cart (cart_key) ON DELETE CASCADE,
   merge_key    uuid NOT NULL,
   payload_hash char(64) NOT NULL,
@@ -373,7 +381,6 @@ CREATE TABLE ordering."order" (
   order_customer_house_number varchar(255)  NOT NULL,
   order_customer_ward         varchar(100)  NOT NULL,
   order_customer_city         varchar(255)  NOT NULL,
-  order_customer_country      varchar(100)  NOT NULL,
   order_discount_amount       numeric(12,0) NOT NULL DEFAULT 0 CHECK (order_discount_amount >= 0),
   order_shipping_fee          numeric(12,0) NOT NULL CHECK (order_shipping_fee >= 0),
   order_total_price           numeric(12,0) NOT NULL CHECK (order_total_price >= 0),

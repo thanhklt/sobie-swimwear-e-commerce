@@ -4,7 +4,6 @@ Không gọi repository hoặc database trực tiếp.
 """
 
 from itertools import zip_longest
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -12,7 +11,6 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
-from app.error.exceptions import SessionAccessError
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.inventory import service
 from app.modules.inventory.schemas import ReceiptInput, SupplierInput
@@ -33,23 +31,7 @@ def _error(request: Request, exc: service.InventoryError):
     return _render(request, "error", {"message": exc.message, "errors": exc.field_errors}, status=exc.status_code)
 
 
-async def _origin(request: Request):
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-        try:
-            origin = urlsplit(request.headers.get("Origin", ""))
-            expected = urlsplit(str(request.url))
-            defaults = {"http": 80, "https": 443}
-            valid = (origin.scheme in defaults and not any((origin.path, origin.query, origin.fragment))
-                     and origin.username is None and origin.password is None
-                     and (origin.scheme, origin.hostname, origin.port or defaults[origin.scheme])
-                     == (expected.scheme, expected.hostname, expected.port or defaults.get(expected.scheme)))
-        except ValueError:
-            valid = False
-        if not valid:
-            raise SessionAccessError(status_code=403)
-
-
-router = APIRouter(prefix=PREFIX, dependencies=[Depends(_staff), Depends(_origin)])
+router = APIRouter(prefix=PREFIX, dependencies=[Depends(_staff)])
 
 
 def _uuid(value: str, label: str) -> UUID:
@@ -148,11 +130,6 @@ async def _supplier_action(request: Request, supplier_key: str, action):
 @router.post("/suppliers/{supplier_key}/deactivate", name="inventory_supplier_deactivate")
 async def supplier_deactivate(request: Request, supplier_key: str):
     return await _supplier_action(request, supplier_key, service.deactivate_supplier)
-
-
-@router.post("/suppliers/{supplier_key}/reactivate", name="inventory_supplier_reactivate")
-async def supplier_reactivate(request: Request, supplier_key: str):
-    return await _supplier_action(request, supplier_key, service.reactivate_supplier)
 
 
 @router.post("/suppliers/{supplier_key}/delete", name="inventory_supplier_delete")

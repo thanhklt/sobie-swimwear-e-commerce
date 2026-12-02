@@ -53,7 +53,7 @@ Hàng đã về kho; Nhân viên chọn "Xác nhận" trên một phiếu nhập
 ## Acceptance Criteria
 
 ### AC-1: Tính giá vốn bình quân gia quyền
-Given: biến thể "Áo bơi A – M" tồn 10, giá vốn 100.000đ; phiếu nháp có dòng biến thể này, số lượng 20, giá nhập 130.000đ
+Given: biến thể "Áo bơi A – Đỏ – M" tồn 10, giá vốn 100.000đ; phiếu nháp có dòng biến thể này, số lượng 20, giá nhập 130.000đ
 When: Nhân viên xác nhận phiếu
 Then: tồn kho của biến thể = 30
 And: giá vốn của biến thể = 120.000đ
@@ -205,7 +205,6 @@ And: cả hai phiếu được xác nhận lần lượt, không chờ vòng do 
 - Nếu tăng phiên bản cache catalog lỗi sau khi phiếu đã commit: vẫn báo xác nhận thành công, ghi log lỗi cache kèm mã phiếu, chờ TTL dự phòng 5 phút làm mới dữ liệu; không thêm cơ chế retry (đã chốt 22/11/2026).
 
 ## History
-- 2026-11-28: đồng bộ ví dụ AC theo biến thể sản phẩm × size của schema SQL mới trên main theo yêu cầu developer; giữ nguyên transaction, thứ tự khóa và cách tính giá vốn.
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt bổ sung cột giá vốn ở biến thể trong ERD; câu hỏi xem tồn kho chuyển sang UC-39
 - v3 (2026-11-15): chốt không lưu người và thời điểm xác nhận phiếu nhập

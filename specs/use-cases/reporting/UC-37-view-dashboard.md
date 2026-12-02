@@ -17,21 +17,22 @@ Nhân viên mở trang dashboard trong khu vực quản trị.
 
 ## Main Flow
 1. Nhân viên mở dashboard; kỳ báo cáo mặc định là tháng hiện tại.
-2. Nhân viên có thể chọn khoảng thời gian (từ ngày – đến ngày).
+2. Nhân viên có thể nhập khoảng thời gian (từ ngày – đến ngày) hoặc chọn nhanh **Hôm nay**, **Hôm qua**, **7 ngày trước** [GD], **Tháng trước** hay **Quý trước** theo lịch Việt Nam.
 3. Hệ thống tính và hiển thị các chỉ số trong kỳ:
    1. **Doanh thu:** tổng tiền hàng sau giảm của các đơn có ngày chuyển sang "Giao thành công" nằm trong kỳ, không gồm phí vận chuyển.
    2. **Lợi nhuận gộp:** doanh thu − giá vốn hàng bán (tổng số lượng bán × giá vốn) của cùng các đơn đó.
    3. **Số đơn theo trạng thái:** số đơn tạo trong kỳ theo từng trạng thái (Chưa xử lý, Đã xác nhận, Chờ lấy hàng, Đang giao, Giao thành công, Giao không thành công, Đã hủy).
-   4. **Sản phẩm bán chạy:** top 10 sản phẩm theo số lượng bán của cùng nhóm đơn dùng để tính doanh thu. Tính cả biến thể đã ngừng bán.
-   5. **Tồn kho thấp:** các biến thể có tồn kho ≤ ngưỡng tồn kho thấp (hard-code) tại thời điểm xem.
+   4. **Sản phẩm bán chạy:** tối đa 3 sản phẩm theo số lượng bán giảm dần của cùng nhóm đơn dùng để tính doanh thu. Tính cả biến thể đã ngừng bán. Mỗi dòng hiển thị ảnh đại diện Catalog (`gallery_order_no = 1`) hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
+   5. **Tồn kho thấp:** các biến thể có tồn kho ≤ ngưỡng tồn kho thấp (hard-code) tại thời điểm xem. Mỗi SKU hiển thị ảnh đại diện của sản phẩm trong Catalog hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
    6. **Tiền nhập hàng theo nhà cung cấp:** tổng tiền các phiếu nhập có ngày tạo (`goods_receipt_created_date`) thuộc kỳ báo cáo theo múi giờ `Asia/Ho_Chi_Minh` và ở trạng thái "Đã xác nhận" tại thời điểm xem, nhóm theo nhà cung cấp. Xác nhận muộn có thể làm tăng số liệu kỳ cũ.
 4. Ngày giao thành công dùng để xác định kỳ báo cáo và thời gian hiển thị đều theo múi giờ `Asia/Ho_Chi_Minh`.
+5. Tổng quan hiển thị biểu đồ đơn theo trạng thái. Các tab **Sản phẩm bán chạy**, **Tồn kho thấp** và **Tiền nhập hàng** hiển thị bảng chi tiết. Tab **Tồn kho thấp** mở trực tiếp bảng tồn tại thời điểm xem.
 
 ## Alternative Flows
 - **3a. Kỳ không có dữ liệu:** Nếu kỳ được chọn không có đơn nào được tạo, không có đơn nào giao thành công và không có phiếu nhập đủ điều kiện, doanh thu, lợi nhuận gộp và số đơn theo từng trạng thái đều bằng 0. Danh sách sản phẩm bán chạy và tiền nhập theo nhà cung cấp để trống. Danh sách tồn kho thấp vẫn hiển thị theo tồn kho tại thời điểm xem.
 
 ## Exceptions
-- **E1. Khoảng thời gian không hợp lệ:** ngày bắt đầu sau ngày kết thúc hoặc hai ngày bằng nhau → hệ thống báo lỗi, giữ kết quả kỳ trước.
+- **E1. Khoảng thời gian không hợp lệ:** thiếu một mốc, sai định dạng hoặc ngày bắt đầu lớn hơn hay bằng ngày kết thúc → endpoint trả HTTP 400, hệ thống báo lỗi và giữ kết quả kỳ trước nếu đã có.
 - **E2. Vai trò không được phép:** Khách hàng hoặc Admin truy cập dashboard → hệ thống từ chối.
 
 ## Postconditions
@@ -52,7 +53,7 @@ Then: số đơn hiển thị đúng 3, 2, 1 cho từng trạng thái, các tr�
 
 ### AC-3: Sản phẩm bán chạy
 
-**Có dưới 10 sản phẩm bán chạy**
+**Có đúng 10-- sản phẩm bán chạy**
 
 Given: các đơn "Giao thành công" trong kỳ bán 6 đơn vị A, 8 đơn vị B và 2 đơn vị C. Biến thể đã bán của B hiện ở trạng thái "Ngừng bán".
 When: Nhân viên xem dashboard của kỳ đó
@@ -62,12 +63,19 @@ Then: danh sách hiển thị lần lượt B (8), A (6), C (2)
 
 Given: các đơn "Giao thành công" trong kỳ bán 11 sản phẩm khác nhau từ A đến K, với số lượng lần lượt từ 1 đến 11 đơn vị
 When: Nhân viên xem dashboard của kỳ đó
-Then: danh sách hiển thị đúng 10 sản phẩm theo thứ tự K (11), J (10), I (9), H (8), G (7), F (6), E (5), D (4), C (3), B (2)
+Then: danh sách hiển thị đúng 10 sản phẩm theo thứ tự K (11), J (10), I (9)
+
+**Ảnh nhận diện sản phẩm**
+
+Given: sản phẩm A trong Top 10 có ảnh thứ tự 1 và 2, sản phẩm B chưa có ảnh đại diện
+When: Nhân viên xem danh sách sản phẩm bán chạy
+Then: dòng A hiển thị ảnh thứ tự 1, dòng B hiển thị ảnh mặc định. Tên, mã, số lượng và thứ hạng vẫn hiển thị đủ.
 
 ### AC-4: Tồn kho thấp
-Given: ngưỡng tồn kho thấp là 5; biến thể X tồn 3, biến thể Y tồn 5, biến thể Z tồn 6
+Given: ngưỡng tồn kho thấp là 5, biến thể X tồn 3 và có ảnh đại diện của sản phẩm, biến thể Y tồn 5 và chưa có ảnh, biến thể Z tồn 6
 When: Nhân viên xem dashboard
 Then: danh sách tồn kho thấp gồm X và Y, không có Z
+And: dòng X hiển thị ảnh đại diện, dòng Y hiển thị ảnh mặc định, mã SKU và số tồn vẫn hiển thị đủ
 
 ### AC-5: Tiền nhập hàng theo nhà cung cấp
 Given: nhà cung cấp X có 3 phiếu được tạo trong kỳ; tại thời điểm xem có 2 phiếu "Đã xác nhận" tổng 5.000.000đ và 1 phiếu "Nháp" 1.000.000đ
@@ -81,7 +89,7 @@ Then: Doanh thu, lợi nhuận gộp và số đơn theo từng trạng thái đ
 
 ### AC-7: Khoảng thời gian không hợp lệ
 Given: Nhân viên đang xem kết quả dashboard của một kỳ hợp lệ.
-When: Nhân viên chọn ngày bắt đầu sau ngày kết thúc hoặc chọn hai ngày bằng nhau.
+When: Nhân viên nhập khoảng ngày với ngày bắt đầu sau hoặc bằng ngày kết thúc.
 Then: Hệ thống báo lỗi ngày bắt đầu phải nhỏ hơn ngày kết thúc.
 And: Dashboard vẫn hiển thị kết quả của kỳ hợp lệ trước đó.
 
@@ -102,6 +110,22 @@ When: Nhân viên xác nhận P ngày 01/12/2026 rồi xem lại dashboard thán
 Then: tiền nhập tháng 11 của X = 1.000.000đ
 And: tiền nhập tháng 12 của X = 0đ
 
+### AC-11: Chọn nhanh kỳ báo cáo
+
+**Given** Hôm nay là 01/01/2027 theo giờ Việt Nam.
+
+**When** Nhân viên bấm từng lựa chọn nhanh.
+
+**Then** Dashboard áp dụng ngay kỳ tương ứng và hiển thị đúng ngày bắt đầu, ngày kết thúc.
+
+| Lựa chọn | Từ ngày | Đến ngày |
+|---|---|---|
+| Hôm nay | 01/01/2027 | 01/01/2027 |
+| Hôm qua | 31/12/2026 | 31/12/2026 |
+| 7 ngày trước [GD] | 25/12/2026 | 31/12/2026 |
+| Tháng trước | 01/12/2026 | 31/12/2026 |
+| Quý trước | 01/10/2026 | 31/12/2026 |
+
 ## Dependencies
 - **Upstream UC:** UC-19, UC-20, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36
 - **Downstream UC:** không có
@@ -112,15 +136,16 @@ And: tiền nhập tháng 12 của X = 0đ
 - Cách lấy giá vốn tại thời điểm bán: Giá vốn dùng để tính lợi nhuận gộp là giá vốn bình quân gia quyền của từng biến thể, được ghi vào `order_detail_cost_price` khi khách đặt đơn. Giá vốn hàng bán trong kỳ bằng tổng `(số lượng × order_detail_cost_price)` của các dòng hàng thuộc các đơn giao thành công được tính trong kỳ.
 - Tiền tính bằng số nguyên VND; thời gian lưu UTC, hiển thị `Asia/Ho_Chi_Minh` (AGENTS.md).
 - Theo constraint cache (BR-GIAIDOAN1, Constraints chung — Cache): dashboard không cache — truy vấn trực tiếp Database và trả `Cache-Control: no-store` như mọi trang của portal quản trị (đã chốt 21/11/2026).
-- [Sơ đồ sequence của `GET /admin/dashboard`](../../../docs/sequence/uc-37-get-dashboard.md).
-- "Sản phẩm bán chạy" ở đây khác khối bán chạy trên trang chủ (UC-09): dashboard tính theo kỳ báo cáo, chỉ đơn "Giao thành công", top 10.
+- [R01 · Sơ đồ sequence của `GET /api/v1/reporting/staff/dashboard`](../../../docs/sequence/reporting/uc-37-get-dashboard.md). Gửi `from_date` và `to_date` khi lọc theo khoảng hoặc `report_date` khi chọn báo cáo một ngày. Mở dashboard không kèm các tham số này để xem tháng hiện tại.
+- Dashboard lấy tối đa 3 sản phẩm bán chạy từ các đơn "Giao thành công" trong kỳ báo cáo.
 
 **Quyết định đã chốt**
 - Chỉ Nhân viên xem dashboard; Khách hàng và Admin không xem được (đã chốt 15/11/2026).
 - Không làm chỉ số "Hiệu quả khuyến mãi"; chuyển sang Out of Scope (đã chốt 15/11/2026).
 - Kỳ báo cáo mặc định là tháng hiện tại, chọn được khoảng thời gian. Từ ngày bắt đầu: dd/mm/yyyy đến ngày kết thúc: dd/mm/yyyy, ngày bắt đầu phải nhỏ hơn ngày kết thúc. Nếu vi phạm như ngày bắt đầu lớn hơn hoặc bằng ngày kết thúc, thông báo lỗi cho người dùng để nhập lại.
-- Doanh thu, lợi nhuận gộp và Top 10 sản phẩm bán chạy được ghi nhận vào kỳ chứa ngày đơn chuyển sang "Giao thành công" (đã chốt 22/11/2026).
-- Doanh thu là tiền hàng sau giảm, không gồm phí vận chuyển. Top 10 xếp theo số lượng bán.
+- Doanh thu, lợi nhuận gộp và danh sách sản phẩm bán chạy được ghi nhận vào kỳ chứa ngày đơn chuyển sang "Giao thành công" (đã chốt 22/11/2026).
+- Doanh thu là tiền hàng sau giảm, không gồm phí vận chuyển. Top 3 xếp theo số lượng bán.
+- Trang chủ nhân viên hiển thị 3 sản phẩm đầu của Top 10.
 - Tồn kho thấp: tồn kho ≤ ngưỡng.
 
 - Tiền nhập hàng theo nhà cung cấp lọc theo ngày tạo phiếu, chỉ tính phiếu đã xác nhận tại thời điểm xem; số liệu kỳ cũ có thể tăng khi xác nhận muộn. Không bổ sung thời điểm xác nhận phiếu nhập (đã chốt 22/11/2026, UC-34).
@@ -134,3 +159,6 @@ And: tiền nhập tháng 12 của X = 0đ
 - v6 (2026-11-21): theo BR-GIAIDOAN1 v22 — trang dashboard trả `no-store` thay cho `private, no-cache` + `ETag`
 - v7 (2026-11-22): chốt ngày giao thành công làm mốc ghi nhận doanh thu, lợi nhuận gộp và Top 10
 - v8 (2026-11-22): đồng bộ kỳ tiền nhập hàng theo ngày tạo phiếu với UC-34, giữ các quy tắc dashboard đã có trên main; cập nhật AC-5 và thêm AC-10 cho xác nhận khác kỳ tạo
+- v9 (2026-11-28): đặt giới hạn danh sách sản phẩm bán chạy trên dashboard là Top 3.
+- v10 (2026-11-28): thêm lựa chọn nhanh Hôm nay và Hôm qua để xem báo cáo từng ngày theo giờ Việt Nam.
+- v11 (2026-11-28): hiển thị ba tab chi tiết dạng bảng và bỏ bộ lọc ngày ở tab Tồn kho thấp.

@@ -22,7 +22,7 @@ Một module nghiệp vụ dùng chung **một tên** cho: thư mục use case `
 | Module | BR | Phạm vi | Bảng | Use case |
 |---|---|---|---|---|
 | `identity` | BR-001 | Vai trò, tài khoản (gồm thông tin cá nhân của cả 3 vai trò), phiên đăng nhập | role, account, session | UC-01 → 08 |
-| `catalog` | BR-002 | Sản phẩm, biến thể, giá bán theo size, phân loại, ảnh | category, collection, gender, size, product, product_collection, variant, gallery | UC-09 → 17 |
+| `catalog` | BR-002 | Sản phẩm, biến thể, giá bán theo size, phân loại, ảnh | category, collection, gender, size, color, product, product_collection, variant, gallery | UC-09 → 17 |
 | `shopping` | BR-002, BR-003 | Giỏ hàng, danh sách yêu thích | cart, cart_item, wishlist, wishlist_item | UC-18, 38 |
 | `ordering` | BR-003 | Đặt hàng, VietQR, vòng đời đơn, hủy đơn, hóa đơn | payment (phương thức), order, order_detail, order_status_history, invoice | UC-19 → 24, 26, 27 |
 | `payment` | BR-006 | Webhook SePay, tự đối soát chuyển khoản | bank_transaction | UC-25 |

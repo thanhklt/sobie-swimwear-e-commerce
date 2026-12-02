@@ -43,12 +43,21 @@ def _home(request: Request) -> RedirectResponse:
     return _redirect(request.url_for("root").path)
 
 
-def _checkout_requested(request: Request) -> bool:
-    return request.query_params.getlist("return_url") == [request.url_for("checkout").path]
+def _valid_storefront_return_url(request: Request, path: str | None) -> str | None:
+    if not path:
+        return None
+    if path == request.url_for("checkout").path:
+        return path
+    product_id = path.rsplit("/", 1)[-1]
+    if re.fullmatch(r"SP-[0-9]{4}", product_id):
+        if path == request.url_for("storefront_product_detail", product_id=product_id).path:
+            return path
+    return None
 
 
-def _storefront_destination(request: Request, checkout: bool) -> str:
-    return request.url_for("checkout" if checkout else "root").path
+def _requested_return_url(request: Request) -> str | None:
+    paths = request.query_params.getlist("return_url")
+    return _valid_storefront_return_url(request, paths[0]) if len(paths) == 1 else None
 
 
 def _browser_cookie(request: Request) -> str | None:

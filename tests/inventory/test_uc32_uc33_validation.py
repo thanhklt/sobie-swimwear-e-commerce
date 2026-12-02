@@ -38,3 +38,14 @@ def test_uc33_ac2_ac4_empty_and_duplicate_lines():
     for lines in ([], [{"variant_key": key, "quantity": 1, "unit_price": 0}] * 2):
         with pytest.raises(ValidationError):
             ReceiptInput(supplier_key=uuid4(), lines=lines)
+
+
+def test_uc32_ac3_supplier_name_is_unique_after_trim_and_casefold(inventory):
+    client = inventory.staff_client()
+    inventory.supplier(client)
+    response = client.post(
+        "/api/v1/inventory/staff/suppliers/new", headers=inventory.origin,
+        data={"name": "  NHÀ CUNG CẤP INVENTORY TEST  ", "phone_number": "0901234567"},
+    )
+    assert response.status_code == 409
+    assert "Tên nhà cung cấp đã tồn tại" in response.text

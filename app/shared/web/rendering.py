@@ -4,7 +4,7 @@ Layout chung và trang lỗi dùng tên trần. Template của module dùng ti�
 """
 
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from datetime import timedelta, timezone
 
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader
@@ -33,6 +33,7 @@ def format_vnd(amount: int) -> str:
 
 
 templates.env.filters["vnd"] = format_vnd
+templates.env.filters["vntime"] = lambda value: value.astimezone(timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y %H:%M")
 templates.env.globals["store"] = {
     "hotline": STORE_HOTLINE,
     "zalo_url": STORE_ZALO_URL,
@@ -42,10 +43,3 @@ templates.env.globals["store"] = {
 
 def register_templates(module: str, directory: Path) -> None:
     _modules[module] = FileSystemLoader(directory)
-
-
-def _inventory_time(value):
-    return value.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y %H:%M")
-
-
-templates.env.filters["inventory_time"] = _inventory_time

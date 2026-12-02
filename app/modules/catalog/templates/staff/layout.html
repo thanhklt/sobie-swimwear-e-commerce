@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "catalog/staff/components.html" import icon %}
+{% block title %}Quản lý catalog · Sobie{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">{% endblock %}
+{% block content %}
+<a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
+<div class="portal-shell" hx-history="false">
+  <aside class="portal-sidebar">
+    <div class="sidebar-brand">
+      <a class="brand" href="{{ request.url_for('root').path }}" aria-label="Sobie — Trang chủ">SOBIE<span>SWIMWEAR</span></a>
+      <span class="portal-caption">PORTAL NHÂN VIÊN</span>
+    </div>
+    <details class="portal-menu" open>
+      <summary>{{ icon('menu') }} Điều hướng quản lý</summary>
+      <nav aria-label="Quản lý cửa hàng">
+        <p class="nav-group-label">CATALOG</p>
+        <a href="{{ request.url_for('staff_products').path }}" {% if '/staff/products' in request.url.path %}aria-current="page"{% endif %}>{{ icon('grid') }} Sản phẩm</a>
+        <p class="nav-group-label">PHÂN LOẠI / THUỘC TÍNH</p>
+        {% for kind, label in [('categories', 'Danh mục'), ('collections', 'Bộ sưu tập'), ('genders', 'Giới tính'), ('sizes', 'Size')] %}
+          {% set taxonomy_path = request.url_for('staff_taxonomy', kind=kind).path %}
+          <a href="{{ taxonomy_path }}" {% if request.url.path.startswith(taxonomy_path) %}aria-current="page"{% endif %}>{{ icon('tag') }} {{ label }}</a>
+        {% endfor %}
+      </nav>
+    </details>
+    <a class="sidebar-home" href="{{ request.url_for('root').path }}">Xem cửa hàng {{ icon('arrow') }}</a>
+  </aside>
+  <div class="portal-main">
+    <header class="portal-topbar">
+      <div class="breadcrumbs"><a href="{{ request.url_for('staff_products').path }}">Quản lý cửa hàng</a><span aria-hidden="true">/</span><span>Catalog</span></div>
+      <span class="staff-identity">{{ icon('user') }} {{ 'Nhân viên · Demo' if demo else 'Khu vực nhân viên' }}</span>
+    </header>
+    <div class="portal-workspace" id="page-content">
+      {% if demo %}<div class="demo-label"><span class="status-dot" aria-hidden="true"></span> Bản demo <span>· Vai trò Nhân viên · Không cần đăng nhập</span></div>{% endif %}
+      {% if request.method == 'GET' and request.query_params.get('saved') == '1' %}<p class="success" role="status">Đã lưu thành công.</p>{% endif %}
+      {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+      {% block catalog %}{% endblock %}
+      {% if demo %}<details class="demo-details"><summary>Thông tin bản demo</summary><p>{{ notice }}</p></details>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

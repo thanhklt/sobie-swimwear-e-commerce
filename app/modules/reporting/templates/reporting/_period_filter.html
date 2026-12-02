@@ -28,5 +28,5 @@
       <a href="{{ dashboard_url }}?{{ query }}" hx-get="{{ dashboard_url }}?{{ query }}" hx-target="#dashboard-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#period-filter"{% if choice == period %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <div id="dashboard-errors" aria-live="polite">{% if date_error %}{% include 'reporting/_date_error.html' %}{% endif %}</div>
+  <div id="dashboard-errors" aria-live="polite">{% if date_error %}{% include 'reporting/reporting/_date_error.html' %}{% endif %}</div>
 </section>

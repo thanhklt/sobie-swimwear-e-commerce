@@ -63,7 +63,7 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 | **Doanh thu** | Số tiền VND trên thẻ Doanh thu. | Cộng tiền hàng sau giảm của các đơn giao thành công trong kỳ, đã loại phí vận chuyển. |
 | **Lợi nhuận gộp** | Số tiền VND trên thẻ Lợi nhuận gộp. | Doanh thu trừ tổng `số lượng × giá vốn đã lưu lúc đặt` của cùng nhóm đơn. |
 | **Đơn theo trạng thái** | Tổng đơn trên thẻ. Biểu đồ vòng đi kèm nhãn và số đếm của cả 7 trạng thái, kể cả trạng thái có số lượng `0`. | Đếm theo ngày tạo đơn trong kỳ và nhóm theo trạng thái hiện tại. |
-| **Sản phẩm bán chạy** | Tối đa 3 sản phẩm theo thứ tự số lượng giảm dần. Mỗi dòng có ảnh đại diện Catalog, tên, mã sản phẩm và số chiếc. Ảnh trống hoặc lỗi tải hiển thị ô ảnh mặc định. | Cộng số lượng các biến thể theo sản phẩm từ các đơn giao thành công trong kỳ, gồm biến thể đã ngừng bán. |
+| **Sản phẩm bán chạy** | Tối đa 3 sản phẩm ở Tổng quan và 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng giảm dần. Mỗi dòng có ảnh đại diện Catalog, tên, mã sản phẩm và số chiếc. Ảnh trống hoặc lỗi tải hiển thị ô ảnh mặc định. | Cộng số lượng các biến thể theo sản phẩm từ các đơn giao thành công trong kỳ, gồm biến thể đã ngừng bán. |
 | **Tồn kho thấp** | Số SKU tồn thấp trên thẻ. Màn hình Tổng quan hiển thị SKU đầu tiên. Tab Tồn kho thấp hiển thị toàn bộ SKU với ảnh đại diện Catalog, tên, mã và số lượng tồn. Dùng ô ảnh mặc định nếu thiếu ảnh hoặc ảnh lỗi tải. | Tính tại thời điểm xem, bao gồm SKU có tồn bằng ngưỡng. |
 | **Tiền nhập theo nhà cung cấp** | Bảng mã, tên nhà cung cấp và tổng tiền nhập VND. | Chỉ gồm phiếu đã xác nhận tại thời điểm xem, tính vào kỳ lập phiếu. |
 
@@ -82,7 +82,7 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 - **Điều hướng & Đầu trang:** Dùng chung sidebar trái với màn hình Tổng quan (`SOBIE`, `Tổng quan`, **Thống kê** nằm ngay dưới `Tổng quan`, cùng các nhóm quản trị), tiêu đề `THỐNG KÊ`, nút lime **In báo cáo** (`window.print()`) và hai tab chuyển đổi `Tổng quan` / `Thống kê`.
 - **Lưới 4 khối (2×2):**
   1. **Thu, chi và lợi nhuận (3 năm gần nhất):** Bảng `Tổng thu`, `Tổng chi`, `Lợi nhuận ròng` cho 3 năm gần nhất theo số nguyên VNĐ kèm cột `Đơn vị` (`VNĐ`) (`[GD]` Tổng chi đang tính theo giá vốn hàng bán của đơn giao thành công).
-  2. **So sánh theo năm:** Biểu đồ cột nhóm 3 năm gần nhất (triệu đồng) với 3 chuỗi màu (`#007683` Tổng thu, `#8E9FA8` Tổng chi, `#B5DF3B` Lợi nhuận ròng).
+  2. **So sánh theo năm:** Biểu đồ cột nhóm 3 năm gần nhất (triệu đồng) với 3 chuỗi màu (`#007683` Tổng thu, `#8E9FA8` Tổng chi, `#B5DF3B` Lợi nhuận ròng). Khi lỗ, cột lợi nhuận nằm dưới mốc 0.
   3. **Top 10 sản phẩm theo doanh thu:** Xếp hạng 1–10 theo tổng doanh thu năm giảm dần; bảng gồm `Hạng`, `Sản phẩm`, `Q1`, `Q2`, `Q3`, `Q4` (doanh thu từng quý theo số nguyên VNĐ, tô màu heatmap 5 mức từ thấp tới cao), `Tổng cộng` và cột `Đơn vị` (`VNĐ`), theo năm chọn từ ô `Năm` ở góc dưới trái.
   4. **Tổng doanh thu theo quý (10 sản phẩm đứng đầu):** Biểu đồ cột 4 quý `Q1–Q4` (`#3B608C`, `#007683`, `#84C8BE`, `#F3B76B`) hiển thị tổng doanh thu của Top 10 trong năm đang xem.
 - **Xử lý lỗi năm:** Khi `year` không hợp lệ (`< 1900`, `> 9999` hoặc sai định dạng), trả HTTP `400`, hiển thị thông báo lỗi và giữ kết quả năm hợp lệ trước đó.

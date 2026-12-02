@@ -59,7 +59,7 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
         sales = await ordering.get_sales_stats(db, starts_at, ends_before)
         # AC-4–AC-6 — Luôn lấy tồn kho hiện tại, kể cả khi kỳ báo cáo trống.
         # Tiền nhập chỉ gồm phiếu đã xác nhận có ngày lập nằm trong kỳ.
-        low_stock = await inventory.get_stock(db)
+        low_stock = await inventory.get_low_stock(db)
         purchase_totals = await inventory.get_purchase_totals(
             db, starts_at, ends_before
         )

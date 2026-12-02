@@ -175,7 +175,7 @@ class DashboardData:
         )
         client.cookies.set(cookie, token)
 
-    def product(self, name, *, stock=20, cost_price=90_000, variant_status="ACTIVE"):
+    def product(self, name, *, stock=20, cost_price=90_000, sell_price=200_000, variant_status="ACTIVE"):
         product_code = f"SP-{self.next_product:04d}"
         self.next_product += 1
         sku = f"{product_code}-M"
@@ -189,7 +189,7 @@ class DashboardData:
             )
             INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
                                          variant_sell_price, variant_status)
-            SELECT $3, product_key, size_key, 200000, $4
+            SELECT $3, product_key, size_key, $5, $4
             FROM product CROSS JOIN catalog.size
             WHERE catalog.size.size_name = 'M'
             RETURNING variant_key
@@ -198,6 +198,7 @@ class DashboardData:
             name,
             sku,
             variant_status,
+            sell_price,
         )
         self._execute(
             """
@@ -209,6 +210,20 @@ class DashboardData:
             cost_price,
         )
         return variant_key, sku
+
+    def add_to_cart(self, *items):
+        cart_key = self._value(
+            "INSERT INTO shopping.cart (cart_account_key) VALUES ($1) RETURNING cart_key",
+            self.account("customer"),
+        )
+        for variant_key, quantity in items:
+            self._execute(
+                """
+                INSERT INTO shopping.cart_item (cart_item_cart_key, cart_item_variant_key, cart_item_quantity)
+                VALUES ($1, $2, $3)
+                """,
+                cart_key, variant_key, quantity,
+            )
 
     def product_photo(self, variant_key, order_no, url):
         self._execute(
@@ -263,10 +278,10 @@ class DashboardData:
             """
             INSERT INTO ordering."order" (order_code, order_account_key, order_payment_key,
                 order_customer_name, order_customer_phone_number, order_customer_house_number,
-                order_customer_ward, order_customer_city, order_customer_country, order_shipping_fee,
+                order_customer_ward, order_customer_city, order_shipping_fee,
                 order_total_price, order_payment_status, order_status, order_created_date,
                 order_updated_date, order_discount_amount)
-            SELECT $1, $2, payment_key, 'Khách', '0900000000', '1', 'Phường', 'TP.HCM', 'Việt Nam',
+            SELECT $1, $2, payment_key, 'Khách', '0900000000', '1', 'Phường', 'TP.HCM',
                 12000, $3, CASE WHEN $4 = 'DELIVERED' THEN 'PAID' ELSE 'UNPAID' END, $4, $5, $6, $7
             FROM ordering.payment WHERE payment_name = 'COD' RETURNING order_key
             """,
@@ -278,18 +293,24 @@ class DashboardData:
             delivered_at or placed_at,
             discount,
         )
+        total_units = sum(quantity for _, quantity, _ in lines)
+        allocated_units = 0
         for variant_key, quantity, unit_cost in lines:
+            net_amount = subtotal * (allocated_units + quantity) // total_units
+            net_amount -= subtotal * allocated_units // total_units
+            allocated_units += quantity
             self._execute(
                 """
                 INSERT INTO ordering.order_detail (order_detail_order_key, order_detail_variant_key,
-                    order_detail_quantity, order_detail_unit_price, order_detail_cost_price)
-                VALUES ($1, $2, $3, $4, $5)
+                    order_detail_quantity, order_detail_unit_price, order_detail_cost_price, order_detail_net_amount)
+                VALUES ($1, $2, $3, $4, $5, $6)
                 """,
                 order_key,
                 variant_key,
                 quantity,
                 unit_price,
                 unit_cost,
+                net_amount,
             )
         self._execute(
             """

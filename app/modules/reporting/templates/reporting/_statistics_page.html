@@ -2,9 +2,9 @@
 {% set statistics_url = request.url_for('reporting_statistics').path %}
 {% if oob_sidebar %}
 <title>Thống kê · Sobie Swimwear</title>
-{% include 'reporting/_sidebar.html' %}
+{% include 'reporting/reporting/_sidebar.html' %}
 {% endif %}
-<main id="main-content" class="main" tabindex="-1">
+<div id="main-content" tabindex="-1">
   <div class="content" id="thong-ke">
     <div class="page-head">
       <h1>Thống kê</h1>
@@ -23,6 +23,6 @@
       <a href="{{ statistics_url }}" aria-current="page">Thống kê</a>
     </nav>
 
-    {% include 'reporting/_statistics.html' %}
+    {% include 'reporting/reporting/_statistics.html' %}
   </div>
-</main>
+</div>

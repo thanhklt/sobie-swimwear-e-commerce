@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from identity_support import post_from_page, profile, signed_in, submit
@@ -18,22 +20,39 @@ def test_uc07_ac1_account_list_paginates_25_accounts(world):
     second = admin.get("/api/v1/identity/portal/accounts?page=2")
     assert first.status_code == second.status_code == 200
     assert first.headers["cache-control"] == second.headers["cache-control"] == "no-store"
-    assert first.text.count("<li>") == 20 and second.text.count("<li>") == 5
+    assert first.text.count("data-account-row") == 20 and second.text.count("data-account-row") == 5
     assert "Trang sau" in first.text and "Trang trước" in second.text
     assert "customer00@example.com" in first.text and "customer00@example.com" not in second.text
     assert "customer23@example.com" in second.text and "customer23@example.com" not in first.text
+    assert email in first.text
+    assert "group=all&amp;q=&amp;page=2" in first.text
 
 
 @pytest.mark.parametrize("search", ["Sobie Test", "contact", "0981234567"])
 def test_uc07_ac2_ac3_list_search(world, search):
     _, email = seed_admin(world)
+    _, other_admin_email = seed_admin(world, 2)
     world.seed_member("contact@example.com", phone="0981234567")
+    world.seed_member("staff@example.com", role="employee", phone="0987654321")
     admin = signed_in(world, email, portal=True)
-    index = admin.get("/api/v1/identity/portal/accounts")
+    path = "/api/v1/identity/portal/accounts"
+    index = admin.get(path, params={"group": "customers"})
     assert index.headers["cache-control"] == "no-store"
     assert all(text in index.text for text in ("contact@example.com", "0981234567", "Khách hàng", "Hoạt động"))
-    assert "contact@example.com" in admin.get("/api/v1/identity/portal/accounts", params={"q": search}).text
-    assert "Không tìm thấy tài khoản" in admin.get("/api/v1/identity/portal/accounts", params={"q": "no-match"}).text
+    assert "staff@example.com" not in index.text and email not in index.text and other_admin_email not in index.text
+    all_accounts = admin.get(path)
+    assert all(email in all_accounts.text for email in ("contact@example.com", "staff@example.com", other_admin_email))
+    assert "contact@example.com" in admin.get(path, params={"q": search}).text
+    employees = admin.get(path, params={"group": "employees"})
+    assert "staff@example.com" in employees.text and "contact@example.com" not in employees.text
+    assert email in employees.text and other_admin_email in employees.text
+    assert '<th scope="col">Vai trò</th>' in employees.text
+    found_admin = admin.get(path, params={"group": "employees", "q": other_admin_email})
+    assert other_admin_email in found_admin.text and "staff@example.com" not in found_admin.text
+    assert found_admin.text.count("data-account-row") == 1
+    assert "contact@example.com" in admin.get(path, params={"group": "customers", "q": search}).text
+    assert "Không tìm thấy tài khoản" in admin.get(path, params={"group": "customers", "q": "no-match"}).text
+    assert "contact@example.com" not in admin.get(path, params={"group": "employees", "q": "contact"}).text
 
 
 def test_uc07_ac4_ac6_edit_fields_and_reject_duplicate(world):
@@ -151,3 +170,94 @@ def test_uc07_ac12_failure_keeps_existing_role_code_and_sessions(world):
     assert response.headers["content-type"].startswith("text/html")
     assert response.headers["cache-control"] == "no-store"
     assert "Cập nhật không thành công." in response.text
+
+
+def test_uc07_ac17_employee_edits_customer_profile_and_preserves_email(world):
+    world.seed_member("staff@example.com", role="employee", phone="0901000001")
+    key = world.seed_member("customer@example.com", phone="0901000002")
+    staff = signed_in(world, "staff@example.com", portal=True)
+    customer = signed_in(world, "customer@example.com")
+    path = f"/api/v1/identity/portal/customers/{key}/edit"
+    page = staff.get(path)
+    assert page.status_code == 200
+    assert '<input id="email" value="customer@example.com" type="email" readonly>' in page.text
+    query = """SELECT account_name, account_date_of_birth, account_house_number, account_ward,
+                      account_city, account_phone_number, account_email, account_id, account_role_key,
+                      account_hash_password
+               FROM identity.account WHERE account_key = $1"""
+    before = world.sql(query, key)[0]
+    data = profile(date_of_birth="1997-02-03")
+    del data["email"]
+    response = post_from_page(staff, page, path, **data)
+    assert response.status_code == 303
+    assert "Đã lưu thông tin khách hàng." in staff.get(response.headers["location"]).text
+    after = world.sql(query, key)[0]
+    assert tuple(after[:6]) == (
+        data["name"], date(1997, 2, 3), data["house_number"], data["ward"], data["city"], data["phone_number"],
+    )
+    assert after[6:] == before[6:]
+    assert customer.get("/api/v1/identity/account/profile").status_code == 200
+
+
+@pytest.mark.parametrize(("fields", "expected"), [
+    ({"email": "attempted@example.com"}, 403),
+    ({"role": "customer"}, 403),
+    ({"phone_number": "0901000003"}, 400),
+])
+def test_uc07_ac18_ac19_employee_rejected_edit_keeps_customer_profile(world, fields, expected):
+    world.seed_member("staff@example.com", role="employee", phone="0901000001")
+    key = world.seed_member("customer@example.com", phone="0901000002")
+    world.seed_member("other@example.com", phone="0901000003")
+    staff = signed_in(world, "staff@example.com", portal=True)
+    path = f"/api/v1/identity/portal/customers/{key}/edit"
+    query = """SELECT account_name, account_email, account_phone_number FROM identity.account WHERE account_key = $1"""
+    before = world.sql(query, key)
+    response = post_from_page(staff, staff.get(path), path, name="Attempted update", **fields)
+    assert response.status_code == expected
+    assert world.sql(query, key) == before
+    if expected == 400:
+        assert "Số điện thoại đã được sử dụng" in response.text
+        assert 'type="email" readonly' in response.text
+
+
+def test_uc07_ac15_ac16_ac20_employee_directory_shows_complete_read_only_profile(world):
+    admin_key, admin_email = seed_admin(world)
+    world.seed_member("staff@example.com", role="employee", phone="0981234567")
+    key = world.seed_member("colleague@example.com", role="employee", phone="0909999999")
+    customer_key = world.seed_member("customer@example.com")
+    world.sql("""
+        UPDATE identity.account
+        SET account_house_number='42', account_ward='Phường Bến Nghé', account_city='Thành phố Hồ Chí Minh'
+        WHERE account_key=$1
+    """, key, fetch=False)
+    staff = signed_in(world, "staff@example.com", portal=True)
+    prefix = "/api/v1/identity/portal"
+    directory = staff.get(f"{prefix}/employees")
+    assert directory.status_code == 200
+    assert all(email in directory.text for email in ("staff@example.com", "colleague@example.com"))
+    assert all(email not in directory.text for email in (admin_email, "customer@example.com"))
+    assert "1995-01-01" in directory.text
+    assert "42, Phường Bến Nghé, Thành phố Hồ Chí Minh" in directory.text
+    assert "colleague@example.com" in staff.get(f"{prefix}/employees?q=0909999999").text
+    detail = staff.get(f"{prefix}/employees/{key}")
+    assert detail.status_code == 200
+    code = world.sql("SELECT account_id FROM identity.account WHERE account_key=$1", key)[0][0]
+    for value in (code, "Sobie Test", "1995-01-01", "42", "Phường Bến Nghé", "Thành phố Hồ Chí Minh",
+                  "colleague@example.com", "0909999999", "Nhân viên", "Hoạt động"):
+        assert value in detail.text
+    assert f"{prefix}/accounts/{key}/lock" not in detail.text
+    assert staff.get(f"{prefix}/employees/{admin_key}").status_code == 404
+    assert staff.get(f"{prefix}/employees/{customer_key}").status_code == 404
+    assert staff.get(f"{prefix}/customers/{key}/edit").status_code == 404
+    admin = signed_in(world, admin_email, portal=True)
+    assert admin.get(f"{prefix}/employees").status_code == 403
+
+
+def test_uc07_ac4_admin_can_still_change_customer_email(world):
+    _, admin_email = seed_admin(world)
+    key = world.seed_member("customer@example.com")
+    admin = signed_in(world, admin_email, portal=True)
+    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    response = submit(admin, path, email="updated-customer@example.com")
+    assert response.status_code == 303
+    assert world.sql("SELECT account_email FROM identity.account WHERE account_key=$1", key)[0][0] == "updated-customer@example.com"

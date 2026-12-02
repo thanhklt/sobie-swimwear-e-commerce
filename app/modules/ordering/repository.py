@@ -15,8 +15,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.modules.ordering.models import Order, OrderDetail, OrderStatusHistory
-from app.modules.ordering.schemas import OrderLine, SalesStats, VariantSales
+from app.modules.ordering import models
+from app.modules.ordering.schemas import SalesStats, VariantSales
 
 _BESTSELLER_ORDER_STATUSES = (
     "PENDING",
@@ -27,43 +27,24 @@ _BESTSELLER_ORDER_STATUSES = (
 )
 
 
-async def insert_order_details(
-    db: AsyncSession, order_key: UUID, lines: list[OrderLine], costs: dict[UUID, int]
-) -> None:
-    db.add_all(
-        [
-            OrderDetail(
-                order_detail_order_key=order_key,
-                order_detail_variant_key=line.variant_key,
-                order_detail_quantity=line.quantity,
-                order_detail_unit_price=line.unit_price,
-                order_detail_product_promotion_key=line.product_promotion_key,
-                order_detail_cost_price=costs[line.variant_key],
-            )
-            for line in lines
-        ]
-    )
-    await db.flush()
-
-
 def _delivered_orders_cte(starts_at: datetime, ends_before: datetime):
     delivered_in_period = (
-        select(OrderStatusHistory.order_status_history_key)
+        select(models.OrderStatusHistory.order_status_history_key)
         .where(
-            OrderStatusHistory.order_status_history_order_key == Order.order_key,
-            OrderStatusHistory.order_status_history_to_value == "DELIVERED",
-            OrderStatusHistory.order_status_history_changed_time >= starts_at,
-            OrderStatusHistory.order_status_history_changed_time < ends_before,
+            models.OrderStatusHistory.order_status_history_order_key == models.Order.order_key,
+            models.OrderStatusHistory.order_status_history_to_value == "DELIVERED",
+            models.OrderStatusHistory.order_status_history_changed_time >= starts_at,
+            models.OrderStatusHistory.order_status_history_changed_time < ends_before,
         )
-        .correlate(Order)
+        .correlate(models.Order)
         .exists()
     )
     return (
         select(
-            Order.order_key,
-            (Order.order_total_price - Order.order_shipping_fee).label("revenue"),
+            models.Order.order_key,
+            (models.Order.order_total_price - models.Order.order_shipping_fee).label("revenue"),
         )
-        .where(Order.order_status == "DELIVERED", delivered_in_period)
+        .where(models.Order.order_status == "DELIVERED", delivered_in_period)
         .cte("delivered")
     )
 
@@ -74,24 +55,24 @@ async def get_sales_stats(
     delivered = _delivered_orders_cte(starts_at, ends_before)
     sold_variants = (
         select(
-            OrderDetail.order_detail_variant_key.label("variant_key"),
-            func.sum(OrderDetail.order_detail_quantity).label("quantity"),
+            models.OrderDetail.order_detail_variant_key.label("variant_key"),
+            func.sum(models.OrderDetail.order_detail_quantity).label("quantity"),
             func.sum(
-                OrderDetail.order_detail_quantity * OrderDetail.order_detail_cost_price
+                models.OrderDetail.order_detail_quantity * models.OrderDetail.order_detail_cost_price
             ).label("cost"),
         )
-        .select_from(OrderDetail)
-        .join(delivered, OrderDetail.order_detail_order_key == delivered.c.order_key)
-        .group_by(OrderDetail.order_detail_variant_key)
+        .select_from(models.OrderDetail)
+        .join(delivered, models.OrderDetail.order_detail_order_key == delivered.c.order_key)
+        .group_by(models.OrderDetail.order_detail_variant_key)
         .cte("sold_variants")
     )
     created_orders = (
-        select(Order.order_status, func.count().label("quantity"))
+        select(models.Order.order_status, func.count().label("quantity"))
         .where(
-            Order.order_created_date >= starts_at,
-            Order.order_created_date < ends_before,
+            models.Order.order_created_date >= starts_at,
+            models.Order.order_created_date < ends_before,
         )
-        .group_by(Order.order_status)
+        .group_by(models.Order.order_status)
         .cte("created_orders_by_status")
     )
 
@@ -138,18 +119,18 @@ async def get_units_sold(
 ) -> dict[UUID, VariantSales]:
     statement = (
         select(
-            OrderDetail.order_detail_variant_key,
-            func.sum(OrderDetail.order_detail_quantity),
-            func.max(Order.order_created_date),
+            models.OrderDetail.order_detail_variant_key,
+            func.sum(models.OrderDetail.order_detail_quantity),
+            func.max(models.Order.order_created_date),
         )
-        .select_from(Order)
-        .join(OrderDetail, OrderDetail.order_detail_order_key == Order.order_key)
+        .select_from(models.Order)
+        .join(models.OrderDetail, models.OrderDetail.order_detail_order_key == models.Order.order_key)
         .where(
-            Order.order_created_date >= starts_at,
-            Order.order_created_date <= ends_at,
-            Order.order_status.in_(_BESTSELLER_ORDER_STATUSES),
+            models.Order.order_created_date >= starts_at,
+            models.Order.order_created_date <= ends_at,
+            models.Order.order_status.in_(_BESTSELLER_ORDER_STATUSES),
         )
-        .group_by(OrderDetail.order_detail_variant_key)
+        .group_by(models.OrderDetail.order_detail_variant_key)
     )
     result = await db.exec(statement)
     return {
@@ -164,12 +145,12 @@ async def get_variant_revenues(
     delivered = _delivered_orders_cte(starts_at, ends_before)
     statement = (
         select(
-            OrderDetail.order_detail_variant_key,
-            func.sum(OrderDetail.order_detail_quantity * OrderDetail.order_detail_unit_price),
+            models.OrderDetail.order_detail_variant_key,
+            func.sum(models.OrderDetail.order_detail_net_amount),
         )
-        .select_from(OrderDetail)
-        .join(delivered, OrderDetail.order_detail_order_key == delivered.c.order_key)
-        .group_by(OrderDetail.order_detail_variant_key)
+        .select_from(models.OrderDetail)
+        .join(delivered, models.OrderDetail.order_detail_order_key == delivered.c.order_key)
+        .group_by(models.OrderDetail.order_detail_variant_key)
     )
     result = await db.exec(statement)
     return {variant_key: int(amount) for variant_key, amount in result}
@@ -340,23 +321,19 @@ async def create_customer_order(
 
 
 async def add_order_detail(
-    db, *, order_key, variant_key, quantity, unit_price, cost_price, product_promotion_key=None,
-):
-    await db.exec(text('''
-        INSERT INTO ordering.order_detail (
-            order_detail_order_key, order_detail_variant_key, order_detail_quantity,
-            order_detail_unit_price, order_detail_cost_price, order_detail_product_promotion_key
-        ) VALUES (
-            :order_key, :variant_key, :quantity, :unit_price, :cost_price, :product_promotion_key
-        )
-    '''), params={
-        "order_key": order_key,
-        "variant_key": variant_key,
-        "quantity": quantity,
-        "unit_price": unit_price,
-        "cost_price": cost_price,
-        "product_promotion_key": product_promotion_key,
-    })
+    db: AsyncSession, *, order_key: UUID, variant_key: UUID, quantity: int,
+    unit_price: int, cost_price: int, net_amount: int, product_promotion_key: UUID | None = None,
+) -> None:
+    db.add(models.OrderDetail(
+        order_detail_order_key=order_key,
+        order_detail_variant_key=variant_key,
+        order_detail_quantity=quantity,
+        order_detail_unit_price=unit_price,
+        order_detail_cost_price=cost_price,
+        order_detail_net_amount=net_amount,
+        order_detail_product_promotion_key=product_promotion_key,
+    ))
+    await db.flush()
 
 
 async def add_status_history(db, *, order_key, to_value, source, changed_by, from_value=None):

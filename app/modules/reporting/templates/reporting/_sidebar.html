@@ -1,34 +1,41 @@
 {% set dashboard_url = request.url_for('reporting_dashboard').path %}
 {% set statistics_url = request.url_for('reporting_statistics').path %}
+{% macro report_link(url, tab, icon, label) -%}
+  <a class="portal-item" href="{{ url }}"{% if active_nav == tab %} aria-current="page"{% endif %}{% if report_navigation and active_nav != tab %} hx-get="{{ url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon }}</span>{{ label }}</a>
+{%- endmacro %}
+{% macro portal_link(route, tab, icon, label) -%}
+  <li><a class="portal-item" href="{{ request.url_for(route).path }}"{% if active_nav == tab %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon }}</span>{{ label }}</a></li>
+{%- endmacro %}
 <aside class="sidebar" id="portal-sidebar"{% if oob_sidebar %} hx-swap-oob="outerHTML"{% endif %}>
-  <a class="brand" href="{{ dashboard_url }}"{% if active_nav != 'overview' %} hx-get="{{ dashboard_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %} aria-label="Sobie Swimwear, tổng quan">
-    SOBIE
-  </a>
+  <a class="brand" href="{{ dashboard_url }}" aria-label="Sobie Swimwear, tổng quan">SOBIE</a>
   <nav class="portal-nav" aria-label="Điều hướng quản trị">
     <div class="portal-primary">
-      <a class="portal-item" href="{{ '#tong-quan' if active_nav == 'overview' else dashboard_url }}"{% if active_nav == 'overview' %} data-report-link aria-current="page"{% else %} hx-get="{{ dashboard_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span class="portal-icon" aria-hidden="true">⌂</span>Tổng quan</a>
-      <a class="portal-item" href="{{ statistics_url }}"{% if active_nav == 'statistics' %} aria-current="page"{% else %} hx-get="{{ statistics_url }}" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span class="portal-icon" aria-hidden="true">▥</span>Thống kê</a>
+      {{ report_link(dashboard_url, 'overview', '⌂', 'Tổng quan') }}
+      {{ report_link(statistics_url, 'statistics', '▥', 'Thống kê') }}
     </div>
     <section class="portal-group" aria-labelledby="portal-sales">
       <h2 id="portal-sales">Bán hàng</h2>
       <ul>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">≡</span>Đơn hàng</span></li>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▦</span>Sản phẩm</span></li>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">◇</span>Khuyến mãi</span></li>
+        {{ portal_link('employee_orders', 'orders', '≡', 'Đơn hàng') }}
+        {{ portal_link('staff_invoices', 'invoices', '▤', 'Hóa đơn') }}
+        {{ portal_link('staff_products', 'products', '▦', 'Sản phẩm') }}
+        {{ portal_link('promotion_admin', 'promotions', '◇', 'Khuyến mãi') }}
+        {{ portal_link('shipping_handoff', 'shipping', '↗', 'Bàn giao vận chuyển') }}
       </ul>
     </section>
     <section class="portal-group" aria-labelledby="portal-receiving">
       <h2 id="portal-receiving">Kho &amp; nhập hàng</h2>
       <ul>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▣</span>Nhà cung cấp</span></li>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▤</span>Phiếu nhập</span></li>
+        {{ portal_link('inventory_suppliers', 'suppliers', '▣', 'Nhà cung cấp') }}
+        {{ portal_link('inventory_receipts', 'receipts', '▤', 'Phiếu nhập') }}
+        {{ portal_link('inventory_stock', 'stock', '▦', 'Tồn kho') }}
       </ul>
     </section>
     <section class="portal-group" aria-labelledby="portal-accounts">
       <h2 id="portal-accounts">Tài khoản</h2>
       <ul>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">♧</span>Khách hàng</span></li>
-        <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">♙</span>Nhân viên</span></li>
+        {{ portal_link('employee_customers', 'customers', '♧', 'Khách hàng') }}
+        {{ portal_link('employee_accounts', 'employees', '♙', 'Nhân viên') }}
       </ul>
     </section>
   </nav>

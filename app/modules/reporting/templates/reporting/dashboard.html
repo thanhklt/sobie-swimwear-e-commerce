@@ -1,10 +1,5 @@
-{% extends 'reporting/_layout.html' %}
+{% extends 'reporting/reporting/_layout.html' %}
 {% block title %}Tổng quan bán hàng · Sobie Swimwear{% endblock %}
-{% block body %}
-  {% set active_nav = 'overview' %}
-  <a class="skip-link" href="#main-content">Đến nội dung báo cáo</a>
-  <div class="workspace" id="reporting-shell">
-    {% include 'reporting/_sidebar.html' %}
-    {% include 'reporting/_dashboard_page.html' %}
-  </div>
+{% block portal_content %}
+  {% include 'reporting/reporting/_dashboard_page.html' %}
 {% endblock %}

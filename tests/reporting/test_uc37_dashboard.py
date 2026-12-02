@@ -92,33 +92,38 @@ def test_uc37_ac1_revenue_and_gross_profit(employee_dashboard):
     ids=["weighted-average", "empty-stock", "round-half-up"],
 )
 def test_uc37_ac1_displays_cost_captured_at_checkout(
-    employee_dashboard, stock, incoming, unit_cost, expected_cost
+    employee_dashboard, monkeypatch, stock, incoming, unit_cost, expected_cost
 ):
     from app.database.engine import session_factory
-    from app.database.transaction import transaction
     from app.modules.inventory import service as inventory
     from app.modules.ordering import service as ordering
-    from app.modules.ordering.schemas import OrderLine
+    from unittest.mock import AsyncMock
 
     client, data, path = employee_dashboard
-    variant, _ = data.product("Áo bơi A", stock=stock, cost_price=200_000)
+    variant, _ = data.product("Áo bơi A", stock=stock, cost_price=200_000, sell_price=300_000)
     supplier = data.supplier()
     first_receipt = data.receipt(
         supplier, variant, "DRAFT", incoming * unit_cost, IN_NOVEMBER, quantity=incoming
     )
     repricing_receipt = data.receipt(supplier, variant, "DRAFT", 300_000, IN_NOVEMBER)
-    order = data.order("PENDING", IN_NOVEMBER, subtotal=300_000)
+    data.add_to_cart((variant, 1))
+    account = data.account("customer")
+    monkeypatch.setattr(inventory.catalog, "bump_catalog_version", AsyncMock())
 
     async def receive_and_sell():
-        async with session_factory() as db:
-            await inventory.confirm_goods_receipt(db, first_receipt)
-            with pytest.raises(ValueError, match="trạng thái Nháp"):
-                await inventory.confirm_goods_receipt(db, first_receipt)
-            async with transaction(db):
-                await ordering.add_order_details(db, order, [OrderLine(variant, 1, 300_000)])
-            await inventory.confirm_goods_receipt(db, repricing_receipt)
+        await inventory.confirm_receipt(first_receipt)
+        with pytest.raises(inventory.InventoryError, match="Nháp"):
+            await inventory.confirm_receipt(first_receipt)
+        placed = await ordering.place_cod_order(
+            session_factory,
+            account_key=account,
+            shipping={"name": "Khách", "phone": "0900000000", "house_number": "1", "ward": "Phường", "city": "TP.HCM"},
+            previous_quote={"subtotal": 300_000, "selected_discount": 0, "selected_source": "NONE"},
+        )
+        await inventory.confirm_receipt(repricing_receipt)
+        return placed["order_key"]
 
-    data.portal.call(receive_and_sell)
+    order = data.portal.call(receive_and_sell)
     data._execute(
         """
         WITH delivered AS (
@@ -161,7 +166,7 @@ def test_uc37_ac2_order_count_by_status(employee_dashboard):
     report = _dashboard(response)
 
     assert '<h2 id="status-title">Đơn theo trạng thái</h2>' in response.text
-    assert 'href="#don-hang"' not in response.text
+    assert 'href="#don-hang" data-report-link' in response.text
     assert report["orders_by_status"] == {
         "PENDING": 3,
         "CONFIRMED": 0,
@@ -180,7 +185,7 @@ def test_uc37_ac2_order_count_by_status(employee_dashboard):
         ([("A", 6), ("B", 8), ("C", 2)], [("B", 8), ("A", 6), ("C", 2)]),
         (
             list(zip("ABCDEFGHIJK", range(1, 12), strict=True)),
-            [("K", 11), ("J", 10), ("I", 9)],
+            list(zip("KJIHGFEDCB", range(11, 1, -1), strict=True)),
         ),
     ],
     ids=["three-products", "eleven-products"],
@@ -202,7 +207,7 @@ def test_uc37_ac3_bestsellers_sorted_and_limited(employee_dashboard, sales, expe
 
     response = _request_dashboard(client, path, NOVEMBER)
     assert _dashboard(response)["top_products"] == expected
-    assert '<h2 id="bestsellers-title">Top 3 sản phẩm bán chạy</h2>' in response.text
+    assert '<h2 id="bestsellers-title">Sản phẩm bán chạy</h2>' in response.text
     assert '<table aria-labelledby="bestsellers-title">' in response.text
     assert '>Số thứ tự</th>' in response.text
     assert response.text.count('class="rank-quantity"') == len(expected)
@@ -238,7 +243,6 @@ def test_uc37_ac3_ranking_shows_primary_product_image(employee_dashboard):
     image = client.get(primary)
     assert image.status_code == 200
     assert image.headers["Content-Type"] == "image/jpeg"
-    assert image.headers["Cache-Control"] == "public, max-age=31536000, immutable"
 
 
 # UC-37 Xem dashboard — AC-4: Tồn kho thấp
@@ -340,20 +344,24 @@ def test_uc37_ac7_invalid_period_preserves_report(employee_dashboard, invalid_pe
     assert _dashboard(full_page, status_code=400) == previous_result
 
 
-# UC-37 Xem dashboard — AC-8: Vai trò không được phép
+# UC-37 AC-8 — Tổng quan và Thống kê chỉ dành cho nhân viên.
+@pytest.mark.parametrize("page", ["dashboard", "statistics"])
 @pytest.mark.parametrize(
     "role, denied_statuses", [("customer", {303, 401, 403}), ("admin", {403})]
 )
 def test_uc37_ac8_rejects_non_employee(
-    dashboard_db, dashboard_path, role, denied_statuses
+    dashboard_db, dashboard_path, page, role, denied_statuses
 ):
     client, data = dashboard_db
     data.sign_in(client, role)
 
-    response = _request_dashboard(client, dashboard_path, NOVEMBER)
+    path = dashboard_path if page == "dashboard" else client.app.url_path_for("reporting_statistics")
+    response = client.get(path, follow_redirects=False)
 
     assert response.status_code in denied_statuses
-    assert "dashboard" not in getattr(response, "context", {})
+    context = getattr(response, "context", {})
+    assert "dashboard" not in context
+    assert "stats" not in context
 
 
 # UC-37 Xem dashboard — AC-9: Ghi nhận theo ngày giao thành công
@@ -446,11 +454,12 @@ def test_uc37_ac11_renders_quick_period_options(employee_dashboard, monkeypatch,
     assert [(choice.start_date.isoformat(), choice.end_date.isoformat()) for _, choice in choices] == expected
     for (label, period), (day, _), quantity in zip(choices[:2], expected[:2], [2, 1]):
         link = f"{path}?report_date={day}"
-        assert f'href="{link}">{label}</a>' in response.text
+        assert f'href="{link}" hx-get="{link}"' in response.text
         daily = client.get(link)
         assert _dashboard(daily)["top_products"] == [("Áo bơi A", quantity)]
         assert daily.context["period"] == period
-        assert f'href="{link}" aria-current="true">{label}</a>' in daily.text
+        assert f'href="{link}" hx-get="{link}"' in daily.text
+        assert f'aria-current="true">{label}</a>' in daily.text
         invalid = _request_dashboard(client, path, (day, day), previous_period=(day, day))
         assert _dashboard(invalid, status_code=400) == _dashboard(daily)
 

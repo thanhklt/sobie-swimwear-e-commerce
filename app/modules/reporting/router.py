@@ -85,7 +85,7 @@ async def dashboard(
             if is_htmx and not is_page_swap:
                 return templates.TemplateResponse(
                     request,
-                    "reporting/_date_error.html",
+                    "reporting/reporting/_date_error.html",
                     {"date_error": date_error},
                     status_code=400,
                     headers=_HEADERS
@@ -99,11 +99,11 @@ async def dashboard(
                 period = current_month
 
     if is_page_swap:
-        template_name = "reporting/_dashboard_page.html"
+        template_name = "reporting/reporting/_dashboard_page.html"
     elif is_htmx:
-        template_name = "reporting/_dashboard.html"
+        template_name = "reporting/reporting/_dashboard.html"
     else:
-        template_name = "reporting/dashboard.html"
+        template_name = "reporting/reporting/dashboard.html"
 
     return templates.TemplateResponse(
         request,
@@ -123,6 +123,7 @@ async def dashboard(
             "bestseller_limit": service.DASHBOARD_BESTSELLERS_LIMIT,
             "active_nav": "overview",
             "oob_sidebar": is_page_swap,
+            "report_navigation": True,
             "oob_filter": is_htmx and not is_page_swap and not date_error,
         },
         status_code=400 if date_error else 200,
@@ -131,21 +132,24 @@ async def dashboard(
 
 
 def _format_millions(amount: int) -> str:
-    millions = Decimal(amount) / Decimal("1000000")
+    millions = Decimal(abs(amount)) / Decimal("1000000")
+    sign = "-" if amount < 0 else ""
     if millions == 0:
         return "0"
     if abs(millions) >= Decimal("100"):
         rounded = millions.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        return f"{int(rounded):,}".replace(",", ".")
+        return sign + f"{int(rounded):,}".replace(",", ".")
     step = Decimal("0.1") if abs(millions) >= Decimal("0.1") else Decimal("0.01")
     rounded = millions.quantize(step, rounding=ROUND_HALF_UP)
+    if rounded == 0:
+        return "0"
     text = f"{rounded:f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
     if "." in text:
         whole, frac = text.split(".", 1)
-        return f"{int(whole):,}".replace(",", ".") + "," + frac
-    return f"{int(text):,}".replace(",", ".")
+        return sign + f"{int(whole):,}".replace(",", ".") + "," + frac
+    return sign + f"{int(text):,}".replace(",", ".")
 
 
 def _format_vnd(amount: int) -> str:
@@ -183,7 +187,10 @@ def _heatmap_level(amount: int, max_amount: int) -> int:
 def _parse_year(value: str | None) -> int:
     if value is None or not value.strip():
         raise ValueError("Thiếu năm báo cáo.")
-    parsed = int(value.strip())
+    year = value.strip()
+    if len(year) != 4 or not year.isascii() or not year.isdecimal():
+        raise ValueError("Năm báo cáo phải có bốn chữ số.")
+    parsed = int(year)
     if not (1900 <= parsed <= 9999):
         raise ValueError("Năm báo cáo ngoài phạm vi hỗ trợ.")
     return parsed
@@ -220,7 +227,7 @@ async def statistics(
             if is_htmx and not is_page_swap:
                 return templates.TemplateResponse(
                     request,
-                    "reporting/_date_error.html",
+                    "reporting/reporting/_date_error.html",
                     {"date_error": year_error},
                     status_code=400,
                     headers=_HEADERS
@@ -232,27 +239,37 @@ async def statistics(
                 selected_year = current_year
 
     stats = await service.get_quarterly_statistics(selected_year, reference_year=current_year)
-    min_year = min(current_year - 4, selected_year)
-    max_year = max(current_year, selected_year)
-    year_options = tuple(range(max_year, min_year - 1, -1))
+    year_options = sorted({selected_year, *range(max(1900, current_year - 4), current_year + 1)}, reverse=True)
 
-    annual_max_raw = max(
-        (max(row.revenue, row.expense, row.net_profit) for row in stats.annual_summaries),
+    largest = max(
+        (max(row.revenue, row.expense, abs(row.net_profit)) for row in stats.annual_summaries),
         default=0,
     )
-    annual_axis_max = _nice_axis_max(annual_max_raw, steps=3)
-    annual_ticks = tuple(
-        _format_millions((annual_axis_max * step) // 3) for step in range(3, -1, -1)
-    )
+    annual_axis_max = _nice_axis_max(largest, steps=3)
+    step = annual_axis_max // 3
+    smallest_profit = min((row.net_profit for row in stats.annual_summaries), default=0)
+    negative_steps = (max(0, -smallest_profit) + step - 1) // step
+    below_zero = negative_steps * step
+    annual_axis_span = annual_axis_max + below_zero
+    annual_ticks = tuple(_format_millions(tick * step) for tick in range(3, -negative_steps - 1, -1))
+    annual_zero_pct = _bar_height_percent(below_zero, annual_axis_span)
     annual_bars = [
         {
             "year": row.year,
-            "revenue_pct": _bar_height_percent(row.revenue, annual_axis_max),
-            "expense_pct": _bar_height_percent(row.expense, annual_axis_max),
-            "profit_pct": _bar_height_percent(row.net_profit, annual_axis_max),
-            "revenue_vnd": _format_vnd(row.revenue),
-            "expense_vnd": _format_vnd(row.expense),
-            "profit_vnd": _format_vnd(row.net_profit),
+            "series": [
+                {
+                    "label": label,
+                    "color": color,
+                    "pct": _bar_height_percent(abs(amount), annual_axis_span),
+                    "negative": amount < 0,
+                    "vnd": _format_vnd(amount),
+                }
+                for label, color, amount in (
+                    ("Tổng thu", "var(--teal)", row.revenue),
+                    ("Tổng chi", "var(--slate-bar)", row.expense),
+                    ("Lợi nhuận ròng", "#b5df3b", row.net_profit),
+                )
+            ],
         }
         for row in stats.annual_summaries
     ]
@@ -297,11 +314,11 @@ async def statistics(
     ]
 
     if is_page_swap:
-        template_name = "reporting/_statistics_page.html"
+        template_name = "reporting/reporting/_statistics_page.html"
     elif is_htmx:
-        template_name = "reporting/_statistics.html"
+        template_name = "reporting/reporting/_statistics.html"
     else:
-        template_name = "reporting/statistics.html"
+        template_name = "reporting/reporting/statistics.html"
 
     return templates.TemplateResponse(
         request,
@@ -311,6 +328,7 @@ async def statistics(
             "year_options": year_options,
             "year_error": year_error,
             "annual_ticks": annual_ticks,
+            "annual_zero_pct": annual_zero_pct,
             "annual_bars": annual_bars,
             "product_rows": product_rows,
             "quarter_ticks": quarter_ticks,
@@ -320,6 +338,7 @@ async def statistics(
             "format_amount": _format_amount,
             "active_nav": "statistics",
             "oob_sidebar": is_page_swap,
+            "report_navigation": True,
         },
         status_code=400 if year_error else 200,
         headers=_HEADERS,

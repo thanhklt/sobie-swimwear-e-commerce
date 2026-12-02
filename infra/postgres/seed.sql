@@ -2474,8 +2474,9 @@ CROSS JOIN LATERAL (SELECT now() - s.age_hours * interval '1 hour' AS created_at
 
 INSERT INTO ordering.order_detail
   (order_detail_order_key, order_detail_variant_key, order_detail_quantity,
-   order_detail_unit_price, order_detail_cost_price)
-SELECT o.order_key, v.variant_key, s.quantity, v.variant_sell_price, stock.cost_price
+   order_detail_unit_price, order_detail_cost_price, order_detail_net_amount)
+SELECT o.order_key, v.variant_key, s.quantity, v.variant_sell_price, stock.cost_price,
+       s.quantity * v.variant_sell_price
 FROM sobie_seed_sales_orders s
 JOIN ordering."order" o ON o.order_code = s.order_code
 JOIN catalog.variant v ON v.variant_id = s.variant_id

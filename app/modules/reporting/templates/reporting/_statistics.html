@@ -1,6 +1,6 @@
 {% set statistics_url = request.url_for('reporting_statistics').path %}
 <div id="statistics-results">
-  <div id="statistics-errors" aria-live="polite">{% if year_error %}{% include 'reporting/_date_error.html' %}{% endif %}</div>
+  <div id="statistics-errors" aria-live="polite">{% if year_error %}{% include 'reporting/reporting/_date_error.html' %}{% endif %}</div>
 
   <div class="stats-grid">
     <section class="stat-card" aria-labelledby="fin-title">
@@ -59,7 +59,7 @@
           <span class="legend-item"><span class="legend-swatch" style="background: #b5df3b"></span>Lợi nhuận ròng</span>
           <span class="chart-unit">Đơn vị: triệu đồng</span>
         </div>
-        <div class="bar-chart" role="img" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
+        <div class="bar-chart annual-bars" style="--zero-percent: {{ annual_zero_pct }}%" role="img" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
           <div class="y-axis" aria-hidden="true">
             {% for tick in annual_ticks %}<span>{{ tick }}</span>{% endfor %}
           </div>
@@ -71,15 +71,11 @@
               <div class="bars-groups">
                 {% for bar in annual_bars %}
                 <div class="bar-group bar-group--grouped">
+                  {% for point in bar.series %}
                   <div class="bar-col">
-                    <div class="bar-fill{% if bar.revenue_pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.revenue_pct }}%; background: var(--teal)" title="{{ bar.year }} · Tổng thu: {{ bar.revenue_vnd }}"></div>
+                    <div class="bar-fill{% if point.pct == '0' %} bar-fill--zero{% endif %}{% if point.negative %} bar-fill--negative{% endif %}" style="height: {{ point.pct }}%; background: {{ point.color }}" title="{{ bar.year }} · {{ point.label }}: {{ point.vnd }}"></div>
                   </div>
-                  <div class="bar-col">
-                    <div class="bar-fill{% if bar.expense_pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.expense_pct }}%; background: var(--slate-bar)" title="{{ bar.year }} · Tổng chi: {{ bar.expense_vnd }}"></div>
-                  </div>
-                  <div class="bar-col">
-                    <div class="bar-fill{% if bar.profit_pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.profit_pct }}%; background: #b5df3b" title="{{ bar.year }} · Lợi nhuận ròng: {{ bar.profit_vnd }}"></div>
-                  </div>
+                  {% endfor %}
                 </div>
                 {% endfor %}
               </div>

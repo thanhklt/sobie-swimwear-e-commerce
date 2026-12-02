@@ -187,7 +187,13 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
     """, cart)) == {capped["variant_key"]: capped["stock_quantity"], other["variant_key"]: 1}
     checkout = client.get(CHECKOUT)
     assert checkout.status_code == 200
-    checkout_items = [unescape(item) for item in re.findall(r"<li>([^<]*)</li>", checkout.text)]
+    checkout_items = {
+        (unescape(name), unescape(size), int(quantity))
+        for name, size, quantity in re.findall(
+            r'<p class="co-line__name">([^<]+)</p>\s*<p class="muted">Size ([^<]+) · SL (\d+)</p>',
+            checkout.text,
+        )
+    }
     for variant, quantity in ((capped, capped["stock_quantity"]), (other, 1)):
         size = "Một cỡ (OSFA)" if variant["size_name"] == "OSFA" else variant["size_name"]
-        assert f'{variant["product_name"]} · {size} × {quantity}' in checkout_items
+        assert (variant["product_name"], size, quantity) in checkout_items

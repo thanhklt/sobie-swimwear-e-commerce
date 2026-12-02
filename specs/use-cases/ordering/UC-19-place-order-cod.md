@@ -174,6 +174,7 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - **External Systems:** Không có
 
 ## Notes
+- Khi tạo đơn, lưu doanh thu ròng từng dòng hàng sau khuyến mãi sản phẩm và phần giảm cấp đơn phân bổ theo tỷ trọng tiền hàng sau khuyến mãi sản phẩm. Phân bổ phần lẻ theo phần dư giảm dần để tổng các dòng khớp đúng tiền hàng sau giảm, không gồm phí vận chuyển.
 - Luôn kiểm tra lượt còn lại trong transaction tạo đơn. Chỉ thay đổi số lượt còn lại, trong khi khuyến mãi vẫn hợp lệ và giá, mức giảm, điều kiện áp dụng cho đơn không đổi, không yêu cầu khách xác nhận lại.
 - Phí vận chuyển là 1 mức cho mọi đơn, lấy từ biến môi trường, mặc định 12.000đ (BR-GIAIDOAN1, Constraints chung).
 - Kiểm tra/trừ tồn kho, áp khuyến mãi/voucher và tạo đơn chạy trong cùng một transaction (AGENTS.md).
@@ -209,3 +210,4 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - v14 (2026-11-27): cho phép nhập tay hoặc bổ sung hồ sơ tại checkout để tự điền sau khi lưu (2a, AC-17–AC-19); đồng bộ điều kiện xác nhận lại với UC-31.
 - v15 (2026-11-29): bỏ thuộc tính quốc gia khỏi địa chỉ nhận hàng.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v17 (2026-12-02): lưu doanh thu ròng từng dòng cho báo cáo UC-37.

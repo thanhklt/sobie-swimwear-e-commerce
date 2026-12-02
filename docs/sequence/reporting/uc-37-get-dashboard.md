@@ -39,7 +39,7 @@ sequenceDiagram
         Catalog->>DB: Đọc ảnh thứ tự 1 theo mã sản phẩm
         DB-->>Catalog: URL ảnh đại diện
         Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
-        Report-->>Route: Sáu chỉ số, gồm Top 10 theo sản phẩm
+        Report-->>Route: Sáu chỉ số, gồm Top 10 theo số lượng; Tổng quan hiển thị ba dòng đầu
         alt Khoảng ngày hợp lệ hoặc dùng mặc định
             Route-->>Employee: HTTP 200, mảnh HTMX (#dashboard-results + OOB #period-filter), mảnh trang (#main-content + OOB sidebar), hoặc HTML đầy đủ, no-store
         else Khoảng ngày sai trên trang đầy đủ hoặc đổi trang HTMX

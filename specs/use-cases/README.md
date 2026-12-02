@@ -149,7 +149,7 @@ Chưa xử lý ──(UC-23 xác nhận)──► Đã xác nhận ──(UC-40 
 | Hóa đơn | Tự xuất khi giao thành công; khách và Nhân viên chỉ xem (20/11/2026) | UC-26, UC-27 |
 | Hóa đơn (ERD) | Lưu snapshot thông tin đơn lúc xuất | UC-26 |
 | Dashboard | Bỏ chỉ số hiệu quả khuyến mãi | UC-37 |
-| Kỳ ghi nhận trên dashboard | Doanh thu, lợi nhuận gộp và sản phẩm bán chạy tính theo ngày đơn chuyển sang "Giao thành công" (22/11/2026). Doanh thu là tiền hàng sau giảm, không gồm phí vận chuyển. Dashboard lấy Top 3 theo số lượng bán (28/11/2026). | UC-37 |
+| Kỳ ghi nhận trên dashboard | Doanh thu, lợi nhuận gộp và sản phẩm bán chạy tính theo ngày đơn chuyển sang "Giao thành công" (22/11/2026). Doanh thu là tiền hàng sau giảm, không gồm phí vận chuyển. Tổng quan lấy Top 3, tab Sản phẩm bán chạy lấy Top 10 theo số lượng bán. Thống kê xếp Top 10 theo doanh thu sau giảm. | UC-37 |
 | Kỳ ghi nhận tiền nhập hàng | Cộng tiền các phiếu nhập đã xác nhận theo ngày lập phiếu và nhóm theo nhà cung cấp (22/11/2026) | UC-37 |
 | Bảng size | Một bảng size chung, nội dung cố định | UC-12, UC-14 |
 | Giá theo size | Giữ `variant_sell_price`; đặt giá cho size thì ghi cùng giá cho mọi màu của size đó | UC-16 |

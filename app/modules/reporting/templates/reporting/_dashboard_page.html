@@ -1,8 +1,8 @@
 {% if oob_sidebar %}
 <title>Tổng quan bán hàng · Sobie Swimwear</title>
-{% include 'reporting/_sidebar.html' %}
+{% include 'reporting/reporting/_sidebar.html' %}
 {% endif %}
-<main id="main-content" class="main" tabindex="-1">
+<div id="main-content" tabindex="-1">
   <div class="content" id="tong-quan">
     <header class="overview-header">
       <h1>Tổng quan bán hàng</h1>
@@ -15,7 +15,7 @@
       <a href="#nhap-hang" data-report-link>Tiền nhập hàng</a>
     </nav>
 
-    {% include 'reporting/_period_filter.html' %}
-    {% include 'reporting/_dashboard.html' %}
+    {% include 'reporting/reporting/_period_filter.html' %}
+    {% include 'reporting/reporting/_dashboard.html' %}
   </div>
-</main>
+</div>

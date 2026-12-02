@@ -1,0 +1,22 @@
+{% extends "identity/_layouts/portal.html" %}
+{% set is_customer = group == 'customers' %}
+{% block title %}Hồ sơ {{ 'khách hàng' if is_customer else 'nhân viên' }} · Sobie{% endblock %}
+{% block account_content %}
+  <div class="page-heading"><div><p class="eyebrow">{{ 'KHÁCH HÀNG' if is_customer else 'NHÂN VIÊN' }}</p><h1 id="identity-title">{{ account.name or account.email }}</h1><p class="muted">{{ account.code }}</p></div>
+    <a class="button" href="{{ request.url_for('employee_customers' if is_customer else 'employee_accounts').path }}">← Danh sách {{ 'khách hàng' if is_customer else 'nhân viên' }}</a>
+  </div>
+  {% if saved %}<p class="notice" role="status">Đã lưu thông tin khách hàng.</p>{% endif %}
+  <section class="account-panel" aria-label="Thông tin tài khoản">
+  <p><span class="status-badge {{ 'status-active' if account.status == 'ACTIVE' else 'status-locked' }}">{{ "Hoạt động" if account.status == "ACTIVE" else "Bị khóa" }}</span></p>
+  <dl class="profile-details">
+    {% if not is_customer %}<dt>Vai trò</dt><dd>Nhân viên</dd>{% endif %}
+    {% for field, (label, limit) in fields.items() %}
+      <dt>{{ label }}</dt><dd>{{ account.get(field) or "—" }}</dd>
+    {% endfor %}
+  </dl>
+  {% if is_customer %}
+    <p><a class="button button-primary" href="{{ request.url_for('employee_customer_edit', account_key=account.key).path }}">Chỉnh sửa hồ sơ</a></p>
+    {% include "identity/_partials/account_lock.html" %}
+  {% endif %}
+  </section>
+{% endblock %}

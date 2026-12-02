@@ -12,6 +12,7 @@ sequenceDiagram
     participant Catalog as Catalog facade → service → repository
     participant DB as PostgreSQL
 
+    Note over Employee: Mở Thống kê từ sidebar dùng chung của portal nhân viên
     Employee->>Session: GET /api/v1/reporting/staff/statistics?year=...
     Session->>Route: Phiên của portal quản trị
     Route->>Route: Kiểm tra vai trò Nhân viên và tham số year
@@ -29,8 +30,8 @@ sequenceDiagram
         end
         loop Từng quý Q1 → Q4 của năm được chọn theo Asia/Ho_Chi_Minh
             Report->>Ordering: get_variant_revenues(starts_at, ends_before)
-            Ordering->>DB: Đọc doanh thu từng biến thể của đơn DELIVERED
-            DB-->>Ordering: units * unit_price theo variant_key
+            Ordering->>DB: Cộng order_detail_net_amount theo biến thể của đơn DELIVERED
+            DB-->>Ordering: Doanh thu ròng theo variant_key, sau cả hai cấp giảm
             Ordering-->>Report: Doanh thu biến thể quý
         end
         opt Có biến thể phát sinh doanh thu trong năm

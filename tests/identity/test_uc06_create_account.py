@@ -21,7 +21,9 @@ def test_uc06_ac1_ac2_ac4_ac6_admin_creates_account(world, role, prefix):
     assert all(f'value="{option}"' in page.text for option in ("customer", "employee", "admin"))
     response = submit(admin, path, **profile(role=role, password="open123"))
     assert response.status_code == 303
-    assert "new@example.com" in admin.get(response.headers["location"]).text
+    listing = admin.get(response.headers["location"])
+    assert "new@example.com" in listing.text
+    assert "Tạo tài khoản thành công" in listing.text
     rows = world.sql(
         """SELECT account_id, role_code, account_status,
                   crypt('open123', account_hash_password) = account_hash_password

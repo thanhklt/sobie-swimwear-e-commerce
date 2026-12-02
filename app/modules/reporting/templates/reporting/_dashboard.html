@@ -79,7 +79,9 @@
     <section class="panel" id="ban-chay" aria-labelledby="bestsellers-title">
       <header class="panel-title">
         <h2 id="bestsellers-title">Sản phẩm bán chạy</h2>
+        {% if dashboard.top_products | length > 3 %}
         <a class="report-shortcut" href="#ban-chay" data-report-link>Xem Top {{ bestseller_limit }} <span aria-hidden="true">→</span></a>
+        {% endif %}
       </header>
       {% if dashboard.top_products %}
       <div class="table-wrap">
@@ -172,4 +174,4 @@
     </section>
   </div>
 </div>
-{% if oob_filter %}{% include 'reporting/_period_filter.html' %}{% endif %}
+{% if oob_filter %}{% include 'reporting/reporting/_period_filter.html' %}{% endif %}

@@ -1,9 +1,8 @@
 """Schema đầu vào / đầu ra của module catalog, tách biệt với model lưu trữ."""
 
 import re
-from collections.abc import Awaitable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, Protocol, Self
+from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -72,10 +71,6 @@ class HomePage:
     categories: tuple[HomeCategoryTile, ...]
     collection: HomeCollectionBanner | None
     coupon: HomeCoupon | None
-
-
-class CatalogVersionCache(Protocol):
-    def incr(self, key: str) -> Awaitable[int]: ...
 
 
 @dataclass(frozen=True, slots=True)

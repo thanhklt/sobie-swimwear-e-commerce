@@ -184,6 +184,20 @@
   transition: opacity 0.15s ease;
 }
 .bar-fill--zero { min-height: 0; }
+.annual-bars .bar-fill { position: absolute; bottom: var(--zero-percent); }
+.annual-bars .bar-fill--negative {
+  bottom: auto;
+  top: calc(100% - var(--zero-percent));
+  border-radius: 0 0 5px 5px;
+}
+.annual-bars .plot-grid::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--zero-percent);
+  border-top: 1px solid var(--muted);
+  pointer-events: none;
+}
 .bar-fill:hover { opacity: 0.85; }
 .bar-val {
   margin-bottom: 5px;

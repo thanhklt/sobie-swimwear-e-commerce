@@ -54,10 +54,16 @@ class ReportPeriod:
 
     def utc_bounds(self) -> tuple[datetime, datetime]:
         start = datetime.combine(self.start_date, time.min, REPORTING_TIME_ZONE)
-        end = datetime.combine(
-            self.end_date + timedelta(days=1), time.min, REPORTING_TIME_ZONE
-        )
-        return start.astimezone(UTC), end.astimezone(UTC)
+        if self.end_date == date.max:
+            # Nửa đêm hôm sau vượt date.max theo giờ Việt Nam, nhưng vẫn biểu diễn được ở UTC.
+            final_instant = datetime.combine(self.end_date, time.max, REPORTING_TIME_ZONE)
+            end_utc = final_instant.astimezone(UTC) + timedelta(microseconds=1)
+        else:
+            end = datetime.combine(
+                self.end_date + timedelta(days=1), time.min, REPORTING_TIME_ZONE
+            )
+            end_utc = end.astimezone(UTC)
+        return start.astimezone(UTC), end_utc
 
 
 @dataclass(frozen=True, slots=True)

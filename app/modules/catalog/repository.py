@@ -73,7 +73,74 @@ _TAXONOMY_USAGE = {
 }
 
 
+def _inventory_variants_query():
+    variant = models.Variant
+    product = models.Product
+    size = models.Size
+    return (
+        select(
+            variant.variant_key, variant.variant_id, variant.variant_product_key,
+            product.product_name, product.product_category_key.label("category_key"), size.size_name,
+        )
+        .join(product, product.product_key == variant.variant_product_key)
+        .join(size, size.size_key == variant.variant_size_key)
+    )
+
+
 class CatalogRepository:
+    async def get_inventory_variants(
+        self, db: AsyncSession, variant_keys: list[UUID], *, lock: bool = False,
+    ) -> list[dict]:
+        if not variant_keys:
+            return []
+        product = models.Product
+        variant = models.Variant
+        variants = variant.variant_key.in_(variant_keys)
+        if lock:
+            parents = select(variant.variant_product_key).where(variants)
+            await db.exec(
+                select(product.product_key).where(product.product_key.in_(parents))
+                .order_by(product.product_key).with_for_update()
+            )
+            await db.exec(
+                select(variant.variant_key).where(variants).order_by(variant.variant_key).with_for_update()
+            )
+        rows = await db.exec(_inventory_variants_query().where(variants).order_by(variant.variant_key))
+        return [dict(row) for row in rows.mappings()]
+
+    async def list_inventory_variants(
+        self, db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
+        offset: int = 0, limit: int | None = 20,
+    ) -> tuple[list[dict], int]:
+        product = models.Product
+        variant = models.Variant
+        conditions = []
+        if term := q.strip():
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(product.product_name.ilike(f"%{escaped}%", escape="\\"))
+        if category_key is not None:
+            conditions.append(product.product_category_key == category_key)
+
+        count = (
+            select(func.count()).select_from(variant)
+            .join(product, product.product_key == variant.variant_product_key)
+            .where(*conditions)
+        )
+        page = (
+            _inventory_variants_query().where(*conditions)
+            .order_by(product.product_name, variant.variant_id).offset(offset).limit(limit)
+        )
+        total = (await db.exec(count)).one()
+        rows = await db.exec(page)
+        return [dict(row) for row in rows.mappings()], total
+
+    async def inventory_categories(self, db: AsyncSession) -> list[dict]:
+        category = models.Category
+        rows = await db.exec(
+            select(category.category_key, category.category_name).order_by(category.category_name, category.category_key)
+        )
+        return [dict(row) for row in rows.mappings()]
+
     async def find_product(self, db: AsyncSession, product_id: str):
         query = select(
             models.Product.product_key,
@@ -456,26 +523,6 @@ class CatalogRepository:
             image_url.label("gallery_url"),
         ).where(models.Product.product_key == any_(keys))
         return {row.product_key: row for row in await db.exec(query)}
-
-    async def lock_products_and_variants(
-        self, db: AsyncSession, variant_keys: set[UUID]
-    ) -> set[UUID]:
-        parent_keys = select(models.Variant.variant_product_key).where(
-            models.Variant.variant_key.in_(variant_keys)
-        )
-        await db.exec(
-            select(models.Product.product_key)
-            .where(models.Product.product_key.in_(parent_keys))
-            .order_by(models.Product.product_key)
-            .with_for_update()
-        )
-        variants = await db.exec(
-            select(models.Variant.variant_key)
-            .where(models.Variant.variant_key.in_(variant_keys))
-            .order_by(models.Variant.variant_key)
-            .with_for_update()
-        )
-        return set(variants)
 
     async def get_variants(
         self, db: AsyncSession, variant_keys: set[UUID]

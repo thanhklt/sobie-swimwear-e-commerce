@@ -1,0 +1,127 @@
+"""Quyền, trạng thái và transaction hủy đơn của UC-22."""
+
+from datetime import UTC, datetime
+import logging
+from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.database.transaction import transaction
+from app.modules.identity.facade import AuthenticatedSession, Role
+from app.modules.inventory import service as inventory_service
+from app.modules.ordering import cancellation_repository as repository
+from app.modules.ordering.schemas import EmployeeCancellation
+from app.modules.ordering.service import ORDER_STATUS_LABELS
+from app.modules.promotion import service as promotion_service
+
+
+logger = logging.getLogger(__name__)
+_EMPLOYEE_CANCELLABLE = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
+_PAGE_SIZE = 25
+_LOCAL_TIME = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+class OrderNotFound(LookupError):
+    pass
+
+
+class CancellationError(ValueError):
+    pass
+
+
+class CancellationReasonError(CancellationError):
+    pass
+
+
+async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSession, reason: str = "") -> None:
+    """Hoàn tồn, lượt ưu đãi và ghi lịch sử cùng transaction đổi trạng thái."""
+    if actor.role == Role.EMPLOYEE:
+        try:
+            note = EmployeeCancellation(reason=reason).reason
+        except ValidationError as exc:
+            raise CancellationReasonError("Vui lòng nhập lý do hủy từ 1 đến 500 ký tự.") from exc
+        statuses = _EMPLOYEE_CANCELLABLE
+        source = "EMPLOYEE"
+        owner = None
+    elif actor.role == Role.CUSTOMER:
+        statuses = {"PENDING"}
+        source = "CUSTOMER"
+        owner = actor.account_key
+        note = None
+    else:
+        raise CancellationError("Tài khoản của bạn không có quyền hủy đơn.")
+
+    try:
+        async with session_factory() as db, transaction(db):
+            order = await repository.lock_order(db, code, account_key=owner)
+            if order is None:
+                raise OrderNotFound("Không tìm thấy đơn hàng.")
+            old_status = order.order_status
+            if old_status not in statuses:
+                current_status = ORDER_STATUS_LABELS[old_status]
+                raise CancellationError(f"Đơn đang ở trạng thái {current_status}. Không thể hủy đơn.")
+            lines = await repository.order_stock_lines(db, order.order_key)
+            await inventory_service.restore_failed_delivery_stock(db, lines)
+            promotion_key = order.order_code_promotion_key or order.order_order_promotion_key
+            if promotion_key is not None:
+                await promotion_service.refund_promotion(db, promotion_key)
+            order.order_status = "CANCELLED"
+            order.order_updated_date = datetime.now(UTC)
+            repository.record_cancellation(
+                db, order_key=order.order_key, old_status=old_status,
+                actor_key=actor.account_key, source=source, reason=note,
+            )
+    except (OrderNotFound, CancellationError):
+        raise
+    except (SQLAlchemyError, ValueError) as exc:
+        logger.warning("Hủy đơn %s thất bại (%s)", code, type(exc).__name__)
+        raise CancellationError("Hủy đơn không thành công. Vui lòng thử lại.") from exc
+
+
+async def list_employee_orders(session_factory, page: int) -> dict:
+    async with session_factory() as db:
+        total = await repository.count_employee_orders(db)
+        pages = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
+        page = min(page, pages)
+        orders = await repository.list_employee_orders(db, offset=(page - 1) * _PAGE_SIZE, limit=_PAGE_SIZE)
+        return {
+            "orders": [
+                {
+                    "code": order.order_code,
+                    "recipient": order.order_customer_name,
+                    "status": ORDER_STATUS_LABELS[order.order_status],
+                    "total": order.order_total_price,
+                    "date": order.order_created_date.astimezone(_LOCAL_TIME).strftime("%d/%m/%Y %H:%M"),
+                }
+                for order in orders
+            ],
+            "page": page,
+            "pages": pages,
+        }
+
+
+async def get_employee_order(session_factory, code: str) -> dict | None:
+    async with session_factory() as db:
+        record = await repository.find_employee_order(db, code)
+        if record is None:
+            return None
+        order, payment = record
+        return {
+            "code": order.order_code,
+            "status": ORDER_STATUS_LABELS[order.order_status],
+            "total": order.order_total_price,
+            "recipient": order.order_customer_name,
+            "phone": order.order_customer_phone_number,
+            "address": ", ".join((
+                order.order_customer_house_number, order.order_customer_ward, order.order_customer_city,
+            )),
+            "payment": payment,
+            "paid": order.order_payment_status == "PAID",
+            "can_cancel": order.order_status in _EMPLOYEE_CANCELLABLE,
+            "delivered": order.order_status == "DELIVERED",
+            "cancellation_reason": (
+                await repository.find_cancellation_reason(db, order.order_key)
+                if order.order_status == "CANCELLED" else None
+            ),
+        }

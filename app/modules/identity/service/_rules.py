@@ -65,7 +65,8 @@ def _parse_birth_date(value: str) -> date:
 
 
 def validate_profile(
-    fields: dict[str, str], role: Role, *, creating: bool = False, include_email: bool = True
+    fields: dict[str, str], role: Role, *, creating: bool = False, include_email: bool = True,
+    require_complete: bool = False,
 ) -> dict:
     values = {}
     for field, (label, limit) in PROFILE_FIELDS.items():
@@ -76,6 +77,8 @@ def validate_profile(
             raise AccountFormError(field, f"{label} không hợp lệ")
         if field == "name" and not value:
             raise AccountFormError(field, "Vui lòng nhập họ tên")
+        if require_complete and not value:
+            raise AccountFormError(field, f"Vui lòng nhập {label.lower()}")
         if field == "email":
             try:
                 value = normalize_email(value)

@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from pydantic import ValidationError
+
 from app.config.settings import Config
 from app.config.store import STORE_SHIPPING_FEE
 from app.database.transaction import transaction
@@ -18,6 +20,7 @@ from app.modules.catalog.facade import get_cart_variants
 from app.modules.identity import facade as identity_service
 from app.modules.inventory import service as inventory_service
 from app.modules.ordering import repository
+from app.modules.ordering.schemas import ShippingInfo
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import service as shopping_service
 from app.modules.shopping.service import get_checkout_items
@@ -114,12 +117,6 @@ def _new_order_code() -> str:
     return "".join(secrets.choice(_CROCKFORD) for _ in range(8))
 
 
-def _profile_ready(profile: dict | None) -> bool:
-    if not profile:
-        return False
-    return all(str(profile.get(field, "")).strip() for field in ("name", "phone", "house_number", "ward", "city"))
-
-
 async def build_checkout_quote(session_factory, account_key, *, voucher_code: str | None = None):
     code = (voucher_code or "").strip() or None
     async with session_factory() as db:
@@ -152,7 +149,7 @@ async def build_checkout_quote(session_factory, account_key, *, voucher_code: st
         "voucher_code": code or "",
         "total_price": subtotal - discount_amount + shipping_fee,
         "profile": profile,
-        "profile_ready": _profile_ready(profile),
+        "profile_ready": bool(profile and profile.get("complete")),
         "cart_empty": len(lines) == 0,
     }
 
@@ -166,9 +163,10 @@ async def _place_order(
     session_factory, *, account_key, payment_name: str, shipping: dict,
     voucher_code: str | None = None, previous_quote: dict | None = None,
 ):
-    required = ("name", "phone", "house_number", "ward", "city")
-    if any(not str(shipping.get(field, "")).strip() for field in required):
-        raise MissingShippingInfoError("Vui lòng cập nhật đủ địa chỉ giao hàng trên hồ sơ.")
+    try:
+        recipient = ShippingInfo.model_validate(shipping)
+    except ValidationError as exc:
+        raise MissingShippingInfoError("Vui lòng nhập thông tin nhận hàng đầy đủ và hợp lệ.") from exc
     code = (voucher_code or "").strip() or None
 
     async with session_factory() as db, transaction(db):
@@ -264,7 +262,7 @@ async def _place_order(
             order_code=order_code,
             account_key=account_key,
             payment_key=payment_key,
-            shipping={k: str(shipping[k]).strip() for k in required},
+            shipping=recipient.model_dump(),
             shipping_fee=shipping_fee,
             total_price=total_price,
             discount_amount=discount_amount,

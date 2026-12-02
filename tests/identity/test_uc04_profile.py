@@ -116,3 +116,30 @@ def test_uc04_ac5_admin_edits_selected_customer(world):
     assert before["id"] in page.text
     assert updates["name"] in page.text
     assert ", ".join(updates[field] for field in ("house_number", "ward", "city")) in page.text
+
+
+# UC-04 AC-6 / UC-19 AC-18: Bổ sung hồ sơ và điền dữ liệu nhận hàng từ checkout
+def test_uc04_ac6_checkout_profile_returns_only_saved_shipping_fields(world):
+    key = world.seed_member("customer@example.com")
+    before = stored_profile(world, key)
+    client = signed_in(world, "customer@example.com")
+    headers = {"Origin": str(client.base_url).rstrip("/"), "Accept": "application/json"}
+    path = PROFILE_PATH + "?checkout=1"
+
+    incomplete = post(client, path, headers=headers, **profile(date_of_birth=""))
+    assert incomplete.status_code == 400
+    assert incomplete.json()["field"] == "date_of_birth"
+    assert stored_profile(world, key) == before
+
+    values = profile()
+    saved = post(client, path, headers=headers, **values)
+    assert saved.status_code == 200
+    assert saved.json() == {
+        "name": values["name"], "phone": values["phone_number"],
+        "house_number": values["house_number"], "ward": values["ward"], "city": values["city"],
+    }
+    assert stored_profile(world, key) == values | {
+        "id": before["id"],
+        "date_of_birth": date(1995, 1, 1),
+        "email": before["email"],
+    }

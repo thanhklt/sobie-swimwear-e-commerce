@@ -86,6 +86,12 @@
           </span>
         </div>
 
+        {% if cancel_error %}
+        <p role="alert">{{ cancel_error }}</p>
+        {% elif cancel_success %}
+        <p role="status">Đã hủy đơn hàng.</p>
+        {% endif %}
+
         {% if not order.cancelled %}
         <section class="order-timeline-wrap" aria-label="Tiến trình đơn hàng">
           <h2 class="order-timeline-wrap__title">Tiến trình đơn hàng</h2>
@@ -206,13 +212,43 @@
 
         <div class="order-actions">
           <a class="order-card__btn" href="{{ orders_url }}">‹ Quay lại danh sách đơn hàng</a>
+          {% if invoice_id %}
+          <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_invoice', order_code=order.order_code).path }}">Xem hóa đơn</a>
+          {% endif %}
+          {% if order.order_status == "PENDING" %}
+          <button class="co-btn co-btn--danger" type="button" data-open-order-cancel>Hủy đơn</button>
+          {% endif %}
         </div>
+
+        {% if order.order_status == "PENDING" %}
+        <dialog class="order-cancel-dialog" aria-labelledby="order-cancel-title" data-order-cancel>
+          <div class="co-card">
+            <h2 class="co-card__title" id="order-cancel-title">Hủy đơn hàng?</h2>
+            <p>Bạn muốn hủy đơn #{{ order.order_code }}?</p>
+            {% if order.payment_name == "QR" and order.order_payment_status == "PAID" %}
+            <p>Đơn đã được thanh toán. Vui lòng liên hệ cửa hàng để được hỗ trợ hoàn tiền.</p>
+            {% endif %}
+            <div class="order-actions">
+              <form method="dialog">
+                <button class="co-btn co-btn--ghost" type="submit" autofocus>Giữ đơn hàng</button>
+              </form>
+              <form method="post" action="{{ request.url_for('customer_cancel_order', order_code=order.order_code).path }}">
+                <button class="co-btn co-btn--danger" type="submit">Xác nhận hủy</button>
+              </form>
+            </div>
+          </div>
+        </dialog>
+        {% endif %}
       </div>
     </div>
   </div>
 </section>
 <script>
 (() => {
+  const cancelDialog = document.querySelector("[data-order-cancel]");
+  const cancelButton = document.querySelector("[data-open-order-cancel]");
+  cancelButton?.addEventListener("click", () => cancelDialog.showModal());
+
   const btn = document.querySelector("[data-copy]");
   if (!btn) return;
   btn.addEventListener("click", async () => {

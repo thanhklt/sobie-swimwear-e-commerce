@@ -1,4 +1,4 @@
-{% extends "identity/_layouts/account.html" %}
+{% extends "identity/_layouts/admin.html" if request.state.auth_session.role.value == 'admin' else "identity/_layouts/account.html" %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}
 {% block account_content %}
   <h1 id="identity-title">Tổng quan {{ role_label }}</h1>
@@ -13,5 +13,5 @@
     {% endif %}
     <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
   </nav>
-  {% include "identity/_partials/logout.html" %}
+  {% if request.state.auth_session.role.value != 'admin' %}{% include "identity/_partials/logout.html" %}{% endif %}
 {% endblock %}

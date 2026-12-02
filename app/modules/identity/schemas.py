@@ -2,7 +2,19 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
+
+from pydantic import BaseModel
+
+
+AccountGroup = Literal["all", "employees", "customers"]
+
+
+class AccountListQuery(BaseModel):
+    group: AccountGroup = "all"
+    q: str = ""
+    page: int = 1
 
 
 class Role(StrEnum):

@@ -561,6 +561,7 @@ Table ordering.order_detail {
   order_detail_quantity              int  [not null, note: 'CHECK > 0']
   order_detail_unit_price            numeric(12,0) [not null, note: 'Đơn giá gốc theo size lúc đặt']
   order_detail_product_promotion_key uuid [note: '[KEY] KM sản phẩm áp cho dòng. Giá sau giảm = unit_price x (1 - %), ROUND_HALF_UP; ổn định vì KM không được sửa']
+  order_detail_net_amount            numeric(12,0) [not null, note: 'Tiền hàng ròng sau giảm giá và phân bổ giảm cấp đơn, không gồm phí vận chuyển.']
   order_detail_cost_price            numeric(12,0) [not null, note: '[MOI] (đã chốt Q3) giá vốn của biến thể lúc bán — để lợi nhuận gộp quá khứ không đổi khi nhập lô mới (BR-007)']
 
   indexes {

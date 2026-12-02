@@ -25,6 +25,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import models
+from app.modules.catalog.schemas import VariantSummary
 
 
 def _product_cards_query(condition: ColumnElement[bool]):
@@ -522,6 +523,43 @@ class CatalogRepository:
             image_url.label("gallery_url"),
         ).where(models.Product.product_key == any_(keys))
         return {row.product_key: row for row in await db.exec(query)}
+
+    async def get_variants(
+        self, db: AsyncSession, variant_keys: set[UUID]
+    ) -> dict[UUID, VariantSummary]:
+        statement = (
+            select(
+                models.Variant.variant_key,
+                models.Variant.variant_id,
+                models.Product.product_id,
+                models.Product.product_name,
+                models.Variant.variant_sell_price,
+            )
+            .select_from(models.Variant)
+            .join(models.Product, models.Variant.variant_product_key == models.Product.product_key)
+            .where(models.Variant.variant_key.in_(tuple(variant_keys)))
+        )
+        result = await db.exec(statement)
+        return {
+            variant_key: VariantSummary(
+                sku,
+                product_code,
+                product_name,
+                int(sell_price) if sell_price is not None else None,
+            )
+            for variant_key, sku, product_code, product_name, sell_price in result
+        }
+
+    async def get_product_thumbnails(
+        self, db: AsyncSession, product_codes: set[str]
+    ) -> dict[str, str]:
+        statement = (
+            select(models.Product.product_id, models.Gallery.gallery_url)
+            .select_from(models.Product)
+            .join(models.Gallery, models.Gallery.gallery_product_key == models.Product.product_key)
+            .where(models.Product.product_id.in_(product_codes), models.Gallery.gallery_order_no == 1)
+        )
+        return {code: url for code, url in await db.exec(statement)}
 
 
 

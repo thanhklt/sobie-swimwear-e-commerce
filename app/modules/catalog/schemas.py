@@ -73,6 +73,14 @@ class HomePage:
     coupon: HomeCoupon | None
 
 
+@dataclass(frozen=True, slots=True)
+class VariantSummary:
+    sku: str
+    product_code: str
+    product_name: str
+    sell_price: int | None
+
+
 @dataclass(frozen=True)
 class ProductLink:
     product_id: str

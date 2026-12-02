@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.database.engine import session_factory, engine
+from app.database.engine import engine, session_factory
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
@@ -26,6 +26,7 @@ from app.modules.ordering.cancellation_router import router as ordering_cancella
 from app.modules.ordering.invoice_router import router as ordering_invoice_router
 from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
+from app.modules.reporting.router import router as reporting_router
 from app.modules.shipping.router import router as shipping_router
 from app.modules.shopping.router import router as shopping_router
 from app.redis.engine import close_redis, get_redis
@@ -92,6 +93,7 @@ app.include_router(ordering_invoice_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
 app.include_router(shipping_router)
+app.include_router(reporting_router)
 register_error_handlers(app)
 
 

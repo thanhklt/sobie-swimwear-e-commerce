@@ -1,7 +1,8 @@
 """Tầng Service của module catalog: nghiệp vụ và điều phối transaction.
 
 Facade cung cấp cho module khác:
-- Lấy thông tin biến thể và khả năng bán cho shopping.
+- Lấy thông tin biến thể và khả năng bán cho shopping, ordering, reporting.
+- Lấy ảnh đại diện của sản phẩm cho reporting.
 - Kiểm tra sản phẩm / biến thể đang bán.
 """
 
@@ -31,6 +32,7 @@ from app.modules.catalog.schemas import (
     ProductLink,
     ProductVariant,
     SizeGuide,
+    VariantSummary,
 )
 from app.modules.inventory import service as inventory
 
@@ -260,6 +262,24 @@ class CatalogService:
 
     async def get_product_key(self, db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:
         return await self._repository.find_product_key(db, product_id, include_inactive=include_inactive)
+
+    # UC-18–UC-20 — Tra thông tin biến thể và giá bán hiện tại cho giỏ hàng và đặt hàng.
+    # UC-37 Xem dashboard — AC-3, AC-4 và AC-6 (specs/use-cases/reporting/UC-37-view-dashboard.md)
+    async def get_variants(
+        self, db: AsyncSession, variant_keys: set[UUID]
+    ) -> dict[UUID, VariantSummary]:
+        """Tra cứu theo ID, bao gồm biến thể đã ngừng bán."""
+        if not variant_keys:
+            return {}
+        return await self._repository.get_variants(db, variant_keys)
+
+    # UC-37 AC-3 và AC-4 — Tra ảnh đại diện cho sản phẩm bán chạy và các SKU tồn thấp.
+    async def get_product_thumbnails(
+        self, db: AsyncSession, product_codes: set[str]
+    ) -> dict[str, str]:
+        if not product_codes:
+            return {}
+        return await self._repository.get_product_thumbnails(db, product_codes)
 
     # UC-09 Xem trang chủ — Tạo liên kết ô Đồ bơi (specs/use-cases/catalog/UC-09-view-home-page.md)
     async def get_home_page(self) -> HomePage:

@@ -8,7 +8,7 @@
   <style>{% include "reporting/reporting/_sidebar.css" %}</style>
 {% endblock %}
 {% block content %}
-  <a class="skip-link" href="#portal-content">Chuyển đến nội dung</a>
+  <a class="skip-link" href="{{ '#main-content' if report_navigation else '#portal-content' }}">Chuyển đến nội dung</a>
   <div class="workspace" hx-history="false">
     {% include "reporting/reporting/_sidebar.html" %}
     <div class="main">
@@ -19,9 +19,12 @@
           {% include "identity/_partials/logout.html" %}
         </nav>
       </header>
+      {% block portal_content %}
       <section class="content" id="portal-content" aria-labelledby="identity-title" tabindex="-1">
         {% block account_content %}{% endblock %}
       </section>
+      {% endblock %}
     </div>
   </div>
+  {% block portal_scripts %}{% endblock %}
 {% endblock %}

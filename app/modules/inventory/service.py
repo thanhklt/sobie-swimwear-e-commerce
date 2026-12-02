@@ -6,20 +6,23 @@ Service công khai cho module khác:
 """
 
 from contextlib import asynccontextmanager
+from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 import logging
 from uuid import UUID
 
 from pydantic import ValidationError
+from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.modules.catalog import facade as catalog
 from app.modules.inventory import repository
-from app.modules.inventory.schemas import ReceiptInput, ReceiptStatus, SupplierInput
+from app.modules.inventory.schemas import PurchaseTotal, ReceiptInput, ReceiptStatus, SupplierInput
 from app.database.transaction import transaction
 
 logger = logging.getLogger(__name__)
 PAGE_SIZE = 20
+LOW_STOCK_THRESHOLD = 5
 MAX_QUANTITY = 2_147_483_647
 
 
@@ -238,7 +241,7 @@ async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int
         if len(stocks) != len(variants):
             raise InventoryError("Thiếu dòng tồn kho", status_code=503)
         rows = [variant | {"stock_quantity": stocks[variant["variant_key"]]["stock_quantity"],
-                           "is_low_stock": stocks[variant["variant_key"]]["stock_quantity"] <= 5}
+                           "is_low_stock": stocks[variant["variant_key"]]["stock_quantity"] <= LOW_STOCK_THRESHOLD}
                 for variant in variants]
         return dict(stocks=rows, total=total, page=page, page_size=PAGE_SIZE, q=q.strip(),
                     category_key=category_key, categories=categories)
@@ -276,3 +279,14 @@ async def deduct_stock(db, variant_key, quantity: int) -> None:
 
 async def get_cost_price(db, variant_key):
     return await repository.cost_price_for_variant(db, variant_key)
+
+
+# UC-37 AC-4–AC-6 — Dữ liệu tồn kho hiện tại và tiền nhập theo kỳ.
+async def get_low_stock(db: AsyncSession) -> dict[UUID, int]:
+    return await repository.get_low_stock(db, LOW_STOCK_THRESHOLD)
+
+
+async def get_purchase_totals(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> list[PurchaseTotal]:
+    return await repository.get_purchase_totals(db, starts_at, ends_before)

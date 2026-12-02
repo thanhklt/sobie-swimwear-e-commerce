@@ -1,0 +1,21 @@
+{% if oob_sidebar %}
+<title>Tổng quan bán hàng · Sobie Swimwear</title>
+{% include 'reporting/reporting/_sidebar.html' %}
+{% endif %}
+<div id="main-content" tabindex="-1">
+  <div class="content" id="tong-quan">
+    <header class="overview-header">
+      <h1>Tổng quan bán hàng</h1>
+    </header>
+    <nav class="report-tabs" id="dashboard-nav" aria-label="Báo cáo bán hàng">
+      <a href="#tong-quan" data-report-link aria-current="location">Tổng quan</a>
+      <a href="#don-hang" data-report-link>Đơn theo trạng thái</a>
+      <a href="#ban-chay" data-report-link>Sản phẩm bán chạy</a>
+      <a href="#ton-kho" data-report-link>Tồn kho thấp</a>
+      <a href="#nhap-hang" data-report-link>Tiền nhập hàng</a>
+    </nav>
+
+    {% include 'reporting/reporting/_period_filter.html' %}
+    {% include 'reporting/reporting/_dashboard.html' %}
+  </div>
+</div>

@@ -1,5 +1,9 @@
 """Schema đầu vào / đầu ra API của module ordering, tách biệt với model lưu trữ."""
 
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -42,3 +46,27 @@ class EmployeeCancellation(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     reason: str = Field(min_length=1, max_length=500, pattern=r"^[^\x00]+$")
+
+
+@dataclass(frozen=True, slots=True)
+class OrderLine:
+    variant_key: UUID
+    quantity: int
+    unit_price: int
+    cost_price: int
+    subtotal: int
+    product_promotion_key: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SalesStats:
+    revenue: int
+    cost_of_goods: int
+    units_by_variant: dict[UUID, int]
+    orders_by_status: dict[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class VariantSales:
+    quantity: int
+    latest_order_at: datetime

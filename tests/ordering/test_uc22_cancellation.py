@@ -70,8 +70,8 @@ def orders(pr25, request):
         pr25.sql("""
             INSERT INTO ordering.order_detail (
                 order_detail_order_key, order_detail_variant_key, order_detail_quantity,
-                order_detail_unit_price, order_detail_cost_price
-            ) VALUES ($1, $2, 2, 300000, 150000)
+                order_detail_unit_price, order_detail_cost_price, order_detail_net_amount
+            ) VALUES ($1, $2, 2, 300000, 150000, 600000)
         """, key, variant)
         return SimpleNamespace(
             key=key, code=code, variant=variant, promotion=discount_key,

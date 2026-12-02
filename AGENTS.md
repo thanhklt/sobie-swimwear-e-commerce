@@ -13,6 +13,7 @@
 - **Ranh giới Modular Monolith**. Module có `facade.py` cung cấp cửa công khai duy nhất qua file này. Hiện `identity`, `notification` và `catalog` dùng facade. Với các module còn lại, gọi qua Service/Interface công khai. Repository và bảng chỉ được truy cập trong module sở hữu.
 
 ## 3. Quy ước Dữ liệu
+- **Cơ sở dữ liệu dev**: Đơn hàng hiện có chỉ là dữ liệu seed dùng để kiểm thử. Khi thay đổi schema hoặc cách lưu đơn hàng, có thể cập nhật trực tiếp `infra/postgres/init.sql` và `infra/postgres/seed.sql` để khởi tạo lại dữ liệu mẫu. Không cần viết migration hay duy trì tương thích với đơn hàng lịch sử trong môi trường này.
 - **Tiền tệ & Số học tài chính**: Tiền tệ luôn biểu diễn bằng số nguyên VND hoặc kiểu `Decimal` trong Python, làm tròn theo `ROUND_HALF_UP`. Tuyệt đối không dùng `float` để tránh sai số tính toán đơn hàng / khuyến mãi.
 - **Thời gian & Múi giờ**: Lưu trữ và xử lý thời gian trong DB luôn ở dạng UTC (`timestamptz`). Chỉ định dạng sang múi giờ `Asia/Ho_Chi_Minh` khi xuất báo cáo hoặc hiển thị lên giao diện.
 - **Lớp ORM — thư mục `models/` của module** (mẫu: `app/modules/catalog/models/`):

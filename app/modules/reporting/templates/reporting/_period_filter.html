@@ -1,0 +1,32 @@
+{% set dashboard_url = request.url_for('reporting_dashboard').path %}
+<section class="period-filter" id="period-filter"{% if oob_filter %} hx-swap-oob="outerHTML"{% endif %} aria-labelledby="filter-title">
+  <div class="filter-layout">
+    <h2 class="filter-title" id="filter-title">Kỳ báo cáo</h2>
+    <form action="{{ dashboard_url }}" method="get" hx-get="{{ dashboard_url }}" hx-target="#dashboard-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#period-filter"{% if period.start_date == period.end_date %} data-report-date="{{ period.start_date.isoformat() }}"{% endif %}>
+      {% for id, name, label, value in [('from-date', 'from_date', 'Từ ngày', form_start_date), ('to-date', 'to_date', 'Đến ngày', form_end_date)] %}
+      <div class="date-field">
+        <label for="{{ id }}">{{ label }}</label>
+        <div class="date-control">
+          <input id="{{ id }}" name="{{ name }}" placeholder="dd/mm/yyyy" value="{{ value }}" {% if date_error %}aria-invalid="true" aria-describedby="dashboard-errors"{% endif %}>
+          <input class="date-picker" type="date" tabindex="-1" aria-hidden="true">
+          <button class="date-picker-trigger" type="button" aria-label="Chọn ngày cho ô {{ label }}" hidden><span aria-hidden="true"></span></button>
+        </div>
+      </div>
+      {% endfor %}
+      <input type="hidden" name="previous_start_date" value="{{ period.start_date.isoformat() }}">
+      <input type="hidden" name="previous_end_date" value="{{ period.end_date.isoformat() }}">
+      <button class="report-submit" type="submit">Xem báo cáo <span aria-hidden="true">→</span></button>
+    </form>
+  </div>
+  <nav class="quick-periods" aria-label="Chọn nhanh kỳ báo cáo">
+    {% for label, choice in quick_periods %}
+      {% if choice.start_date == choice.end_date %}
+        {% set query = 'report_date=' ~ choice.start_date.isoformat() %}
+      {% else %}
+        {% set query = 'from_date=' ~ choice.start_date.isoformat() ~ '&to_date=' ~ choice.end_date.isoformat() %}
+      {% endif %}
+      <a href="{{ dashboard_url }}?{{ query }}" hx-get="{{ dashboard_url }}?{{ query }}" hx-target="#dashboard-results" hx-swap="outerHTML" hx-push-url="true" hx-indicator="#period-filter"{% if choice == period %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div id="dashboard-errors" aria-live="polite">{% if date_error %}{% include 'reporting/reporting/_date_error.html' %}{% endif %}</div>
+</section>

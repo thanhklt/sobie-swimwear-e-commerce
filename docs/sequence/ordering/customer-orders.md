@@ -108,6 +108,7 @@ sequenceDiagram
     Service-->>Router: DiscountChangedError
     Router-->>Browser: 409 checkout với báo giá mới và thông tin nhận hàng đã nhập
   else thành công
+    Service->>Service: Phân bổ giảm cấp đơn theo tiền hàng từng dòng sau giảm sản phẩm
     opt Có khuyến mãi hóa đơn hoặc voucher được chọn
       Service->>Promotion: consume_promotion (khuyến mãi được chọn)
       Promotion->>DB: UPDATE lượt sử dụng có điều kiện
@@ -120,7 +121,7 @@ sequenceDiagram
     end
     Service->>Inventory: deduct_stock (từng dòng)
     Service->>Repo: create_customer_order, add_order_detail, add_status_history
-    Note over Repo: Đơn lưu thông tin nhận hàng cuối cùng trong form; mỗi dòng giữ đơn giá gốc và khóa khuyến mãi sản phẩm
+    Note over Repo: Đơn lưu thông tin nhận hàng cuối cùng trong form; mỗi dòng giữ đơn giá gốc, khóa khuyến mãi sản phẩm và doanh thu ròng
     Service->>Shopping: remove_ordered_variants
     Service->>DB: COMMIT
     Service-->>Router: order

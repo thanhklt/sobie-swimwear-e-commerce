@@ -5,6 +5,7 @@
 - inventory.stock
 """
 
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.inventory import models
+from app.modules.inventory.schemas import PurchaseTotal
 
 
 async def find_stock_quantities(db, variant_keys):
@@ -303,3 +305,36 @@ async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> b
         .where(detail.goods_receipt_detail_variant_key.in_(variant_keys), receipt.goods_receipt_status == "CONFIRMED")
     )
     return (await db.exec(query.limit(1))).first() is not None
+
+
+async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
+    statement = select(models.Stock.stock_variant_key, models.Stock.stock_quantity).where(
+        models.Stock.stock_quantity <= threshold
+    )
+    result = await db.exec(statement)
+    return {variant_key: quantity for variant_key, quantity in result}
+
+
+async def get_purchase_totals(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> list[PurchaseTotal]:
+    statement = (
+        select(
+            models.Supplier.supplier_id,
+            models.Supplier.supplier_name,
+            func.sum(models.GoodsReceipt.goods_receipt_final_price),
+        )
+        .select_from(models.GoodsReceipt)
+        .join(
+            models.Supplier, models.GoodsReceipt.goods_receipt_supplier_key == models.Supplier.supplier_key
+        )
+        .where(
+            models.GoodsReceipt.goods_receipt_status == "CONFIRMED",
+            models.GoodsReceipt.goods_receipt_created_date >= starts_at,
+            models.GoodsReceipt.goods_receipt_created_date < ends_before,
+        )
+        .group_by(models.Supplier.supplier_key)
+        .order_by(models.Supplier.supplier_id)
+    )
+    result = await db.exec(statement)
+    return [PurchaseTotal(code, name, int(amount)) for code, name, amount in result]

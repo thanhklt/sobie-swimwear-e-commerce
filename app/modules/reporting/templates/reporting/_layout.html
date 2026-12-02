@@ -1,0 +1,9 @@
+{% extends "identity/_layouts/portal.html" %}
+{% block head %}
+  {{ super() }}
+  <style>{% include 'reporting/reporting/dashboard.css' %}{% include 'reporting/reporting/statistics.css' %}</style>
+{% endblock %}
+{% block portal_scripts %}
+  <script>{% include 'reporting/reporting/dashboard.js' %}</script>
+  <script>{% include 'reporting/reporting/status-chart.js' %}</script>
+{% endblock %}

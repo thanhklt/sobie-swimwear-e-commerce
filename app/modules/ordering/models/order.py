@@ -104,6 +104,10 @@ class OrderDetail(SQLModel, table=True):
     order_detail_product_promotion_key: UUID | None = Field(
         default=None, foreign_key="promotion.product_promotion.promotion_key", ondelete="RESTRICT",
     )
+    order_detail_net_amount: Decimal = Field(
+        max_digits=12, decimal_places=0,
+        sa_column_args=(CheckConstraint("order_detail_net_amount >= 0"),),
+    )
     order_detail_cost_price: Decimal = Field(
         max_digits=12, decimal_places=0,
         sa_column_args=(CheckConstraint("order_detail_cost_price >= 0"),),

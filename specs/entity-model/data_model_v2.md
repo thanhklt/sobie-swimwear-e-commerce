@@ -756,6 +756,7 @@ erDiagram
         int order_detail_quantity "NOT NULL"
         numeric order_detail_unit_price "12,0 - NOT NULL"
         uuid order_detail_product_promotion_key FK
+        numeric order_detail_net_amount "12,0 - NOT NULL"
         numeric order_detail_cost_price "12,0 - NOT NULL"
     }
     ORDER_STATUS_HISTORY {
@@ -863,6 +864,7 @@ Hủy đơn: cộng lại tồn + trả lượt khuyến mãi; giao không thàn
 | `order_detail_quantity` | `int` |  | NOT NULL | CHECK > 0 |
 | `order_detail_unit_price` | `numeric(12,0)` |  | NOT NULL | Đơn giá gốc theo size lúc đặt |
 | `order_detail_product_promotion_key` | `uuid` | FK |  | → `promotion.product_promotion.promotion_key`. [KEY] KM sản phẩm áp cho dòng. Giá sau giảm = unit_price x (1 - %), ROUND_HALF_UP; ổn định vì KM không được sửa |
+| `order_detail_net_amount` | `numeric(12,0)` |  | NOT NULL, >= 0 | Tiền hàng ròng của dòng sau giảm giá sản phẩm và phần giảm cấp đơn, không gồm phí vận chuyển. |
 | `order_detail_cost_price` | `numeric(12,0)` |  | NOT NULL | [MOI] (đã chốt Q3) giá vốn của biến thể lúc bán — để lợi nhuận gộp quá khứ không đổi khi nhập lô mới (BR-007) |
 
 **Index / ràng buộc nhiều cột**

@@ -236,6 +236,7 @@ def test_uc19_ac2_total_uses_product_promotion_subtotal(checkout):
         quantity=1,
         unit_price=625_000,
         cost_price=200_000,
+        net_amount=450_000,
         product_promotion_key="product-promotion-key",
     )
 

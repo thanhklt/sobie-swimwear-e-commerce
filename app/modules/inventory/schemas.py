@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
@@ -150,3 +151,10 @@ class ReceiptInput(BaseModel):
         if sum(line.total_price for line in lines) > _MAX_NUMERIC_12:
             raise ValueError(f"Receipt total must be <= {_MAX_NUMERIC_12}")
         return lines
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseTotal:
+    supplier_code: str
+    supplier_name: str
+    amount: int

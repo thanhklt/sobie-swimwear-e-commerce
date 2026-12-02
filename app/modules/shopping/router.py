@@ -1,355 +1,156 @@
-"""Tầng Route shopping — UI thử SSR (/dev/shopping).
-
-Router chỉ validate input / gọi service / render Jinja. Không gọi repository.
-Adapter seed [GD] cung cấp account demo, giá, tồn, sản phẩm cho đến khi
-identity/catalog/inventory có service công khai.
+"""Tầng Route của module shopping: nhận request, kiểm tra dữ liệu đầu vào, gọi service,
+trả response.
+Không gọi repository hoặc database trực tiếp. Chưa triển khai.
 """
 
-from __future__ import annotations
-
-import json
-from decimal import Decimal
+import re
 from typing import Annotated
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import UUID
 
-from collections.abc import AsyncIterator
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import JSONResponse, RedirectResponse
-from sqlmodel.ext.asyncio.session import AsyncSession
+from app.modules.identity.facade import AuthenticatedSession, Role
+from pydantic import BaseModel, Field
 
-from app.modules.shopping import adapters, service
-from app.modules.shopping.adapters import DEMO_EMAIL
-from app.modules.shopping.exceptions import ShoppingError
-from app.modules.shopping.schemas import GuestCartLine
-from app.shared.database.engine import session_factory
-from app.shared.web.rendering import templates
+from app.modules.shopping.schemas import AddCartItem
+from app.modules.shopping.service import (
+    CartItemRejected,
+    CartMergeConflict,
+    WishlistProductNotFound,
+    add_cart_item,
+    get_cart_view,
+    get_wishlist_view,
+    like_product,
+    merge_guest_cart,
+    remove_cart_item,
+    set_cart_item_quantity,
+    unlike_product,
+)
+from app.security.session import require_roles
 
-router = APIRouter(prefix="/dev/shopping", tags=["shopping-dev"])
-
-_SAFE_REDIRECT_PREFIXES = ("/dev/shopping", "/dev/ordering")
-
-
-async def get_db() -> AsyncIterator[AsyncSession]:
-    async with session_factory() as session:
-        yield session
-
-
-DbSession = Annotated[AsyncSession, Depends(get_db)]
-
-
-def _safe_redirect_path(path: str | None, fallback: str) -> str:
-    if not path or not path.startswith("/") or path.startswith("//"):
-        return fallback
-    if not any(path.startswith(prefix) for prefix in _SAFE_REDIRECT_PREFIXES):
-        return fallback
-    return path
+cart_merge_path = "/api/v1/shopping/cart/merge"
+router = APIRouter()
+Customer = Annotated[AuthenticatedSession, Depends(require_roles(Role.CUSTOMER))]
+_NO_STORE = {"Cache-Control": "no-store"}
 
 
-def _with_query(path: str, **extra: str) -> str:
-    parts = urlsplit(path)
-    params = dict(parse_qsl(parts.query, keep_blank_values=True))
-    params.update({k: v for k, v in extra.items() if v is not None})
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
+class CartQtyBody(BaseModel):
+    variant_key: UUID
+    quantity: int = Field(ge=0, le=2_147_483_647)
 
 
-def _redirect(path: str, *, ok: str | None = None, error: str | None = None) -> RedirectResponse:
-    params = {}
-    if ok:
-        params["ok"] = ok
-    if error:
-        params["error"] = error
-    qs = f"?{urlencode(params)}" if params else ""
-    return RedirectResponse(f"{path}{qs}", status_code=303)
+class CartRemoveBody(BaseModel):
+    variant_key: UUID
 
 
-def _flash(request: Request) -> dict[str, str | None]:
-    return {
-        "flash_ok": request.query_params.get("ok"),
-        "flash_error": request.query_params.get("error"),
-    }
+@router.get("/api/v1/shopping/cart")
+async def cart_get(request: Request, actor: Customer) -> JSONResponse:
+    view = await get_cart_view(request.app.state.shopping_session_factory, actor.account_key)
+    return JSONResponse(view, headers=_NO_STORE)
 
 
-async def _cart_bundle(db: AsyncSession):
-    account_key = await adapters.get_demo_account_key(db)
-    cart = await service.get_cart(
-        db,
-        account_key=account_key,
-        availability=adapters.SeedAvailability(db),
-        pricing=adapters.SeedPricing(db),
-    )
-    display = await adapters.cart_line_display(
-        db, [line.variant_key for line in cart.lines]
-    )
-    return cart, display
-
-
-@router.get("")
-async def shopping_home(request: Request, db: DbSession):
-    products = await adapters.list_seed_products(db)
-    hero = next((p for p in products if p.get("image_url")), products[0] if products else None)
-    return templates.TemplateResponse(
-        request,
-        "shopping/shopping_home.html",
-        {
-            "title": "Thử shopping",
-            "demo_email": DEMO_EMAIL,
-            "hero": hero,
-            "nav_active": "home",
-            **_flash(request),
-        },
-    )
-
-
-@router.get("/products")
-async def products_listing(request: Request, db: DbSession):
-    products = await adapters.list_seed_products(db)
-    account_key = await adapters.get_demo_account_key(db)
-    wishlist = await service.get_wishlist(
-        db,
-        account_key=account_key,
-        catalog=adapters.SeedProductCatalog(db),
-    )
-    return templates.TemplateResponse(
-        request,
-        "shopping/shopping_products.html",
-        {
-            "title": "Sản phẩm",
-            "demo_email": DEMO_EMAIL,
-            "products": products,
-            "wishlist_keys": {item.product_key for item in wishlist.items},
-            "nav_active": "products",
-            **_flash(request),
-        },
-    )
-
-
-@router.get("/products/{product_key}")
-async def product_detail(request: Request, db: DbSession, product_key: UUID):
-    product = await adapters.get_product_detail(db, product_key)
-    if product is None:
-        return _redirect("/dev/shopping/products", error="Không tìm thấy sản phẩm")
-    account_key = await adapters.get_demo_account_key(db)
-    wishlist = await service.get_wishlist(
-        db,
-        account_key=account_key,
-        catalog=adapters.SeedProductCatalog(db),
-    )
-    return templates.TemplateResponse(
-        request,
-        "shopping/shopping_product_detail.html",
-        {
-            "title": product["name"],
-            "demo_email": DEMO_EMAIL,
-            "product": product,
-            "in_wishlist": product_key in {item.product_key for item in wishlist.items},
-            "nav_active": "products",
-            **_flash(request),
-        },
-    )
-
-
-@router.get("/cart")
-async def cart_page():
-    """Trang giỏ đầy đủ bỏ — dùng mini-cart drawer."""
-    return RedirectResponse("/dev/shopping/products?cart=open", status_code=303)
-
-
-@router.get("/cart/mini")
-async def cart_mini(request: Request, db: DbSession):
-    cart, display = await _cart_bundle(db)
-    html = templates.env.get_template("shopping/_mini_cart_body.html").render(
-        request=request,
-        cart=cart,
-        display=display,
-    )
-    subtotal = cart.subtotal if cart else Decimal("0")
-    return JSONResponse(
-        {
-            "html": html,
-            "subtotal": int(subtotal),
-            "item_count": sum(line.quantity for line in cart.lines) if cart else 0,
-        }
-    )
-
-
-@router.get("/badges")
-async def shopping_badges(db: DbSession):
-    cart, _display = await _cart_bundle(db)
-    account_key = await adapters.get_demo_account_key(db)
-    wishlist = await service.get_wishlist(
-        db,
-        account_key=account_key,
-        catalog=adapters.SeedProductCatalog(db),
-    )
-    return JSONResponse(
-        {
-            "cart_count": sum(line.quantity for line in cart.lines),
-            "wishlist_count": wishlist.total_items,
-        }
-    )
-
-
-@router.get("/wishlist/mini")
-async def wishlist_mini(request: Request, db: DbSession):
-    account_key = await adapters.get_demo_account_key(db)
-    wishlist = await service.get_wishlist(
-        db,
-        account_key=account_key,
-        catalog=adapters.SeedProductCatalog(db),
-    )
-    html = templates.env.get_template("shopping/_mini_wishlist_body.html").render(
-        request=request,
-        wishlist=wishlist,
-    )
-    return JSONResponse(
-        {
-            "html": html,
-            "count": wishlist.total_items,
-        }
-    )
-
-
-@router.post("/cart/add")
-async def cart_add(
-    db: DbSession,
-    variant_key: Annotated[UUID, Form()],
-    quantity: Annotated[int, Form()],
-    redirect_to: Annotated[str | None, Form()] = None,
-    go_checkout: Annotated[str | None, Form()] = None,
-):
-    fallback = "/dev/shopping/products"
-    target = _safe_redirect_path(redirect_to, fallback)
+@router.post("/api/v1/shopping/cart/set-qty")
+async def cart_set_qty(request: Request, body: CartQtyBody, actor: Customer) -> JSONResponse:
     try:
-        account_key = await adapters.get_demo_account_key(db)
-        await service.add_item_to_cart(
-            db,
-            account_key=account_key,
-            variant_key=variant_key,
-            quantity=quantity,
-            availability=adapters.SeedAvailability(db),
+        result = await set_cart_item_quantity(
+            request.app.state.shopping_session_factory,
+            actor.account_key,
+            body.variant_key,
+            body.quantity,
         )
-        if go_checkout:
-            return RedirectResponse("/dev/ordering/checkout", status_code=303)
-        if target != fallback:
-            return RedirectResponse(
-                _with_query(target, cart="open"),
-                status_code=303,
-            )
-        return _redirect(fallback, ok="Đã thêm vào giỏ")
-    except ShoppingError as exc:
-        return _redirect(target if target != fallback else fallback, error=exc.message)
-
-
-@router.post("/cart/set-qty")
-async def cart_set_qty(
-    db: DbSession,
-    variant_key: Annotated[UUID, Form()],
-    quantity: Annotated[int, Form()],
-):
-    try:
-        account_key = await adapters.get_demo_account_key(db)
-        await service.set_cart_item_quantity(
-            db,
-            account_key=account_key,
-            variant_key=variant_key,
-            quantity=quantity,
-            availability=adapters.SeedAvailability(db),
+    except CartItemRejected as exc:
+        return JSONResponse(
+            {"message": str(exc), "available": exc.available, "in_cart": exc.in_cart},
+            409,
+            headers=_NO_STORE,
         )
-        return _redirect("/dev/shopping/products?cart=open", ok="Đã cập nhật số lượng")
-    except ShoppingError as exc:
-        return _redirect("/dev/shopping/products?cart=open", error=exc.message)
+    return JSONResponse(result, headers=_NO_STORE)
 
 
-@router.post("/cart/remove")
-async def cart_remove(
-    db: DbSession,
-    variant_key: Annotated[UUID, Form()],
-):
-    try:
-        account_key = await adapters.get_demo_account_key(db)
-        await service.remove_cart_item(
-            db, account_key=account_key, variant_key=variant_key
-        )
-        return _redirect("/dev/shopping/products?cart=open", ok="Đã xóa dòng giỏ")
-    except ShoppingError as exc:
-        return _redirect("/dev/shopping/products?cart=open", error=exc.message)
-
-
-@router.post("/cart/merge")
-async def cart_merge(
-    db: DbSession,
-    merge_id: Annotated[str, Form()],
-    guest_json: Annotated[str, Form()],
-):
-    try:
-        raw = json.loads(guest_json)
-        guest_lines = [
-            GuestCartLine(
-                variant_key=UUID(str(item["variant_key"])),
-                quantity=int(item["quantity"]),
-            )
-            for item in raw
-        ]
-        account_key = await adapters.get_demo_account_key(db)
-        await service.merge_guest_cart(
-            db,
-            account_key=account_key,
-            merge_id=merge_id,
-            guest_lines=guest_lines,
-            availability=adapters.SeedAvailability(db),
-        )
-        return _redirect(
-            "/dev/shopping/products?cart=open",
-            ok="Gộp giỏ thành công — localStorage guest sẽ được xóa",
-        )
-    except (ShoppingError, json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
-        message = exc.message if isinstance(exc, ShoppingError) else "Dữ liệu gộp không hợp lệ"
-        return _redirect("/dev/shopping/products?cart=open", error=message)
-
-
-@router.get("/wishlist")
-async def wishlist_page():
-    """Trang wishlist đầy đủ bỏ — dùng drawer yêu thích."""
-    return RedirectResponse(
-        "/dev/shopping/products?wishlist=open", status_code=303
+@router.post("/api/v1/shopping/cart/remove")
+async def cart_remove(request: Request, body: CartRemoveBody, actor: Customer) -> JSONResponse:
+    result = await remove_cart_item(
+        request.app.state.shopping_session_factory,
+        actor.account_key,
+        body.variant_key,
     )
+    return JSONResponse(result, headers=_NO_STORE)
 
 
-@router.post("/wishlist/add")
-async def wishlist_add(
-    db: DbSession,
-    product_key: Annotated[UUID, Form()],
-    redirect_to: Annotated[str | None, Form()] = None,
-):
-    target = _safe_redirect_path(redirect_to, "/dev/shopping/products")
+@router.post("/api/v1/shopping/cart/items")
+# UC-18 Quản lý giỏ hàng — Main 2; 2a; E1, E7 (specs/use-cases/shopping/UC-18-manage-cart.md)
+async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
+    actor = request.state.auth_session
+    if actor is not None and actor.role != Role.CUSTOMER:
+        return JSONResponse({"message": "Tài khoản không thể mua hàng."}, 403, headers=_NO_STORE)
     try:
-        account_key = await adapters.get_demo_account_key(db)
-        added = await service.add_to_wishlist(
-            db,
-            account_key=account_key,
-            product_key=product_key,
-            catalog=adapters.SeedProductCatalog(db),
+        result = await add_cart_item(
+            request.app.state.shopping_session_factory,
+            actor.account_key if actor else None,
+            item.variant_key,
+            item.quantity,
+            item.guest_quantity,
         )
-        msg = "Đã thả tim" if added else "Sản phẩm đã có trong wishlist"
-        return _redirect(target, ok=msg)
-    except ShoppingError as exc:
-        return _redirect(target, error=exc.message)
+    except CartItemRejected as exc:
+        return JSONResponse(
+            {"message": str(exc), "available": exc.available, "in_cart": exc.in_cart},
+            409, headers=_NO_STORE,
+        )
+    return JSONResponse(result, headers=_NO_STORE)
 
 
-@router.post("/wishlist/remove")
-async def wishlist_remove(
-    db: DbSession,
-    product_key: Annotated[UUID, Form()],
-    redirect_to: Annotated[str | None, Form()] = None,
-):
-    target = _safe_redirect_path(redirect_to, "/dev/shopping/products")
+@router.get("/api/v1/shopping/wishlist", name="wishlist_get")
+async def wishlist_get(request: Request, actor: Customer) -> JSONResponse:
+    view = await get_wishlist_view(request.app.state.shopping_session_factory, actor.account_key)
+    return JSONResponse(view, headers=_NO_STORE)
+
+
+@router.put("/api/v1/shopping/wishlist/items/{product_id}")
+# UC-38 Quản lý danh sách yêu thích — Main 1–2; E1, E2 (specs/use-cases/shopping/UC-38-manage-wishlist.md)
+async def wishlist_like(request: Request, product_id: str, actor: Customer) -> JSONResponse:
     try:
-        account_key = await adapters.get_demo_account_key(db)
-        await service.remove_from_wishlist(
-            db, account_key=account_key, product_key=product_key
+        result = await like_product(
+            request.app.state.shopping_session_factory, actor.account_key, product_id
         )
-        return _redirect(target, ok="Đã bỏ tim")
-    except ShoppingError as exc:
-        return _redirect(target, error=exc.message)
+    except WishlistProductNotFound:
+        return JSONResponse({"message": "Không tìm thấy sản phẩm"}, 404, headers=_NO_STORE)
+    return JSONResponse(result, headers=_NO_STORE)
+
+
+@router.delete("/api/v1/shopping/wishlist/items/{product_id}")
+# UC-38 Quản lý danh sách yêu thích — 1a, 4b (specs/use-cases/shopping/UC-38-manage-wishlist.md)
+async def wishlist_unlike(request: Request, product_id: str, actor: Customer) -> JSONResponse:
+    result = await unlike_product(
+        request.app.state.shopping_session_factory, actor.account_key, product_id
+    )
+    return JSONResponse(result, headers=_NO_STORE)
+
+
+@router.post(cart_merge_path)
+async def cart_merge(request: Request, actor: Customer) -> JSONResponse:
+    async with request.form() as form:
+        try:
+            [merge_key] = form.getlist("merge_key")
+            merge_key = UUID(str(merge_key))
+            variants, quantities = form.getlist("variant_key"), form.getlist("quantity")
+            if not variants or len(variants) != len(quantities):
+                raise ValueError
+            items: dict[UUID, int] = {}
+            for variant, quantity in zip(variants, quantities):
+                variant_key = UUID(str(variant))
+                if not isinstance(quantity, str) or not re.fullmatch(r"[0-9]{1,10}", quantity):
+                    raise ValueError
+                count = int(quantity)
+                if not 0 < count <= 2_147_483_647:
+                    raise ValueError
+                items[variant_key] = items.get(variant_key, 0) + count
+        except ValueError:
+            return JSONResponse({"message": "Dữ liệu giỏ hàng không hợp lệ."}, 400, headers=_NO_STORE)
+    try:
+        result = await merge_guest_cart(
+            request.app.state.shopping_session_factory, actor.account_key, merge_key, items
+        )
+    except CartMergeConflict:
+        return JSONResponse({"message": "Khóa gộp đã được dùng cho một giỏ khác."}, 409, headers=_NO_STORE)
+    return JSONResponse(result, headers=_NO_STORE)

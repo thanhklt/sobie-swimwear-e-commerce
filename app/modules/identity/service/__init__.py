@@ -17,15 +17,6 @@ from .admin import AdminAccountService
 from .auth import SessionService
 from .google import GoogleAuthService
 from .registration import EmailRegistrationService
-from .shipping import (  # noqa: F401 — công khai UC-41 cho ordering
-    add_shipping_address,
-    delete_shipping_address,
-    get_default_shipping_address,
-    get_shipping_address,
-    list_shipping_addresses,
-    set_default_shipping_address,
-    update_shipping_address,
-)
 
 
 @dataclass(frozen=True)

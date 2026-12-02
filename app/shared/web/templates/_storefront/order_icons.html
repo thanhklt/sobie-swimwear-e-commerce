@@ -1,4 +1,4 @@
-{# Icon nhỏ cho timeline / badge đơn hàng #}
+﻿{# Icon nhỏ cho timeline / badge đơn hàng #}
 {% macro order_icon(name) -%}
 <svg class="order-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -34,6 +34,9 @@
     <path d="m8 8 8 8M16 8l-8 8"/>
   {% elif name == "chevron" %}
     <path d="m6 9 6 6 6-6"/>
+  {% elif name == "copy" %}
+    <rect x="8" y="8" width="11" height="11" rx="1.5"/>
+    <path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15"/>
   {% else %}
     <circle cx="12" cy="12" r="8.2"/>
   {% endif %}

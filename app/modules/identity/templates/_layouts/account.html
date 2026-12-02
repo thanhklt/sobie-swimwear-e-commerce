@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block content %}
-  <div class="identity-page">
+  <div class="identity-page" hx-history="false">
     <div class="identity-shell">
       <header class="identity-header">
         {% set in_portal = request.state.auth_session and request.state.auth_portal.value == 'portal' %}

@@ -256,7 +256,3 @@ def world(monkeypatch):
     yield w
     w.client.close()
     asyncio.run(engine.dispose())
-
-# --- UC-41 fixtures (branch ordering-and-shopping-ui) ---
-from tests.identity.conftest_uc41_support import DemoIds, db, demo, reset_addresses  # noqa: E402,F401
-

@@ -1,0 +1,53 @@
+{% extends "catalog/staff/layout.html" %}
+{% from "catalog/staff/components.html" import status_badge %}
+{% block catalog %}
+<div class="page-heading">
+  <div><p class="eyebrow">QUẢN LÝ CỬA HÀNG</p><h1>Sản phẩm</h1></div>
+  <a class="button" href="{{ request.url_for('staff_product_new').path }}"><span aria-hidden="true">+</span> Thêm sản phẩm</a>
+</div>
+<form class="filters" method="get" action="{{ request.url_for('staff_products').path }}">
+  <label>Tìm tên hoặc mã<input name="q" maxlength="100" value="{{ filters.q or '' }}" placeholder="Tên sản phẩm, SP-…"></label>
+  <label>Trạng thái
+    <select name="status">
+      <option value="">Tất cả</option>
+      {% for value, label in [('ACTIVE', 'Đang bán'), ('INACTIVE', 'Ngừng bán')] %}
+        <option value="{{ value }}" {% if filters.get('status') == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button>Áp dụng</button><a href="{{ request.url_for('staff_products').path }}">Bỏ lọc</a>
+</form>
+<p class="muted">{{ total }} sản phẩm{% if filters.q %} · Kết quả cho “{{ filters.q }}”{% endif %}</p>
+{% if items %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Mã sản phẩm</th><th scope="col">Sản phẩm</th><th scope="col">Danh mục</th><th scope="col">Giới tính</th><th scope="col">Trạng thái</th><th scope="col">Ngày tạo (VN)</th><th scope="col">Thao tác</th></tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+          {% set edit_path = request.url_for('staff_product_edit', product_key=item.product_key).path %}
+          <tr>
+            <td class="identifier">{{ item.product_id }}</td>
+            <td><div class="table-product">{% if item.image %}<img src="{{ item.image }}" alt="" loading="lazy">{% endif %}<a href="{{ edit_path }}">{{ item.product_name }}</a></div></td>
+            <td>{{ item.category_name }}</td>
+            <td>{{ item.gender_name }}</td>
+            <td>{{ status_badge(item.product_status) }}</td>
+            <td>{{ item.product_created_at|vntime }}</td>
+            <td><a href="{{ edit_path }}">Chỉnh sửa →</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="empty-state"><h2>Không có sản phẩm phù hợp</h2><p>Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc.</p></div>
+{% endif %}
+{% if pages %}
+  <nav aria-label="Phân trang">
+    {% if page > 1 %}<a href="{{ request.url.include_query_params(page=page-1) }}">← Trước</a>{% endif %}
+    <span>Trang <strong>{{ page }}</strong> / {{ pages }}</span>
+    {% if page < pages %}<a href="{{ request.url.include_query_params(page=page+1) }}">Sau →</a>{% endif %}
+  </nav>
+{% endif %}
+{% endblock %}

@@ -1,19 +1,15 @@
 """Tiện ích tiền tệ: số nguyên VND / Decimal, làm tròn ROUND_HALF_UP; không dùng float."""
 
-from __future__ import annotations
-
 from decimal import Decimal, ROUND_HALF_UP
 
-_VND = Decimal("1")
+
+def percent_of(amount: int, percentage: Decimal) -> int:
+    if amount < 0:
+        raise ValueError("Số tiền không được âm.")
+    value = Decimal(amount) * Decimal(percentage) / Decimal(100)
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def to_vnd(amount: Decimal | int | str) -> Decimal:
-    """Chuẩn hóa số tiền về số nguyên VND (ROUND_HALF_UP)."""
-    return Decimal(amount).quantize(_VND, rounding=ROUND_HALF_UP)
-
-
-def line_amount(unit_price: Decimal | int, quantity: int) -> Decimal:
-    """Thành tiền một dòng = đơn giá × số lượng, làm tròn VND."""
-    if quantity < 0:
-        raise ValueError("quantity phải >= 0")
-    return to_vnd(Decimal(unit_price) * quantity)
+def discounted_price(amount: int, percentage: Decimal) -> int:
+    value = Decimal(amount) * (Decimal(100) - Decimal(percentage)) / Decimal(100)
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))

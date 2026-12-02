@@ -1,8 +1,8 @@
 """SQLModel mappings for the identity schema."""
 from datetime import date, datetime
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from sqlalchemy import Boolean, Column, DateTime, func, text
+from sqlalchemy import Column, DateTime, text
 from sqlmodel import Field, SQLModel
 
 
@@ -45,37 +45,3 @@ class IdentitySession(SQLModel, table=True):
     session_created_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()")))
     session_last_seen_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()")))
     session_expires_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
-
-
-class ShippingAddress(SQLModel, table=True):
-    __tablename__ = "shipping_address"
-    __table_args__ = {"schema": "identity"}
-
-    shipping_address_key: UUID = Field(
-        default_factory=uuid4,
-        primary_key=True,
-        sa_column_kwargs={"server_default": text("gen_random_uuid()")},
-    )
-    shipping_address_account_key: UUID = Field(index=True)
-    shipping_address_name: str = Field(max_length=255)
-    shipping_address_phone: str = Field(max_length=20)
-    shipping_address_house_number: str = Field(max_length=255)
-    shipping_address_ward: str = Field(max_length=100)
-    shipping_address_city: str = Field(max_length=255)
-    shipping_address_country: str = Field(max_length=100)
-    shipping_address_is_default: bool = Field(
-        default=False,
-        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
-    )
-    shipping_address_created_at: datetime | None = Field(
-        default=None,
-        sa_column=Column(
-            DateTime(timezone=True), nullable=False, server_default=func.now()
-        ),
-    )
-    shipping_address_updated_at: datetime | None = Field(
-        default=None,
-        sa_column=Column(
-            DateTime(timezone=True), nullable=False, server_default=func.now()
-        ),
-    )

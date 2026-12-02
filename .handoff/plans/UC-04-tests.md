@@ -18,7 +18,7 @@
 
 ## Nghiệm thu
 
-1. Khởi tạo database PostgreSQL riêng tên `uc01test` từ `infra/postgres/init.sql` và nạp tiếp `infra/postgres/seed.sql` để có biến thể và tồn kho cho UC-02 AC-7. Thiết lập `UC01_TEST_DATABASE_URL`. Áp dụng `infra/postgres/uc02-cart-merge.sql` nếu schema chưa có bảng gộp giỏ. Fixture có `TRUNCATE` nên cần database kiểm thử riêng. Với UC-06 AC-9, nạp riêng `init.sql` vào database `uc01bootstrap` và đặt `UC06_BOOTSTRAP_DATABASE_URL`.
+1. Khởi tạo database PostgreSQL riêng tên `uc01test` từ `infra/postgres/init.sql` và nạp tiếp `infra/postgres/seed.sql` để có biến thể và tồn kho cho UC-02 AC-7. Thiết lập `UC01_TEST_DATABASE_URL`. `init.sql` đã tạo bảng gộp giỏ. Fixture có `TRUNCATE` nên cần database kiểm thử riêng. Với UC-06 AC-9, nạp riêng `init.sql` vào database `uc01bootstrap` và đặt `UC06_BOOTSTRAP_DATABASE_URL`.
 2. Chạy `python -m pytest -q tests/identity/test_uc04_profile.py` với helper trong repo. Cả 5 tiêu chí chấp nhận phải đạt.
 3. Chạy UC-01, UC-02 và UC-05 đến UC-08 để xác minh các caller dùng chung. Chạy thêm UC-03 trong môi trường có PostgreSQL và Redis local theo cấu hình của bộ test rồi chạy suite Identity khi đủ dịch vụ. Báo rõ lệnh, số ca đạt và lỗi còn lại.
 4. Đối chiếu bằng tìm kiếm để xác nhận hết các lời gọi `post(client, page, path, ...)`. Kiểm tra diff để xác nhận phần triển khai kế hoạch chỉ chạm vào các helper và ca kiểm thử liên quan.

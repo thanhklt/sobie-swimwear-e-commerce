@@ -24,7 +24,7 @@ def test_uc38_ac1_like_product(pr25):
     browser = pr25.client(account)
     response = browser.put(product.wishlist_url, headers=pr25.origin)
     assert response.status_code == 200
-    assert response.json() == {"liked": True}
+    assert response.json() == {"liked": True, "wishlist_count": 1}
     assert len(pr25.wishlist(account, product)) == 1
     assert pr25.page_data(browser.get(product.url))["liked"] is True
 
@@ -54,13 +54,13 @@ def test_uc38_ac2_unlike_product_is_idempotent(pr25):
     for _ in range(2):
         response = browser.delete(product.wishlist_url, headers=pr25.origin)
         assert response.status_code == 200
-        assert response.json() == {"liked": False}
+        assert response.json() == {"liked": False, "wishlist_count": 0}
         assert not pr25.wishlist(account, product)
     assert pr25.page_data(browser.get(product.url))["liked"] is False
     missing_url = f"/api/v1/shopping/wishlist/items/{pr25.next_product_id()}"
     response = browser.delete(missing_url, headers=pr25.origin)
     assert response.status_code == 200
-    assert response.json() == {"liked": False}
+    assert response.json() == {"liked": False, "wishlist_count": 0}
 
 
 # UC-38 AC-4: Không trùng sản phẩm
@@ -69,11 +69,11 @@ def test_uc38_ac4_repeat_like_keeps_single_record(pr25):
     product = pr25.product()
     browser = pr25.client(account)
     response = browser.put(product.wishlist_url, headers=pr25.origin)
-    assert response.status_code == 200 and response.json() == {"liked": True}
+    assert response.status_code == 200 and response.json() == {"liked": True, "wishlist_count": 1}
     saved = pr25.wishlist(account, product)
     assert len(saved) == 1
     repeated = browser.put(product.wishlist_url, headers=pr25.origin)
-    assert repeated.status_code == 200 and repeated.json() == {"liked": True}
+    assert repeated.status_code == 200 and repeated.json() == {"liked": True, "wishlist_count": 1}
     assert pr25.wishlist(account, product) == saved
 
 
@@ -98,7 +98,7 @@ def test_uc38_ac5_password_login_does_not_like_product(pr25):
     assert login_from_detail(pr25, browser, account, product)["liked"] is False
     assert not pr25.wishlist(account, product)
     response = browser.put(product.wishlist_url, headers=pr25.origin)
-    assert response.status_code == 200 and response.json() == {"liked": True}
+    assert response.status_code == 200 and response.json() == {"liked": True, "wishlist_count": 1}
     assert len(pr25.wishlist(account, product)) == 1
 
 
@@ -109,7 +109,7 @@ def test_uc38_ac7_unlike_inactive_product(pr25):
     pr25.seed_like(account, product)
     response = pr25.client(account).delete(product.wishlist_url, headers=pr25.origin)
     assert response.status_code == 200
-    assert response.json() == {"liked": False}
+    assert response.json() == {"liked": False, "wishlist_count": 0}
     assert not pr25.wishlist(account, product)
 
 
@@ -121,7 +121,7 @@ def test_uc38_ac8_wishlist_is_scoped_to_each_account(pr25):
     browser = pr25.client(second)
     assert pr25.page_data(browser.get(product.url))["liked"] is False
     response = browser.delete(product.wishlist_url, headers=pr25.origin)
-    assert response.status_code == 200 and response.json() == {"liked": False}
+    assert response.status_code == 200 and response.json() == {"liked": False, "wishlist_count": 0}
     assert not pr25.wishlist(second, product)
     assert len(pr25.wishlist(first, product)) == 1
     assert pr25.page_data(pr25.client(first).get(product.url))["liked"] is True

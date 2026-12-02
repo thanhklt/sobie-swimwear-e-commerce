@@ -1,7 +1,7 @@
 # Entity Diagram v2 — Soobin Swimwear
 
 ## Metadata
-- **Phiên bản:** v2.1 (21/11/2026)
+- **Phiên bản:** v2.4 (30/11/2026)
 - **Nguồn:** [data_model_v2.dbml](data_model_v2.dbml) (bản vẽ: [data_model_v2.md](data_model_v2.md)), [BR-GIAIDOAN1.md](../business-requirements/BR-GIAIDOAN1.md), [use case](../README.md)
 
 ## Quy ước
@@ -10,7 +10,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 - Mỗi module là một bounded context: trong module đó một từ có đúng một nghĩa. Entity của module khác chỉ được tham chiếu bằng khóa và truy cập qua service công khai (AGENTS.md).
 - Mỗi entity ghi: **Đại diện**, **Bảng**, **Mã** (mã tự nhiên người dùng thấy), **Trường**, **Trạng thái**, quan hệ (**Có nhiều / Có một / Thuộc / Tham chiếu**) và **Quy tắc**.
-- Mọi entity có khóa kỹ thuật `<x>_key` (uuid), không ghi lại ở từng entity.
+- Entity thường có khóa kỹ thuật `<x>_key` (uuid). CartMerge được nhận diện bằng cặp giỏ hàng và mã gộp.
 - Tiền: số nguyên VND, làm tròn `ROUND_HALF_UP`. Thời gian: lưu UTC, hiển thị `Asia/Ho_Chi_Minh`.
 - `[GD]`: giả định chưa được developer chốt.
 
@@ -20,7 +20,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 |---|---|---|
 | identity | Role, Account, Session | — |
 | catalog | Category, Collection, Gender, Size, Product, Variant, Gallery | — |
-| shopping | Cart, CartItem, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
+| shopping | Cart, CartItem, CartMerge, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
 | ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính, hạn thanh toán QR (tính ra), mã VietQR (sinh khi hiển thị) |
 | payment | BankTransaction | — |
 | promotion | Promotion, ProductPromotion, OrderPromotion, Voucher | Trạng thái hiển thị (tính ra) |
@@ -50,29 +50,18 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Trạng thái:** Hoạt động (`ACTIVE`) | Bị khóa (`LOCKED`)
 - **Thuộc:** Role (đúng 1)
 - **Có một:** Cart, Wishlist (chỉ Khách hàng)
-- **Có nhiều:** ShippingAddress (chỉ Khách hàng), Session, Order (Khách hàng đặt), GoodsReceipt (Nhân viên lập), OrderStatusHistory (người đổi trạng thái)
+- **Có nhiều:** Session, Order (Khách hàng đặt), GoodsReceipt (Nhân viên lập), OrderStatusHistory (người đổi trạng thái)
 - **Quy tắc:**
   - Khách tự đăng ký bằng email đã xác minh qua OTP hoặc Google. Họ tên, số điện thoại, ngày sinh và địa chỉ được bổ sung ở UC-04. Email và số điện thoại đã cung cấp là duy nhất.
   - Tài khoản đăng ký qua OTP lưu mật khẩu băm bằng bcrypt. Tài khoản mới qua Google lưu định danh duy nhất trong `identity.account.account_google_sub` và có thể để trống hash mật khẩu.
   - Ngày đăng ký trong mã `KH-` lấy theo giờ `Asia/Ho_Chi_Minh` (đã chốt 21/11/2026).
   - Ngày sinh bắt buộc với Nhân viên, Admin (mã dùng ngày sinh); không bắt buộc với Khách hàng.
-  - Khách hàng có **sổ nhiều địa chỉ** giao hàng (`identity.shipping_address`); đúng 1 địa chỉ mặc định; các cột địa chỉ trên Account là mirror của mặc định (đã chốt 27/11/2026).
+  - Địa chỉ của Khách hàng là địa chỉ nhận hàng mặc định; mỗi khách 1 địa chỉ.
   - Mã do hệ thống cấp, không sửa. Bộ đếm 4 số riêng cho từng tiền tố KH, NV, AD; `<HỌ TÊN>` bỏ dấu, viết hoa, bỏ khoảng trắng. Cách cấp số không trùng khi nhiều tài khoản tạo cùng lúc: khóa theo tiền tố trong transaction rồi lấy số lớn nhất + 1 `[GD]`.
   - Đổi vai trò chỉ giữa Nhân viên ↔ Admin; đổi thì cấp mã mới (mã cũ không dùng lại), đăng xuất phiên đang mở. Khách hàng không đổi sang vai trò nội bộ và ngược lại.
   - Hệ thống luôn có ít nhất 1 Admin đang hoạt động: chặn đổi vai trò hoặc khóa Admin hoạt động cuối cùng. Admin được tự đổi vai trò, tự khóa mình khi còn Admin khác.
   - Khóa tài khoản kết thúc mọi phiên đăng nhập; dữ liệu giữ nguyên.
   - Phiên đăng nhập lưu ở Session (đã chốt 21/11/2026). Đổi vai trò, khóa tài khoản, đổi mật khẩu xóa mọi Session của tài khoản để mọi phiên kết thúc ngay (đổi mật khẩu kết thúc cả phiên hiện tại).
-
-## ShippingAddress
-- **Đại diện:** một địa chỉ nhận hàng trong sổ của Khách hàng.
-- **Bảng:** `identity.shipping_address`
-- **Trường:** name, phone, house_number, ward, city, country, is_default, created_at, updated_at
-- **Thuộc:** Account (đúng 1, vai trò Khách hàng)
-- **Quy tắc:**
-  - Một account có nhiều địa chỉ; tối đa một `is_default = true`.
-  - Địa chỉ đầu tiên tự mặc định; đặt B làm mặc định thì gỡ A (cùng transaction).
-  - Đồng bộ mirror địa chỉ mặc định lên cột địa chỉ của Account.
-  - Đặt hàng (UC-19/20) chọn hoặc thêm địa chỉ rồi snapshot vào Order; không FK Order → ShippingAddress.
 
 ## Session
 - **Đại diện:** một lần đăng nhập đang còn hiệu lực của một tài khoản trên một trình duyệt.
@@ -147,6 +136,14 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
   - Giỏ không lưu giá, luôn hiển thị giá hiện tại.
   - Giỏ khách vãng lai lưu ở localStorage, gộp vào giỏ tài khoản khi đăng nhập (cộng dồn, không vượt tồn) `[GD]`.
   - Thêm vào giỏ không giữ chỗ tồn kho.
+
+## CartMerge
+
+- **Đại diện:** kết quả đã lưu của một yêu cầu gộp giỏ khách vãng lai vào giỏ tài khoản.
+- **Bảng:** `shopping.cart_merge`
+- **Trường:** mã gộp, hàm băm dữ liệu gộp, kết quả gộp.
+- **Thuộc:** Cart. Khi xóa giỏ, hệ thống xóa các kết quả gộp của giỏ đó.
+- **Quy tắc:** Cập nhật giỏ và lưu kết quả trong cùng giao dịch. Nếu gửi lại cùng mã và cùng dữ liệu cho giỏ đó, hệ thống trả kết quả đã lưu và giữ nguyên số lượng trong giỏ (UC-18 AC-10, AC-11).
 
 ## Wishlist / WishlistItem
 - **Đại diện:** danh sách yêu thích của Khách hàng / một sản phẩm được thả tim.
@@ -350,3 +347,4 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - v2.1 (2026-11-21): chốt bcrypt, múi giờ của mã `KH-` và giá nhập không âm, ghi giả định về thời điểm tạo giỏ hàng và danh sách yêu thích
 - v2.2 (2026-11-21): chốt tạo giỏ hàng và danh sách yêu thích cùng lúc tạo tài khoản Khách hàng (Q39)
 - v2.3 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v2.4 (2026-11-30): đồng bộ CartMerge theo bảng gộp giỏ, giữ kết quả cho yêu cầu gửi lại.

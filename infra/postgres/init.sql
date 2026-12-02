@@ -18,6 +18,7 @@ BEGIN;
 
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE SCHEMA identity;
 CREATE SCHEMA catalog;
@@ -141,27 +142,6 @@ CREATE TABLE identity.session (
 CREATE INDEX session_account_key_idx ON identity.session (session_account_key);
 CREATE INDEX session_expires_at_idx ON identity.session (session_expires_at);
 
--- Sổ địa chỉ giao hàng (UC-41)
-CREATE TABLE identity.shipping_address (
-  shipping_address_key          uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
-  shipping_address_account_key  uuid         NOT NULL
-    REFERENCES identity.account (account_key) ON DELETE CASCADE,
-  shipping_address_name         varchar(255) NOT NULL,
-  shipping_address_phone        varchar(20)  NOT NULL,
-  shipping_address_house_number varchar(255) NOT NULL,
-  shipping_address_ward         varchar(100) NOT NULL,
-  shipping_address_city         varchar(255) NOT NULL,
-  shipping_address_country      varchar(100) NOT NULL,
-  shipping_address_is_default   boolean      NOT NULL DEFAULT false,
-  shipping_address_created_at   timestamptz  NOT NULL DEFAULT now(),
-  shipping_address_updated_at   timestamptz  NOT NULL DEFAULT now()
-);
-CREATE INDEX shipping_address_account_key_idx
-  ON identity.shipping_address (shipping_address_account_key);
-CREATE UNIQUE INDEX shipping_address_one_default_per_account_uq
-  ON identity.shipping_address (shipping_address_account_key)
-  WHERE shipping_address_is_default;
-
 -- ---------------------------------------------------------------------
 -- catalog
 -- ---------------------------------------------------------------------
@@ -170,21 +150,26 @@ CREATE TABLE catalog.category (
   category_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   category_name varchar(255) NOT NULL UNIQUE
 );
+-- Tên duy nhất sau chuẩn hóa khoảng trắng, không phân biệt hoa/thường (UC-17).
+CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regexp_replace(trim(category_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.collection (
   collection_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   collection_name varchar(255) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.gender (
   gender_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   gender_name varchar(50) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX gender_normalized_name_uq ON catalog.gender (lower(regexp_replace(trim(gender_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.size (
   size_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   size_name varchar(50) NOT NULL UNIQUE
 );
+CREATE UNIQUE INDEX size_normalized_name_uq ON catalog.size (lower(regexp_replace(trim(size_name), '[[:space:]]+', ' ', 'g')));
 
 CREATE TABLE catalog.product (
   product_key                uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -199,6 +184,8 @@ CREATE TABLE catalog.product (
   product_gender_key         uuid         NOT NULL REFERENCES catalog.gender (gender_key) ON DELETE RESTRICT
 );
 CREATE INDEX product_created_at_idx ON catalog.product (product_created_at DESC);
+-- Tên sản phẩm duy nhất, không phân biệt hoa/thường (UC-14).
+CREATE UNIQUE INDEX product_normalized_name_uq ON catalog.product (lower(trim(product_name)));
 
 CREATE TABLE catalog.product_collection (
   product_collection_product_key    uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
@@ -256,7 +243,8 @@ CREATE TABLE shopping.cart_item (
   CONSTRAINT cart_item_cart_variant_uq UNIQUE (cart_item_cart_key, cart_item_variant_key)
 );
 
-CREATE TABLE shopping.cart_merge (
+-- Khối này cũng dùng để bổ sung bảng gộp giỏ cho database hiện hữu (infra/README.md).
+CREATE TABLE IF NOT EXISTS shopping.cart_merge (
   cart_key     uuid NOT NULL REFERENCES shopping.cart (cart_key) ON DELETE CASCADE,
   merge_key    uuid NOT NULL,
   payload_hash char(64) NOT NULL,

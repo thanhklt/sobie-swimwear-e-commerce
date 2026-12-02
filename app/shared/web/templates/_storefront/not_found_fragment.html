@@ -1,0 +1,17 @@
+{% if is_htmx %}
+  <title>Không tìm thấy trang | Sobie</title>
+{% endif %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/info-pages.css').path }}">
+
+<section class="store-wrap info-page" aria-labelledby="info-page-title">
+  <nav class="product-group__breadcrumb" aria-label="Đường dẫn">
+    <a href="{{ request.url_for('root').path }}">Trang chủ</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">Không tìm thấy trang</span>
+  </nav>
+  <div class="info-page__intro">
+    <h1 id="info-page-title">Không tìm thấy trang</h1>
+    <p>Kiểm tra lại địa chỉ hoặc quay về trang chủ Sobie.</p>
+    <a class="store-button" href="{{ request.url_for('root').path }}">Về trang chủ</a>
+  </div>
+</section>

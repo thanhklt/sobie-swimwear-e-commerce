@@ -1,6 +1,6 @@
 """Điểm khởi tạo ứng dụng gồm 10 module và đăng ký các router.
 
-Module: identity, catalog, shopping, ordering, payment, promotion, inventory, shipping, reporting, notification.
+Website giả lập vận chuyển công khai chạy riêng qua app/shipping_main.py.
 """
 
 from contextlib import asynccontextmanager
@@ -10,19 +10,22 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.database.engine import session_factory
+from app.database.engine import session_factory, engine
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
 from app.modules.catalog.router import router as catalog_router
 from app.modules.catalog.service import CatalogService
+from app.modules.catalog.staff_router import router as catalog_staff_router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.service import build_identity_services
 from app.modules.notification import facade as notification_facade
-from app.modules.ordering.api_router import router as ordering_api_router
-from app.modules.ordering.router import router as ordering_dev_router
-from app.modules.shopping.api_router import router as shopping_api_router
-from app.modules.shopping.router import router as shopping_dev_router
+from app.modules.ordering.cancellation_router import router as ordering_cancellation_router
+from app.modules.ordering.invoice_router import router as ordering_invoice_router
+from app.modules.ordering.router import router as ordering_router
+from app.modules.promotion.router import router as promotion_router
+from app.modules.shipping.router import router as shipping_router
+from app.modules.shopping.router import router as shopping_router
 from app.redis.engine import close_redis, get_redis
 from app.security.session import SessionMiddleware
 from app.shared.web.rendering import register_templates, templates
@@ -38,6 +41,7 @@ async def life_span(app: FastAPI):
         yield
     finally:
         await close_redis()
+        await engine.dispose()
         print("Shutdown the server")
 
 
@@ -53,14 +57,18 @@ app.state.identity = build_identity_services(
 app.state.shopping_session_factory = session_factory
 app.state.catalog = CatalogService(session_factory)
 app.add_middleware(
-    SessionMiddleware, api_prefix=API_PREFIX, public_path_prefixes=("/static/",)
+    SessionMiddleware,
+    api_prefix=API_PREFIX,
+    public_path_prefixes=("/static/",),
+    portal_path_prefixes=("/admin",),
 )
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"
 register_templates("identity", identity_dir / "templates")
 register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
-register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
+register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
+register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
 templates.env.globals.update(
     accessory_groups=tuple(ACCESSORY_GROUPS.values()),
     accessory_menu_image=ACCESSORY_MENU_IMAGE,
@@ -68,27 +76,22 @@ templates.env.globals.update(
 
 app.mount("/static/css", StaticFiles(directory=app_dir / "static" / "css"), name="static_css")
 app.mount("/static/js", StaticFiles(directory=app_dir / "static" / "js"), name="static_js")
-app.mount(
-    "/static/images", StaticFiles(directory=app_dir / "static" / "images"), name="static_images"
-)
+app.mount("/static/images", StaticFiles(directory=app_dir / "static" / "images"), name="static_images")
 app.mount("/static/identity", StaticFiles(directory=identity_dir / "css"), name="identity_css")
-# Dev UI assets (storefront-shop.css, shopping-ordering-dev.css, …)
-app.mount("/static", StaticFiles(directory=app_dir / "static"), name="static")
-
 app.include_router(identity_router)
 app.include_router(catalog_router)
-app.include_router(shopping_api_router)
-app.include_router(shopping_dev_router)
-app.include_router(ordering_api_router)
-app.include_router(ordering_dev_router)
+app.include_router(catalog_staff_router)
+app.include_router(ordering_router)
+app.include_router(ordering_cancellation_router)
+app.include_router(ordering_invoice_router)
+app.include_router(shopping_router)
+app.include_router(promotion_router)
+app.include_router(shipping_router)
 register_error_handlers(app)
 
 
 @app.get("/")
-def root(request: Request, catalog: CatalogServiceDep):
+async def root(request: Request, catalog: CatalogServiceDep):
     if "text/html" in request.headers.get("accept", ""):
-        return storefront_home(request, catalog)
-    return JSONResponse(
-        {"message": "Welcome to the Sobie Swimwear E-commerce API"},
-        headers={"Vary": "Accept"},
-    )
+        return await storefront_home(request, catalog)
+    return JSONResponse({"message": "Welcome to the Sobie Swimwear E-commerce API"}, headers={"Vary": "Accept"})

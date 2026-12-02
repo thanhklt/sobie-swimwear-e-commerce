@@ -1,268 +1,148 @@
-"""Tầng Repository của module shopping: SQLModel ORM trên schema `shopping`.
+"""Tầng Repository của module shopping: truy vấn các bảng do module sở hữu:
+- shopping.cart
+- shopping.cart_item
+- shopping.wishlist
+- shopping.wishlist_item
 
-Mỗi hàm gắn comment UC phía trên (UC-18 giỏ / gộp; UC-38 wishlist; UC-19/20 xóa dòng đã đặt).
+Không truy vấn bảng của module khác.
 """
-
-from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import col, select
-
-from app.modules.shopping.models import (
-    Cart,
-    CartItem,
-    CartMergeRequest,
-    Wishlist,
-    WishlistItem,
-)
+from sqlalchemy import Uuid, bindparam, text
+from sqlalchemy.dialects.postgresql import JSONB
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 
-# UC-18 — lấy cart_key theo account (giỏ đã tạo cùng tài khoản KH).
-async def get_cart_key(db: AsyncSession, account_key: UUID) -> UUID | None:
-    result = await db.exec(
-        select(Cart.cart_key).where(Cart.cart_account_key == account_key)
-    )
-    return result.first()
+_INSERT_CART = text(
+    "INSERT INTO shopping.cart (cart_account_key) VALUES (:account_key)"
+).bindparams(bindparam("account_key", type_=Uuid()))
+
+_INSERT_WISHLIST = text(
+    "INSERT INTO shopping.wishlist (wishlist_account_key) VALUES (:account_key)"
+).bindparams(bindparam("account_key", type_=Uuid()))
 
 
-# UC-18 Main Flow / AC-1–AC-4 / AC-7–AC-8 — liệt kê dòng giỏ (variant + qty).
-async def list_cart_items(
-    db: AsyncSession, cart_key: UUID
-) -> list[tuple[UUID, UUID, int]]:
-    result = await db.exec(
-        select(CartItem)
-        .where(CartItem.cart_item_cart_key == cart_key)
-        .order_by(col(CartItem.cart_item_key))
-    )
-    items = result.all()
-    return [
-        (item.cart_item_key, item.cart_item_variant_key, item.cart_item_quantity)
-        for item in items
-    ]
+async def insert_cart(db: "AsyncSession", *, account_key: UUID) -> None:
+    await db.exec(_INSERT_CART, params={"account_key": account_key})
 
 
-# UC-18 AC-2 / AC-3 — đọc số lượng dòng biến thể (cộng dồn / kiểm tra tồn).
-async def get_cart_item_quantity(
-    db: AsyncSession, cart_key: UUID, variant_key: UUID
-) -> tuple[UUID, int] | None:
-    result = await db.exec(
-        select(CartItem).where(
-            CartItem.cart_item_cart_key == cart_key,
-            CartItem.cart_item_variant_key == variant_key,
+async def insert_wishlist(db: "AsyncSession", *, account_key: UUID) -> None:
+    await db.exec(_INSERT_WISHLIST, params={"account_key": account_key})
+
+
+async def find_wishlist_key(db, account_key: UUID) -> UUID | None:
+    rows = await db.execute(text("""
+        SELECT wishlist_key FROM shopping.wishlist WHERE wishlist_account_key = :account_key
+    """), {"account_key": account_key})
+    return rows.scalar_one_or_none()
+
+
+async def wishlist_has_product(db, wishlist_key: UUID, product_key: UUID) -> bool:
+    rows = await db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM shopping.wishlist_item
+            WHERE wishlist_item_wishlist_key = :wishlist_key AND wishlist_item_product_key = :product_key
         )
-    )
-    item = result.first()
-    if item is None:
-        return None
-    return item.cart_item_key, item.cart_item_quantity
+    """), {"wishlist_key": wishlist_key, "product_key": product_key})
+    return rows.scalar_one()
 
 
-# UC-18 AC-1 — thêm dòng biến thể mới vào giỏ.
-async def insert_cart_item(
-    db: AsyncSession, cart_key: UUID, variant_key: UUID, quantity: int
-) -> int:
-    item = CartItem(
-        cart_item_cart_key=cart_key,
-        cart_item_variant_key=variant_key,
-        cart_item_quantity=quantity,
-    )
-    db.add(item)
-    await db.flush()
-    return item.cart_item_quantity
+async def insert_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> None:
+    await db.execute(text("""
+        INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
+        VALUES (:wishlist_key, :product_key)
+        ON CONFLICT (wishlist_item_wishlist_key, wishlist_item_product_key) DO NOTHING
+    """), {"wishlist_key": wishlist_key, "product_key": product_key})
 
 
-# UC-18 AC-2 / AC-3 / AC-6 / AC-9 — cập nhật số lượng dòng (cộng dồn / gộp / sửa SL).
-async def update_cart_item_quantity(
-    db: AsyncSession, cart_item_key: UUID, quantity: int
-) -> int:
-    result = await db.exec(
-        select(CartItem).where(CartItem.cart_item_key == cart_item_key)
-    )
-    item = result.one()
-    item.cart_item_quantity = quantity
-    db.add(item)
-    await db.flush()
-    return item.cart_item_quantity
+async def delete_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> None:
+    await db.execute(text("""
+        DELETE FROM shopping.wishlist_item
+        WHERE wishlist_item_wishlist_key = :wishlist_key AND wishlist_item_product_key = :product_key
+    """), {"wishlist_key": wishlist_key, "product_key": product_key})
 
 
-# UC-18 AC-4 — xóa một dòng biến thể khỏi giỏ.
-async def delete_cart_item(
-    db: AsyncSession, cart_key: UUID, variant_key: UUID
-) -> bool:
-    result = await db.exec(
-        select(CartItem).where(
-            CartItem.cart_item_cart_key == cart_key,
-            CartItem.cart_item_variant_key == variant_key,
-        )
-    )
-    item = result.first()
-    if item is None:
-        return False
-    await db.delete(item)
-    await db.flush()
-    return True
+async def list_wishlist_product_keys(db, account_key: UUID) -> list[UUID]:
+    rows = await db.execute(text("""
+        SELECT wishlist_item_product_key
+        FROM shopping.wishlist
+        JOIN shopping.wishlist_item ON wishlist_item_wishlist_key = wishlist_key
+        WHERE wishlist_account_key = :account_key
+        ORDER BY wishlist_item_product_key
+    """), {"account_key": account_key})
+    return [row[0] for row in rows.all()]
 
 
-# UC-19 / UC-20 — xóa các biến thể đã đặt khỏi giỏ sau khi tạo đơn.
-async def delete_cart_items_by_variants(
-    db: AsyncSession, cart_key: UUID, variant_keys: list[UUID]
-) -> None:
+async def count_wishlist_items(db, account_key: UUID) -> int:
+    rows = await db.execute(text("""
+        SELECT COUNT(*)
+        FROM shopping.wishlist
+        JOIN shopping.wishlist_item ON wishlist_item_wishlist_key = wishlist_key
+        WHERE wishlist_account_key = :account_key
+    """), {"account_key": account_key})
+    return int(rows.scalar_one() or 0)
+
+
+async def lock_cart(db, account_key):
+    await db.execute(text("""
+        INSERT INTO shopping.cart (cart_account_key) VALUES (:account_key)
+        ON CONFLICT (cart_account_key) DO NOTHING
+    """), {"account_key": account_key})
+    return (await db.execute(text("""
+        SELECT cart_key FROM shopping.cart WHERE cart_account_key = :account_key FOR UPDATE
+    """), {"account_key": account_key})).scalar_one()
+
+
+async def cart_quantities(db, account_key):
+    rows = await db.execute(text("""
+        SELECT cart_item_variant_key, cart_item_quantity
+        FROM shopping.cart JOIN shopping.cart_item ON cart_item_cart_key = cart_key
+        WHERE cart_account_key = :account_key ORDER BY cart_item_variant_key
+    """), {"account_key": account_key})
+    return dict(rows.all())
+
+
+async def set_cart_quantity(db, cart_key, variant_key, quantity):
+    if quantity <= 0:
+        await db.execute(text("""
+            DELETE FROM shopping.cart_item
+            WHERE cart_item_cart_key = :cart_key AND cart_item_variant_key = :variant_key
+        """), {"cart_key": cart_key, "variant_key": variant_key})
+        return
+    await db.execute(text("""
+        INSERT INTO shopping.cart_item (cart_item_cart_key, cart_item_variant_key, cart_item_quantity)
+        VALUES (:cart_key, :variant_key, :quantity)
+        ON CONFLICT (cart_item_cart_key, cart_item_variant_key)
+        DO UPDATE SET cart_item_quantity = EXCLUDED.cart_item_quantity
+    """), {"cart_key": cart_key, "variant_key": variant_key, "quantity": quantity})
+
+
+async def delete_cart_variants(db, cart_key, variant_keys) -> None:
     if not variant_keys:
         return
-    result = await db.exec(
-        select(CartItem).where(
-            CartItem.cart_item_cart_key == cart_key,
-            col(CartItem.cart_item_variant_key).in_(variant_keys),
-        )
-    )
-    for item in result.all():
-        await db.delete(item)
-    await db.flush()
+    await db.execute(text("""
+        DELETE FROM shopping.cart_item
+        WHERE cart_item_cart_key = :cart_key
+          AND cart_item_variant_key = ANY(:variant_keys)
+    """), {"cart_key": cart_key, "variant_keys": list(variant_keys)})
 
 
-# UC-01 / UC-06 / UC-18 — tạo giỏ khi tạo tài khoản Khách hàng (không tạo lúc thêm SP).
-async def create_cart(db: AsyncSession, account_key: UUID) -> UUID:
-    cart = Cart(cart_account_key=account_key)
-    db.add(cart)
-    await db.flush()
-    return cart.cart_key
+async def find_cart_merge(db, cart_key, merge_key):
+    rows = await db.execute(text("""
+        SELECT payload_hash, result FROM shopping.cart_merge
+        WHERE cart_key = :cart_key AND merge_key = :merge_key
+    """), {"cart_key": cart_key, "merge_key": merge_key})
+    return rows.one_or_none()
 
 
-# UC-01 / UC-06 / UC-38 — tạo wishlist cùng tài khoản Khách hàng.
-async def create_wishlist(db: AsyncSession, account_key: UUID) -> UUID:
-    wishlist = Wishlist(wishlist_account_key=account_key)
-    db.add(wishlist)
-    await db.flush()
-    return wishlist.wishlist_key
-
-
-# UC-38 — lấy wishlist_key theo account.
-async def get_wishlist_key(db: AsyncSession, account_key: UUID) -> UUID | None:
-    result = await db.exec(
-        select(Wishlist.wishlist_key).where(
-            Wishlist.wishlist_account_key == account_key
-        )
-    )
-    return result.first()
-
-
-# UC-38 AC-1 / AC-4 — thêm sản phẩm vào wishlist (unique; False nếu đã có).
-async def insert_wishlist_item(
-    db: AsyncSession, wishlist_key: UUID, product_key: UUID
-) -> bool:
-    """True nếu thêm mới; False nếu đã có (unique + savepoint, chống race)."""
-    if await wishlist_has_product(db, wishlist_key, product_key):
-        return False
-    try:
-        async with db.begin_nested():
-            db.add(
-                WishlistItem(
-                    wishlist_item_wishlist_key=wishlist_key,
-                    wishlist_item_product_key=product_key,
-                )
-            )
-            await db.flush()
-        return True
-    except IntegrityError:
-        return False
-
-
-# UC-38 AC-2 — xóa sản phẩm khỏi wishlist.
-async def delete_wishlist_item(
-    db: AsyncSession, wishlist_key: UUID, product_key: UUID
-) -> bool:
-    result = await db.exec(
-        select(WishlistItem).where(
-            WishlistItem.wishlist_item_wishlist_key == wishlist_key,
-            WishlistItem.wishlist_item_product_key == product_key,
-        )
-    )
-    item = result.first()
-    if item is None:
-        return False
-    await db.delete(item)
-    await db.flush()
-    return True
-
-
-# UC-38 AC-6 — đếm số mục wishlist (empty / total).
-async def count_wishlist_items(db: AsyncSession, wishlist_key: UUID) -> int:
-    result = await db.exec(
-        select(func.count())
-        .select_from(WishlistItem)
-        .where(WishlistItem.wishlist_item_wishlist_key == wishlist_key)
-    )
-    return int(result.one())
-
-
-# UC-38 AC-3 — liệt kê product_key (mới nhất trước, phân trang).
-async def list_wishlist_product_keys(
-    db: AsyncSession, wishlist_key: UUID, *, limit: int, offset: int
-) -> list[UUID]:
-    result = await db.exec(
-        select(WishlistItem.wishlist_item_product_key)
-        .where(WishlistItem.wishlist_item_wishlist_key == wishlist_key)
-        .order_by(
-            col(WishlistItem.wishlist_item_added_at).desc(),
-            col(WishlistItem.wishlist_item_key).desc(),
-        )
-        .offset(offset)
-        .limit(limit)
-    )
-    return list(result.all())
-
-
-# UC-38 AC-1 / AC-4 — kiểm tra sản phẩm đã có trong wishlist.
-async def wishlist_has_product(
-    db: AsyncSession, wishlist_key: UUID, product_key: UUID
-) -> bool:
-    result = await db.exec(
-        select(WishlistItem.wishlist_item_key).where(
-            WishlistItem.wishlist_item_wishlist_key == wishlist_key,
-            WishlistItem.wishlist_item_product_key == product_key,
-        )
-    )
-    return result.first() is not None
-
-
-# UC-18 AC-10 / AC-11 — đọc payload_hash của mã gộp đã xử lý.
-async def get_merge_payload_hash(
-    db: AsyncSession, account_key: UUID, merge_id: str
-) -> str | None:
-    result = await db.exec(
-        select(CartMergeRequest.cart_merge_request_payload_hash).where(
-            CartMergeRequest.cart_merge_request_account_key == account_key,
-            CartMergeRequest.cart_merge_request_id == merge_id,
-        )
-    )
-    return result.first()
-
-
-# UC-18 AC-10 / AC-11 / E6 — lưu dấu đã xử lý mã gộp (một lần; race → False).
-async def insert_merge_request(
-    db: AsyncSession, account_key: UUID, merge_id: str, payload_hash: str
-) -> bool:
-    """True nếu đây là lần đầu lưu mã gộp; False nếu mã đã tồn tại (race AC-11)."""
-    existing = await get_merge_payload_hash(db, account_key, merge_id)
-    if existing is not None:
-        return False
-    try:
-        async with db.begin_nested():
-            db.add(
-                CartMergeRequest(
-                    cart_merge_request_account_key=account_key,
-                    cart_merge_request_id=merge_id,
-                    cart_merge_request_payload_hash=payload_hash,
-                )
-            )
-            await db.flush()
-        return True
-    except IntegrityError:
-        return False
+async def record_cart_merge(db, cart_key, merge_key, payload_hash, result):
+    await db.execute(text("""
+        INSERT INTO shopping.cart_merge (cart_key, merge_key, payload_hash, result)
+        VALUES (:cart_key, :merge_key, :payload_hash, :result)
+    """).bindparams(bindparam("result", type_=JSONB)), {
+        "cart_key": cart_key, "merge_key": merge_key, "payload_hash": payload_hash, "result": result,
+    })

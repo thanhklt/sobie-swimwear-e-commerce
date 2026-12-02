@@ -1,0 +1,235 @@
+{% extends "catalog/staff/layout.html" %}
+{% from "catalog/staff/components.html" import status_badge, field_error, field_attributes %}
+
+{% macro gallery_row(key, url, order, preview=none, errors={}) -%}
+<div class="actions">
+  {% if preview %}
+    <div>
+      <img width="60" src="{{ preview }}" alt="Ảnh {{ order }}">
+      {% if order == 1 %}<small>Ảnh đại diện</small>{% endif %}
+    </div>
+  {% endif %}
+  <input type="hidden" name="gallery_key" value="{{ key }}">
+  <label>URL ảnh<input name="image_url" value="{{ url }}" maxlength="500" {{ field_attributes(errors, 'image_url', 'gallery-image-error') }}></label>
+  <label>Thứ tự<input name="order_no" inputmode="numeric" pattern="[0-9]+" value="{{ order }}" {{ field_attributes(errors, 'order_no', 'gallery-order-error') }}></label>
+  <button type="button" class="button-secondary" data-remove-gallery>Bỏ dòng ảnh</button>
+</div>
+{%- endmacro %}
+
+{% block catalog %}
+{% set products_path = request.url_for('staff_products').path %}
+{% set product_form = form if form_section == 'product' else {} %}
+{% set product_errors = errors if form_section == 'product' else {} %}
+{% set product_path = request.url_for('staff_product_update', product_key=product.product_key).path if product else request.url_for('staff_product_create').path %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">CATALOG / SẢN PHẨM</p>
+    <h1>{{ 'Chỉnh sửa sản phẩm' if product else 'Thêm sản phẩm' }}</h1>
+    <p class="muted">
+      {% if product %}<span class="identifier">{{ product.product_id }}</span> · {{ product.product_name }}
+      {% else %}Tạo sản phẩm mới và hoàn thiện thông tin trước khi mở bán.{% endif %}
+    </p>
+  </div>
+  <a class="button button-secondary" href="{{ products_path }}">Về danh sách</a>
+</div>
+{% if locked %}<p class="notice">Chỉ có thể sửa mô tả. Các thay đổi còn lại cần service inventory xác nhận điều kiện chỉnh sửa.</p>{% endif %}
+{% if product %}
+  <nav class="editor-nav" aria-label="Các phần của sản phẩm">
+    <a href="#product-information">Thông tin</a><a href="#product-gallery">Bộ ảnh</a><a href="#product-variants">Biến thể</a><a href="#size-prices">Giá theo size</a>
+  </nav>
+{% endif %}
+<section class="panel" id="product-information">
+  <div class="panel-heading"><h2>Thông tin sản phẩm</h2>{% if product %}{{ status_badge(product.product_status) }}{% endif %}</div>
+  <form method="post" action="{{ product_path }}">
+    <div class="form-grid">
+      <label>Tên sản phẩm <span class="required" aria-hidden="true">*</span>
+        <input name="name" required maxlength="255" value="{{ product_form.get('name', product.product_name if product else '') }}" {% if locked %}readonly{% endif %} {{ field_attributes(product_errors, 'name', 'product-name-error') }}>
+        {{ field_error(product_errors, 'name', 'product-name-error') }}
+      </label>
+      <label class="full-width">Mô tả
+        <textarea name="description" {{ field_attributes(product_errors, 'description', 'product-description-error') }}>{{ product_form.get('description', (product.product_description or '') if product else '') }}</textarea>
+        {{ field_error(product_errors, 'description', 'product-description-error') }}
+      </label>
+      {% for field, kind, label in [('category', 'categories', 'Danh mục'), ('gender', 'genders', 'Giới tính')] %}
+        {% set input_name = field + '_key' %}
+        {% set error_id = 'product-' + field + '-error' %}
+        {% set value = product_form.get(input_name, product['product_' + input_name]|string if product else '') %}
+        {% set choices = taxa[kind]|map(attribute='key')|map('string')|list %}
+        <label>{{ label }} <span class="required" aria-hidden="true">*</span>
+          <select name="{{ input_name }}" required {% if locked %}disabled{% endif %} {{ field_attributes(product_errors, input_name, error_id) }}>
+            <option value="">Chọn {{ label|lower }}</option>
+            {% if value and value not in choices %}<option value="{{ value }}" selected>Giá trị đã nhập ({{ value }})</option>{% endif %}
+            {% for row in taxa[kind] %}<option value="{{ row.key }}" {% if value == row.key|string %}selected{% endif %}>{{ row.name }}</option>{% endfor %}
+          </select>
+          {{ field_error(product_errors, input_name, error_id) }}
+        </label>
+        {% if locked %}<input type="hidden" name="{{ input_name }}" value="{{ value }}">{% endif %}
+      {% endfor %}
+    </div>
+    {% set selected_collections = product_form.getlist('collection_key') if form_section == 'product' else collection_keys %}
+    {% set collection_choices = taxa.collections|map(attribute='key')|map('string')|list %}
+    <fieldset {% if locked %}disabled{% endif %} {{ field_attributes(product_errors, 'collection_key', 'product-collection-error') }}>
+      <legend>Bộ sưu tập</legend>
+      {% for row in taxa.collections %}
+        <label><input type="checkbox" name="collection_key" value="{{ row.key }}" {% if row.key|string in selected_collections %}checked{% endif %}>{{ row.name }}</label>
+      {% endfor %}
+      {% for value in selected_collections if value not in collection_choices %}
+        <label><input type="checkbox" name="collection_key" value="{{ value }}" checked>Giá trị đã nhập ({{ value }})</label>
+      {% endfor %}
+      {{ field_error(product_errors, 'collection_key', 'product-collection-error') }}
+    </fieldset>
+    {% if locked %}{% for value in selected_collections %}<input type="hidden" name="collection_key" value="{{ value }}">{% endfor %}{% endif %}
+    {% if not product %}
+      {% set images = (product_form.getlist('image_url') or ['']) if form_section == 'product' else [''] %}
+      {% for value in images %}
+        <label>Ảnh ban đầu (URL)
+          <input name="image_url" value="{{ value }}" maxlength="500" placeholder="/static/images/products/sp-0001-1.jpg" {{ field_attributes(product_errors, 'image_url', 'product-initial-image-error') }}>
+        </label>
+      {% endfor %}
+      {{ field_error(product_errors, 'image_url', 'product-initial-image-error') }}
+    {% endif %}
+    <div class="form-actions"><button>Lưu sản phẩm</button><a href="{{ products_path }}">Hủy và quay lại</a></div>
+  </form>
+</section>
+{% if product %}
+{% set product_key = product.product_key %}
+{% set status_errors = errors if form_section == 'status' else {} %}
+{% set submitted_status = form.get('status', '') if form_section == 'status' else product.product_status %}
+<section class="panel">
+  <div class="panel-heading"><h2>Trạng thái kinh doanh</h2>{{ status_badge(product.product_status) }}</div>
+  <form method="post" action="{{ request.url_for('staff_product_status', product_key=product_key).path }}" class="actions">
+    <label>Trạng thái
+      <select name="status" {{ field_attributes(status_errors, 'status', 'product-status-error') }}>
+        {% if submitted_status not in ('ACTIVE', 'INACTIVE') %}<option value="{{ submitted_status }}" selected>Giá trị đã nhập ({{ submitted_status }})</option>{% endif %}
+        <option value="INACTIVE" {% if submitted_status == 'INACTIVE' %}selected{% endif %}>Ngừng bán</option>
+        <option value="ACTIVE" {% if submitted_status == 'ACTIVE' %}selected{% endif %}>Đang bán</option>
+      </select>
+      {{ field_error(status_errors, 'status', 'product-status-error') }}
+    </label>
+    <button class="button-secondary" {% if locked %}disabled{% endif %}>Cập nhật trạng thái</button>
+  </form>
+  <p><a href="{{ request.url_for('storefront_product_detail', product_id=product.product_id).path }}">Xem trên cửa hàng →</a></p>
+</section>
+{% set gallery_errors = errors if form_section == 'gallery' else {} %}
+<section class="panel gallery-editor" id="product-gallery">
+  <div class="panel-heading"><h2>Bộ ảnh sản phẩm</h2><span class="muted">{{ gallery|length }} ảnh</span></div>
+  <p>Chọn “Bỏ dòng ảnh” để xóa ảnh. Thứ tự liên tiếp từ 1. Ảnh số 1 là ảnh đại diện.</p>
+  <form method="post" action="{{ request.url_for('staff_product_gallery', product_key=product_key).path }}">
+    <fieldset {% if locked %}disabled{% endif %}>
+      <legend>Ảnh sản phẩm</legend>
+      <div id="gallery-rows">
+        {% if form_section == 'gallery' %}
+          {% for key, url, order in submitted_gallery %}
+            {{ gallery_row(key, url, order, errors=gallery_errors) }}
+          {% else %}
+            {{ gallery_row('', '', 1, errors=gallery_errors) }}
+          {% endfor %}
+        {% else %}
+          {% for image in gallery %}{{ gallery_row(image.gallery_key, image.gallery_url, image.gallery_order_no, image.gallery_url) }}{% endfor %}
+          {{ gallery_row('', '', gallery|length + 1) }}
+        {% endif %}
+      </div>
+      {{ field_error(gallery_errors, 'gallery_key', 'gallery-key-error') }}
+      {{ field_error(gallery_errors, 'image_url', 'gallery-image-error') }}
+      {{ field_error(gallery_errors, 'order_no', 'gallery-order-error') }}
+      <div class="form-actions"><button type="button" id="add-image" class="button-secondary">+ Thêm dòng ảnh</button><button>Lưu bộ ảnh</button></div>
+    </fieldset>
+    <template id="gallery-row-template">{{ gallery_row('', '', '') }}</template>
+  </form>
+</section>
+{% set variant_errors = errors if form_section == 'variants' else {} %}
+{% set selected_sizes = form.getlist('size_key') if form_section == 'variants' else [] %}
+{% set size_choices = taxa.sizes|map(attribute='key')|map('string')|list %}
+<section class="panel" id="product-variants">
+  <div class="panel-heading"><h2>Biến thể theo size</h2><span class="muted">{{ variants|length }} biến thể</span></div>
+  <p>Tạo biến thể cần inventory khởi tạo tồn kho. Chức năng này chưa tích hợp.</p>
+  <form method="post" action="{{ request.url_for('staff_variants_create', product_key=product_key).path }}">
+    <div class="form-grid">
+      <fieldset {{ field_attributes(variant_errors, 'size_key', 'variant-size-error') }}>
+        <legend>Size</legend>
+        {% for row in taxa.sizes %}
+          <label><input type="checkbox" name="size_key" value="{{ row.key }}" {% if row.key|string in selected_sizes %}checked{% endif %}>{{ row.name }}</label>
+        {% endfor %}
+        {% for value in selected_sizes if value not in size_choices %}
+          <label><input type="checkbox" name="size_key" value="{{ value }}" checked>Giá trị đã nhập ({{ value }})</label>
+        {% endfor %}
+        {{ field_error(variant_errors, 'size_key', 'variant-size-error') }}
+      </fieldset>
+    </div>
+    <button>Tạo tổ hợp</button>
+  </form>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th scope="col">SKU</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+      <tbody>
+        {% for variant in variants %}
+          <tr>
+            <td class="identifier">{{ variant.variant_id }}</td><td>{{ variant.size_name }}</td><td class="numeric">{{ variant.variant_sell_price or 'Chưa đặt' }}</td><td>{{ status_badge(variant.variant_status) }}</td>
+            <td>
+              <form method="post" action="{{ request.url_for('staff_variant_delete', product_key=product_key, variant_key=variant.variant_key).path }}" onsubmit="return confirm('Xác nhận xóa biến thể?')">
+                <input type="hidden" name="confirm" value="yes">
+                <button class="button-danger">Xóa</button>
+                {% if form_section == 'variant-delete' and form_item_key|string == variant.variant_key|string %}
+                  {{ field_error(errors, 'confirm', 'variant-delete-confirm-error') }}
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="table-empty">Chưa có biến thể.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>Tồn kho chỉ xem. Chức năng này chưa tích hợp inventory.</p>
+</section>
+{% set price_errors = errors if form_section == 'size-prices' else {} %}
+<section class="panel" id="size-prices">
+  <div class="panel-heading"><h2>Giá theo size</h2></div>
+  <p>Thay đổi giá cần inventory xác nhận chưa nhập kho. Chức năng này chưa tích hợp.</p>
+  <form method="post" action="{{ request.url_for('staff_size_prices', product_key=product_key).path }}">
+    {% if form_section == 'size-prices' and submitted_prices %}
+      {% for key, price in submitted_prices %}
+        {% set label = namespace(name=key) %}
+        {% for size in taxa.sizes if size.key|string == key %}{% set label.name = size.name %}{% endfor %}
+        <label>Size {{ label.name }} · Giá bán (VND)
+          <input type="hidden" name="size_key" value="{{ key }}">
+          <input name="sell_price" inputmode="numeric" pattern="[0-9]{1,12}" value="{{ price }}" {{ field_attributes(price_errors, 'sell_price', 'size-price-error') }}>
+        </label>
+      {% endfor %}
+    {% else %}
+      {% for group in variants|groupby('size_name') %}
+        <label>Size {{ group.grouper }} · Giá bán (VND)
+          <input type="hidden" name="size_key" value="{{ group.list[0].variant_size_key }}">
+          <input name="sell_price" inputmode="numeric" pattern="[0-9]{1,12}" value="{{ group.list[0].variant_sell_price or '' }}">
+        </label>
+      {% else %}<p class="muted">Thêm biến thể trước khi đặt giá theo size.</p>{% endfor %}
+    {% endif %}
+    {{ field_error(price_errors, 'size_key', 'size-price-key-error') }}
+    {{ field_error(price_errors, 'sell_price', 'size-price-error') }}
+    <button {% if not variants %}disabled{% endif %}>Lưu bảng giá</button>
+  </form>
+</section>
+<section class="panel danger-zone">
+  <div class="panel-heading"><h2>Xóa sản phẩm</h2></div>
+  <p>Cần kiểm tra lịch sử nhập kho, đơn hàng và khuyến mãi. Chức năng này chưa tích hợp.</p>
+  <form method="post" action="{{ request.url_for('staff_product_delete', product_key=product_key).path }}" onsubmit="return confirm('Xác nhận xóa sản phẩm?')">
+    <input type="hidden" name="confirm" value="yes">
+    <button class="button-danger">Xóa sản phẩm</button>
+    {% if form_section == 'delete' %}{{ field_error(errors, 'confirm', 'product-delete-confirm-error') }}{% endif %}
+  </form>
+</section>
+<script>
+const galleryRows = document.getElementById('gallery-rows');
+document.getElementById('add-image').addEventListener('click', () => {
+  const row = document.getElementById('gallery-row-template').content.cloneNode(true);
+  row.querySelector('[name=order_no]').value = galleryRows.children.length + 1;
+  galleryRows.appendChild(row);
+});
+galleryRows.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-remove-gallery]');
+  if (button) button.parentElement.remove();
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}">
   <script defer src="{{ request.url_for('static_js', path='/storefront-menu.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/guest-cart.js').path }}"></script>
   <script defer src="{{ request.url_for('static_js', path='/cart-drawer.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/quick-add.js').path }}"></script>
   <script defer src="{{ request.url_for('static_js', path='/wishlist-drawer.js').path }}"></script>
 {% endblock %}
 
@@ -19,6 +21,7 @@
   {% include "_storefront/footer.html" %}
 
   <div class="cart-drawer-root" data-cart-url="{{ request.url_for('cart_get').path }}"
+       data-cart-add-url="{{ request.url_for('cart_add').path }}"
        data-set-qty-url="{{ request.url_for('cart_set_qty').path }}"
        data-remove-url="{{ request.url_for('cart_remove').path }}"
        data-checkout-url="{{ request.url_for('checkout').path }}"

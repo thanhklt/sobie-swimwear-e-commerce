@@ -25,7 +25,7 @@
    - Khách hàng: chỉ hỏi xác nhận.
    - Nhân viên: bắt buộc nhập lý do hủy, tối đa 500 ký tự `[GD]`.
 3. Người thao tác bấm xác nhận.
-4. Trong cùng một transaction, hệ thống: khóa và kiểm tra lại trạng thái đơn còn được phép hủy theo vai trò, chuyển đơn sang "Đã hủy", cộng lại tồn kho các dòng hàng, hoàn lượt của voucher hoặc khuyến mãi theo hóa đơn đã áp cho đơn, và lưu lịch sử trạng thái đơn (kèm lý do nếu Nhân viên hủy).
+4. Trong cùng một transaction, hệ thống: khóa và kiểm tra lại trạng thái đơn còn được phép hủy theo vai trò, chuyển đơn sang "Đã hủy", cộng lại tồn kho các dòng hàng, hoàn lượt của voucher hoặc khuyến mãi theo hóa đơn đã áp cho đơn, và lưu lịch sử trạng thái đơn (kèm lý do nếu Nhân viên hủy). Sau khi commit thành công, gửi `DEL catalog:products` nếu biến thể chuyển tồn từ 0 lên dương. [GD] Gửi `DEL catalog:home_vouchers` nếu hoàn lượt làm voucher từ hết lượt thành còn lượt. Nếu Redis lỗi, ghi log cảnh báo và giữ kết quả đã lưu.
 5. Hệ thống báo hủy thành công. Nếu đơn đang "Chờ lấy hàng", đơn biến mất khỏi Trang giả lập vận chuyển.
 
 ## Alternative Flows
@@ -152,3 +152,4 @@ Then: hệ thống từ chối và không hoàn tồn kho hoặc lượt khuyế
 - v7 (2026-11-22): làm rõ điều kiện hiển thị nút hủy theo vai trò và kiểm tra yêu cầu trực tiếp.
 - v8 (2026-11-22): đưa giới hạn lý do hủy 500 ký tự vào luồng và ngoại lệ.
 - v9 (2026-11-24): chuyển hoàn lượt khuyến mãi theo hóa đơn từ giả định sang quyết định đã chốt (đồng bộ UC-31 / data model v2)
+- v10 (2026-12-03): đặc tả DEL sau commit khi hủy đơn làm sản phẩm có hàng hoặc voucher có lượt trở lại.

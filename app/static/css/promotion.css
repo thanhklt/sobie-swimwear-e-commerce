@@ -254,13 +254,6 @@ label[hidden], [hidden] {
   font-size: 14px;
 }
 
-.two-col {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
-  gap: 24px;
-  align-items: start;
-}
-
 .card {
   background: var(--sobie-surface);
   border: 1px solid var(--sobie-line);
@@ -409,64 +402,6 @@ input:focus, select:focus {
   line-height: 1.45;
 }
 
-/* Quote Preview Result */
-.quote-result {
-  margin-top: 16px;
-  padding: 16px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(212, 239, 60, 0.45);
-}
-
-.quote-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.quote-item {
-  padding: 10px 12px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.quote-label {
-  display: block;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.65);
-}
-
-.quote-value {
-  display: block;
-  margin-top: 2px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.quote-value--lime {
-  color: var(--sobie-lime);
-  font: 800 1.45rem/1.1 var(--sobie-display);
-}
-
-.quote-note {
-  margin: 12px 0 0;
-  padding: 9px 12px;
-  border-radius: 4px;
-  background: rgba(212, 239, 60, 0.14);
-  color: var(--sobie-lime);
-  font-size: 12.5px;
-}
-
-.quote-error {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 4px;
-  background: rgba(198, 40, 40, 0.25);
-  border: 1px solid rgba(255, 130, 130, 0.5);
-  color: #ffd5d5;
-  font-size: 13px;
-}
 
 /* Filter Tabs + Table */
 .filter-pills {
@@ -649,7 +584,6 @@ input:focus, select:focus {
 
 @media (max-width: 960px) {
   .promo-hero__grid,
-  .two-col,
   .lime-strip__grid {
     grid-template-columns: 1fr;
   }

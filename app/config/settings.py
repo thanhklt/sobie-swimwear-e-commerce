@@ -13,6 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     CATALOG_DEMO: bool = False
+    TOP_SELLERS_JOB_ENABLED: bool = True
     DATABASE_URL: str
     SECRET_KEY: str
     SHIPPING_FEE: str

@@ -23,12 +23,12 @@ Bộ mới theo seed main có 197 sản phẩm ACTIVE, 501 biến thể, 1.241 �
 
 Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi nạp ngày 28/11/2026, URL ảnh đại diện kiểm tra trả 403; dữ liệu sản phẩm/giá vẫn hiển thị nhưng ảnh bên ngoài có thể chưa tải được.
 
-- Menu Sản phẩm dẫn đến `/api/v1/catalog/categories/{category_key}/products`. Menu Bộ sưu tập dẫn đến `/api/v1/catalog/collections/{collection_key}/products`. Xem tất cả phụ kiện tại `/api/v1/catalog/accessories` hoặc chọn một nhóm, ví dụ `/api/v1/catalog/accessories?group=kinh-boi`.
+- Menu Sản phẩm và Bộ sưu tập mở `/api/v1/catalog/search` với `category=<tên>` hoặc `collection=<tên>` đã mã hóa. Phụ kiện mở cùng trang với `category=Phụ kiện`, hoặc thêm `group=kinh-boi` để xem nhóm Kính bơi.
 - Tìm theo tên hoặc mô tả không phân biệt dấu tại `/api/v1/catalog/search?q=...`. `q` là tùy chọn. Hệ thống cắt khoảng trắng hai đầu rồi tự lấy tối đa 100 ký tự đầu để tìm kiếm. Ô tìm kiếm trống và hai liên kết "Xem tất cả sản phẩm" ở trang chủ mở danh sách toàn bộ sản phẩm hợp lệ với sắp xếp mặc định "Mới nhất".
-- Các ô Đồ bơi nữ, nam và trẻ em mở `/api/v1/catalog/search?gender_key=<key>&exclude_accessories=true`. `exclude_accessories` mặc định là `false`. Giá trị `true` loại sản phẩm thuộc danh mục "Phụ kiện" và được giữ khi đổi bộ lọc, sắp xếp, chuyển trang hoặc bấm "Xóa bộ lọc" trên trang tìm kiếm.
+- Các ô Đồ bơi nữ, nam và trẻ em mở `/api/v1/catalog/search?gender=<tên đã mã hóa>&exclude_accessories=true`. `exclude_accessories` mặc định là `false`. Giá trị `true` loại sản phẩm thuộc danh mục "Phụ kiện" và được giữ khi đổi bộ lọc, sắp xếp, chuyển trang hoặc bấm "Xóa bộ lọc" trên trang tìm kiếm.
 - Chi tiết dùng `/products/{product_id}`, ví dụ `/products/SP-0001`.
 - Lọc khoảng giá bằng hai ô nhập hoặc thanh kéo: `min_price`/`max_price` là VND nguyên, bao gồm biên; lọc theo giá thấp nhất trên thẻ trước khi đếm và phân trang. Một cận trống không giới hạn phía đó. Sắp xếp ở góc phải dùng chung form với sidebar để giữ các tiêu chí lọc.
-- Giá và Danh mục mở sẵn trên trang danh mục và tìm kiếm. Trang bộ sưu tập mở thêm mục Bộ sưu tập để đổi trang. Trang phụ kiện mở sẵn Giá và Nhóm phụ kiện. Sắp xếp hỗ trợ thêm Tên A–Z/Z–A (không phân biệt dấu và hoa/thường, khóa phụ mã sản phẩm tăng dần). Bán chạy nhất hiển thị nhưng bị khóa với nhãn chưa tích hợp theo quyết định developer, không dùng xếp hạng giả.
+- Trang "Tìm kiếm nâng cao" mở sẵn các mục Giá, Danh mục và Bộ sưu tập. Checkbox Danh mục và Bộ sưu tập tự gửi form, mỗi mục ứng với một tham số theo tên. Giới tính (`gender`) và Size (`size`) chọn một tên rồi bấm "Áp dụng bộ lọc". Khi chỉ chọn danh mục "Phụ kiện", có thêm radio Nhóm phụ kiện. Sắp xếp hỗ trợ Tên A–Z/Z–A (không phân biệt dấu và hoa/thường, khóa phụ mã sản phẩm tăng dần). Tùy chọn sắp xếp "Bán chạy nhất" vẫn bị khóa. Liên kết từ khối Bán chạy trên trang chủ mở `?best_sellers=week`, lấy tối đa 10 sản phẩm hợp lệ theo hạng trước khi áp dụng bộ lọc khác. "Xóa bộ lọc" mở trang tìm kiếm không tham số.
 - Xem gallery, mô tả, khoảng giá từ biến thể ACTIVE có giá; chọn/bỏ chọn size.
 - Quản lý bốn loại taxonomy; chặn tên trống/trùng và xóa mục đang dùng.
 - Tạo sản phẩm INACTIVE cùng ảnh URL và bộ sưu tập; sửa thông tin và gallery khi sản phẩm chưa có biến thể.
@@ -57,8 +57,8 @@ Tên sản phẩm và taxonomy có unique index không phân biệt hoa/thườn
 
 ## Tài liệu
 
-Sơ đồ C02, C03 và C05–C20 nằm tại [docs/sequence/catalog](sequence/catalog/). Các sơ đồ mô tả cả phản hồi 503 cho thao tác chưa tích hợp.
+Sơ đồ C03 và C05–C20 nằm tại [docs/sequence/catalog](sequence/catalog/). Các sơ đồ mô tả cả phản hồi 503 cho thao tác chưa tích hợp.
 
 Không có giả định nghiệp vụ mới cần chốt. Các giới hạn tích hợp ở trên xuất phát từ quyết định bỏ phần ngoài catalog. Không thêm test tự động theo yêu cầu; kiểm tra import/template và gọi thử HTTP với PostgreSQL tách biệt.
 
-Trang chủ dùng dữ liệu mẫu và đọc khóa giới tính từ PostgreSQL qua `CatalogService` và `CatalogRepository`. Trang danh mục, bộ sưu tập, phụ kiện và tìm kiếm cũng dùng hai lớp này để đọc PostgreSQL.
+Trang chủ dùng dữ liệu mẫu và tạo liên kết lọc theo tên giới tính. Trang tìm kiếm dùng `CatalogService` và `CatalogRepository` để đọc PostgreSQL.

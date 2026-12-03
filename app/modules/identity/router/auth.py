@@ -24,7 +24,7 @@ from ._web import (
     SessionServiceDep,
 )
 
-router = APIRouter()
+router = APIRouter(tags=["identity:auth"])
 logger = logging.getLogger(__package__)
 
 

@@ -5,9 +5,11 @@
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
+    participant ShoppingFacade as shopping.facade
+    participant ShoppingRepo as shopping.repository
     participant Route as Ordering router và middleware
     participant Service as Ordering service
-    participant Shopping as Shopping service
+    participant Shopping as shopping.service
     participant Identity as Identity facade
     participant Repo as Shopping repository
     participant DB as PostgreSQL
@@ -16,8 +18,16 @@ sequenceDiagram
         Route-->>Browser: 303 tới trang đăng nhập storefront kèm return_url
         Note over Browser,Route: Đăng nhập thành công bằng mật khẩu hoặc Google đều quay lại checkout
     else Phiên Khách hàng hợp lệ
+        Route->>ShoppingFacade: load_header_counts(request)
+        opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+            ShoppingFacade->>Shopping: get_header_counts(account_key)
+            Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+            ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+            Shopping-->>ShoppingFacade: cart_count và wishlist_count
+        end
         Route->>Service: Đọc giỏ để hiển thị
-        Service->>Shopping: Lấy các dòng giỏ tài khoản
+        Service->>ShoppingFacade: get_checkout_items
+        ShoppingFacade->>Shopping: get_checkout_items
         Shopping->>Repo: Đọc giỏ và số lượng từng biến thể
         Repo->>DB: SELECT shopping.cart và shopping.cart_item
         Shopping->>Shopping: Lấy tên sản phẩm và kích cỡ qua Catalog service

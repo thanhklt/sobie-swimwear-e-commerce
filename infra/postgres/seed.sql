@@ -2,11 +2,12 @@
 -- Soobin Swimwear — dữ liệu mẫu cho môi trường dev / demo
 -- Chạy sau init.sql, trên database trống. KHÔNG dùng cho production.
 --
--- Tài khoản test được liệt kê trong infra/README.md.
--- Có thể cấp một bcrypt hash chung cho cả ba tài khoản qua PGOPTIONS:
---   -c sobie.seed_test_password_hash=...
--- Với Nhân viên và Khách hàng, có thể cấp hash riêng bằng
--- sobie.seed_employee_password_hash và sobie.seed_customer_password_hash.
+-- Tài khoản test (chỉ dev/demo) được liệt kê trong README.md gốc và infra/README.md:
+--   Admin     admin123@gmail.com     / admin123
+--   Nhân viên nhanvien123@gmail.com  / nhanvien123
+--   Khách     khachhang123@gmail.com / khachhang123
+-- Vẫn có thể ghi đè bằng bcrypt hash qua PGOPTIONS: -c sobie.seed_test_password_hash=...
+-- (dùng chung cho cả ba), hoặc riêng sobie.seed_employee_password_hash / sobie.seed_customer_password_hash.
 --
 -- Sản phẩm SP-0001 là sản phẩm demo thanh toán QR giá 2.000đ cho mọi size
 -- (BR-006: đơn demo = 2.000đ + phí vận chuyển 12.000đ = 14.000đ).
@@ -22,10 +23,10 @@ BEGIN;
 
 -- Dùng lại bản ghi Admin đã tạo trong init.sql để giữ nguyên mã và khóa tài khoản.
 UPDATE identity.account
-SET account_email = 'admin@gmail.com',
+SET account_email = 'admin123@gmail.com',
     account_hash_password = COALESCE(
       NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
-      account_hash_password
+      crypt('admin123', gen_salt('bf', 10))
     )
 WHERE account_id = 'AD-QUANTRIVIEN-19950101-0001';
 
@@ -35,11 +36,11 @@ INSERT INTO identity.account (
 )
 SELECT
   'NV-NHANVIENDEMO-19990101-' || identity.next_account_suffix('NV'),
-  role_key, 'employee@gmail.com', '0900000002',
+  role_key, 'nhanvien123@gmail.com', '0900000002',
   COALESCE(
     NULLIF(current_setting('sobie.seed_employee_password_hash', true), ''),
     NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
-    crypt(encode(gen_random_bytes(32), 'hex'), gen_salt('bf', 10))
+    crypt('nhanvien123', gen_salt('bf', 10))
   ),
   'Nhân Viên Demo', DATE '1999-01-01', now() - interval '240 hours'
 FROM identity.role
@@ -53,11 +54,11 @@ INSERT INTO identity.account (
 SELECT
   'KH-' || to_char((now() - interval '240 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDD') || '-' ||
     identity.next_account_suffix('KH'),
-  role_key, 'customer@gmail.com', '0900000003',
+  role_key, 'khachhang123@gmail.com', '0900000003',
   COALESCE(
     NULLIF(current_setting('sobie.seed_customer_password_hash', true), ''),
     NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
-    crypt(encode(gen_random_bytes(32), 'hex'), gen_salt('bf', 10))
+    crypt('khachhang123', gen_salt('bf', 10))
   ),
   'Khách Hàng Demo', '273 An Dương Vương', 'Phường Chợ Quán', 'TP. Hồ Chí Minh',
   now() - interval '240 hours'
@@ -71,7 +72,9 @@ WHERE role_code = 'customer';
 INSERT INTO catalog.gender (gender_name) VALUES ('Nữ'), ('Nam'), ('Trẻ em');
 INSERT INTO catalog.size (size_name) VALUES ('S'), ('M'), ('L'), ('XL');
 INSERT INTO catalog.category (category_name) VALUES ('Bikini'), ('Đồ bơi một mảnh'), ('Quần bơi nam');
-INSERT INTO catalog.collection (collection_name) VALUES ('Hè 2026'), ('Demo');
+INSERT INTO catalog.collection (collection_name, collection_banner_image_url, collection_banner_description) VALUES
+  ('Hè 2026', '/static/images/collections/he-2026.jpg', 'Đồ bơi cho kỳ nghỉ hè và những ngày bên làn nước.'),
+  ('Demo', '/static/images/collections/demo.jpg', 'Khám phá các thiết kế đồ bơi Sobie.');
 
 -- ---------------------------------------------------------------------
 -- catalog: sản phẩm
@@ -133,7 +136,7 @@ INSERT INTO inventory.goods_receipt
 VALUES
   ('PN-0001', 'CONFIRMED',
    (SELECT supplier_key FROM inventory.supplier WHERE supplier_id = 'NCC-0001'),
-   (SELECT account_key FROM identity.account WHERE account_email = 'employee@gmail.com'));
+   (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien123@gmail.com'));
 
 -- SP-0001 nhập 50 cái mỗi size, giá nhập 1.000đ.
 -- SP-0002 nhập 100 cái mỗi size sau khi gộp, giá nhập 150.000đ.
@@ -166,10 +169,10 @@ FROM inventory.goods_receipt_detail d;
 -- ---------------------------------------------------------------------
 
 INSERT INTO shopping.cart (cart_account_key)
-SELECT account_key FROM identity.account WHERE account_email = 'customer@gmail.com';
+SELECT account_key FROM identity.account WHERE account_email = 'khachhang123@gmail.com';
 
 INSERT INTO shopping.wishlist (wishlist_account_key)
-SELECT account_key FROM identity.account WHERE account_email = 'customer@gmail.com';
+SELECT account_key FROM identity.account WHERE account_email = 'khachhang123@gmail.com';
 
 -- Giỏ demo gồm 1 cái SP-0001-M và 2 cái SP-0002-M.
 INSERT INTO shopping.cart_item (cart_item_cart_key, cart_item_variant_key, cart_item_quantity)
@@ -178,7 +181,7 @@ FROM (VALUES ('SP-0001-M', 1), ('SP-0002-M', 2)) AS x (variant_id, quantity)
 JOIN catalog.variant v ON v.variant_id = x.variant_id
 CROSS JOIN shopping.cart c
 JOIN identity.account a ON a.account_key = c.cart_account_key
-WHERE a.account_email = 'customer@gmail.com';
+WHERE a.account_email = 'khachhang123@gmail.com';
 
 -- Danh sách yêu thích: cấp wishlist_item_added_order cho SP-0001 rồi SP-0002.
 INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
@@ -186,7 +189,7 @@ SELECT w.wishlist_key, p.product_key
 FROM shopping.wishlist w
 JOIN identity.account a ON a.account_key = w.wishlist_account_key
 JOIN catalog.product p ON p.product_id IN ('SP-0001', 'SP-0002')
-WHERE a.account_email = 'customer@gmail.com'
+WHERE a.account_email = 'khachhang123@gmail.com'
 ORDER BY p.product_id;
 
 -- ---------------------------------------------------------------------
@@ -2444,7 +2447,7 @@ INSERT INTO inventory.goods_receipt
 SELECT 'PN-0002', (SELECT sum(quantity * cost_price) FROM sobie_seed_sales_stock),
        'CONFIRMED', now() - interval '216 hours',
        (SELECT supplier_key FROM inventory.supplier WHERE supplier_id = 'NCC-0001'),
-       (SELECT account_key FROM identity.account WHERE account_email = 'employee@gmail.com');
+       (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien123@gmail.com');
 
 INSERT INTO inventory.goods_receipt_detail
   (goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key,
@@ -2468,7 +2471,7 @@ SELECT s.order_code, a.account_key, pay.payment_key, a.account_name, a.account_p
                               THEN interval '1 hour' ELSE interval '5 hours' END
 FROM sobie_seed_sales_orders s
 JOIN catalog.variant v ON v.variant_id = s.variant_id
-JOIN identity.account a ON a.account_email = 'customer@gmail.com'
+JOIN identity.account a ON a.account_email = 'khachhang123@gmail.com'
 JOIN ordering.payment pay ON pay.payment_name = 'COD'
 CROSS JOIN LATERAL (SELECT now() - s.age_hours * interval '1 hour' AS created_at) demo;
 
@@ -2502,7 +2505,7 @@ INSERT INTO ordering.order_status_history
 SELECT o.order_key, h.from_status, h.to_status, h.source, h.actor_key, o.order_created_date + h.offset_time
 FROM sobie_seed_sales_orders s
 JOIN ordering."order" o ON o.order_code = s.order_code
-JOIN identity.account employee ON employee.account_email = 'employee@gmail.com'
+JOIN identity.account employee ON employee.account_email = 'nhanvien123@gmail.com'
 CROSS JOIN LATERAL (VALUES
   (NULL,              'PENDING',         'CUSTOMER',           o.order_account_key, interval '0 hours', true),
   ('PENDING',         'CANCELLED',       'CUSTOMER',           o.order_account_key, interval '1 hour',  o.order_status = 'CANCELLED'),
@@ -2546,5 +2549,72 @@ JOIN catalog.variant v ON v.variant_key = d.order_detail_variant_key
 JOIN catalog.product p ON p.product_key = v.variant_product_key
 JOIN catalog.size size ON size.size_key = v.variant_size_key
 WHERE o.order_status = 'DELIVERED';
+
+-- ---------------------------------------------------------------------
+-- Dữ liệu test cho các lỗi trang khách hàng (docs/plans/storefront-customer-fixes.md)
+-- Chỉ dùng cho dev/demo.
+-- ---------------------------------------------------------------------
+
+-- Sản phẩm ngừng bán để kiểm tra nhãn "Ngừng bán" trong danh sách yêu thích (UC-38 4b).
+INSERT INTO catalog.product
+  (product_id, product_name, product_description, product_status, product_category_key, product_gender_key)
+VALUES
+  ('SP-0200', 'Bikini demo đã ngừng bán', 'Sản phẩm test cho trạng thái Ngừng bán.', 'INACTIVE',
+   (SELECT category_key FROM catalog.category WHERE category_name = 'Bikini'),
+   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'));
+
+INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)
+SELECT product_key, 1, '/static/images/products/sp-0002-2.jpg'
+FROM catalog.product WHERE product_id = 'SP-0200';
+
+INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key, variant_sell_price)
+SELECT 'SP-0200-M', p.product_key, s.size_key, 350000
+FROM catalog.product p JOIN catalog.size s ON s.size_name = 'M'
+WHERE p.product_id = 'SP-0200';
+
+-- Danh sách yêu thích của khách test có 15 sản phẩm (2 trang, 12 sp/trang).
+-- Thứ tự thêm: còn hàng trước, rồi hết hàng (không có tồn kho), cuối cùng ngừng bán,
+-- nên trang 1 (mới thêm nhất trước) có đủ 3 trạng thái.
+INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
+SELECT w.wishlist_key, p.product_key
+FROM (VALUES
+  (1, 'SP-0004'), (2, 'SP-0011'), (3, 'SP-0024'), (4, 'SP-0048'), (5, 'SP-0056'),
+  (6, 'SP-0057'), (7, 'SP-0080'), (8, 'SP-0102'),
+  (9, 'SP-0003'), (10, 'SP-0015'), (11, 'SP-0043'), (12, 'SP-0192'),
+  (13, 'SP-0200')
+) AS x (position, product_id)
+JOIN catalog.product p ON p.product_id = x.product_id
+CROSS JOIN shopping.wishlist w
+JOIN identity.account a ON a.account_key = w.wishlist_account_key
+WHERE a.account_email = 'khachhang123@gmail.com'
+ORDER BY x.position;
+
+-- Khuyến mãi theo sản phẩm (giá gạch + giá sau giảm) và voucher đang hiệu lực / đã hết hạn.
+INSERT INTO promotion.promotion
+  (promotion_id, promotion_type, promotion_quantity, promotion_start_date, promotion_end_date)
+VALUES
+  ('KM-0001', 'PRODUCT', NULL, NULL, NULL),
+  ('KM-0002', 'PRODUCT', NULL, NULL, NULL),
+  ('KM-0003', 'CODE', 100, now() - interval '1 day', now() + interval '30 days'),
+  ('KM-0004', 'CODE', 50,  now() - interval '1 day', now() + interval '14 days'),
+  ('KM-0005', 'CODE', 20,  now() - interval '30 days', now() - interval '1 day');
+UPDATE promotion.promotion SET promotion_home_order_no = 1 WHERE promotion_id = 'KM-0003';
+
+INSERT INTO promotion.product_promotion
+  (promotion_key, product_promotion_product_key, product_promotion_discount_percentage)
+SELECT pr.promotion_key, p.product_key, x.percentage
+FROM (VALUES ('KM-0001', 'SP-0024', 20.00), ('KM-0002', 'SP-0057', 10.00)) AS x (promotion_id, product_id, percentage)
+JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id
+JOIN catalog.product p ON p.product_id = x.product_id;
+
+INSERT INTO promotion.code_promotion
+  (promotion_key, code_promotion_code, code_promotion_discount_percentage, code_promotion_thresh_price)
+SELECT pr.promotion_key, x.code, x.percentage, x.threshold
+FROM (VALUES
+  ('KM-0003', 'HE2026', 15.00, 300000),
+  ('KM-0004', 'SOBIE10', 10.00, 500000),
+  ('KM-0005', 'HETHAN5', 5.00, 0)
+) AS x (promotion_id, code, percentage, threshold)
+JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id;
 
 COMMIT;

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app.error.exceptions import SessionAccessError
-from app.modules.identity.facade import Role
+from app.modules.identity import facade as identity_facade
 from app.modules.ordering import invoice_service, service
 from app.modules.ordering.schemas import ShippingInfo
 from app.modules.ordering.service import (
@@ -17,9 +17,10 @@ from app.modules.ordering.service import (
     InsufficientStockError,
     MissingShippingInfoError,
 )
+from app.modules.shopping import facade as shopping_facade
 from app.shared.web.rendering import templates
 
-router = APIRouter(prefix="/api/v1/ordering")
+router = APIRouter(prefix="/api/v1/ordering", tags=["ordering"])
 _NO_STORE = {"Cache-Control": "no-store"}
 _PLACE_ERRORS = (
     EmptyCartError,
@@ -35,7 +36,7 @@ def _require_customer(request: Request):
     actor = request.state.auth_session
     if actor is None:
         return None
-    if actor.role != Role.CUSTOMER:
+    if actor.role != identity_facade.Role.CUSTOMER:
         raise SessionAccessError(status_code=403)
     return actor
 
@@ -88,14 +89,16 @@ async def _checkout_page(
             "shipping": shipping or {},
             "payment_method": payment_method,
             "flash_error": error,
-            "cart_count": quote["item_count"],
         },
         status_code=status_code,
         headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
     )
 
 
-@router.get("/checkout", response_class=HTMLResponse, name="checkout")
+@router.get(
+    "/checkout", response_class=HTMLResponse, name="checkout",
+    dependencies=[Depends(shopping_facade.load_header_counts)],
+)
 async def checkout(request: Request):
     actor = _require_customer(request)
     if actor is None:
@@ -160,17 +163,20 @@ async def _place_checkout_order(request: Request, *, payment_method: str):
     )
 
 
-@router.post("/checkout/cod", name="checkout_cod")
+@router.post("/checkout/cod", name="checkout_cod", dependencies=[Depends(shopping_facade.load_header_counts)])
 async def checkout_cod(request: Request):
     return await _place_checkout_order(request, payment_method="cod")
 
 
-@router.post("/checkout/qr", name="checkout_qr")
+@router.post("/checkout/qr", name="checkout_qr", dependencies=[Depends(shopping_facade.load_header_counts)])
 async def checkout_qr(request: Request):
     return await _place_checkout_order(request, payment_method="qr")
 
 
-@router.get("/orders", response_class=HTMLResponse, name="customer_orders")
+@router.get(
+    "/orders", response_class=HTMLResponse, name="customer_orders",
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
 async def customer_orders(request: Request, status: str | None = None):
     actor = _require_customer(request)
     if actor is None:
@@ -193,13 +199,15 @@ async def customer_orders(request: Request, status: str | None = None):
             "status_filter": status_filter or "all",
             "status_labels": service.LIST_TAB_LABELS,
             "profile_url": request.url_for("customer_profile").path,
-            "cart_count": await _cart_count(request, actor.account_key),
         },
         headers=_NO_STORE,
     )
 
 
-@router.get("/orders/{order_code}", response_class=HTMLResponse, name="customer_order_detail")
+@router.get(
+    "/orders/{order_code}", response_class=HTMLResponse, name="customer_order_detail",
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
 async def customer_order_detail(request: Request, order_code: str):
     actor = _require_customer(request)
     if actor is None:
@@ -223,7 +231,6 @@ async def customer_order_detail(request: Request, order_code: str):
                 "status_labels": service.LIST_TAB_LABELS,
                 "profile_url": request.url_for("customer_profile").path,
                 "flash_error": "Không tìm thấy đơn hàng.",
-                "cart_count": await _cart_count(request, actor.account_key),
             },
             status_code=404,
             headers=_NO_STORE,
@@ -244,14 +251,6 @@ async def customer_order_detail(request: Request, order_code: str):
             "cancel_success": order["cancelled"] and request.query_params.get("cancelled") == "1",
             "cancel_error": request.query_params.get("cancel_error", "")[:500],
             "orders_url": request.url_for("customer_orders").path,
-            "profile_url": request.url_for("customer_profile").path,
-            "cart_count": await _cart_count(request, actor.account_key),
         },
         headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
     )
-
-
-async def _cart_count(request: Request, account_key):
-    from app.modules.shopping.service import get_cart_count
-
-    return await get_cart_count(request.app.state.shopping_session_factory, account_key)

@@ -9,3 +9,7 @@ class AddCartItem(BaseModel):
     variant_key: UUID
     quantity: StrictInt = Field(gt=0, le=2_147_483_647)
     guest_quantity: StrictInt = Field(default=0, ge=0, le=2_147_483_647)
+
+
+class WishlistPageQuery(BaseModel):
+    page: str = "1"

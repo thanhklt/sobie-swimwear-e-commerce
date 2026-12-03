@@ -13,7 +13,7 @@ sequenceDiagram
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi gia hạn phiên hoặc đếm Redis
     end
-    Route->>Route: Chọn checkout, chi tiết sản phẩm hợp lệ hoặc mặc định là trang chủ
+    Route->>Route: Chọn checkout, danh sách yêu thích, chi tiết sản phẩm hợp lệ hoặc mặc định là trang chủ
     alt Phiên storefront đã hợp lệ
         Route-->>Browser: 303 tới trang đích
     else Chưa có phiên

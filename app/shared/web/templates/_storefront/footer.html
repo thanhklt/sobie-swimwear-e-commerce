@@ -18,7 +18,7 @@
         <a href="#">Đồ bơi nữ</a>
         <a href="#">Đồ bơi nam</a>
         <a href="#">Đồ bơi trẻ em</a>
-        <a href="{{ request.url_for('storefront_accessories').path }}">Phụ kiện</a>
+        <a href="{{ request.url_for('storefront_search').include_query_params(category=accessory_category_name) }}">{{ accessory_category_name }}</a>
       </div>
       <div>
         <h2>Chính sách</h2>

@@ -221,7 +221,7 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     )
     monkeypatch.setattr(ordering_service, "get_cart_variants", AsyncMock(return_value={"variant-key": variant}))
     monkeypatch.setattr(
-        ordering_service.shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
+        shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
     )
     inventory = ordering_service.inventory_service
     monkeypatch.setattr(inventory, "lock_stock_for_order", AsyncMock(return_value={"variant-key": 1}))
@@ -381,8 +381,6 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
     assert "đã tạo thì không thể sửa" in response.text
     assert "Số lượt tối đa" in response.text
     assert "Sửa chương trình" not in response.text
-    assert "Thử tính ưu đãi cho đơn hàng" in response.text
-    assert "/admin/promotions/quote-preview" in response.text
     assert "label[hidden],[hidden]{display:none!important}" in response.text
     assert "control.disabled=!show" in response.text
 

@@ -12,6 +12,9 @@ from uuid import UUID
 
 from sqlalchemy import Uuid, bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import select
+
+from app.modules.shopping import models
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -66,15 +69,18 @@ async def delete_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> Non
     """), {"wishlist_key": wishlist_key, "product_key": product_key})
 
 
-async def list_wishlist_product_keys(db, account_key: UUID) -> list[UUID]:
-    rows = await db.execute(text("""
-        SELECT wishlist_item_product_key
-        FROM shopping.wishlist
-        JOIN shopping.wishlist_item ON wishlist_item_wishlist_key = wishlist_key
-        WHERE wishlist_account_key = :account_key
-        ORDER BY wishlist_item_product_key
-    """), {"account_key": account_key})
-    return [row[0] for row in rows.all()]
+async def list_wishlist_product_keys(db, account_key: UUID, *, newest_first: bool = False) -> list[UUID]:
+    order = (
+        models.WishlistItem.wishlist_item_added_order.desc()
+        if newest_first else models.WishlistItem.wishlist_item_product_key
+    )
+    query = (
+        select(models.WishlistItem.wishlist_item_product_key)
+        .join(models.Wishlist, models.Wishlist.wishlist_key == models.WishlistItem.wishlist_item_wishlist_key)
+        .where(models.Wishlist.wishlist_account_key == account_key)
+        .order_by(order)
+    )
+    return list((await db.exec(query)).all())
 
 
 async def count_wishlist_items(db, account_key: UUID) -> int:

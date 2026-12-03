@@ -26,7 +26,7 @@ from ._web import (
     RegistrationServiceDep,
 )
 
-router = APIRouter()
+router = APIRouter(tags=["identity:registration"])
 logger = logging.getLogger(__package__)
 
 

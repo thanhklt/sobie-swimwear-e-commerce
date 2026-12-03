@@ -1,0 +1,148 @@
+# Quyết định của dev
+
+Ghi lại các quyết định dev đã chốt trong lúc sửa code, kèm các thay đổi API chưa có trên API Contract (Drive).
+Khi API Contract trên Drive được cập nhật thì đánh dấu dòng tương ứng là "Đã đồng bộ".
+
+Nguồn: plan [`docs/plans/storefront-customer-fixes.md`](plans/storefront-customer-fixes.md).
+
+## 03/12/2026 — Sửa lỗi trang khách hàng
+
+### Tài khoản khách hàng (lượt A)
+
+| # | Quyết định |
+|---|---|
+| D1 | Sidebar tài khoản là partial dùng chung `_storefront/account_sidebar.html`; dữ liệu nạp qua dependency `identity.facade.load_account_summary`. Dùng ở Hồ sơ, Đơn hàng, Chi tiết đơn, Sản phẩm yêu thích. |
+| D2 | Trang "Sản phẩm yêu thích" tại `/account/wishlist`, 12 sản phẩm/trang, mới thêm trước. |
+| — | Sản phẩm ngừng bán trong danh sách yêu thích **không có link** tới trang chi tiết (giữ UC-38 AC-7); trang chi tiết sản phẩm ngừng bán vẫn trả 404 (UC-12). Sản phẩm hết hàng vẫn có link. |
+
+### Bộ lọc danh mục (lượt B)
+
+| # | Quyết định |
+|---|---|
+| D3 | Chỉ tiêu chí **Danh mục** chọn được nhiều giá trị: OR trong danh mục, AND giữa các tiêu chí. Giới tính, size, bộ sưu tập vẫn chọn một. Đã cập nhật UC-10, UC-11. |
+| D4 | Ở trang danh mục mà đổi danh mục trong bộ lọc → chuyển sang trang tìm kiếm với `category_key` trên query. |
+| D5 | Bấm checkbox danh mục thì lọc ngay; các tiêu chí khác vẫn bấm "Áp dụng bộ lọc". |
+| — | ~~Trang bộ sưu tập lọc danh mục trong bộ sưu tập~~ — thay bằng quyết định "Gộp vào trang tìm kiếm" bên dưới. |
+| — | D4 (trang danh mục chuyển sang trang tìm kiếm) — thay bằng quyết định "Gộp vào trang tìm kiếm" bên dưới. |
+
+### Bảng size (lượt B)
+
+| # | Quyết định |
+|---|---|
+| D6 | Trang "Bảng size" tại `/api/v1/size-guide`, là trang thông tin thứ 4 của UC-13. Số đo hardcode trong `app/modules/catalog/_hard_code_value.py`. |
+| — | Chỉ có **3 bảng size theo giới tính**: Nữ, Nam, Trẻ em. Mọi sản phẩm cùng giới tính dùng chung một bảng, không tách theo danh mục, bộ sưu tập hay wetsuit. Áp cho cả trang bảng size lẫn trang chi tiết sản phẩm (đã cập nhật UC-12). |
+| — | Không thêm giới tính Teen; `catalog.gender` giữ Nam, Nữ, Trẻ em, Unisex. Bảng Trẻ em gộp size Baby, Kids, Teen; size 2XL là 132–140 cm. |
+| — | Size XS nữ chưa có số đo: hiện "Chưa có số đo tham khảo". |
+| — | Tab Phụ kiện của trang bảng size chỉ có bảng chân vịt và bảng giày đi biển; hướng dẫn nón, khăn, túi, mút chỉ hiện ở trang chi tiết từng mẫu. |
+| — | Tiêu đề bảng size ở trang chi tiết thống nhất là "Bảng size" cho cả 3 giới tính. |
+
+### Trang chủ (lượt B)
+
+| # | Quyết định |
+|---|---|
+| D8 | Nút "Khám phá sản phẩm" dẫn tới trang tìm kiếm `/api/v1/catalog/search`. |
+
+### Gộp vào trang tìm kiếm (lượt B2, plan [`storefront-search-query-params.md`](plans/storefront-search-query-params.md))
+
+| # | Quyết định |
+|---|---|
+| — | Không có endpoint riêng cho danh mục, bộ sưu tập, phụ kiện. Mọi danh sách sản phẩm là `/api/v1/catalog/search` với query parameter. Thay quyết định route riêng trong `docs/plans/catalog-listing-pages.md`. |
+| — | Trang tìm kiếm luôn có tiêu đề "Tìm kiếm nâng cao". |
+| D13 | Tham số bỏ hậu tố `_key` và lọc theo **tên**: `category=<tên danh mục>`, `collection=<tên bộ sưu tập>`; `gender`, `size` cũng theo tên (Q1). So khớp không phân biệt hoa thường, gộp khoảng trắng; tên không tồn tại bị bỏ qua. |
+| D15 | Trang phụ kiện gộp vào trang tìm kiếm (`?category=<Phụ kiện>&group=<slug>`). |
+| D16 | Bộ sưu tập chọn nhiều giá trị (OR), như danh mục. |
+| Q2 | Không xử lý riêng URL cũ. Mọi URL không khớp route đang hoạt động trả cùng một template lỗi 404 (`storefront_not_found.html`, handler `unmatched_page_not_found`). |
+| Q1, Q3 | Dev đồng ý: bỏ `_key` cả `gender`, `size`; checkbox bộ sưu tập tự lọc ngay. Route cũ danh mục / bộ sưu tập / phụ kiện xóa khỏi code. |
+
+### Trang chủ (lượt C)
+
+| # | Quyết định |
+|---|---|
+| D7 | Bán chạy trong tuần lấy qua Redis theo BR-002: tác vụ 10 phút ghi top 15, cache trống / Redis lỗi thì tính từ DB. "Xem tất cả" → `?best_sellers=week` (top 10). |
+| D9 | Bộ sưu tập có banner tùy chọn do nhân viên nhập; không có banner thì không hiện trên trang chủ. Lệch BR Out of scope "banner tùy chỉnh" — dev chủ động mở và cho sửa BR (Q6). |
+| Q4, Q5 | Banner nhập khi nhân viên tạo bộ sưu tập (sửa được sau); mỗi bộ sưu tập chỉ có 1 banner. Nhiều bộ sưu tập có banner hiển thị trong một khung trượt, xếp theo tên `[GD]`. |
+| D10 | Nhân viên chọn nhiều voucher hiển thị trên trang chủ và đổi thứ tự hiển thị; thứ tự là thuộc tính mới trên bảng `promotion.promotion` (Q5). |
+| D11 | Khối "Khám phá thêm" lấy 8 sản phẩm mới nhất từ DB. |
+| C-Q1 | Voucher đã tạo vẫn không sửa được điều kiện; riêng thứ tự hiển thị trang chủ đổi được bằng thao tác riêng. |
+| C-Q2 | Banner bộ sưu tập không ràng buộc số sản phẩm: có ảnh banner là hiện. |
+| C-Q3 | `?best_sellers=week`: lấy 10 sản phẩm hợp lệ theo hạng trước, rồi mới áp bộ lọc khác. |
+| C-Q4 | Tác vụ 10 phút chạy bằng `asyncio` trong `life_span`; biến `TOP_SELLERS_JOB_ENABLED` để tắt khi test. |
+| C-Q5 | Khối bán chạy tối đa 4 sản phẩm để không vỡ bố cục; sửa BR dòng 26 (đang ghi 5). |
+| C-Q7 | Ảnh banner tải lên bằng ô chọn file của form HTML. |
+| C-Q6 | Bộ sưu tập chỉ là nhóm sản phẩm: sửa thông tin bộ sưu tập (kể cả đổi tên) không có ràng buộc; UC-17 E5 chỉ còn áp cho danh mục, giới tính, size. |
+| C-Q8 | Ảnh banner lưu local ở `app/static/images/collections/` và được commit; cột banner thêm thẳng vào `init.sql`, `seed.sql`. |
+| — | Không dùng migration: khi cần đổi DB thì sửa trực tiếp `infra/postgres/init.sql` và `seed.sql`. |
+| — | "Xóa bộ lọc" trên trang tìm kiếm về `/api/v1/catalog/search` không tham số (toàn bộ sản phẩm). |
+
+### Cache danh sách sản phẩm (lượt D)
+
+| # | Quyết định |
+|---|---|
+| D-Q1 | Redis lưu **danh sách sản phẩm** (dữ liệu để lọc và hiện thẻ), không lưu kết quả từng lượt tìm kiếm. Trang tìm kiếm và trang chủ lấy danh sách từ Redis rồi tự lọc, sắp xếp, phân trang thay vì truy vấn DB. Thay cách "số phiên bản catalog, TTL 5 phút" của BR dòng 67–70. |
+| D-Q2 | Không lưu chi tiết sản phẩm: trang chi tiết vẫn đọc DB. Khối Bán chạy và `?best_sellers=week` vẫn đọc trạng thái sản phẩm từ DB (UC-09 AC-25). Trang nhân viên không cache. |
+| D-Q7 | **Mọi sản phẩm trong danh sách có TTL 1 giờ**: cả danh sách nằm trong key `catalog:products`, `SET … EX 3600`. Key `catalog:taxa` (danh mục, bộ sưu tập kèm banner, giới tính, size) cũng 1 giờ. Key `catalog:home_vouchers` hết hạn ở mốc bắt đầu / kết thúc gần nhất của voucher, tối đa 1 giờ. |
+| — | Lệch BR dòng 73, 114, 193 và UC-11 AC-14 "kết quả tìm kiếm không cache" — dev chủ động đổi vì mọi danh sách đã gộp vào trang tìm kiếm (lượt B2). |
+
+**Luồng cache (cache-aside, xóa key khi ghi):**
+
+```text
+Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
+      (DB rollback → không DEL; DEL lỗi → ghi log, vẫn báo thành công, không rollback; dữ liệu cũ tối đa tới hết TTL 1 giờ)
+
+Đọc:  GET key trong Redis
+        ├─ có  → dùng dữ liệu trong Redis
+        └─ không có (cache miss) → query DB → SET key kèm TTL → trả cho user chính dữ liệu vừa query (không GET lại Redis)
+      Redis lỗi khi GET hoặc SET → dùng dữ liệu query thẳng từ DB, không trả 500
+```
+
+- Không dùng "cập nhật Redis" (write-through) vì hai thao tác ghi gần nhau có thể ghi đè bản mới bằng bản cũ; `DEL` không phụ thuộc thứ tự,
+  và chỗ ghi không cần biết cách dựng cache.
+- Khe hở đã biết `[GD]`: một request đọc DB ngay trước commit rồi `SET` sau `DEL` → bản cũ nằm tới hết TTL. Hiếm, chấp nhận.
+- Nhiều request cùng cache miss (cache stampede): không khóa ở quy mô demo `[GD]`.
+- Đề xuất Claude, dev cho chạy Codex 03/12/2026: chỉ `DEL` khi đặt hàng / giao thất bại làm một biến thể chuyển giữa còn và hết hàng,
+  hoặc voucher hết lượt (D-Q3); module khác gọi `DEL` qua `catalog.facade` (D-Q4); `Cache-Control` file tĩnh để lượt riêng (D-Q5);
+  không đặt giới hạn bộ nhớ Redis (D-Q6).
+
+**Đối chiếu khi thực thi Lượt D (03/12/2026):**
+
+- [GD] Menu điều hướng giữ điều kiện nhóm có sản phẩm `ACTIVE`, kể cả sản phẩm chưa có biến thể hợp lệ. `catalog:taxa` lưu tập nhóm này. Khi thay đổi danh mục/bộ sưu tập của sản phẩm `ACTIVE`, thay đổi trạng thái hoặc xóa sản phẩm, xóa thêm `catalog:taxa` sau commit để nhóm điều hướng được nạp lại.
+- **D-Q9 (dev chốt 03/12/2026):** trang tìm kiếm sắp xếp "Giá tăng/giảm dần", lọc khoảng giá và miền thanh giá theo giá thấp nhất sau khuyến mãi theo sản phẩm (`ROUND_HALF_UP`), khóa phụ `product_id ASC`, đúng UC-10 AC-4/AC-6, UC-11 AC-6. Thẻ trang tìm kiếm dùng chung thẻ trang chủ: giá gốc gạch ngang, giá sau giảm, nhãn `-x%`, nhãn "Hết hàng".
+- **D-Q8 (dev chốt 03/12/2026):** Redis tắt hoặc lỗi → coi như không có dữ liệu trong Redis (cache miss), đọc DB. Không thêm cơ chế ngắt mạch / thử lại sau một khoảng thời gian; chấp nhận request chậm hơn trong lúc Redis sập.
+- Route tìm kiếm hiện có `Cache-Control: private, no-cache` và không có `ETag` hay `Vary: HX-Request`. AC-14 của UC-11 phản ánh header hiện hành, theo yêu cầu giữ nguyên HTTP header.
+- [GD] UC-22/24 dự kiến xóa `catalog:home_vouchers` sau commit khi hủy đơn làm voucher từ hết lượt thành còn lượt. Chờ xác nhận khi triển khai hủy đơn.
+- API Contract v2.2 trên Drive vẫn mô tả C03 truy vấn bằng từ khóa theo từng request. Mô tả luồng cache ở trên áp dụng cho bản triển khai Lượt D.
+
+### Thêm nhanh vào giỏ từ thẻ sản phẩm (Lượt E, dev chốt 03/12/2026)
+
+| # | Quyết định |
+|---|---|
+| E-Q1 | Đưa tính năng vào phạm vi BR-GIAIDOAN1 và các UC liên quan. Luồng thêm nhanh dùng UC-18 1a. |
+| E-Q2 | Một biến thể ACTIVE có giá > 0 hiện một nút "Thêm vào giỏ hàng", kể cả khi tên size khác OSFA. Từ hai biến thể hợp lệ, hiện các nút theo thứ tự size của trang chi tiết và khóa, gạch chéo nút hết hàng. |
+| E-Q3 | Thiết bị có hover mở khung khi rê chuột hoặc đưa tiêu điểm bàn phím vào thẻ. Thiết bị không có hover dùng nút "+" ở góc dưới phải ảnh để mở hoặc đóng khung. Chạm ra ngoài đóng khung. |
+| E-Q4 | Thêm 1 sản phẩm thành công thì cập nhật số giỏ, phát `sobie:open-cart` và hiện "Đã thêm size …" hoặc "Đã thêm vào giỏ hàng". |
+| E-Q5 | Thẻ hết hàng mọi size hoặc không có mã sản phẩm trong danh sách cache sẽ ẩn khung. |
+| E-Q6 | Danh sách biến thể hợp lệ, tên size và trạng thái còn hàng nằm trong `catalog:products`. Payload cũ thiếu `variants` được dựng lại khi đọc. Giữ TTL và các điểm `DEL` sau commit của Lượt D. Giao diện dùng dữ liệu có sẵn trong HTML khi mở khung. |
+
+- [GD] Giữ mã giỏ vãng lai và cập nhật badge của khung thêm nhanh riêng để bảo toàn xử lý lựa chọn size, số lượng và trạng thái của trang chi tiết.
+
+### Dữ liệu test
+
+- Tài khoản test `admin123@gmail.com`, `nhanvien123@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
+
+## Thay đổi API chưa có trên API Contract (Drive)
+
+| Endpoint | Thay đổi | Đồng bộ Drive |
+|---|---|---|
+| `POST /api/v1/shopping/cart/items` | Lượt E thêm nguồn gọi từ thẻ sản phẩm với `quantity: 1`, dùng hợp đồng JSON hiện hành. API Contract v2.2 trên Drive vẫn mô tả S2 cho Khách với mảnh giỏ và chưa ghi `guest_quantity` hay phản hồi JSON cho khách vãng lai. | Chưa |
+| `GET /account/wishlist` (name `customer_wishlist`) | Mới. Trang HTML "Sản phẩm yêu thích", query `page` (sai hoặc < 1 → 1, vượt số trang → trang cuối). Khách vãng lai → 303 tới đăng nhập kèm `return_url`; phiên không phải khách hàng → 403. | Chưa |
+| `GET /api/v1/catalog/search` (name `storefront_search`) | Trang danh sách sản phẩm duy nhất. Query: `q`, `category` và `collection` lặp theo tên, `group` theo slug nhóm phụ kiện, `gender` và `size` theo tên, `min_price`, `max_price`, `sort`, `page`, `exclude_accessories`, `best_sellers=week`. Với bán chạy, giới hạn 10 sản phẩm hợp lệ theo hạng trước khi áp dụng các tiêu chí khác. "Xóa bộ lọc" trở về đường dẫn không tham số. Bỏ qua từng tên lạ hoặc slug lạ. Thay C02, C21 và C22. | Chưa |
+| `GET /api/v1/size-guide` (name `storefront_size_guide`) | Mới. Trang thông tin "Bảng size"; có header `HX-Request` → trả fragment, không có → trang đầy đủ (như các trang thông tin UC-13). | Chưa |
+| `GET /products/{product_id}` | Bảng size chọn theo giới tính sản phẩm (3 bảng), phụ kiện giữ hướng dẫn riêng. | Chưa |
+| `GET /api/v1/catalog/staff/taxonomy/collections` và `POST /api/v1/catalog/staff/taxonomy/collections`, `POST /api/v1/catalog/staff/taxonomy/collections/{key}/edit` | Tab Bộ sưu tập có ảnh xem trước. Form tạo và sửa dùng `multipart/form-data` với `name`, tệp `banner_image`, `banner_description`, `remove_banner`. Sửa bộ sưu tập không kiểm tra sản phẩm đang dùng. | Chưa |
+| `GET /admin/promotions` | Danh sách có cột "Trang chủ" và form đặt hoặc gỡ thứ tự trên dòng voucher. | Chưa |
+| `POST /admin/promotions/create` và `POST /admin/promotions/validate` | Voucher nhận thêm trường tùy chọn `home_order_no` (số nguyên dương). Popup xác nhận hiển thị thứ tự trang chủ. | Chưa |
+| `POST /admin/promotions/{promotion_id}/home-order` (name `promotion_home_order`) | Chỉ Nhân viên, chỉ voucher CODE. Form `home_order_no` nhận số nguyên dương hoặc trống để gỡ, chỉ ghi cột thứ tự trang chủ. | Chưa |
+
+## Chờ dev quyết định
+
+- File tĩnh `/static/...` chưa có `Cache-Control`: trình duyệt giữ bản JS/CSS cũ sau khi đổi code.

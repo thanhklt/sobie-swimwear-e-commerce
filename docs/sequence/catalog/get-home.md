@@ -1,47 +1,83 @@
 # GET /
 
-Trang chủ catalog render dữ liệu demo từ `catalog/home_sample.py` và tra khóa giới tính khi render. Bốn thẻ bán chạy theo thứ tự của seed demo. Trình duyệt tải ảnh danh mục và sản phẩm từ R2.
+Trang chủ UC-09 lấy tối đa 4 sản phẩm hợp lệ trong top 15 bán chạy, 8 sản phẩm mới nhất, banner bộ sưu tập và voucher được chọn. Bốn ô điều hướng cố định lấy từ `catalog/home_sample.py`.
 
-Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Tab và thẻ Phụ kiện mở [mục Phụ kiện](get-accessories.md).
-
-Các ô Đồ bơi nữ, nam và trẻ em mở [trang tìm kiếm](get-search.md) với `exclude_accessories=true` và `gender_key` tương ứng nếu tìm được theo tên. Nếu thiếu tên hoặc có lỗi khi đọc danh sách giới tính, liên kết chỉ chứa `exclude_accessories=true`. Hai liên kết "Xem tất cả sản phẩm" mở trang tìm kiếm không kèm tham số, sắp xếp mặc định "Mới nhất".
+Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Ô Phụ kiện mở [trang tìm kiếm](get-search.md) với `category=Phụ kiện` đã mã hóa. Các ô Đồ bơi mở tìm kiếm theo `gender` và `exclude_accessories=true`. Khối Bán chạy liên kết tới `?best_sellers=week`, khối Khám phá thêm liên kết tới tìm kiếm không tham số. Banner liên kết tới tìm kiếm theo tên bộ sưu tập đã mã hóa.
 
 Khi mở menu Sản phẩm hoặc Bộ sưu tập, trình duyệt gọi [API điều hướng Catalog](get-navigation.md).
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
+    participant ShoppingFacade as shopping.facade
+    participant Shopping as shopping.service
+    participant ShoppingRepo as shopping.repository
     participant Main as main.root
     participant Router as catalog.router
     participant Service as catalog.service
-    participant Repo as CatalogRepository
+    participant CatalogRepo as catalog.repository
+    participant Reporting as reporting.facade
+    participant Promotion as promotion.facade
+    participant Inventory as inventory.facade
     participant DB as PostgreSQL
-    participant Sample as catalog.home_sample
+    participant Redis
     participant Render as Jinja
-    participant R2 as Cloudflare R2
+    participant Images as Nguồn ảnh
     Browser->>Main: GET /
     alt Accept chứa text/html
+        Main->>ShoppingFacade: load_header_counts(request)
+        opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+            ShoppingFacade->>Shopping: get_header_counts(account_key)
+            Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+            ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+            Shopping-->>ShoppingFacade: cart_count và wishlist_count
+        end
         Main->>Router: await storefront_home(request, catalog)
         Router->>Service: await get_home_page()
-        Service->>Repo: list_taxonomy(db, "genders")
-        Repo->>DB: SELECT khóa và tên giới tính
-        alt Đọc được dữ liệu giới tính
-            DB-->>Repo: Danh sách giới tính
-            Repo-->>Service: Khóa và tên giới tính
-        else Lỗi truy vấn hoặc kết nối
-            Repo-->>Service: Lỗi đọc giới tính
-            Service->>Service: Dùng danh sách giới tính rỗng
+        Service->>Reporting: get_top_sellers(db)
+        Note over Reporting: Đọc Redis hoặc tính qua DB nếu cache thiếu, hỏng hoặc lỗi
+        Reporting-->>Service: Top 15 trong 168 giờ
+        Service->>CatalogRepo: home_product_rows(db, 4, product_ids)
+        CatalogRepo->>DB: Lọc ACTIVE + biến thể ACTIVE giá dương rồi cắt 4 theo hạng
+        CatalogRepo-->>Service: Tên, giá thấp nhất, ảnh thứ nhất và khóa biến thể hợp lệ
+        Service->>Redis: GET catalog:products
+        opt Thiếu key, thiếu variants, payload hỏng hoặc GET lỗi
+            Service->>CatalogRepo: Dựng toàn bộ danh sách đang bán hợp lệ
+            CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh và bộ sưu tập
+            Service->>Promotion: Lấy giảm giá theo sản phẩm
+            Service->>Inventory: Lấy tồn kho theo biến thể
+            Service->>Redis: SET catalog:products gồm variants EX 3600
         end
-        Service->>Sample: Đọc dữ liệu mẫu
-        Sample-->>Service: HomePage
-        Service->>Service: Tạo URL tìm kiếm cho ba ô Đồ bơi
-        Service-->>Router: HomePage với URL đã cập nhật
-        Router->>Render: catalog/home.html + HomePage + request
+        Service->>Promotion: product_promotions_for_products(db, keys bán chạy)
+        Service->>Inventory: get_stock(db, variant_keys bán chạy)
+        Service->>Service: Lấy 8 sản phẩm mới nhất cho Khám phá thêm
+        Service->>Service: Tra tùy chọn thêm nhanh theo product_id cho cả hai khối từ danh sách catalog:products
+        Service->>Redis: GET catalog:taxa
+        opt Thiếu key, payload hỏng hoặc GET lỗi
+            Service->>CatalogRepo: Tải phân loại, banner và nhóm điều hướng từ PostgreSQL
+            Service->>Redis: SET catalog:taxa EX 3600
+        end
+        Service->>Service: Lấy bộ sưu tập có ảnh banner
+        Service->>Redis: GET catalog:home_vouchers
+        opt Thiếu key, payload hỏng hoặc GET lỗi
+            Service->>Promotion: home_vouchers(db, now UTC)
+            Promotion-->>Service: Voucher hợp lệ đã xếp thứ tự và mốc hiệu lực kế tiếp
+            Service->>Redis: SET catalog:home_vouchers EX TTL (1–3600 giây)
+        end
+        Note over Service,Redis: Lỗi Redis ghi log cảnh báo. Sau cache miss, dùng dữ liệu vừa đọc từ DB.
+        alt Đọc dữ liệu thành công
+            Service-->>Router: HomePage
+        else Lỗi kết nối hoặc truy vấn DB
+            Service-->>Router: CatalogError
+            Note over Router: Giữ khung trang và truyền home_error
+        end
+        Router->>Render: home.html + home + home_error + request
+        Note over Render: Từ hai banner thì hiện khung trượt điều khiển thủ công
+        Note over Render: Render quick_add.html trên thẻ còn hàng có tùy chọn
         Render-->>Router: HTML (khu vực tài khoản dựa trên phiên middleware đã xác thực)
         Router-->>Main: HTML (private, no-cache; Vary: Accept)
         Main-->>Browser: 200 HTML
-        Browser->>R2: GET ảnh danh mục và ảnh sản phẩm
-        R2-->>Browser: 200 ảnh
+        Browser->>Images: GET ảnh danh mục, sản phẩm và banner
     else Accept khác
         Main-->>Browser: 200 JSON (Vary: Accept)
     end

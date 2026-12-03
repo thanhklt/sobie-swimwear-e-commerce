@@ -27,7 +27,7 @@ from ._web import (
 )
 from .account import _account_form, _get_account, _profile_submission
 
-router = APIRouter()
+router = APIRouter(tags=["identity:admin"])
 logger = logging.getLogger(__package__)
 _ACCOUNT_GROUP_ROLES: dict[AccountGroup, tuple[Role, ...]] = {
     "all": tuple(Role),

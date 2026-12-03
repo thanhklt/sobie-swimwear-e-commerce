@@ -22,12 +22,12 @@ Nhân viên mở màn hình quản lý khuyến mãi theo sản phẩm để t�
 3. Hệ thống kiểm tra dữ liệu hợp lệ và sản phẩm được chọn chưa thuộc khuyến mãi theo sản phẩm nào khác chưa kết thúc.
 4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: phần trăm giảm, sản phẩm, kèm lưu ý "Khuyến mãi có hiệu lực ngay khi xác nhận; đã tạo thì không thể sửa, chỉ có thể kết thúc".
 5. Nhân viên bấm "Xác nhận".
-6. Hệ thống lưu khuyến mãi với loại PRODUCT, trạng thái bật; khuyến mãi có hiệu lực ngay. Không lưu thời điểm tạo hay thời điểm kết thúc.
+6. Hệ thống lưu khuyến mãi với loại PRODUCT, trạng thái bật và commit. Sau commit, gửi `DEL catalog:products`. Khuyến mãi có hiệu lực ngay. Không lưu thời điểm tạo hay kết thúc.
 7. Từ lúc tạo cho đến khi Nhân viên kết thúc chương trình, giá sau giảm = giá bán theo size × (100% − phần trăm giảm), làm tròn `ROUND_HALF_UP` về số nguyên VND; giá này được hiển thị trên trang chi tiết sản phẩm (UC-12) và dùng khi tính tiền đơn (UC-31).
 
 ## Alternative Flows
 - **5a. Hủy tại popup xác nhận:** Nhân viên bấm "Hủy" → hệ thống không lưu, quay lại màn hình nhập với dữ liệu đã nhập.
-- **1a. Kết thúc chương trình (ngừng khuyến mãi):** Nhân viên chọn một khuyến mãi chưa kết thúc và bấm "Kết thúc chương trình" → khuyến mãi chuyển trạng thái tắt và hết hiệu lực ngay; giá sản phẩm trở về giá bán theo size cho các đơn sau; sản phẩm được giải phóng để gắn vào khuyến mãi mới. Khuyến mãi đã kết thúc không bật lại được. Đơn đã tạo không thay đổi.
+- **1a. Kết thúc chương trình (ngừng khuyến mãi):** Nhân viên chọn một khuyến mãi chưa kết thúc và bấm "Kết thúc chương trình" → khuyến mãi chuyển trạng thái tắt và hết hiệu lực ngay; giá sản phẩm trở về giá bán theo size cho các đơn sau; sản phẩm được giải phóng để gắn vào khuyến mãi mới. Khuyến mãi đã kết thúc không bật lại được. Đơn đã tạo không thay đổi. Sau khi commit, gửi `DEL catalog:products`.
 - **1b. Xem danh sách khuyến mãi:** Nhân viên xem danh sách khuyến mãi theo sản phẩm kèm trạng thái: "Đang hiệu lực" (chưa kết thúc) hoặc "Đã kết thúc". Loại này không có trạng thái "Sắp diễn ra" vì có hiệu lực ngay khi tạo. Danh sách không có thao tác sửa và không có bộ lọc theo khoảng thời gian.
 
 ## Exceptions
@@ -108,7 +108,7 @@ Then: giá sau giảm = 169.999đ (169.999,15 làm tròn `ROUND_HALF_UP`)
 
 ## Notes
 - Theo BR: khuyến mãi theo sản phẩm giảm trực tiếp trên giá sản phẩm và hiển thị trên trang chi tiết sản phẩm; được tính cùng với mức giảm được chọn giữa khuyến mãi hóa đơn và voucher (UC-31).
-- Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung) cho danh sách khuyến mãi.
+- Danh sách quản trị đọc DB. Nếu `DEL catalog:products` lỗi sau commit, ghi log và giữ kết quả đã lưu theo Constraints chung của BR-GIAIDOAN1.
 
 **Quyết định đã chốt**
 - Giảm theo phần trăm; không có mức giảm tối đa; tiền làm tròn `ROUND_HALF_UP` về số nguyên VND (đã chốt 15/11/2026, theo ERD).
@@ -138,3 +138,4 @@ Then: giá sau giảm = 169.999đ (169.999,15 làm tròn `ROUND_HALF_UP`)
 - v8 (2026-11-20): theo data model v2, Q30 — bỏ lọc theo khoảng thời gian (xóa 1c, AC-11); không ghi thời điểm kết thúc (1a)
 - v9 (2026-11-23): bỏ nhãn giả định ở E1 vì ngưỡng phần trăm đã được chốt bằng CHECK constraint trong database
 - v10 (2026-11-24): bỏ yêu cầu ghi thời điểm tạo ở bước 6 — đồng bộ data model v2 (Q30): hệ thống không lưu thời điểm tạo / kết thúc khuyến mãi sản phẩm
+- v11 (2026-12-03): xóa cache danh sách sản phẩm sau khi commit tạo hoặc kết thúc khuyến mãi PRODUCT.

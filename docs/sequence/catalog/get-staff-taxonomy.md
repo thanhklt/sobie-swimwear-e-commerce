@@ -22,10 +22,16 @@ sequenceDiagram
         Route-->>Client: HTML 404
     end
     Route->>Service: get_taxonomy_page(kind)
-    Service->>Repo: list_taxonomy(kind)
-    Repo->>DB: SELECT mục phân loại theo tên
+    alt Tab Bộ sưu tập
+        Service->>Repo: list_staff_collections(db)
+        Repo->>DB: SELECT tên, ảnh và mô tả banner
+    else Tab khác
+        Service->>Repo: list_taxonomy(db, kind)
+        Repo->>DB: SELECT mục phân loại theo tên
+    end
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Danh sách của loại được chọn
     Route-->>Client: HTML 200, staff/taxonomy.html
+    Note over Client: Tab Bộ sưu tập có ảnh xem trước và form multipart
 ```

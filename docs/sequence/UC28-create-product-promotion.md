@@ -8,6 +8,8 @@ sequenceDiagram
     participant C as Catalog Service
     participant P as Promotion Repository
     participant DB as PostgreSQL
+    participant Cache as catalog.facade
+    participant Redis
     NV->>R: POST /admin/promotions/validate
     R->>S: validate_promotion(PRODUCT)
     S->>C: Kiểm tra sản phẩm đang bán
@@ -28,8 +30,12 @@ sequenceDiagram
             S->>C: Kiểm tra lại sản phẩm và khuyến mãi
             S->>P: Tạo promotion + product_promotion
             P->>DB: INSERT trong cùng transaction
-            DB-->>R: KM-xxxx
+            S->>DB: COMMIT
+            S->>Cache: invalidate_product_list()
+            Cache->>Redis: DEL catalog:products
+            S-->>R: KM-xxxx
             R-->>NV: Chuyển về danh sách
         end
     end
+    Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
 ```

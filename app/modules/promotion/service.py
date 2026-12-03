@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any, Iterable
+from typing import Any, Iterable, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from app.database.transaction import transaction
+from app.modules.catalog import facade as catalog
 from app.modules.catalog import service as catalog_service
-from app.modules.promotion import repository
+from app.modules.promotion import repository, schemas
 from app.utils import discounted_price, percent_of
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -51,6 +53,7 @@ def display_status(row: dict[str, Any], now: datetime | None = None) -> str:
     return "Đang hiệu lực"
 
 
+# UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def list_promotions(db, promotion_type: str | None = None, now: datetime | None = None):
     now = now or datetime.now(UTC)
     async with transaction(db):
@@ -65,11 +68,14 @@ async def list_promotions(db, promotion_type: str | None = None, now: datetime |
         "product_id": product_ids.get(r.get("product_key")), "code": r.get("code"),
         "threshold_price": int(r["threshold_price"]) if r.get("threshold_price") is not None else None,
         "quantity": r.get("promotion_quantity"), "used_amount": r["promotion_used_amount"],
+        "home_order_no": r.get("promotion_home_order_no"),
         "start_date": r["promotion_start_date"].astimezone(LOCAL_TZ) if r.get("promotion_start_date") else None,
         "end_date": r["promotion_end_date"].astimezone(LOCAL_TZ) - timedelta(days=1) if r.get("promotion_end_date") else None,
     } for r in rows]
 
 
+# UC-28 Quản lý khuyến mãi theo sản phẩm — Tạo khuyến mãi và xóa cache sau commit (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
+# UC-30 Quản lý voucher — Tạo voucher và chọn thứ tự trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def create_promotion(db, form: dict[str, Any]):
     data = _normalise_promotion_form(form)
     kind = data["promotion_type"]
@@ -78,6 +84,10 @@ async def create_promotion(db, form: dict[str, Any]):
         await db.exec(text("SELECT pg_advisory_xact_lock(64213, 1)"))
         await _validate_promotion_references(db, data)
         created = await repository.create_promotion(db, data)
+    if kind == "PRODUCT":
+        await catalog.invalidate_product_list()
+    elif kind == "CODE":
+        await catalog.invalidate_home_vouchers()
     created["status"] = display_status({
         "promotion_status": "ENABLED", "promotion_start_date": data["start_date"],
         "promotion_end_date": data["end_date"], "promotion_used_amount": 0,
@@ -103,6 +113,9 @@ def _normalise_promotion_form(form: dict[str, Any]) -> dict[str, Any]:
     if discount != rounded_discount:
         raise PromotionValidationError("discount_percentage", "Phần trăm giảm chỉ được có tối đa 2 chữ số thập phân.")
     data: dict[str, Any] = {"promotion_type": kind, "discount_percentage": discount}
+    home_order_no = _home_order_no(form.get("home_order_no"))
+    if home_order_no is not None and kind != "CODE":
+        raise PromotionValidationError("home_order_no", "Chỉ voucher có thứ tự trên trang chủ.")
     if kind == "PRODUCT":
         product_id = (form.get("product_id") or "").strip().upper()
         if not product_id:
@@ -140,8 +153,15 @@ def _normalise_promotion_form(form: dict[str, Any]) -> dict[str, Any]:
                 raise PromotionValidationError("code", "Vui lòng nhập mã voucher.")
             if len(code) > 50:
                 raise PromotionValidationError("code", "Mã voucher dài tối đa 50 ký tự.")
-            data["code"] = code
+            data.update(code=code, home_order_no=home_order_no)
     return data
+
+
+def _home_order_no(value: str | None) -> int | None:
+    try:
+        return schemas.HomeOrderForm(home_order_no=value).home_order_no
+    except ValidationError:
+        raise PromotionValidationError("home_order_no", "Thứ tự trên trang chủ phải là số nguyên dương hợp lệ.") from None
 
 
 def _local_date(value: Any, field: str) -> date:
@@ -170,6 +190,7 @@ async def _validate_promotion_references(db, data: dict[str, Any]) -> None:
         raise PromotionValidationError("code", "Mã voucher đã tồn tại (không phân biệt hoa thường).")
 
 
+# UC-30 Quản lý voucher — Kiểm tra dữ liệu trước popup xác nhận (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def validate_promotion(db, form: dict[str, Any]) -> dict[str, Any]:
     """Validate fields and database references before showing confirmation."""
     data = _normalise_promotion_form(form)
@@ -178,9 +199,40 @@ async def validate_promotion(db, form: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+# UC-30 Quản lý voucher — Đặt hoặc gỡ thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
+async def set_voucher_home_order(db, promotion_id: str, value: str) -> None:
+    home_order_no = _home_order_no(value)
+    async with transaction(db):
+        if not await repository.set_voucher_home_order(db, promotion_id.strip().upper(), home_order_no):
+            raise PromotionValidationError("home_order_no", "Không tìm thấy voucher.")
+    await catalog.invalidate_home_vouchers()
+
+
+# UC-09 Xem trang chủ — Chọn voucher được hiển thị (specs/use-cases/catalog/UC-09-view-home-page.md)
+async def home_vouchers(db, now: datetime):
+    vouchers = []
+    boundaries = []
+    for code, percent, threshold, start, end, enabled, has_uses in await repository.home_vouchers(db, now):
+        boundaries.append(end)
+        if start is None:
+            continue
+        if start > now:
+            boundaries.append(start)
+        elif enabled and has_uses:
+            vouchers.append((code, percent, threshold))
+    return vouchers, min(boundaries, default=None)
+
+
+# UC-28 Quản lý khuyến mãi theo sản phẩm — Kết thúc khuyến mãi (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
+# UC-30 Quản lý voucher — Ngừng voucher và xóa cache sau commit (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def end_promotion(db, promotion_id: str) -> bool:
     async with transaction(db):
-        return await repository.end_promotion(db, promotion_id.strip().upper())
+        kind = await repository.end_promotion(db, promotion_id.strip().upper())
+    if kind == "PRODUCT":
+        await catalog.invalidate_product_list()
+    elif kind == "CODE":
+        await catalog.invalidate_home_vouchers()
+    return kind is not None
 
 
 async def product_price(db, product_id: str, sell_price: int) -> tuple[int, str | None]:
@@ -273,7 +325,7 @@ async def quote_order_discount(
     }
 
 
-async def consume_promotion(db, promotion_key) -> bool:
+async def consume_promotion(db, promotion_key) -> Literal["CONSUMED", "EXHAUSTED"] | None:
     """Gọi trong transaction tạo đơn; UPDATE giới hạn lượt một cách nguyên tử."""
     return await repository.increment_used(db, promotion_key)
 

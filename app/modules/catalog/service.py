@@ -202,6 +202,11 @@ class CatalogService:
     async def get_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
         return await self._repository.find_products_by_keys(db, product_keys)
 
+    async def get_product_variant_prices(
+        self, db: AsyncSession, product_keys: Iterable[UUID],
+    ) -> dict[UUID, list[dict[str, object]]]:
+        return await self._repository.find_product_variant_prices(db, product_keys)
+
     async def get_wishlist_products(
         self, db: AsyncSession, product_keys: Iterable[UUID],
     ) -> dict[UUID, WishlistProduct]:

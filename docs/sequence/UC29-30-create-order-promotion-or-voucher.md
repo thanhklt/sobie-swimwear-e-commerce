@@ -7,36 +7,33 @@ sequenceDiagram
     participant S as Promotion Service
     participant P as Promotion Repository
     participant DB as PostgreSQL
-    participant Cache as catalog.facade
-    participant Redis
     NV->>R: POST /admin/promotions/validate
-    R->>R: Kiểm tra phiên, Origin và trường bắt buộc
-    R->>S: validate_promotion(ORDER hoặc CODE)
-    Note over S: home_order_no của voucher để trống hoặc là số nguyên dương
-    S->>P: Kiểm tra mã voucher trùng (nếu là CODE)
-    P->>DB: Đọc tham chiếu và kiểm tra duy nhất
-    DB-->>R: Hợp lệ hoặc lỗi theo trường
-    alt Dữ liệu chưa hợp lệ
-        R-->>NV: Trả lỗi tại trường, không hiện xác nhận
+    R->>R: Kiểm tra phiên Nhân viên, Origin và giải mã UTF-8
+    R->>S: validate_promotion(db, ORDER hoặc CODE)
+    S->>S: Chuẩn hóa trường (kèm home_order_no nếu CODE), mã voucher in hoa và gom lỗi theo từng trường
+    opt Là CODE và mã hợp lệ cú pháp
+        S->>P: code_promotion_exists(db, code)
+        P->>DB: Kiểm tra trùng mã không phân biệt hoa thường
+        DB-->>P: Tồn tại / chưa tồn tại
+    end
+    alt Dữ liệu chưa hợp lệ hoặc trùng mã
+        R-->>NV: HTTP 422 JSON errors theo từng trường, không hiện popup
     else Dữ liệu hợp lệ
-        R-->>NV: Hiện popup xác nhận có thứ tự trang chủ của voucher
+        R-->>NV: HTTP 200 valid — hiện popup tóm tắt để xác nhận
         alt Nhân viên hủy
-            NV->>NV: Giữ dữ liệu form, không ghi database
+            NV->>NV: Giữ nguyên dữ liệu form, không ghi database
         else Nhân viên xác nhận
             NV->>R: POST /admin/promotions/create
-            R->>S: create_promotion(ORDER hoặc CODE)
-            S->>DB: Transaction + khóa cấp mã
+            R->>S: create_promotion(db, ORDER hoặc CODE)
+            S->>P: acquire_promotion_lock(db) trong transaction
             S->>S: Kiểm tra lại dữ liệu và tham chiếu
-            S->>P: Tạo promotion + bảng con, lưu home_order_no cho voucher
-            P->>DB: INSERT; unique index bảo vệ mã voucher
-            S->>DB: COMMIT
+            S->>P: create_promotion(db, data)
+            P->>DB: INSERT promotion + bảng con; unique index bảo vệ mã voucher
             opt Loại CODE
-                S->>Cache: invalidate_home_vouchers()
-                Cache->>Redis: DEL catalog:home_vouchers
+                S->>S: catalog.invalidate_home_vouchers() sau commit
             end
-            S-->>R: KM-xxxx
-            R-->>NV: Chuyển về danh sách
+            DB-->>R: KM-xxxx
+            R-->>NV: HTTP 303 /admin/promotions
         end
     end
-    Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
 ```

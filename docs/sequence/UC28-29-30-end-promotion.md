@@ -1,4 +1,4 @@
-# UC-28 / UC-29 / UC-30 — Kết thúc chương trình
+# UC-28 / UC-29 / UC-30 — Kết thúc / Ngừng chương trình
 
 ```mermaid
 sequenceDiagram
@@ -7,23 +7,18 @@ sequenceDiagram
     participant S as Promotion Service
     participant P as Promotion Repository
     participant DB as PostgreSQL
-    participant Cache as catalog.facade
-    participant Redis
-    NV->>R: POST /admin/promotions/{id}/end
-    R->>R: Kiểm tra phiên Nhân viên và Origin
-    R->>S: end_promotion(id)
-    S->>P: Tắt chương trình chưa kết thúc
-    P->>DB: UPDATE status = DISABLED
-    DB-->>P: Loại của bản ghi đã cập nhật (nếu có)
-    S->>DB: COMMIT
-    alt Đã kết thúc PRODUCT
-        S->>Cache: invalidate_product_list()
-        Cache->>Redis: DEL catalog:products
-    else Đã kết thúc CODE
-        S->>Cache: invalidate_home_vouchers()
-        Cache->>Redis: DEL catalog:home_vouchers
+    NV->>R: POST /admin/promotions/{promotion_id}/end
+    R->>R: Kiểm tra phiên Nhân viên, Origin, PromotionIdParams và lọc return_to an toàn
+    R->>S: end_promotion(db, promotion_id)
+    S->>P: end_promotion(db, promotion_id)
+    P->>DB: UPDATE promotion SET status = DISABLED WHERE ENABLED (CASCADE bảng con)
+    DB-->>P: promotion_type hoặc None
+    alt Không tồn tại hoặc đã kết thúc
+        R-->>NV: HTTP 303 /admin/promotions?error=...
+    else Ngừng thành công
+        opt Đổi cache công khai sau commit
+            S->>S: PRODUCT → invalidate_product_list · CODE → invalidate_home_vouchers
+        end
+        R-->>NV: HTTP 303 về /admin/promotions giữ nguyên bộ lọc sạch (kind, date_from, date_to)
     end
-    S-->>R: Kết quả kết thúc chương trình
-    R-->>NV: Danh sách và trạng thái mới
-    Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
 ```

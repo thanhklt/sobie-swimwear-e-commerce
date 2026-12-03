@@ -9,7 +9,6 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
-from sqlalchemy import text
 
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog
@@ -18,6 +17,8 @@ from app.modules.promotion import repository, schemas
 from app.utils import discounted_price, percent_of
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+_MAX_THRESHOLD_PRICE = 999_999_999_999
+_MAX_QUANTITY = 2_147_483_647
 
 
 class PromotionValidationError(ValueError):
@@ -26,6 +27,15 @@ class PromotionValidationError(ValueError):
     def __init__(self, field: str, message: str):
         super().__init__(message)
         self.field = field
+
+
+class PromotionValidationErrors(PromotionValidationError):
+    """Nhiều lỗi kiểm tra theo từng trường trên form tạo khuyến mãi."""
+
+    def __init__(self, errors: dict[str, str]):
+        first_field, first_message = next(iter(errors.items()))
+        super().__init__(first_field, first_message)
+        self.errors = dict(errors)
 
 
 def _as_utc(local_date: date, *, next_day: bool = False) -> datetime:
@@ -37,6 +47,41 @@ def _as_utc(local_date: date, *, next_day: bool = False) -> datetime:
     """
     value = local_date + timedelta(days=1) if next_day else local_date
     return datetime.combine(value, time.min, LOCAL_TZ).astimezone(UTC)
+
+
+def _format_vnd_plain(amount: int) -> str:
+    return f"{amount:,}".replace(",", ".") + "đ"
+
+
+def _build_product_price_details(
+    raw_sizes: Iterable[dict[str, Any]], discount_percentage: Decimal,
+) -> dict[str, Any]:
+    size_prices = [
+        {
+            "size": str(item["size"]),
+            "original_price": int(item["price"]),
+            "discounted_price": discounted_price(int(item["price"]), discount_percentage),
+        }
+        for item in raw_sizes
+        if item.get("price") is not None
+    ]
+    originals = [item["original_price"] for item in size_prices]
+    discounted = [item["discounted_price"] for item in size_prices]
+    return {
+        "original_min_price": min(originals, default=None),
+        "original_max_price": max(originals, default=None),
+        "discounted_min_price": min(discounted, default=None),
+        "discounted_max_price": max(discounted, default=None),
+        "size_prices": size_prices,
+    }
+
+
+def _format_price_range(min_price: int | None, max_price: int | None) -> str:
+    if min_price is None:
+        return "Chưa có giá bán"
+    if max_price is None or min_price == max_price:
+        return _format_vnd_plain(min_price)
+    return f"{_format_vnd_plain(min_price)} – {_format_vnd_plain(max_price)}"
 
 
 def display_status(row: dict[str, Any], now: datetime | None = None) -> str:
@@ -53,25 +98,90 @@ def display_status(row: dict[str, Any], now: datetime | None = None) -> str:
     return "Đang hiệu lực"
 
 
+def parse_filter_dates(
+    kind: str | None, raw_from: str | None, raw_to: str | None,
+) -> tuple[date | None, date | None, date | None, date | None, str | None]:
+    """Chuẩn hóa bộ lọc ngày theo UC-28 1b, UC-29 1c và UC-30 1c."""
+    error: str | None = None
+    try:
+        date_from = date.fromisoformat(raw_from.strip()) if raw_from and raw_from.strip() else None
+        date_to = date.fromisoformat(raw_to.strip()) if raw_to and raw_to.strip() else None
+    except ValueError:
+        return None, None, None, None, "Ngày lọc không hợp lệ."
+
+    if kind == "PRODUCT":
+        return None, None, None, None, None
+
+    filter_from, filter_to = date_from, date_to
+    if date_from and date_to and date_from > date_to:
+        error = "Ngày bắt đầu lọc phải trước hoặc bằng ngày kết thúc."
+        filter_from = filter_to = None
+    return date_from, date_to, filter_from, filter_to, error
+
+
+def filter_promotions_by_date(
+    rows: Iterable[dict[str, Any]], date_from: date | None, date_to: date | None,
+) -> list[dict[str, Any]]:
+    """UC-29 1c / UC-30 1c: giữ các chương trình có khoảng hiệu lực giao với [date_from, date_to]."""
+    items = list(rows)
+    if date_from is None and date_to is None:
+        return items
+    return [
+        r for r in items
+        if r["promotion_type"] != "PRODUCT"
+        and (date_to is None or r["start_date"] is None or r["start_date"].date() <= date_to)
+        and (date_from is None or r["end_date"] is None or r["end_date"].date() >= date_from)
+    ]
+
+
+async def list_selectable_products(db) -> list[dict[str, Any]]:
+    """Lấy danh sách sản phẩm đang bán từ catalog cho form tạo khuyến mãi sản phẩm."""
+    return await catalog_service.active_products_for_promotion(db)
+
+
 # UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def list_promotions(db, promotion_type: str | None = None, now: datetime | None = None):
     now = now or datetime.now(UTC)
     async with transaction(db):
         rows = await repository.list_promotions(db, promotion_type)
         product_keys = [r["product_key"] for r in rows if r.get("product_key")]
-        product_ids = await catalog_service.product_ids_by_keys(db, product_keys)
-    return [{
-        "promotion_id": r["promotion_id"],
-        "promotion_type": r["promotion_type"],
-        "status": display_status(r, now),
-        "discount_percentage": Decimal(r["discount_percentage"]),
-        "product_id": product_ids.get(r.get("product_key")), "code": r.get("code"),
-        "threshold_price": int(r["threshold_price"]) if r.get("threshold_price") is not None else None,
-        "quantity": r.get("promotion_quantity"), "used_amount": r["promotion_used_amount"],
-        "home_order_no": r.get("promotion_home_order_no"),
-        "start_date": r["promotion_start_date"].astimezone(LOCAL_TZ) if r.get("promotion_start_date") else None,
-        "end_date": r["promotion_end_date"].astimezone(LOCAL_TZ) - timedelta(days=1) if r.get("promotion_end_date") else None,
-    } for r in rows]
+        products_by_key = await catalog.get_products_by_keys(db, product_keys) if product_keys else {}
+        prices_by_key = await catalog.get_product_variant_prices(db, product_keys) if product_keys else {}
+    views = []
+    for r in rows:
+        pct = Decimal(r["discount_percentage"])
+        price_details = (
+            _build_product_price_details(prices_by_key.get(r.get("product_key"), ()), pct)
+            if r["promotion_type"] == "PRODUCT"
+            else {}
+        )
+        views.append(
+            schemas.PromotionView(
+                promotion_id=r["promotion_id"],
+                promotion_type=r["promotion_type"],
+                status=display_status(r, now),
+                discount_percentage=pct,
+                product_id=products_by_key[r["product_key"]].product_id if r.get("product_key") in products_by_key else None,
+                product_name=products_by_key[r["product_key"]].product_name if r.get("product_key") in products_by_key else None,
+                code=r.get("code"),
+                threshold_price=int(r["threshold_price"]) if r.get("threshold_price") is not None else None,
+                quantity=r.get("promotion_quantity"),
+                home_order_no=r.get("promotion_home_order_no"),
+                used_amount=r["promotion_used_amount"],
+                is_exhausted=(
+                    r.get("promotion_quantity") is not None
+                    and r["promotion_used_amount"] >= r["promotion_quantity"]
+                ),
+                start_date=r["promotion_start_date"].astimezone(LOCAL_TZ) if r.get("promotion_start_date") else None,
+                end_date=(
+                    r["promotion_end_date"].astimezone(LOCAL_TZ) - timedelta(days=1)
+                    if r.get("promotion_end_date")
+                    else None
+                ),
+                **price_details,
+            ).model_dump()
+        )
+    return views
 
 
 # UC-28 Quản lý khuyến mãi theo sản phẩm — Tạo khuyến mãi và xóa cache sau commit (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
@@ -80,8 +190,7 @@ async def create_promotion(db, form: dict[str, Any]):
     data = _normalise_promotion_form(form)
     kind = data["promotion_type"]
     async with transaction(db):
-        # Serialize product membership checks and promotion-code allocation.
-        await db.exec(text("SELECT pg_advisory_xact_lock(64213, 1)"))
+        await repository.acquire_promotion_lock(db)
         await _validate_promotion_references(db, data)
         created = await repository.create_promotion(db, data)
     if kind == "PRODUCT":
@@ -89,72 +198,24 @@ async def create_promotion(db, form: dict[str, Any]):
     elif kind == "CODE":
         await catalog.invalidate_home_vouchers()
     created["status"] = display_status({
-        "promotion_status": "ENABLED", "promotion_start_date": data["start_date"],
-        "promotion_end_date": data["end_date"], "promotion_used_amount": 0,
+        "promotion_status": "ENABLED",
+        "promotion_start_date": data["start_date"],
+        "promotion_end_date": data["end_date"],
+        "promotion_used_amount": 0,
         "promotion_quantity": data["quantity"],
     })
     return created
 
 
-def _normalise_promotion_form(form: dict[str, Any]) -> dict[str, Any]:
-    kind = str(form.get("promotion_type") or "").strip().upper()
-    if kind not in {"PRODUCT", "ORDER", "CODE"}:
-        raise PromotionValidationError("promotion_type", "Loại khuyến mãi không hợp lệ.")
-    try:
-        discount = Decimal(str(form.get("discount_percentage", "")))
-    except (InvalidOperation, TypeError, ValueError) as exc:
-        raise PromotionValidationError("discount_percentage", "Vui lòng nhập phần trăm giảm hợp lệ.") from exc
-    if not discount.is_finite() or not Decimal("0") < discount < Decimal("100"):
-        raise PromotionValidationError("discount_percentage", "Phần trăm giảm phải lớn hơn 0 và nhỏ hơn 100.")
-    try:
-        rounded_discount = discount.quantize(Decimal("0.01"))
-    except InvalidOperation as exc:
-        raise PromotionValidationError("discount_percentage", "Phần trăm giảm không hợp lệ.") from exc
-    if discount != rounded_discount:
-        raise PromotionValidationError("discount_percentage", "Phần trăm giảm chỉ được có tối đa 2 chữ số thập phân.")
-    data: dict[str, Any] = {"promotion_type": kind, "discount_percentage": discount}
-    home_order_no = _home_order_no(form.get("home_order_no"))
-    if home_order_no is not None and kind != "CODE":
-        raise PromotionValidationError("home_order_no", "Chỉ voucher có thứ tự trên trang chủ.")
-    if kind == "PRODUCT":
-        product_id = (form.get("product_id") or "").strip().upper()
-        if not product_id:
-            raise PromotionValidationError("product_id", "Vui lòng chọn sản phẩm.")
-        extra_fields = ("threshold_price", "quantity", "start_date", "end_date", "code")
-        if any(form.get(field) not in (None, "") for field in extra_fields):
-            raise PromotionValidationError(
-                "product_id", "Khuyến mãi sản phẩm không có ngưỡng, ngày hiệu lực, mã hoặc giới hạn lượt."
-            )
-        data.update(product_id=product_id, quantity=None, start_date=None, end_date=None)
-    else:
-        threshold = form.get("threshold_price")
-        quantity = form.get("quantity")
-        try:
-            threshold = int(threshold)
-        except (TypeError, ValueError) as exc:
-            raise PromotionValidationError("threshold_price", "Vui lòng nhập giá trị đơn tối thiểu hợp lệ.") from exc
-        if threshold < 0:
-            raise PromotionValidationError("threshold_price", "Giá trị đơn tối thiểu phải lớn hơn hoặc bằng 0.")
-        try:
-            quantity = int(quantity)
-        except (TypeError, ValueError) as exc:
-            raise PromotionValidationError("quantity", "Số lượng được áp dụng phải từ 1 trở lên.") from exc
-        if quantity < 1:
-            raise PromotionValidationError("quantity", "Số lượng được áp dụng phải từ 1 trở lên.")
-        start_date = _local_date(form.get("start_date"), "start_date")
-        end_date = _local_date(form.get("end_date"), "end_date")
-        if end_date <= start_date:
-            raise PromotionValidationError("end_date", "Ngày kết thúc phải sau ngày bắt đầu.")
-        data.update(threshold_price=int(threshold), quantity=int(quantity),
-                    start_date=_as_utc(start_date), end_date=_as_utc(end_date, next_day=True))
-        if kind == "CODE":
-            code = (form.get("code") or "").strip()
-            if not code:
-                raise PromotionValidationError("code", "Vui lòng nhập mã voucher.")
-            if len(code) > 50:
-                raise PromotionValidationError("code", "Mã voucher dài tối đa 50 ký tự.")
-            data.update(code=code, home_order_no=home_order_no)
-    return data
+def _parse_strict_int(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("not an integer")
+    if isinstance(value, int):
+        return value
+    raw = str(value if value is not None else "").strip()
+    if not raw or "_" in raw:
+        raise ValueError("invalid integer")
+    return int(raw)
 
 
 def _home_order_no(value: str | None) -> int | None:
@@ -164,13 +225,136 @@ def _home_order_no(value: str | None) -> int | None:
         raise PromotionValidationError("home_order_no", "Thứ tự trên trang chủ phải là số nguyên dương hợp lệ.") from None
 
 
+def _normalise_promotion_form(form: dict[str, Any]) -> dict[str, Any]:
+    kind = str(form.get("promotion_type") or "").strip().upper()
+    if kind not in {"PRODUCT", "ORDER", "CODE"}:
+        raise PromotionValidationError("promotion_type", "Loại khuyến mãi không hợp lệ.")
+
+    errors: dict[str, str] = {}
+    data: dict[str, Any] = {"promotion_type": kind}
+
+    raw_discount = str(form.get("discount_percentage", "")).strip()
+    try:
+        discount = Decimal(raw_discount)
+    except (InvalidOperation, TypeError, ValueError):
+        errors["discount_percentage"] = "Vui lòng nhập phần trăm giảm hợp lệ."
+    else:
+        if not discount.is_finite() or not Decimal("0") < discount < Decimal("100"):
+            errors["discount_percentage"] = "Phần trăm giảm phải lớn hơn 0 và nhỏ hơn 100."
+        else:
+            try:
+                rounded_discount = discount.quantize(Decimal("0.01"))
+            except InvalidOperation:
+                errors["discount_percentage"] = "Phần trăm giảm không hợp lệ."
+            else:
+                if discount != rounded_discount:
+                    errors["discount_percentage"] = "Phần trăm giảm chỉ được có tối đa 2 chữ số thập phân."
+                else:
+                    data["discount_percentage"] = discount
+
+    home_order_no: int | None = None
+    try:
+        home_order_no = _home_order_no(form.get("home_order_no"))
+    except PromotionValidationError as exc:
+        errors["home_order_no"] = str(exc)
+    else:
+        if home_order_no is not None and kind != "CODE":
+            errors["home_order_no"] = "Chỉ voucher có thứ tự trên trang chủ."
+
+    start_date_local: date | None = None
+    end_date_local: date | None = None
+
+    if kind == "PRODUCT":
+        product_id = (form.get("product_id") or "").strip().upper()
+        extra_fields = ("threshold_price", "quantity", "start_date", "end_date", "code")
+        if any(form.get(field) not in (None, "") for field in extra_fields):
+            errors["product_id"] = "Khuyến mãi sản phẩm không có ngưỡng, ngày hiệu lực, mã hoặc giới hạn lượt."
+        elif not product_id:
+            errors["product_id"] = "Vui lòng chọn sản phẩm."
+        elif len(product_id) > 10:
+            errors["product_id"] = "Mã sản phẩm không hợp lệ."
+        else:
+            data.update(product_id=product_id, quantity=None, start_date=None, end_date=None)
+    else:
+        try:
+            threshold = _parse_strict_int(form.get("threshold_price"))
+        except (TypeError, ValueError):
+            errors["threshold_price"] = "Vui lòng nhập giá trị đơn tối thiểu hợp lệ."
+        else:
+            if threshold < 0:
+                errors["threshold_price"] = "Giá trị đơn tối thiểu phải lớn hơn hoặc bằng 0."
+            elif threshold > _MAX_THRESHOLD_PRICE:
+                errors["threshold_price"] = "Giá trị đơn tối thiểu vượt quá giới hạn cho phép."
+            else:
+                data["threshold_price"] = threshold
+
+        try:
+            quantity = _parse_strict_int(form.get("quantity"))
+        except (TypeError, ValueError):
+            errors["quantity"] = "Số lượng được áp dụng phải từ 1 trở lên."
+        else:
+            if quantity < 1:
+                errors["quantity"] = "Số lượng được áp dụng phải từ 1 trở lên."
+            elif quantity > _MAX_QUANTITY:
+                errors["quantity"] = "Số lượng được áp dụng vượt quá giới hạn cho phép."
+            else:
+                data["quantity"] = quantity
+
+        try:
+            start_date_local = _local_date(form.get("start_date"), "start_date")
+        except PromotionValidationError as exc:
+            errors["start_date"] = str(exc)
+        try:
+            end_date_local = _local_date(form.get("end_date"), "end_date")
+        except PromotionValidationError as exc:
+            errors["end_date"] = str(exc)
+        if start_date_local is not None and end_date_local is not None:
+            if end_date_local <= start_date_local:
+                errors["end_date"] = "Ngày kết thúc phải sau ngày bắt đầu."
+            else:
+                data.update(
+                    start_date=_as_utc(start_date_local),
+                    end_date=_as_utc(end_date_local, next_day=True),
+                )
+
+        if kind == "CODE":
+            code = (form.get("code") or "").strip().upper()
+            if not code:
+                errors["code"] = "Vui lòng nhập mã voucher."
+            elif len(code) > 50:
+                errors["code"] = "Mã voucher dài tối đa 50 ký tự."
+            else:
+                data.update(code=code, home_order_no=home_order_no)
+
+    if errors:
+        raise PromotionValidationErrors(errors)
+
+    try:
+        schemas.PromotionCreate(
+            promotion_type=kind,
+            discount_percentage=data["discount_percentage"],
+            product_id=data.get("product_id"),
+            threshold_price=data.get("threshold_price"),
+            quantity=data.get("quantity"),
+            code=data.get("code"),
+            home_order_no=data.get("home_order_no"),
+            start_date=start_date_local,
+            end_date=end_date_local,
+        )
+    except ValidationError as exc:
+        field_name = str(exc.errors()[0]["loc"][0]) if exc.errors() and exc.errors()[0].get("loc") else "_form"
+        raise PromotionValidationError(field_name, "Dữ liệu khuyến mãi chưa hợp lệ.") from exc
+
+    return data
+
+
 def _local_date(value: Any, field: str) -> date:
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
         return value
     try:
-        return date.fromisoformat(str(value or ""))
+        return date.fromisoformat(str(value or "").strip())
     except (TypeError, ValueError) as exc:
         label = "Ngày bắt đầu" if field == "start_date" else "Ngày kết thúc"
         raise PromotionValidationError(field, f"{label} chưa hợp lệ.") from exc
@@ -193,9 +377,63 @@ async def _validate_promotion_references(db, data: dict[str, Any]) -> None:
 # UC-30 Quản lý voucher — Kiểm tra dữ liệu trước popup xác nhận (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def validate_promotion(db, form: dict[str, Any]) -> dict[str, Any]:
     """Validate fields and database references before showing confirmation."""
-    data = _normalise_promotion_form(form)
-    async with transaction(db):
-        await _validate_promotion_references(db, data)
+    errors: dict[str, str] = {}
+    data: dict[str, Any] = {}
+    try:
+        data = _normalise_promotion_form(form)
+    except PromotionValidationErrors as exc:
+        errors.update(exc.errors)
+        kind = str(form.get("promotion_type") or "").strip().upper()
+        data = {"promotion_type": kind}
+        if kind == "PRODUCT" and "product_id" not in errors:
+            product_id = (form.get("product_id") or "").strip().upper()
+            if product_id and len(product_id) <= 10:
+                data["product_id"] = product_id
+        elif kind == "CODE" and "code" not in errors:
+            code = (form.get("code") or "").strip().upper()
+            if code and len(code) <= 50:
+                data["code"] = code
+
+    needs_db_check = (
+        (data.get("promotion_type") == "PRODUCT" and "product_id" in data and "product_id" not in errors)
+        or (data.get("promotion_type") == "CODE" and "code" in data and "code" not in errors)
+    )
+    if needs_db_check:
+        async with transaction(db):
+            try:
+                await _validate_promotion_references(db, data)
+                if data.get("promotion_type") == "PRODUCT" and not errors:
+                    prices_by_key = (
+                        await catalog.get_product_variant_prices(db, [data["product_key"]])
+                        if isinstance(data["product_key"], UUID)
+                        else {}
+                    )
+                    details = _build_product_price_details(
+                        prices_by_key.get(data["product_key"], ()),
+                        data["discount_percentage"],
+                    )
+                    data["price_summary"] = {
+                        "has_prices": details["original_min_price"] is not None,
+                        "original_range": _format_price_range(
+                            details["original_min_price"], details["original_max_price"],
+                        ),
+                        "discounted_range": _format_price_range(
+                            details["discounted_min_price"], details["discounted_max_price"],
+                        ),
+                        "sizes": [
+                            {
+                                "size": item["size"],
+                                "original": _format_vnd_plain(item["original_price"]),
+                                "discounted": _format_vnd_plain(item["discounted_price"]),
+                            }
+                            for item in details["size_prices"]
+                        ],
+                    }
+            except PromotionValidationError as exc:
+                errors[exc.field] = str(exc)
+
+    if errors:
+        raise PromotionValidationErrors(errors)
     return data
 
 
@@ -232,7 +470,7 @@ async def end_promotion(db, promotion_id: str) -> bool:
         await catalog.invalidate_product_list()
     elif kind == "CODE":
         await catalog.invalidate_home_vouchers()
-    return kind is not None
+    return bool(kind)
 
 
 async def product_price(db, product_id: str, sell_price: int) -> tuple[int, str | None]:
@@ -284,9 +522,10 @@ async def quote_order_discount(
     if best_order:
         amount = percent_of(subtotal, Decimal(best_order["discount_percentage"]))
         selected, source = best_order, "ORDER"
-    if voucher_code:
+    normalized_voucher = (voucher_code or "").strip()
+    if normalized_voucher:
         voucher_error = True
-        voucher = await repository.find_code_promotion(db, voucher_code)
+        voucher = await repository.find_code_promotion(db, normalized_voucher)
         if voucher is None or voucher["promotion_status"] == "DISABLED":
             notice = "Voucher không hợp lệ."
         elif now < voucher["promotion_start_date"]:
@@ -297,7 +536,7 @@ async def quote_order_discount(
             notice = "Voucher đã hết lượt sử dụng."
         elif subtotal < int(voucher["threshold_price"]):
             notice = (
-                f"Đơn hàng cần đạt tối thiểu {int(voucher['threshold_price']):,}đ để dùng voucher."
+                f"Đơn hàng cần đạt tối thiểu {_format_vnd_plain(int(voucher['threshold_price']))} để dùng voucher."
             )
         else:
             voucher_error = False
@@ -306,22 +545,53 @@ async def quote_order_discount(
                 selected, source, amount = voucher, "CODE", voucher_amount
             else:
                 notice = "Khuyến mãi theo hóa đơn giảm nhiều hơn; voucher không được áp dụng."
-    return {
-        "subtotal": subtotal,
-        "product_discount": int(product_discount),
-        "selected_discount": int(amount),
-        "selected_source": source,
-        "selected_promotion_id": selected["promotion_id"] if selected else None,
-        "selected_promotion_label": (
-            f"Voucher {selected.get('code') or voucher_code}"
+
+    return schemas.DiscountQuote(
+        subtotal=subtotal,
+        product_discount=int(product_discount),
+        selected_discount=int(amount),
+        selected_source=source,
+        selected_promotion_id=selected["promotion_id"] if selected else None,
+        selected_promotion_label=(
+            f"Voucher {selected.get('code') or normalized_voucher}"
             if selected and source == "CODE"
             else f"Khuyến mãi hóa đơn {selected['promotion_id']}"
             if selected
             else "Không có ưu đãi đơn hàng"
         ),
-        "selected_promotion_key": selected["promotion_key"] if selected else None,
-        "notice": notice,
-        "voucher_error": voucher_error,
+        selected_promotion_key=selected["promotion_key"] if selected else None,
+        notice=notice,
+        voucher_error=voucher_error,
+    ).model_dump(exclude={"requires_reconfirm"})
+
+
+async def quote_preview_for_employee(db, form: dict[str, str]) -> dict[str, Any]:
+    """Xác thực dữ liệu nhập và tính thử mức giảm UC-31 cho portal Nhân viên."""
+    try:
+        subtotal = _parse_strict_int(form.get("subtotal", 0))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Tạm tính không hợp lệ.") from exc
+    if subtotal < 0:
+        raise ValueError("Tạm tính phải lớn hơn hoặc bằng 0 đồng.")
+    voucher = (form.get("voucher_code") or "").strip() or None
+    try:
+        validated = schemas.QuotePreviewInput(subtotal=subtotal, voucher_code=voucher)
+    except ValidationError as exc:
+        first_loc = exc.errors()[0]["loc"][0] if exc.errors() and exc.errors()[0].get("loc") else ""
+        if first_loc == "voucher_code":
+            raise ValueError("Mã voucher dài tối đa 50 ký tự.") from exc
+        raise ValueError("Tạm tính vượt quá giới hạn cho phép.") from exc
+
+    quote = await quote_order_discount(db, validated.subtotal, voucher_code=validated.voucher_code)
+    return {
+        "subtotal": validated.subtotal,
+        "selected_discount": int(quote["selected_discount"]),
+        "selected_source": quote["selected_source"],
+        "selected_promotion_id": quote.get("selected_promotion_id"),
+        "selected_promotion_label": quote["selected_promotion_label"],
+        "payable_before_shipping": validated.subtotal - int(quote["selected_discount"]),
+        "notice": quote["notice"],
+        "voucher_error": bool(quote.get("voucher_error")),
     }
 
 

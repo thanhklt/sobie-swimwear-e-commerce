@@ -260,7 +260,7 @@
                 </div>
                 <div>
                   <span class="detail-label">Ngày kết thúc</span>
-                  <strong class="detail-val">{{ p.end_date.strftime('%d/%m/%Y') if p.end_date else 'Khi bấm kết thúc' }}</strong>
+                  <strong class="detail-val">{{ p.end_date.strftime('%d/%m/%Y') if p.end_date else 'Khi kết thúc' }}</strong>
                 </div>
               </div>
 
@@ -337,7 +337,7 @@
                     </button>
                   </form>
                 {% else %}
-                  <span class="hint">Đã kết thúc · Không thể bật lại</span>
+                  <span class="hint">Không thể bật lại</span>
                 {% endif %}
               </div>
             </article>
@@ -350,20 +350,19 @@
         </div>
       </div>
 
-      <!-- CÔNG CỤ MÔ PHỎNG UC-31 Ở CUỐI TRANG -->
+      <!-- TÍNH THỬ ƯU ĐÃI ĐƠN HÀNG -->
       <section class="quote-banner gsap-card">
         <div class="quote-banner__row">
           <div class="quote-banner__intro">
-            <p class="eyebrow">Công cụ mô phỏng · UC-31</p>
             <h2 class="quote-banner__title">Thử tính ưu đãi cho đơn hàng</h2>
             <p class="quote-banner__desc">Xem ưu đãi áp dụng trước khi tạo đơn.</p>
           </div>
 
           <form class="quote-banner__form" id="quote-form">
-            <label>Tạm tính sau ưu đãi sản phẩm (đ)
+            <label>Tạm tính sau giảm sản phẩm (đ)
               <input name="subtotal" type="number" min="0" step="1" required placeholder="Ví dụ: 510000">
             </label>
-            <label>Mã voucher (có thể để trống)
+            <label>Mã voucher (nếu có)
               <input name="voucher_code" maxlength="50" placeholder="Ví dụ: HE2026" style="text-transform:uppercase;font-weight:700">
             </label>
             <button type="submit" id="quote-submit" class="btn btn--lime">Tính mức giảm</button>
@@ -372,7 +371,7 @@
 
         <div id="quote-error" class="quote-error" role="alert" hidden></div>
         <div id="quote-result" class="quote-result" aria-live="polite" hidden>
-          <strong>Kết quả tính thử UC-31</strong>
+          <strong>Kết quả tính thử</strong>
           <div class="quote-grid">
             <div class="quote-item"><span class="quote-label">Tạm tính</span><span class="quote-value" id="quote-subtotal"></span></div>
             <div class="quote-item"><span class="quote-label">Mức giảm được chọn</span><span class="quote-value quote-value--lime" id="quote-discount"></span></div>
@@ -384,14 +383,11 @@
       </section>
     </div>
 
-    <!-- MODAL TẠO CHƯƠNG TRÌNH KHUYẾN MÃI (UC-28 / UC-29 / UC-30) -->
+    <!-- MODAL TẠO CHƯƠNG TRÌNH KHUYẾN MÃI -->
     <div id="create-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="create-modal-title">
       <div class="modal-box modal-box--wide">
         <div class="modal-box__head modal-box__head--split">
-          <div>
-            <p class="eyebrow">UC-28 · UC-29 · UC-30 · Mã tự sinh KM-xxxx</p>
-            <h3 id="create-modal-title">Tạo chương trình khuyến mãi</h3>
-          </div>
+          <h3 id="create-modal-title" style="margin:0">Tạo chương trình khuyến mãi</h3>
           <button type="button" id="create-close" class="modal-close" aria-label="Đóng hộp thoại">×</button>
         </div>
         <div class="modal-box__body">
@@ -447,10 +443,6 @@
               <span class="field-error" data-error-for="end_date" hidden></span>
             </label>
 
-            <p class="cream-note form-span-2" style="margin:2px 0 0">
-              <strong>Quy tắc bắt buộc:</strong> Điều kiện áp dụng đã tạo thì không thể sửa; chỉ có thể kết thúc / ngừng hoặc đổi riêng thứ tự trang chủ của voucher.
-            </p>
-
             <div class="modal-actions form-span-2">
               <button type="button" id="create-cancel" class="btn btn--outline">Hủy</button>
               <button type="submit" class="btn btn--lime">Lưu chương trình →</button>
@@ -460,12 +452,11 @@
       </div>
     </div>
 
-    <!-- POPUP XÁC NHẬN TẠO CHƯƠNG TRÌNH (UC-28/29/30 AC-2) -->
+    <!-- POPUP XÁC NHẬN TẠO CHƯƠNG TRÌNH -->
     <div id="confirm-modal" class="modal-backdrop modal-backdrop--top" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal-box">
         <div class="modal-box__head">
-          <p class="eyebrow">Xác nhận trước khi lưu</p>
-          <h3 id="confirm-title">Xác nhận tạo khuyến mãi</h3>
+          <h3 id="confirm-title" style="margin:0">Xác nhận tạo khuyến mãi</h3>
         </div>
         <div class="modal-box__body">
           <div id="confirm-summary" class="modal-summary"></div>
@@ -484,8 +475,7 @@
     <div id="end-modal" class="modal-backdrop modal-backdrop--top" hidden role="dialog" aria-modal="true" aria-labelledby="end-title">
       <div class="modal-box">
         <div class="modal-box__head">
-          <p class="eyebrow">Kết thúc / Ngừng khuyến mãi</p>
-          <h3 id="end-title">Xác nhận ngừng chương trình</h3>
+          <h3 id="end-title" style="margin:0">Xác nhận ngừng chương trình</h3>
         </div>
         <div class="modal-box__body">
           <p id="end-message" style="margin:0"></p>
@@ -845,7 +835,7 @@
       if (pendingEndForm) pendingEndForm.submit();
     });
 
-    // UC-31 Quote Preview calculator
+    // Tính thử ưu đãi đơn hàng
     const quoteForm = document.querySelector('#quote-form');
     const quoteResult = document.querySelector('#quote-result');
     const quoteError = document.querySelector('#quote-error');

@@ -14,11 +14,14 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from app.database.transaction import transaction
-from app.modules.catalog.facade import get_cart_variants, get_product_key, get_products_by_keys
+from app.modules.catalog import facade as catalog
+from app.modules.catalog.facade import get_cart_variants, get_product_key, get_wishlist_products
 from app.modules.inventory.service import get_stock_for_cart_merge
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import repository
 from app.utils import discounted_price
+
+_WISHLIST_PAGE_SIZE = 12
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -78,11 +81,23 @@ def _count_sellable_quantities(quantities, variants):
     return sum(quantity for key, quantity in quantities.items() if key in variants and variants[key].sellable)
 
 
-async def get_cart_count(session_factory, account_key):
+async def _get_cart_count(db, account_key: UUID) -> int:
+    quantities = await repository.cart_quantities(db, account_key)
+    variants = await get_cart_variants(db, quantities) if quantities else {}
+    return _count_sellable_quantities(quantities, variants)
+
+
+async def get_cart_count(session_factory, account_key: UUID) -> int:
     async with session_factory() as db:
-        quantities = await repository.cart_quantities(db, account_key)
-        variants = await get_cart_variants(db, quantities) if quantities else {}
-        return _count_sellable_quantities(quantities, variants)
+        return await _get_cart_count(db, account_key)
+
+
+async def get_header_counts(session_factory, account_key: UUID) -> dict[str, int]:
+    async with session_factory() as db:
+        return {
+            "cart_count": await _get_cart_count(db, account_key),
+            "wishlist_count": await repository.count_wishlist_items(db, account_key),
+        }
 
 
 class WishlistProductNotFound(Exception):
@@ -133,20 +148,56 @@ async def get_wishlist_count(session_factory, account_key: UUID) -> int:
 async def get_wishlist_view(session_factory, account_key: UUID) -> dict:
     async with session_factory() as db:
         product_keys = await repository.list_wishlist_product_keys(db, account_key)
-        products = await get_products_by_keys(db, product_keys)
+        items = await _wishlist_items(db, product_keys)
+    return {"items": items, "wishlist_count": len(items)}
+
+
+# UC-38 Quản lý danh sách yêu thích — Main 3–5; 1a, 4a, 4b, 4c (specs/use-cases/shopping/UC-38-manage-wishlist.md)
+# UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
+async def get_wishlist_page(session_factory, account_key: UUID, page: int) -> dict:
+    async with session_factory() as db:
+        product_keys = await repository.list_wishlist_product_keys(db, account_key, newest_first=True)
+        total = len(product_keys)
+        pages = max(1, (total + _WISHLIST_PAGE_SIZE - 1) // _WISHLIST_PAGE_SIZE)
+        page = min(max(1, page), pages)
+        start = (page - 1) * _WISHLIST_PAGE_SIZE
+        items = await _wishlist_items(db, product_keys[start:start + _WISHLIST_PAGE_SIZE])
+        options = await catalog.quick_add_options(
+            (item["product_id"] for item in items if item["availability"] == "AVAILABLE"), db=db,
+        )
+        for item in items:
+            item["quick_add"] = options.get(item["product_id"], ())
+    return {"items": items, "total": total, "page": page, "pages": pages}
+
+
+async def _wishlist_items(db, product_keys: list[UUID]) -> list[dict]:
+    if not product_keys:
+        return []
+    products = await get_wishlist_products(db, product_keys)
+    priced_keys = [key for key, product in products.items() if product.min_price is not None]
+    promotions = await promotion_service.product_promotions_for_products(db, priced_keys) if priced_keys else {}
     items = []
     for key in product_keys:
         row = products.get(key)
         if row is None:
             continue
+        promotion = promotions.get(key)
+        sale_min_price = (
+            discounted_price(row.min_price, promotion["discount_percentage"])
+            if row.min_price is not None and promotion else None
+        )
         items.append({
             "product_key": str(key),
             "product_id": row.product_id,
             "name": row.product_name,
             "image_url": row.gallery_url,
-            "detail_url": f"/products/{row.product_id}",
+            "detail_url": None if row.availability == "DISCONTINUED" else f"/products/{row.product_id}",
+            "availability": row.availability,
+            "min_price": row.min_price,
+            "has_price_range": row.has_price_range,
+            "sale_min_price": sale_min_price,
         })
-    return {"items": items, "wishlist_count": len(items)}
+    return items
 
 
 async def merge_guest_cart(session_factory, account_key, merge_key, quantities):

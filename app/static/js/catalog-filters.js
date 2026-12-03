@@ -1,8 +1,17 @@
-// Range controls only synchronize UI; the server validates and filters prices.
 (() => {
   const sort = document.getElementById('listing-sort');
   if (sort) sort.addEventListener('change', () => sort.form.requestSubmit());
 
+  const form = document.getElementById('catalog-filter-form');
+  if (form) {
+    form.addEventListener('change', event => {
+      if (event.target.matches('input[type="checkbox"][name="category"], input[type="checkbox"][name="collection"]')) {
+        form.requestSubmit();
+      }
+    });
+  }
+
+  // Range controls only synchronize UI; the server validates and filters prices.
   const lowerInput = document.getElementById('filter-min-price');
   const upperInput = document.getElementById('filter-max-price');
   const lowerSlider = document.getElementById('price-range-min');

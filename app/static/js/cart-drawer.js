@@ -15,20 +15,13 @@
   const voucherInput = document.getElementById("cart-voucher-input");
   const voucherMsg = document.getElementById("cart-voucher-msg");
   const checkoutLink = document.getElementById("cart-drawer-checkout");
-  const badge = document.getElementById("cart-count");
   if (!root || !drawer || !openBtn) return;
 
   const money = new Intl.NumberFormat("vi-VN");
   const formatPrice = (n) => money.format(n) + "₫";
   const isCustomer = root.dataset.isCustomer === "1";
-  const guestKey = "sobie.guest-cart";
+  const { readGuestCart, totalQuantity, setCount: setBadge } = window.SobieCart;
   const voucherKey = "sobie.voucher";
-
-  function setBadge(count) {
-    if (!badge) return;
-    badge.textContent = String(count);
-    badge.hidden = !count;
-  }
 
   function readVoucher() {
     try {
@@ -80,13 +73,8 @@
     document.body.classList.remove("cart-drawer-open");
   }
 
-  function readGuestCart() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(guestKey));
-      return Array.isArray(raw?.items) ? raw.items : [];
-    } catch {
-      return [];
-    }
+  function updateGuestBadge(items = readGuestCart()) {
+    setBadge(totalQuantity(items));
   }
 
   async function loadCart() {
@@ -96,7 +84,7 @@
     if (voucherMsg) voucherMsg.hidden = true;
     if (!isCustomer) {
       const items = readGuestCart();
-      setBadge(items.reduce((n, i) => n + i.quantity, 0));
+      updateGuestBadge(items);
       if (!items.length) {
         body.innerHTML =
           "<p class='cart-drawer__empty'>Giỏ hàng trống. <a href='" +
@@ -298,4 +286,21 @@
     if (e.key === "Escape") closeDrawer();
   });
   window.addEventListener("sobie:open-cart", openDrawer);
+  if (!isCustomer) updateGuestBadge();
+
+  window.addEventListener("pageshow", async (event) => {
+    if (!event.persisted) return;
+    if (!isCustomer) {
+      updateGuestBadge();
+      return;
+    }
+    try {
+      const response = await fetch(root.dataset.cartUrl, { credentials: "same-origin" });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (typeof data.cart_count === "number") setBadge(data.cart_count);
+    } catch {
+      /* keep previous count */
+    }
+  });
 })();

@@ -90,7 +90,7 @@ async def employee(request: Request) -> None:
 
 router = APIRouter(
     prefix="/api/v1/catalog/staff",
-    tags=["catalog"],
+    tags=["catalog:staff"],
     dependencies=[Depends(employee)],
     route_class=CatalogStaffRoute,
     default_response_class=HTMLResponse,
@@ -155,9 +155,18 @@ async def _submit(
             values.update(_gallery_values(form) if section == "gallery" else {
                 key: form.getlist(key) for key in repeated
             })
-            if len(form.multi_items()) != len(submitted.multi_items()):
+            uploads = [(key, value) for key, value in submitted.multi_items() if not isinstance(value, str)]
+            if model is schemas.CollectionForm:
+                if values.get("banner_image") == "":
+                    values.pop("banner_image")
+                if uploads:
+                    if len(uploads) != 1 or uploads[0][0] != "banner_image":
+                        raise schemas.CatalogError("Tệp tải lên không hợp lệ")
+                    if uploads[0][1].filename:
+                        values["banner_image"] = uploads[0][1]
+            elif uploads:
                 raise schemas.CatalogError("Chỉ nhận trường văn bản; gallery nhận URL ảnh")
-        result = await save(model.model_validate(values))
+            result = await save(model.model_validate(values))
         target = destination(result) if callable(destination) else destination
         return _redirect(request, target + "?saved=1")
     except ValidationError as exc:
@@ -348,20 +357,22 @@ async def staff_taxonomy(
 async def staff_taxonomy_create(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
+    model = schemas.CollectionForm if params.kind == "collections" else schemas.TaxonomyNameForm
     return await _submit(
-        request, schemas.TaxonomyNameForm, partial(catalog.create_taxonomy, params.kind),
+        request, model, partial(catalog.create_taxonomy, params.kind),
         request.url_for("staff_taxonomy", kind=params.kind).path,
         page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind), section="create",
     )
 
 
 @router.post("/taxonomy/{kind}/{key}/edit")
-# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa tên mục phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa mục phân loại và banner (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_edit(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
+    model = schemas.CollectionForm if params.kind == "collections" else schemas.TaxonomyNameForm
     return await _submit(
-        request, schemas.TaxonomyNameForm, partial(catalog.rename_taxonomy, params.kind, params.key),
+        request, model, partial(catalog.rename_taxonomy, params.kind, params.key),
         request.url_for("staff_taxonomy", kind=params.kind).path,
         page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind),
         section="edit", item_key=params.key,

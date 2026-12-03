@@ -1,6 +1,10 @@
+import re
+from unittest.mock import AsyncMock
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 
 def login_from_detail(pr25, browser, account, product):
@@ -102,14 +106,25 @@ def test_uc38_ac5_password_login_does_not_like_product(pr25):
     assert len(pr25.wishlist(account, product)) == 1
 
 
+@pytest.mark.parametrize("status", ["INACTIVE", "ACTIVE"], ids=["inactive-product", "no-active-variant"])
 # UC-38 AC-7: Sản phẩm ngừng bán trong danh sách
-def test_uc38_ac7_unlike_inactive_product(pr25):
+def test_uc38_ac7_discontinued_product_stays_listed_and_can_be_unliked(pr25, status):
     account = pr25.customer()
-    product = pr25.product(status="INACTIVE")
+    variant_status = "ACTIVE" if status == "INACTIVE" else "INACTIVE"
+    product = pr25.product(status=status, variants=(("M", 350_000, 5, variant_status),))
     pr25.seed_like(account, product)
-    response = pr25.client(account).delete(product.wishlist_url, headers=pr25.origin)
+    browser = pr25.client(account)
+    wishlist = browser.get("/api/v1/shopping/wishlist")
+    assert wishlist.status_code == 200
+    assert wishlist.json()["wishlist_count"] == 1
+    item, = wishlist.json()["items"]
+    assert item["product_id"] == product.id
+    assert item["availability"] == "DISCONTINUED"
+    assert item["detail_url"] is None
+
+    response = browser.delete(product.wishlist_url, headers=pr25.origin)
     assert response.status_code == 200
-    assert response.json() == {"liked": False}
+    assert response.json() == {"liked": False, "wishlist_count": 0}
     assert not pr25.wishlist(account, product)
 
 
@@ -136,3 +151,49 @@ def test_uc38_ac9_password_login_preserves_existing_like(pr25):
     browser = pr25.client()
     assert login_from_detail(pr25, browser, account, product)["liked"] is True
     assert pr25.wishlist(account, product) == saved
+
+
+# UC-38 AC-10: Số trên biểu tượng yêu thích đúng ở mọi trang
+def test_uc38_ac10_wishlist_badge_includes_unavailable_products(monkeypatch):
+    from app.main import app
+    from app.modules.identity.facade import AuthenticatedSession, Role
+    from app.modules.shopping import service as shopping_service
+
+    actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
+    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
+    counts = AsyncMock(return_value={"cart_count": 0, "wishlist_count": 3})
+    monkeypatch.setattr(shopping_service, "get_header_counts", counts)
+
+    with TestClient(app) as client:
+        client.cookies.set("storefront_session", "customer")
+        for path, status in (("/api/v1/about", 200), ("/admin/khong-ton-tai", 404)):
+            response = client.get(path, headers={"Accept": "text/html"})
+            assert response.status_code == status
+            assert re.search(
+                r'<output\b[^>]*id="wishlist-count"(?![^>]*\bhidden\b)[^>]*>3</output>', response.text,
+            )
+    assert counts.await_count == 2
+
+
+# UC-38 AC-11: Sản phẩm hết hàng trong danh sách
+def test_uc38_ac11_out_of_stock_product_can_be_opened_and_unliked(pr25):
+    account = pr25.customer()
+    sold_out = pr25.product(variants=(("M", 350_000, 0, "ACTIVE"), ("L", 350_000, 5, "INACTIVE")))
+    available = pr25.product(variants=(("M", 350_000, 2, "ACTIVE"),))
+    pr25.seed_like(account, sold_out)
+    pr25.seed_like(account, available)
+    browser = pr25.client(account)
+
+    response = browser.get("/api/v1/shopping/wishlist")
+    assert response.status_code == 200
+    view = response.json()
+    assert view["wishlist_count"] == 2
+    items = {item["product_id"]: item for item in view["items"]}
+    assert items[sold_out.id]["availability"] == "OUT_OF_STOCK"
+    assert items[available.id]["availability"] == "AVAILABLE"
+    assert items[sold_out.id]["detail_url"] == sold_out.url
+    assert browser.get(items[sold_out.id]["detail_url"], headers={"Accept": "text/html"}).status_code == 200
+    removed = browser.delete(sold_out.wishlist_url, headers=pr25.origin)
+    assert removed.status_code == 200
+    assert removed.json() == {"liked": False, "wishlist_count": 1}
+    assert not pr25.wishlist(account, sold_out)

@@ -1,0 +1,342 @@
+import asyncio
+import json
+from contextlib import ExitStack
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from html import unescape
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError
+
+from app.main import app
+from app.modules.catalog import cache as catalog_cache
+from app.modules.catalog.service import CatalogService
+from app.modules.reporting import service as reporting
+
+
+HOME_HEADERS = {"Accept": "text/html"}
+SEARCH = "/api/v1/catalog/search"
+ACTIVE_VARIANT = (("M", 300_000, 0, "ACTIVE"),)
+
+
+@pytest.fixture
+def home_db(pr25, monkeypatch):
+    redis = SimpleNamespace(get=AsyncMock(return_value="[]"), set=AsyncMock())
+    monkeypatch.setattr(reporting, "get_redis", lambda: redis)
+    client = pr25.client()
+
+    def home():
+        response = client.get("/", headers=HOME_HEADERS)
+        assert response.status_code == 200
+        return response
+
+    def cache(products):
+        redis.get.return_value = json.dumps([
+            {"product_id": product.id, "quantity": 100 - index}
+            for index, product in enumerate(products)
+        ])
+
+    return SimpleNamespace(client=client, home=home, cache=cache, redis=redis)
+
+
+@pytest.fixture
+def deliveries(pr25):
+    customer = pr25.customer()
+    now = datetime.now(UTC)
+    with ExitStack() as cleanup:
+        def record(variant_key, quantity, *, age=1, placed=200, status="DELIVERED"):
+            order_key = pr25.sql("""
+                INSERT INTO ordering."order" (
+                    order_code, order_account_key, order_payment_key, order_customer_name,
+                    order_customer_phone_number, order_customer_house_number, order_customer_ward,
+                    order_customer_city, order_shipping_fee, order_total_price, order_status, order_created_date
+                ) SELECT $1, $2, payment_key, 'Test', '0900000000', '1', 'Test', 'Test', 0, 300000, $3, $4
+                  FROM ordering.payment WHERE payment_name = 'COD'
+                RETURNING order_key
+            """, uuid4().hex[:8].upper(), customer.key, status, now - timedelta(hours=placed))[0][0]
+            cleanup.callback(pr25.sql, 'DELETE FROM ordering."order" WHERE order_key = $1', order_key)
+            pr25.sql("""
+                INSERT INTO ordering.order_detail (
+                    order_detail_order_key, order_detail_variant_key, order_detail_quantity,
+                    order_detail_unit_price, order_detail_cost_price
+                ) VALUES ($1, $2, $3, 300000, 100000)
+            """, order_key, variant_key, quantity)
+            pr25.sql("""
+                INSERT INTO ordering.order_status_history (
+                    order_status_history_order_key, order_status_history_to_value,
+                    order_status_history_source, order_status_history_changed_time
+                ) VALUES ($1, $2, 'SYSTEM', $3)
+            """, order_key, status, now - timedelta(hours=age))
+
+        async def refresh(redis):
+            await reporting.refresh_top_sellers_cache(pr25.sessions, redis)
+            redis.get.return_value = redis.set.await_args.args[1]
+
+        yield SimpleNamespace(record=record, refresh=refresh)
+
+
+def card_for(preview, product):
+    return next(card for card in preview.context["home"].best_sellers if card.product_id == product.id)
+
+
+# UC-09 AC-1: Hiển thị sản phẩm đang bán
+def test_uc09_ac1_active_product_with_first_gallery(pr25, home_db):
+    product = pr25.product(variants=ACTIVE_VARIANT, images=((1, "/first.jpg"), (2, "/second.jpg")))
+    inactive = pr25.product(status="INACTIVE", variants=ACTIVE_VARIANT)
+    home_db.cache([inactive, product])
+    card, = home_db.home().context["home"].best_sellers
+    assert (card.product_id, card.name, card.price, card.image_url) == (
+        product.id, product.name, 300_000, "/first.jpg",
+    )
+
+
+# UC-09 AC-2: Hiển thị giá khuyến mãi theo sản phẩm
+def test_uc09_ac2_product_promotion_price(pr25, home_db):
+    product = pr25.product(variants=ACTIVE_VARIANT)
+    promotion_key = pr25.sql("""
+        INSERT INTO promotion.promotion (promotion_id, promotion_type)
+        SELECT 'KM-' || suffix, 'PRODUCT' FROM generate_series(9999, 9000, -1) AS suffix
+        WHERE NOT EXISTS (SELECT 1 FROM promotion.promotion WHERE promotion_id = 'KM-' || suffix)
+        LIMIT 1 RETURNING promotion_key
+    """)[0][0]
+    try:
+        pr25.sql("""
+            INSERT INTO promotion.product_promotion (
+                promotion_key, product_promotion_product_key, product_promotion_discount_percentage
+            ) VALUES ($1, $2, 10)
+        """, promotion_key, product.key)
+        home_db.cache([product])
+        card = card_for(home_db.home(), product)
+        assert (card.price, card.sale_price, card.discount_percent) == (300_000, 270_000, Decimal(10))
+    finally:
+        pr25.sql("DELETE FROM promotion.promotion WHERE promotion_key = $1", promotion_key)
+
+
+# UC-09 AC-3: Nhãn hết hàng khi mọi biến thể ACTIVE hết tồn kho
+def test_uc09_ac3_out_of_stock_keeps_detail_link(pr25, home_db):
+    product = pr25.product(variants=ACTIVE_VARIANT)
+    home_db.cache([product])
+    response = home_db.home()
+    assert card_for(response, product).out_of_stock
+    assert f'href="{product.url}"' in response.text and "Hết hàng" in response.text
+
+
+# UC-09 AC-4: Không hiển thị nhãn hết hàng khi còn ít nhất một biến thể ACTIVE còn hàng
+def test_uc09_ac4_at_least_one_variant_has_stock(pr25, home_db):
+    product = pr25.product(variants=(*ACTIVE_VARIANT, ("L", 320_000, 2, "ACTIVE")))
+    home_db.cache([product])
+    assert not card_for(home_db.home(), product).out_of_stock
+
+
+# UC-09 AC-7: Lỗi tải dữ liệu sản phẩm
+def test_uc09_ac7_home_shows_error_when_db_fails(monkeypatch):
+    def unavailable():
+        raise OperationalError(None, None, OSError("unavailable"))
+
+    monkeypatch.setitem(app.state._state, "catalog", CatalogService(unavailable))
+    response = TestClient(app).get("/", headers=HOME_HEADERS)
+    assert response.status_code == 200
+    assert "<header" in response.text and "<footer" in response.text
+    assert "Không tải được sản phẩm, vui lòng thử lại" in response.text
+
+
+# UC-09 AC-8: Khối bán chạy xếp theo tổng số lượng bán trong 168 giờ
+def test_uc09_ac8_delivered_quantities_determine_rank(pr25, home_db, deliveries):
+    a = pr25.product(variants=(*ACTIVE_VARIANT, ("L", 310_000, 0, "ACTIVE")))
+    b = pr25.product(variants=ACTIVE_VARIANT)
+    deliveries.record(a.sizes["M"], 3)
+    deliveries.record(a.sizes["L"], 2)
+    deliveries.record(b.sizes["M"], 1)
+    deliveries.record(b.sizes["M"], 1, age=2)
+    asyncio.run(deliveries.refresh(home_db.redis))
+    result = json.loads(home_db.redis.get.return_value)
+    assert [row for row in result if row["product_id"] in {a.id, b.id}] == [
+        {"product_id": a.id, "quantity": 5}, {"product_id": b.id, "quantity": 2},
+    ]
+
+
+# UC-09 AC-9: Chỉ tính đơn chuyển sang Giao thành công trong 168 giờ gần nhất (UTC)
+def test_uc09_ac9_uses_delivery_time_not_placement_time(pr25, home_db, deliveries):
+    a, b = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(2)]
+    deliveries.record(a.sizes["M"], 5, age=2, placed=180)
+    deliveries.record(b.sizes["M"], 50, age=169)
+    asyncio.run(deliveries.refresh(home_db.redis))
+    ranked = {row["product_id"] for row in json.loads(home_db.redis.get.return_value)}
+    assert a.id in ranked and b.id not in ranked
+
+
+# UC-09 AC-10: Tối đa 4 sản phẩm cho khối bán chạy
+def test_uc09_ac10_limits_best_seller_cards(pr25, home_db):
+    products = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(6)]
+    home_db.cache(products)
+    assert [card.product_id for card in home_db.home().context["home"].best_sellers] == [
+        product.id for product in products[:4]
+    ]
+
+
+# UC-09 AC-11: Sản phẩm ngừng bán biến mất ngay khỏi khối bán chạy mà không chờ tác vụ 10 phút
+def test_uc09_ac11_rechecks_current_eligibility(pr25, home_db):
+    a, b = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(2)]
+    home_db.cache([a, b])
+    assert card_for(home_db.home(), a)
+    pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = $1", a.key)
+    only, = home_db.home().context["home"].best_sellers
+    assert only.product_id == b.id
+
+
+# UC-09 AC-12: Trạng thái đơn được tính vào khối bán chạy
+def test_uc09_ac12_only_delivered_status_counts(pr25, home_db, deliveries):
+    product = pr25.product(variants=ACTIVE_VARIANT)
+    deliveries.record(product.sizes["M"], 3)
+    for status in ("PENDING", "CONFIRMED", "AWAITING_PICKUP", "SHIPPING", "DELIVERY_FAILED", "CANCELLED"):
+        deliveries.record(product.sizes["M"], 100, status=status)
+    asyncio.run(deliveries.refresh(home_db.redis))
+    assert {"product_id": product.id, "quantity": 3} in json.loads(home_db.redis.get.return_value)
+
+
+# UC-09 AC-13: Tiêu chí phụ khi hòa số lượng bán trong khối bán chạy (Tie-breaker)
+def test_uc09_ac13_tie_breaker(pr25, home_db, deliveries):
+    a, b, c = sorted([pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)], key=lambda item: item.id)
+    for product, age in [(a, 4), (b, 2), (c, 2)]:
+        deliveries.record(product.sizes["M"], 5, age=age)
+    asyncio.run(deliveries.refresh(home_db.redis))
+    ranked = [row["product_id"] for row in json.loads(home_db.redis.get.return_value)]
+    assert [product_id for product_id in ranked if product_id in {a.id, b.id, c.id}] == [b.id, c.id, a.id]
+
+
+# UC-09 AC-14: Khối bán chạy hiển thị số lượng thực tế khi còn từ 1 đến 3 sản phẩm
+def test_uc09_ac14_shows_three_eligible_cards(pr25, home_db):
+    products = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)]
+    ineligible = pr25.product()
+    home_db.cache([ineligible, *products])
+    assert [card.product_id for card in home_db.home().context["home"].best_sellers] == [
+        product.id for product in products
+    ]
+
+
+# UC-09 AC-15: Khối hàng mới hiển thị tối đa 8 sản phẩm mới nhất
+def test_uc09_ac15_newest_cards_by_creation_time(pr25, home_db):
+    products = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(10)]
+    now = datetime.now(UTC)
+    for index, product in enumerate(products):
+        pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = $1",
+                 product.key, now + timedelta(hours=index + 1))
+    assert [card.product_id for card in home_db.home().context["home"].new_arrivals] == [
+        product.id for product in reversed(products[-8:])
+    ]
+
+
+# UC-09 AC-17: Thẻ sản phẩm hiển thị giá bán thấp nhất từ các biến thể ACTIVE có giá > 0
+def test_uc09_ac17_minimum_positive_active_price(pr25, home_db):
+    product = pr25.product(variants=(
+        ("S", 100_000, 5, "INACTIVE"), ("M", 200_000, 0, "ACTIVE"), ("L", 300_000, 2, "ACTIVE"),
+    ))
+    home_db.cache([product])
+    assert card_for(home_db.home(), product).price == 200_000
+
+
+# UC-09 AC-18: Hiển thị ảnh mặc định khi sản phẩm chưa có ảnh
+def test_uc09_ac18_uses_placeholder_without_primary_image(pr25, home_db):
+    product = pr25.product(variants=ACTIVE_VARIANT)
+    home_db.cache([product])
+    assert card_for(home_db.home(), product).image_url == "/static/images/products/placeholder.svg"
+
+
+# UC-09 AC-19: Fallback khi Redis mất dữ liệu hoặc lỗi kết nối cache
+def test_uc09_ac19_fallback_when_cache_empty(pr25, home_db, deliveries, monkeypatch, caplog):
+    product = pr25.product(variants=ACTIVE_VARIANT)
+    deliveries.record(product.sizes["M"], 999)
+    catalog_redis = SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock())
+    monkeypatch.setattr(catalog_cache, "get_redis", lambda: catalog_redis)
+    home_db.redis.get.return_value = None
+    assert card_for(home_db.home(), product)
+    assert {call.args[0] for call in catalog_redis.set.await_args_list} == {
+        catalog_cache.PRODUCTS, catalog_cache.TAXA, catalog_cache.HOME_VOUCHERS,
+    }
+    home_db.redis.get.side_effect = RedisError("offline")
+    catalog_redis.get.side_effect = RedisError("offline")
+    catalog_redis.set.side_effect = RedisError("offline")
+    assert card_for(home_db.home(), product)
+    home_db.redis.set.assert_not_called()
+    assert "Redis GET catalog:products failed" in caplog.text
+    assert "Redis SET catalog:home_vouchers failed" in caplog.text
+
+
+# UC-09 AC-23: Phân biệt biến thể INACTIVE còn tồn kho và biến thể ACTIVE hết tồn kho
+def test_uc09_ac23_inactive_stock_does_not_remove_sold_out_label(pr25, home_db):
+    product = pr25.product(variants=(*ACTIVE_VARIANT, ("L", 200_000, 3, "INACTIVE")))
+    home_db.cache([product])
+    assert card_for(home_db.home(), product).out_of_stock
+
+
+# UC-09 AC-24: Tạm ẩn sản phẩm cha ACTIVE không còn biến thể ACTIVE có giá > 0 và bù suất hiển thị
+def test_uc09_ac24_new_arrivals_fill_from_eligible_products(pr25, home_db):
+    eligible = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(8)]
+    invalid = pr25.product(variants=(("L", None, 0, "ACTIVE"),))
+    newer = datetime.now(UTC) + timedelta(hours=1)
+    pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = ANY($1::uuid[])",
+             [product.key for product in eligible], newer)
+    pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = $1",
+             invalid.key, newer + timedelta(seconds=1))
+    assert {card.product_id for card in home_db.home().context["home"].new_arrivals} == {
+        product.id for product in eligible
+    }
+    assert pr25.sql("SELECT product_status FROM catalog.product WHERE product_key = $1", invalid.key)[0][0] == "ACTIVE"
+
+
+# UC-09 AC-25: Kiểm tra trạng thái hiện hành từ Database khi render khối Bán chạy và giới hạn Top 15
+def test_uc09_ac25_backfills_only_within_top_fifteen(pr25, home_db):
+    top = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(15)]
+    outside = pr25.product(variants=ACTIVE_VARIANT)
+    home_db.cache(top)
+    pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = $1", top[0].key)
+    assert [card.product_id for card in home_db.home().context["home"].best_sellers] == [
+        product.id for product in top[1:5]
+    ]
+    pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = ANY($1::uuid[])",
+             [product.key for product in top])
+    response = home_db.home()
+    assert outside.id not in [card.product_id for card in response.context["home"].best_sellers]
+    assert 'id="ban-chay"' not in response.text
+
+
+# UC-09 AC-26: Banner bộ sưu tập là tùy chọn
+def test_uc09_ac26_collection_banner_optional(pr25, home_db, catalog_product):
+    suffix = uuid4().hex
+    banner, no_banner = f"Hè & biển {suffix}", f"Demo {suffix}"
+    catalog_product(suffix, "Bikini", "Nữ", collections=(no_banner,))
+    key = pr25.sql("""
+        INSERT INTO catalog.collection (collection_name, collection_banner_image_url)
+        VALUES ($1, '/static/images/collections/he-2026.jpg') RETURNING collection_key
+    """, banner)[0][0]
+    try:
+        banners = {item.name: item.url for item in home_db.home().context["home"].collections}
+        assert no_banner not in banners
+        assert parse_qs(urlsplit(banners[banner]).query) == {"collection": [banner]}
+    finally:
+        pr25.sql("DELETE FROM catalog.collection WHERE collection_key = $1", key)
+
+
+# UC-09 AC-28: Xem tất cả sản phẩm bán chạy trong tuần
+def test_uc09_ac28_links_to_weekly_best_sellers(pr25, home_db):
+    home_db.cache([pr25.product(variants=ACTIVE_VARIANT)])
+    assert f'href="{SEARCH}?best_sellers=week">Xem tất cả sản phẩm' in unescape(home_db.home().text)
+
+
+# UC-11 AC-25: Lọc sản phẩm bán chạy trong tuần
+def test_uc11_ac25_best_sellers_week_top10(pr25, home_db):
+    invalid = pr25.product()
+    eligible = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(11)]
+    home_db.cache([invalid, *eligible])
+    preview = home_db.client.get(SEARCH, params={"best_sellers": "week"})
+    assert preview.status_code == 200
+    assert [item.product_id for item in preview.context["items"]] == [p.id for p in eligible[:10]]
+    excluded = home_db.client.get(SEARCH, params={"best_sellers": "week", "q": eligible[10].name, "sort": "name_asc"})
+    assert excluded.context["total"] == 0
+    assert 'name="best_sellers" value="week"' in excluded.text

@@ -4,8 +4,13 @@
 
 ```mermaid
 sequenceDiagram
+  participant ShoppingFacade as shopping.facade
+  participant Shopping as shopping.service
+  participant ShoppingRepo as shopping.repository
   participant Browser
   participant Router as ordering.router
+  participant Identity as identity.facade
+  participant Account as AccountService
   participant Service as ordering.service
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
@@ -15,6 +20,16 @@ sequenceDiagram
   alt chưa đăng nhập
     Router-->>Browser: 303 login
   else khách hàng
+    Router->>ShoppingFacade: load_header_counts(request)
+    opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+        ShoppingFacade->>Shopping: get_header_counts(account_key)
+        Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+        ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+        Shopping-->>ShoppingFacade: cart_count và wishlist_count
+    end
+    Router->>Identity: load_account_summary(request)
+    Identity->>Account: get_account_details(account_key, customers_only=True)
+    Identity-->>Router: request.state.account_summary
     Router->>Service: list_customer_orders(status tab)
     Service->>Repo: list_orders_for_account / count / line summaries
     Repo->>DB: SELECT ordering.order + order_detail
@@ -29,8 +44,13 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
+  participant ShoppingFacade as shopping.facade
+  participant Shopping as shopping.service
+  participant ShoppingRepo as shopping.repository
   participant Browser
   participant Router as ordering.router
+  participant Identity as identity.facade
+  participant Account as AccountService
   participant Service as ordering.service
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
@@ -38,6 +58,18 @@ sequenceDiagram
   participant DB
 
   Browser->>Router: GET /orders/{code}
+  Router->>ShoppingFacade: load_header_counts(request)
+  opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+      ShoppingFacade->>Shopping: get_header_counts(account_key)
+      Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+      ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+      Shopping-->>ShoppingFacade: cart_count và wishlist_count
+  end
+  Router->>Identity: load_account_summary(request)
+  opt Phiên Khách hàng
+    Identity->>Account: get_account_details(account_key, customers_only=True)
+    Identity-->>Router: request.state.account_summary
+  end
   Router->>Service: get_customer_order
   Service->>Repo: get_order_for_account + details + status_history
   Repo->>DB: SELECT order / detail / history
@@ -48,13 +80,19 @@ sequenceDiagram
   end
   Note over Service: VietQR khi payment=QR và chưa PAID
   Service-->>Router: timeline + lines + QR
-  Router-->>Browser: HTML order_detail.html
+  alt Đơn thuộc tài khoản
+    Router-->>Browser: 200 HTML order_detail.html và sidebar tài khoản
+  else Không tìm thấy đơn của tài khoản
+    Router-->>Browser: 404 HTML orders.html và sidebar tài khoản
+  end
 ```
 
 ## GET `/api/v1/ordering/checkout` + POST COD/QR
 
 ```mermaid
 sequenceDiagram
+  participant ShoppingFacade as shopping.facade
+  participant ShoppingRepo as shopping.repository
   participant Browser
   participant Router as ordering.router
   participant Service as ordering.service
@@ -65,10 +103,19 @@ sequenceDiagram
   participant Promotion as promotion.service
   participant Repo as ordering.repository
   participant DB
+  participant Redis
 
   Browser->>Router: GET /checkout
+  Router->>ShoppingFacade: load_header_counts(request)
+  opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+      ShoppingFacade->>Shopping: get_header_counts(account_key)
+      Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+      ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+      Shopping-->>ShoppingFacade: cart_count và wishlist_count
+  end
   Router->>Service: build_checkout_quote
-  Service->>Shopping: get_checkout_items (giá sau khuyến mãi theo dòng)
+  Service->>ShoppingFacade: get_checkout_items
+  ShoppingFacade->>Shopping: get_checkout_items (giá sau khuyến mãi theo dòng)
   Service->>Identity: account_checkout_profile
   Service->>Promotion: quote_order_discount(tạm tính dòng còn bán, voucher)
   Service-->>Router: quote (tạm tính, mức giảm, nguồn, dòng giỏ và hồ sơ)
@@ -78,7 +125,8 @@ sequenceDiagram
   Router->>Service: build_checkout_quote (đọc thông tin hồ sơ)
   Router->>Service: place_cod_order hoặc place_qr_order (previous_quote)
   Service->>DB: BEGIN
-  Service->>Shopping: list_cart_variant_quantities(for_update=True)
+  Service->>ShoppingFacade: list_cart_variant_quantities(for_update=True)
+  ShoppingFacade->>Shopping: list_cart_variant_quantities(for_update=True)
   Shopping->>DB: Khóa giỏ rồi đọc số lượng từng dòng
   Service->>Catalog: get_cart_variants
   Service->>Inventory: lock_stock_for_order
@@ -96,7 +144,7 @@ sequenceDiagram
     opt Có khuyến mãi hóa đơn hoặc voucher được chọn
       Service->>Promotion: consume_promotion (khuyến mãi được chọn)
       Promotion->>DB: UPDATE lượt sử dụng có điều kiện
-      Promotion-->>Service: Kết quả tăng lượt
+      Promotion-->>Service: Thành công và đã hết lượt hay chưa
       break Tăng lượt thất bại
         Service->>DB: ROLLBACK
         Service-->>Router: DiscountChangedError
@@ -106,8 +154,18 @@ sequenceDiagram
     Service->>Inventory: deduct_stock (từng dòng)
     Service->>Repo: create_customer_order, add_order_detail, add_status_history
     Note over Repo: Dòng đơn lưu đơn giá gốc và khóa khuyến mãi sản phẩm
-    Service->>Shopping: remove_ordered_variants
+    Service->>ShoppingFacade: remove_ordered_variants
+    ShoppingFacade->>Shopping: remove_ordered_variants
     Service->>DB: COMMIT
+    opt Biến thể chuyển tồn dương về 0, dựa trên số tồn đã khóa
+      Service->>Catalog: invalidate_product_list()
+      Catalog->>Redis: DEL catalog:products
+    end
+    opt Đơn dùng lượt cuối của voucher
+      Service->>Catalog: invalidate_home_vouchers()
+      Catalog->>Redis: DEL catalog:home_vouchers
+    end
+    Note over Service,Redis: DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
     Service-->>Router: order
     Router-->>Browser: 303 order detail (hiển thị VietQR cho đơn QR chưa thanh toán)
   end

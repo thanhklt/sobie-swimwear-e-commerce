@@ -49,6 +49,7 @@ def _raw_form(request_body: bytes) -> dict[str, str]:
 
 
 @router.get("", response_class=HTMLResponse, name="promotion_admin")
+# UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_admin(
     request: Request, kind: str | None = None, date_from: str | None = None,
     date_to: str | None = None, error: str | None = None, field: str | None = None,
@@ -79,6 +80,7 @@ async def promotion_admin(
 
 
 @router.post("/create", name="promotion_create")
+# UC-30 Quản lý voucher — Tạo voucher và chọn thứ tự trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_create(
     request: Request, _employee=Depends(employee_only), db=Depends(_db),
 ):
@@ -99,6 +101,7 @@ async def promotion_create(
 
 
 @router.post("/validate", name="promotion_validate")
+# UC-30 Quản lý voucher — Kiểm tra dữ liệu trước popup xác nhận (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_validate(
     request: Request, _employee=Depends(employee_only), db=Depends(_db),
 ):
@@ -114,39 +117,23 @@ async def promotion_validate(
     return JSONResponse({"valid": True}, headers=_NO_STORE)
 
 
-@router.post("/quote-preview", name="promotion_quote_preview")
-async def promotion_quote_preview(
-    request: Request, _employee=Depends(employee_only), db=Depends(_db),
+@router.post("/{promotion_id}/home-order", name="promotion_home_order")
+# UC-30 Quản lý voucher — Đặt hoặc gỡ thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
+async def promotion_home_order(
+    promotion_id: str, request: Request,
+    _employee=Depends(employee_only), db=Depends(_db),
 ):
-    """Preview UC-31 for employees without consuming a promotion or creating an order."""
     if not _same_origin(request):
-        return JSONResponse({"error": "Yêu cầu không hợp lệ."}, status_code=403, headers=_NO_STORE)
-    form = _raw_form(await request.body())
+        return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
+    destination = "/admin/promotions?kind=CODE"
     try:
-        subtotal = int(form.get("subtotal") or 0)
-    except (TypeError, ValueError):
-        return JSONResponse({"error": "Tạm tính không hợp lệ."}, status_code=422, headers=_NO_STORE)
-    if subtotal < 0:
-        return JSONResponse({"error": "Tạm tính phải lớn hơn hoặc bằng 0 đồng."}, status_code=422, headers=_NO_STORE)
-    voucher = (form.get("voucher_code") or "").strip() or None
-    try:
-        quote = await service.quote_order_discount(db, subtotal, voucher_code=voucher)
-    except Exception:
-        return JSONResponse(
-            {"error": "Không tính được ưu đãi lúc này. Vui lòng thử lại."},
-            status_code=500,
-            headers=_NO_STORE,
-        )
-    payload = {
-        "subtotal": subtotal,
-        "selected_discount": int(quote["selected_discount"]),
-        "selected_source": quote["selected_source"],
-        "selected_promotion_id": quote.get("selected_promotion_id"),
-        "selected_promotion_label": quote["selected_promotion_label"],
-        "payable_before_shipping": subtotal - int(quote["selected_discount"]),
-        "notice": quote["notice"],
-    }
-    return JSONResponse(payload, headers=_NO_STORE)
+        form = _raw_form(await request.body())
+        await service.set_voucher_home_order(db, promotion_id, form["home_order_no"])
+    except (UnicodeDecodeError, KeyError):
+        destination = _error_url("Dữ liệu gửi lên không hợp lệ.", kind="CODE")
+    except service.PromotionValidationError as exc:
+        destination = _error_url(str(exc), kind="CODE")
+    return RedirectResponse(destination, status_code=303, headers=_NO_STORE)
 
 
 @router.post("/{promotion_id}/end", name="promotion_end")

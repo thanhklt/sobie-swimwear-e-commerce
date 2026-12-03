@@ -5,21 +5,25 @@ Không gọi repository hoặc database trực tiếp. Chưa triển khai.
 
 import re
 from typing import Annotated
+from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from app.modules.identity.facade import AuthenticatedSession, Role
 from pydantic import BaseModel, Field
 
-from app.modules.shopping.schemas import AddCartItem
+from app.error.exceptions import SessionAccessError
+from app.modules.identity import facade as identity_facade
+from app.modules.shopping import facade as shopping_facade
+from app.modules.shopping.schemas import AddCartItem, WishlistPageQuery
 from app.modules.shopping.service import (
     CartItemRejected,
     CartMergeConflict,
     WishlistProductNotFound,
     add_cart_item,
     get_cart_view,
+    get_wishlist_page,
     get_wishlist_view,
     like_product,
     merge_guest_cart,
@@ -28,10 +32,11 @@ from app.modules.shopping.service import (
     unlike_product,
 )
 from app.security.session import require_roles
+from app.shared.web.rendering import templates
 
 cart_merge_path = "/api/v1/shopping/cart/merge"
-router = APIRouter()
-Customer = Annotated[AuthenticatedSession, Depends(require_roles(Role.CUSTOMER))]
+router = APIRouter(tags=["shopping"])
+Customer = Annotated[identity_facade.AuthenticatedSession, Depends(require_roles(identity_facade.Role.CUSTOMER))]
 _NO_STORE = {"Cache-Control": "no-store"}
 
 
@@ -82,7 +87,7 @@ async def cart_remove(request: Request, body: CartRemoveBody, actor: Customer) -
 # UC-18 Quản lý giỏ hàng — Main 2; 2a; E1, E7 (specs/use-cases/shopping/UC-18-manage-cart.md)
 async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
     actor = request.state.auth_session
-    if actor is not None and actor.role != Role.CUSTOMER:
+    if actor is not None and actor.role != identity_facade.Role.CUSTOMER:
         return JSONResponse({"message": "Tài khoản không thể mua hàng."}, 403, headers=_NO_STORE)
     try:
         result = await add_cart_item(
@@ -98,6 +103,31 @@ async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
             409, headers=_NO_STORE,
         )
     return JSONResponse(result, headers=_NO_STORE)
+
+
+@router.get(
+    "/account/wishlist", response_class=HTMLResponse, name="customer_wishlist",
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
+# UC-38 Quản lý danh sách yêu thích — Main 3–5; 1a, 4a, 4b, 4c (specs/use-cases/shopping/UC-38-manage-wishlist.md)
+async def customer_wishlist(request: Request, query: Annotated[WishlistPageQuery, Query()]) -> Response:
+    actor = request.state.auth_session
+    if actor is None:
+        login = request.url_for("storefront_login").path
+        return_query = urlencode({"return_url": request.url_for("customer_wishlist").path})
+        return RedirectResponse(f"{login}?{return_query}", status_code=303, headers=_NO_STORE)
+    if actor.role != identity_facade.Role.CUSTOMER:
+        raise SessionAccessError(status_code=403)
+
+    try:
+        page = int(query.page) if re.fullmatch(r"[0-9]+", query.page) else 1
+    except ValueError:
+        page = 1
+    view = await get_wishlist_page(request.app.state.shopping_session_factory, actor.account_key, page)
+    return templates.TemplateResponse(
+        request, "shopping/wishlist.html",
+        {"active_nav": "account", **view}, headers=_NO_STORE,
+    )
 
 
 @router.get("/api/v1/shopping/wishlist", name="wishlist_get")

@@ -17,7 +17,7 @@ Tác vụ định kỳ chạy, mỗi 5 phút một lần `[GD]`.
 
 ## Main Flow
 1. Hệ thống tìm các đơn QR "Chưa xử lý", "Chưa thanh toán" đã quá 24 giờ kể từ lúc đặt.
-2. Với từng đơn, trong một transaction: kiểm tra lại đơn vẫn "Chưa xử lý" và "Chưa thanh toán", chuyển sang "Đã hủy" với lý do "Quá hạn thanh toán", cộng lại tồn kho, hoàn lượt của voucher hoặc khuyến mãi theo hóa đơn `[GD]` đã áp cho đơn, và lưu lịch sử trạng thái đơn với nguồn là Hệ thống.
+2. Với từng đơn, trong một transaction: kiểm tra lại đơn vẫn "Chưa xử lý" và "Chưa thanh toán", chuyển sang "Đã hủy" với lý do "Quá hạn thanh toán", cộng lại tồn kho, hoàn lượt của voucher hoặc khuyến mãi theo hóa đơn `[GD]` đã áp cho đơn, và lưu lịch sử trạng thái đơn với nguồn là Hệ thống. Sau khi commit thành công, gửi `DEL catalog:products` nếu biến thể chuyển tồn từ 0 lên dương. [GD] Gửi `DEL catalog:home_vouchers` nếu hoàn lượt làm voucher từ hết lượt thành còn lượt. Nếu Redis lỗi, ghi log cảnh báo và giữ kết quả đã lưu.
 3. Khách thấy đơn ở "Đã hủy" trong UC-21; mã QR không còn hiển thị.
 
 ## Alternative Flows
@@ -93,3 +93,4 @@ Then: lịch sử trạng thái đơn ghi "Chưa xử lý → Đã hủy", ngu�
 - v3 (2026-11-15): hoàn lượt khuyến mãi theo hóa đơn khi tự hủy; lưu lịch sử trạng thái đơn (theo ERD); thêm AC-6, AC-7
 - v4 (2026-11-20): đồng bộ BR-GIAIDOAN1 — thêm trạng thái "Chờ lấy hàng", bỏ "Bị từ chối"; UC-25 đổi thành đối soát qua webhook SePay
 - v5 (2026-11-24): chuyển hoàn lượt khuyến mãi theo hóa đơn từ giả định sang quyết định đã chốt (đồng bộ UC-31 / data model v2)
+- v6 (2026-12-03): đặc tả DEL sau commit khi hủy đơn làm sản phẩm có hàng hoặc voucher có lượt trở lại.

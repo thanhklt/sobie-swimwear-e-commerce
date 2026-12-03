@@ -11,6 +11,10 @@
   if (!root || !drawer || !openBtn || !body) return;
 
   const isCustomer = root.dataset.isCustomer === "1";
+  const viewAll = document.createElement("a");
+  viewAll.href = "/account/wishlist";
+  viewAll.textContent = "Xem tất cả";
+  drawer.querySelector(".cart-drawer__head h2")?.after(viewAll);
 
   function setBadge(count) {
     if (!badge) return;
@@ -79,27 +83,45 @@
     for (const item of data.items) {
       const row = document.createElement("article");
       row.className = "wish-drawer__line";
-      const img = item.image_url
-        ? "<img src='" + item.image_url + "' alt='' loading='lazy'>"
-        : "<div class='wish-drawer__ph' aria-hidden='true'></div>";
-      row.innerHTML =
-        "<a class='wish-drawer__img' href='" +
-        item.detail_url +
-        "'>" +
-        img +
-        "</a>" +
-        "<div class='wish-drawer__body'>" +
-        "<a class='wish-drawer__name' href='" +
-        item.detail_url +
-        "'></a>" +
-        "<button type='button' class='wish-drawer__unlike' data-id='" +
-        item.product_id +
-        "'>Bỏ thích</button>" +
-        "</div>";
-      row.querySelector(".wish-drawer__name").textContent = item.name;
-      row.querySelector(".wish-drawer__unlike").addEventListener("click", () =>
-        unlike(item.product_id)
-      );
+      const detailUrl = item.availability === "DISCONTINUED" ? null : item.detail_url;
+      const thumbnail = document.createElement(detailUrl ? "a" : "span");
+      thumbnail.className = "wish-drawer__img";
+      const name = document.createElement(detailUrl ? "a" : "span");
+      name.className = "wish-drawer__name";
+      name.textContent = item.name;
+      if (detailUrl) thumbnail.href = name.href = detailUrl;
+
+      if (item.image_url) {
+        const image = document.createElement("img");
+        image.src = item.image_url;
+        image.alt = "";
+        image.loading = "lazy";
+        thumbnail.append(image);
+      } else {
+        const placeholder = document.createElement("span");
+        placeholder.className = "wish-drawer__ph";
+        placeholder.setAttribute("aria-hidden", "true");
+        thumbnail.append(placeholder);
+      }
+
+      if (item.availability === "OUT_OF_STOCK" || item.availability === "DISCONTINUED") {
+        row.classList.add("wish-drawer__line--unavailable");
+        const label = document.createElement("span");
+        label.className = "wish-drawer__availability";
+        label.textContent = item.availability === "OUT_OF_STOCK" ? "Hết hàng" : "Ngừng bán";
+        thumbnail.append(label);
+      }
+
+      const content = document.createElement("div");
+      content.className = "wish-drawer__body";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "wish-drawer__unlike";
+      button.dataset.id = item.product_id;
+      button.textContent = "Bỏ thích";
+      button.addEventListener("click", () => unlike(item.product_id));
+      content.append(name, button);
+      row.append(thumbnail, content);
       list.appendChild(row);
     }
     body.replaceChildren(list);
@@ -139,14 +161,55 @@
     reload: loadWishlist,
   };
 
-  if (isCustomer) {
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || !isCustomer) return;
     fetch(root.dataset.wishlistUrl, { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && typeof data.wishlist_count === "number") setBadge(data.wishlist_count);
       })
       .catch(() => {});
-  }
+  });
+
+  const wishlistPage = document.querySelector("[data-wishlist-page]");
+  let removing = false;
+  wishlistPage?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-wishlist-remove]");
+    if (!button || removing) return;
+    const error = wishlistPage.querySelector("[data-wishlist-error]");
+    error.hidden = true;
+    removing = true;
+    button.disabled = true;
+    try {
+      const res = await fetch(button.dataset.wishlistRemove, { method: "DELETE", credentials: "same-origin" });
+      if (res.status === 401) {
+        location.reload();
+        return;
+      }
+      if (!res.ok) throw new Error("wish");
+      const { wishlist_count: count } = await res.json();
+      button.closest(".wishlist-card").remove();
+      setBadge(count);
+
+      const remaining = wishlistPage.querySelector("[data-wishlist-remove]");
+      if (remaining) {
+        remaining.focus();
+      } else if (count > 0) {
+        location.reload();
+      } else {
+        wishlistPage.querySelector("[data-wishlist-grid]").remove();
+        wishlistPage.querySelector(".catalog-pagination")?.remove();
+        const empty = wishlistPage.querySelector("[data-wishlist-empty]");
+        empty.hidden = false;
+        empty.querySelector("a").focus();
+      }
+    } catch {
+      error.hidden = false;
+      button.disabled = false;
+    } finally {
+      removing = false;
+    }
+  });
 
   document.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-wishlist-toggle]");

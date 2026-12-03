@@ -155,7 +155,9 @@ CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regex
 
 CREATE TABLE catalog.collection (
   collection_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
-  collection_name varchar(255) NOT NULL UNIQUE
+  collection_name varchar(255) NOT NULL UNIQUE,
+  collection_banner_image_url varchar(500) NULL,
+  collection_banner_description varchar(300) NULL
 );
 CREATE UNIQUE INDEX collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
 
@@ -308,6 +310,10 @@ CREATE TABLE promotion.promotion (
   promotion_start_date  timestamptz,
   promotion_end_date    timestamptz,
   promotion_status      varchar(20) NOT NULL DEFAULT 'ENABLED' CHECK (promotion_status IN ('ENABLED', 'DISABLED')),
+  promotion_home_order_no int NULL,
+  CONSTRAINT promotion_home_order_ck CHECK (
+    promotion_home_order_no IS NULL OR (promotion_type = 'CODE' AND promotion_home_order_no > 0)
+  ),
   CONSTRAINT promotion_key_status_uq UNIQUE (promotion_key, promotion_status),
   -- PRODUCT: không có ngày bắt đầu / kết thúc, không giới hạn lượt.
   -- ORDER / CODE: có ngày bắt đầu / kết thúc và số lượt.

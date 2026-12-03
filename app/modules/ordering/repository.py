@@ -3,9 +3,42 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import func, text
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.modules.ordering import models
+
+
+async def delivered_variant_sales(db: AsyncSession, since: datetime):
+    history = models.OrderStatusHistory
+    detail = models.OrderDetail
+    deliveries = (
+        select(
+            history.order_status_history_order_key.label("order_key"),
+            func.max(history.order_status_history_changed_time).label("delivered_at"),
+        )
+        .where(
+            history.order_status_history_to_value == "DELIVERED",
+            history.order_status_history_changed_time >= since,
+        )
+        .group_by(history.order_status_history_order_key)
+        .subquery()
+    )
+    query = (
+        select(
+            detail.order_detail_variant_key.label("variant_key"),
+            func.sum(detail.order_detail_quantity).label("quantity"),
+            func.max(deliveries.c.delivered_at).label("delivered_at"),
+        )
+        .join(deliveries, deliveries.c.order_key == detail.order_detail_order_key)
+        .group_by(detail.order_detail_variant_key)
+    )
+    return (await db.exec(query)).all()
+
 
 
 async def shipping_orders(db) -> list[dict[str, Any]]:

@@ -2,6 +2,9 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -9,7 +12,7 @@ from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 from app.modules.catalog.repository import CatalogRepository
-from app.modules.catalog.schemas import ProductListQuery, SearchQuery
+from app.modules.catalog.schemas import SearchQuery
 from app.modules.catalog.service import CatalogService
 
 
@@ -46,23 +49,32 @@ def test_uc10_ac31_32_uc11_ac20_21_name_order_and_tiebreaker(sort, direction):
 class FixtureRepository(CatalogRepository):
     def __init__(self, category_key):
         self.category_key = category_key
-        self.filters = {}
 
     async def list_taxonomy(self, db, kind):
         return [{"key": self.category_key, "name": "Đồ bơi"}] if kind == "categories" else []
 
-    async def search_products(self, db, filters, *, staff=False):
-        self.filters = dict(filters)
+    async def list_staff_collections(self, db):
+        return []
+
+    async def list_navigation_groups(self, db):
+        return []
+
+    async def storefront_product_rows(self, db):
+        created_at = datetime.now(UTC)
         return [
-            {
-                "product_id": f"SP-{index:04}",
-                "product_name": f"Đồ bơi {index}",
-                "image": None,
-                "min_price": 300_000 if index < 14 else 500_000,
-                "max_price": 500_000,
-            }
+            SimpleNamespace(
+                product_key=uuid4(), product_id=f"SP-{index:04}", product_name=f"Đồ bơi {index}",
+                product_description=None, product_created_at=created_at, image=None,
+                product_category_key=self.category_key, category_name="Đồ bơi",
+                product_gender_key=uuid4(), gender_name="Nữ",
+                variant_keys=(), variant_size_names=(), size_keys=(), sellable_size_keys=(),
+                min_price=300_000 if index < 14 else 500_000, max_price=500_000,
+            )
             for index in range(1, 15)
         ]
+
+    async def storefront_product_collections(self, db, product_keys):
+        return {}
 
 
 @asynccontextmanager
@@ -71,10 +83,10 @@ async def session():
 
 
 def test_uc10_ac29_uc11_ac18_empty_and_boundary_prices():
-    query = ProductListQuery(min_price="", max_price="")
+    query = SearchQuery(min_price="", max_price="")
     assert (query.min_price, query.max_price) == (None, None)
 
-    boundaries = ProductListQuery(min_price="0", max_price="999999999999")
+    boundaries = SearchQuery(min_price="0", max_price="999999999999")
     assert (boundaries.min_price, boundaries.max_price) == (0, 999_999_999_999)
 
 
@@ -84,10 +96,16 @@ def test_uc10_ac29_uc11_ac18_empty_and_boundary_prices():
 )
 def test_uc10_ac29_uc11_ac18_invalid_price_bounds(minimum, maximum):
     with pytest.raises(ValidationError):
-        ProductListQuery(min_price=minimum, max_price=maximum)
+        SearchQuery(min_price=minimum, max_price=maximum)
 
 
-def test_uc10_ac28_uc11_ac17_19_filter_by_card_price_before_pagination():
+def test_uc10_ac28_uc11_ac17_19_filter_by_card_price_before_pagination(monkeypatch):
+    from app.modules.promotion import facade as promotion
+
+    async def no_promotions(db, product_keys):
+        return {}
+
+    monkeypatch.setattr(promotion, "product_promotions_for_products", no_promotions)
     asyncio.run(check_card_price_filter())
 
 
@@ -95,18 +113,72 @@ async def check_card_price_filter():
     category_key = uuid4()
     repository = FixtureRepository(category_key)
     catalog = CatalogService(session, repository)
-    inclusive = ProductListQuery(min_price=300_000, max_price=300_000, gender_key=uuid4())
-    first = await catalog.list_category_products(category_key, inclusive)
-    second = await catalog.list_category_products(category_key, inclusive.model_copy(update={"page": 2}))
+    inclusive = SearchQuery(category=["Đồ bơi"], min_price=300_000, max_price=300_000, gender="Không có")
+    first = await catalog.search_products(inclusive)
+    second = await catalog.search_products(inclusive.model_copy(update={"page": 2}))
     assert (first["total"], first["pages"], len(first["items"]), len(second["items"])) == (13, 2, 12, 1)
     assert first["price_filter"] == {"min": 300_000, "max": 500_000}
     assert second["items"][0].product_id == "SP-0013"
     assert second["filters"]["min_price"] == 300_000
-    assert repository.filters == {"sort": "newest", "category_key": category_key}
+    assert first["filters"]["category"] == ["Đồ bơi"]
+    assert "gender" not in first["filters"]
 
     empty = await catalog.search_products(SearchQuery(q="Đồ bơi", min_price=400_000, max_price=499_999))
     assert empty["total"] == 0 and empty["pages"] == 0 and empty["page"] == 1
-    assert repository.filters == {"q": "Đồ bơi", "sort": "newest"}
+    assert empty["filters"]["q"] == "Đồ bơi"
     unbounded = await catalog.search_products(SearchQuery(q="Đồ bơi"))
     upper = await catalog.search_products(SearchQuery(q="Đồ bơi", max_price=300_000))
     assert unbounded["total"] == 14 and upper["total"] == 13
+
+
+class DiscountFixtureRepository(FixtureRepository):
+    def __init__(self, category_key, prices):
+        super().__init__(category_key)
+        self.rows = [
+            SimpleNamespace(
+                product_key=uuid4(), product_id=product_id, product_name=f"Đồ bơi {product_id}",
+                product_description=None, product_created_at=datetime.now(UTC), image=None,
+                product_category_key=category_key, category_name="Đồ bơi",
+                product_gender_key=uuid4(), gender_name="Nữ",
+                variant_keys=(), variant_size_names=(), size_keys=(), sellable_size_keys=(),
+                min_price=price, max_price=price,
+            )
+            for product_id, price in prices.items()
+        ]
+
+    async def storefront_product_rows(self, db):
+        return self.rows
+
+
+# UC-10 AC-4: Đổi tiêu chí sắp xếp sang Giá tăng dần căn cứ theo giá sau khuyến mãi
+# UC-10 AC-6: Hiển thị giá thấp nhất theo size và giá khuyến mãi trên thẻ sản phẩm
+# UC-11 AC-6: Đổi tiêu chí sắp xếp theo giá tăng dần và giảm dần có phân trang 12 sp/trang và khóa phụ product_id ASC
+def test_uc10_ac4_ac6_uc11_ac6_price_sort_and_card_use_sale_price(monkeypatch):
+    from app.modules.promotion import facade as promotion
+
+    prices = {"SP-0001": 200_000, "SP-0002": 300_000}
+    prices.update({f"SP-{index:04}": 250_000 for index in range(3, 16)})
+    repository = DiscountFixtureRepository(uuid4(), prices)
+    discounted = next(row.product_key for row in repository.rows if row.product_id == "SP-0002")
+
+    async def half_price(db, product_keys):
+        return {discounted: {"discount_percentage": Decimal("50")}}
+
+    monkeypatch.setattr(promotion, "product_promotions_for_products", half_price)
+    asyncio.run(check_sale_price_order(CatalogService(session, repository)))
+
+
+async def check_sale_price_order(catalog):
+    ascending = await catalog.search_products(SearchQuery(q="Đồ bơi", sort="price_asc"))
+    assert [item.product_id for item in ascending["items"]] == [
+        "SP-0002", "SP-0001", *(f"SP-{index:04}" for index in range(3, 13)),
+    ]
+    card = ascending["items"][0]
+    assert (card.price, card.sale_price, card.discount_percent) == (300_000, 150_000, Decimal("50"))
+
+    descending = await catalog.search_products(SearchQuery(q="Đồ bơi", sort="price_desc", page=2))
+    assert [item.product_id for item in descending["items"]] == ["SP-0015", "SP-0001", "SP-0002"]
+
+    cheap = await catalog.search_products(SearchQuery(q="Đồ bơi", max_price=150_000))
+    assert [item.product_id for item in cheap["items"]] == ["SP-0002"]
+    assert cheap["price_filter"] == {"min": 150_000, "max": 250_000}

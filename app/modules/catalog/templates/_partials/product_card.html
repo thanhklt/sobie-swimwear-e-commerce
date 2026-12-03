@@ -1,11 +1,12 @@
 {% from "_storefront/icons.html" import icon %}
+{% from "catalog/_partials/quick_add.html" import quick_add %}
 
 <article class="home-card home-card--{{ card_size }}">
   <div class="home-card__media">
     <img src="{{ product.image_url }}" width="1365" height="2048" alt="{{ product.name }}" loading="lazy">
     <div class="home-card__badges">
       {% if product.discount_percent is not none %}
-        <span class="home-card__badge home-card__badge--sale">-{{ product.discount_percent }}%</span>
+        <span class="home-card__badge home-card__badge--sale">-{{ '{:f}'.format(product.discount_percent.normalize()).replace('.', ',') }}%</span>
       {% endif %}
       {% if product.out_of_stock %}
         <span class="home-card__badge">Hết hàng</span>
@@ -16,6 +17,7 @@
             aria-pressed="false" aria-label="Thêm vào yêu thích">
       {{ icon("heart") }}
     </button>
+    {{ quick_add(product) }}
   </div>
   <div class="home-card__body">
     <h3>{{ product.name }}</h3>

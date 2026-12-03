@@ -3,16 +3,18 @@
 Website giả lập vận chuyển công khai chạy riêng qua app/shipping_main.py.
 """
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.config.settings import Config
 from app.database.engine import session_factory, engine
 from app.error.handlers import register_error_handlers
-from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
+from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
 from app.modules.catalog.router import router as catalog_router
 from app.modules.catalog.service import CatalogService
@@ -22,7 +24,9 @@ from app.modules.identity.service import build_identity_services
 from app.modules.notification import facade as notification_facade
 from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
+from app.modules.reporting.jobs import start_top_sellers_job
 from app.modules.shipping.router import router as shipping_router
+from app.modules.shopping import facade as shopping_facade
 from app.modules.shopping.router import router as shopping_router
 from app.redis.engine import close_redis, get_redis
 from app.security.session import SessionMiddleware
@@ -30,14 +34,33 @@ from app.shared.web.rendering import register_templates, templates
 
 version = "v1"
 API_PREFIX = f"/api/{version}"
+OPENAPI_TAGS = [
+    {"name": "identity:registration", "description": "UC-01 Đăng ký tài khoản (email OTP, Google)."},
+    {"name": "identity:auth", "description": "Đăng nhập, đăng xuất storefront và portal."},
+    {"name": "identity:account", "description": "Hồ sơ và đổi mật khẩu của khách hàng, nội bộ."},
+    {"name": "identity:admin", "description": "Portal: quản lý tài khoản, khách hàng, khóa/mở khóa."},
+    {"name": "catalog:storefront", "description": "Storefront: trang chủ, danh mục, tìm kiếm, chi tiết sản phẩm, trang thông tin."},
+    {"name": "catalog:staff", "description": "Nhân viên: quản lý sản phẩm, biến thể, giá theo size, phân loại."},
+    {"name": "shopping", "description": "Giỏ hàng và danh sách yêu thích."},
+    {"name": "ordering", "description": "Checkout và đơn hàng của khách."},
+    {"name": "promotion", "description": "Nhân viên: quản lý khuyến mãi và voucher."},
+    {"name": "shipping", "description": "Nhân viên: bàn giao đơn cho đơn vị vận chuyển."},
+]
 
 
 @asynccontextmanager
 async def life_span(app: FastAPI):
     print("Server is starting")
+    top_sellers_job = None
+    if Config.TOP_SELLERS_JOB_ENABLED:
+        top_sellers_job = start_top_sellers_job(session_factory, get_redis)
     try:
         yield
     finally:
+        if top_sellers_job is not None:
+            top_sellers_job.cancel()
+            with suppress(asyncio.CancelledError):
+                await top_sellers_job
         await close_redis()
         await engine.dispose()
         print("Shutdown the server")
@@ -48,6 +71,7 @@ app = FastAPI(
     description="Trang web thương mại điện tử bán đồ bơi của sobie",
     version=version,
     lifespan=life_span,
+    openapi_tags=OPENAPI_TAGS,
 )
 app.state.identity = build_identity_services(
     session_factory, redis=get_redis, send_email=notification_facade.send_email
@@ -67,7 +91,9 @@ register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
 register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
+register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
 templates.env.globals.update(
+    accessory_category_name=ACCESSORY_CATEGORY_NAME,
     accessory_groups=tuple(ACCESSORY_GROUPS.values()),
     accessory_menu_image=ACCESSORY_MENU_IMAGE,
 )
@@ -86,7 +112,7 @@ app.include_router(shipping_router)
 register_error_handlers(app)
 
 
-@app.get("/")
+@app.get("/", tags=["catalog:storefront"], dependencies=[Depends(shopping_facade.load_header_counts)])
 async def root(request: Request, catalog: CatalogServiceDep):
     if "text/html" in request.headers.get("accept", ""):
         return await storefront_home(request, catalog)

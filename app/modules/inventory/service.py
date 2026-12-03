@@ -22,10 +22,14 @@ async def lock_stock_for_order(db, variant_keys):
     return await repository.lock_stock_for_update(db, variant_keys)
 
 
-async def restore_failed_delivery_stock(db, variant_lines):
+# UC-35 Tự cộng lại tồn kho khi giao không thành công — Nhận biết tồn chuyển từ 0 lên dương (specs/use-cases/inventory/UC-35-restock-failed-delivery.md)
+async def restore_failed_delivery_stock(db, variant_lines) -> bool:
     """Cộng lại từng dòng hàng; caller giữ transaction cùng cập nhật đơn."""
+    stock_restored = False
     for variant_key, quantity in variant_lines:
-        await repository.restore_variant_stock(db, variant_key, quantity)
+        if await repository.restore_variant_stock(db, variant_key, quantity):
+            stock_restored = True
+    return stock_restored
 
 
 async def deduct_stock(db, variant_key, quantity: int) -> None:

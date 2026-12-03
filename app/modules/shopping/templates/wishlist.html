@@ -1,0 +1,99 @@
+{% extends "storefront.html" %}
+{% from "_storefront/icons.html" import icon %}
+{% from "catalog/_partials/quick_add.html" import quick_add %}
+
+{% block title %}Sản phẩm yêu thích · Sobie{% endblock %}
+
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/wishlist.css').path }}">
+{% endblock %}
+
+{% block storefront_content %}
+  <section class="profile-page" aria-labelledby="wishlist-title">
+    <div class="store-wrap">
+      <nav class="profile-breadcrumb" aria-label="Đường dẫn">
+        <ol>
+          <li><a href="{{ request.url_for('root').path }}">Trang chủ</a></li>
+          <li>{{ icon("chevron") }} <a href="{{ request.url_for('customer_profile').path }}">Tài khoản</a></li>
+          <li>{{ icon("chevron") }} <span aria-current="page">Sản phẩm yêu thích</span></li>
+        </ol>
+      </nav>
+      <div class="profile-heading">
+        <h1 id="wishlist-title">Sản phẩm yêu thích</h1>
+      </div>
+
+      <div class="profile-layout">
+        {% set account_current = "wishlist" %}
+        {% include "_storefront/account_sidebar.html" %}
+
+        <div class="profile-content catalog-listing" data-wishlist-page>
+          <p class="profile-form-error" role="alert" data-wishlist-error hidden>Không thể bỏ yêu thích. Vui lòng thử lại.</p>
+          {% if items %}
+            <div class="home-product-grid wishlist-grid" data-wishlist-grid>
+              {% for item in items %}
+                <article class="home-card home-card--small wishlist-card{% if item.availability != 'AVAILABLE' %} wishlist-card--unavailable{% endif %}">
+                  <button type="button" class="home-card__heart" aria-pressed="true"
+                          aria-label="Bỏ yêu thích {{ item.name }}"
+                          data-wishlist-remove="{{ request.url_for('wishlist_unlike', product_id=item.product_id).path }}">
+                    {{ icon("heart") }}
+                  </button>
+                  <div class="wishlist-card__product">
+                    <div class="home-card__media">
+                      {% if item.image_url %}
+                        <img src="{{ item.image_url }}" width="360" height="400" alt="" loading="lazy" referrerpolicy="no-referrer">
+                      {% endif %}
+                      {% if item.availability != 'AVAILABLE' %}
+                        <div class="home-card__badges">
+                          <span class="home-card__badge">{{ "Hết hàng" if item.availability == "OUT_OF_STOCK" else "Ngừng bán" }}</span>
+                        </div>
+                      {% endif %}
+                      {{ quick_add(item) }}
+                    </div>
+                    {% if item.detail_url %}<a class="wishlist-card__link" href="{{ item.detail_url }}">{% endif %}
+                    <div class="home-card__body">
+                      <h2>{{ item.name }}</h2>
+                      {% if item.min_price is not none %}
+                        <p class="home-card__price">
+                          {% if item.has_price_range %}Từ {% endif %}
+                          {% if item.sale_min_price is not none %}
+                            <del>{{ item.min_price | vnd }}</del>
+                            <strong class="home-card__sale-price">{{ item.sale_min_price | vnd }}</strong>
+                          {% else %}
+                            <strong>{{ item.min_price | vnd }}</strong>
+                          {% endif %}
+                        </p>
+                      {% endif %}
+                    </div>
+                    {% if item.detail_url %}</a>{% endif %}
+                  </div>
+                </article>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          <div class="catalog-empty" data-wishlist-empty{% if items %} hidden{% endif %}>
+            <h2>Bạn chưa có sản phẩm yêu thích</h2>
+            <a class="profile-button profile-button--primary" href="{{ request.url_for('root').path }}">Mua sắm ngay</a>
+          </div>
+
+          {% if pages > 1 %}
+            <nav class="catalog-pagination" aria-label="Phân trang">
+              {% if page > 1 %}<a href="{{ request.url.include_query_params(page=page - 1) }}">← Trước</a>{% endif %}
+              {% for number in range([1, page - 2] | max, [pages, page + 2] | min + 1) %}
+                {% if number == page %}
+                  <span aria-current="page">{{ number }}</span>
+                {% else %}
+                  <a href="{{ request.url.include_query_params(page=number) }}" aria-label="Trang {{ number }}">{{ number }}</a>
+                {% endif %}
+              {% endfor %}
+              {% if page < pages %}<a href="{{ request.url.include_query_params(page=page + 1) }}">Sau →</a>{% endif %}
+            </nav>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+{% endblock %}

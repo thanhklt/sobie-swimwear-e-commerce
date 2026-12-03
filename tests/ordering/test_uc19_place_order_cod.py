@@ -11,6 +11,7 @@ import pytest
 
 from app.modules.ordering import service as ordering_service
 from app.modules.promotion import service as promotion_service
+from app.modules.shopping import service as shopping_service
 
 
 _ACCOUNT_KEY = "customer-key"
@@ -28,7 +29,6 @@ _SHIPPING = {
 @pytest.fixture
 def checkout(monkeypatch):
     stock_service = ordering_service.inventory_service
-    shopping_service = ordering_service.shopping_service
     order_repository = ordering_service.repository
     promotion_repository = promotion_service.repository
     transaction_outcomes = []

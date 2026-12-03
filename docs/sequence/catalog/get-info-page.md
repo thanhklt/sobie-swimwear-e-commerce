@@ -1,20 +1,32 @@
-# C05 — GET /api/v1/about, /api/v1/policy, /api/v1/faq
+# C05 — GET /api/v1/about, /api/v1/policy, /api/v1/faq, /api/v1/size-guide
 
-Nội dung nằm trong template Jinja. Trang đầy đủ và mảnh HTML đều có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
+Nội dung được render bằng template Jinja. [Trang Bảng size](get-size-guide.md) đọc bảng số đo dùng chung với trang chi tiết. Trang đầy đủ và mảnh HTML đều có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
     actor Client as Trình duyệt
+    participant ShoppingFacade as shopping.facade
+    participant Shopping as shopping.service
+    participant ShoppingRepo as shopping.repository
+    participant DB as PostgreSQL
     participant Router as FastAPI router
     participant Route as Catalog route
     participant Service as CatalogService
     participant Error as Handler 404
+    participant Identity as identity.facade
     participant Template as Jinja
     Client->>Router: GET URL trang thông tin
-    alt Khớp /api/v1/about, /api/v1/policy hoặc /api/v1/faq
+    alt Khớp /api/v1/about, /api/v1/policy, /api/v1/faq hoặc /api/v1/size-guide
         Router->>Route: Gọi endpoint theo URL
+        Route->>ShoppingFacade: load_header_counts(request)
+        opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+            ShoppingFacade->>Shopping: get_header_counts(account_key)
+            Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+            ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+            Shopping-->>ShoppingFacade: cart_count và wishlist_count
+        end
         Route->>Service: get_info_page(slug)
-        Service-->>Route: Tiêu đề và tên template
+        Service-->>Route: Tiêu đề, tên template và dữ liệu bảng size nếu cần
         alt HX-Request là true
             Route->>Template: Render catalog/info/_fragment.html
             Template-->>Route: Mảnh HTML
@@ -25,7 +37,7 @@ sequenceDiagram
             Template-->>Route: Trang HTML đầy đủ
             Route-->>Client: 200, trang HTML đầy đủ
         end
-    else Không khớp route
+    else URL bất kỳ không khớp route (kể cả /admin)
         Router->>Error: HTTPException 404
         alt HX-Request là true
             Error->>Template: Render _storefront/not_found_fragment.html
@@ -33,6 +45,17 @@ sequenceDiagram
             Error-->>Client: 404, mảnh HTML
             Client->>Client: htmx:beforeSwap cho phép chèn mảnh vào #main-content
         else Accept có text/html
+            opt URL thuộc portal
+                Error->>Identity: Xác thực cookie storefront nếu có
+                Identity-->>Error: Phiên cho giao diện storefront
+            end
+            Error->>ShoppingFacade: load_header_counts(request)
+            opt Phiên Khách hàng
+                ShoppingFacade->>Shopping: get_header_counts(account_key)
+                Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+                ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+                Shopping-->>ShoppingFacade: cart_count và wishlist_count
+            end
             Error->>Template: Render storefront_not_found.html
             Template-->>Error: Trang HTML đầy đủ
             Error-->>Client: 404, trang HTML đầy đủ

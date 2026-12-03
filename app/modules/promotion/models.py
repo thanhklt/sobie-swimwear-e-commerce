@@ -10,18 +10,25 @@ from decimal import Decimal
 from typing import Optional
 from uuid import UUID, uuid4
 
-from sqlalchemy import Column, DateTime, Numeric
+from sqlalchemy import CheckConstraint, Column, DateTime, Numeric
 from sqlmodel import Field, SQLModel
 
 
 class Promotion(SQLModel, table=True):
     __tablename__ = "promotion"
-    __table_args__ = {"schema": "promotion"}
+    __table_args__ = (
+        CheckConstraint(
+            "promotion_home_order_no IS NULL OR (promotion_type = 'CODE' AND promotion_home_order_no > 0)",
+            name="promotion_home_order_ck",
+        ),
+        {"schema": "promotion"},
+    )
 
     promotion_key: UUID = Field(default_factory=uuid4, primary_key=True)
     promotion_id: str = Field(max_length=10, unique=True, index=True)
     promotion_type: str = Field(max_length=20)
     promotion_quantity: Optional[int] = Field(default=None)
+    promotion_home_order_no: int | None = Field(default=None)
     promotion_used_amount: int = Field(default=0)
     promotion_start_date: Optional[datetime] = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)

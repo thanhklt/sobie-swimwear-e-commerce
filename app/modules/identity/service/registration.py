@@ -7,7 +7,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.database.transaction import transaction
-from app.modules.shopping.service import initialize_customer_shopping
+from app.modules.shopping.facade import initialize_customer_shopping
 
 from ..repository import AccountRepository, ChallengeStore
 from ..schemas import RegistrationResult

@@ -1,14 +1,18 @@
 """Endpoint hồ sơ, đổi mật khẩu và trang storefront tạm thời."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.error.exceptions import SessionAccessError
+from app.modules.shopping import facade as shopping_facade
 
+from .. import facade as identity_facade
 from ..schemas import AccountFormError, AuthenticatedSession, PROFILE_FIELDS, SessionPortal
 from ..service import AccountService
+
 from ._web import (
     _COOKIE_FLAGS,
     _NO_STORE,
@@ -21,7 +25,8 @@ from ._web import (
     Internal,
 )
 
-router = APIRouter()
+router = APIRouter(tags=["identity:account"])
+CustomerAccount = Annotated[dict | None, Depends(identity_facade.load_account_summary)]
 
 _CUSTOMER_PROFILE_FIELDS = {
     field: PROFILE_FIELDS[field]
@@ -72,23 +77,31 @@ def _customer_profile_page(
     }, 400 if error else 200)
 
 
-@router.get("/account/profile", response_class=HTMLResponse)
+@router.get(
+    "/account/profile", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)],
+)
 # UC-04 Main 1–2, AC-2 — Hiển thị email ở dạng chỉ xem.
-async def customer_profile(request: Request, account_service: AccountServiceDep, actor: Customer) -> Response:
-    account = await _get_account(account_service, actor.account_key, customers_only=True)
+async def customer_profile(request: Request, actor: Customer, account: CustomerAccount) -> Response:
+    if account is None:
+        raise HTTPException(status_code=404, headers=_NO_STORE)
     return _customer_profile_page(
         request, account=account, values=account, editing=request.query_params.get("edit") == "1",
     )
 
 
-@router.post("/account/profile", response_class=HTMLResponse)
+@router.post(
+    "/account/profile", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)],
+)
 # UC-04 Main 3–5, E1, E2, AC-2 — Lưu các trường được sửa trên storefront.
-async def save_customer_profile(request: Request, account_service: AccountServiceDep, actor: Customer) -> Response:
+async def save_customer_profile(
+    request: Request, account_service: AccountServiceDep, actor: Customer, account: CustomerAccount,
+) -> Response:
     fields, _ = await _profile_submission(request)
     try:
         await account_service.update_profile(actor, fields)
     except AccountFormError as error:
-        account = await _get_account(account_service, actor.account_key, customers_only=True)
+        if account is None:
+            raise HTTPException(status_code=404, headers=_NO_STORE)
         return _customer_profile_page(request, account=account, values=fields, editing=True, error=error)
     return _redirect(request.url_for("customer_profile").path + "?saved=1")
 

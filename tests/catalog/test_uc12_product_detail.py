@@ -27,6 +27,35 @@ def test_uc12_ac1_initial_product_detail(pr25):
     assert 'aria-pressed="true"' not in sizes_markup[1]
 
 
+# UC-12 AC-2: Bảng size theo giới tính
+def test_uc12_ac2_size_guide_by_gender(pr25, catalog_product):
+    women = catalog_product("Áo bơi UC12 nữ", "Đồ bơi UC12", "Nữ")
+    wetsuit = catalog_product("Wetsuit UC12 nữ", "Wetsuit UC12", "Nữ")
+    men = catalog_product("Áo bơi UC12 nam", "Đồ bơi UC12", "Nam")
+    kids = catalog_product("Áo bơi UC12 trẻ em", "Đồ bơi UC12", "Trẻ em", size="2XL")
+    fins = catalog_product("Chân vịt UC12", "Phụ kiện", "Unisex")
+    goggles = catalog_product("Kính bơi UC12", "Phụ kiện", "Unisex", size="OSFA")
+    client = pr25.client()
+
+    def guide_markup(item, tag):
+        response = client.get(item.url)
+        assert response.status_code == 200
+        assert f'<span class="detail-tag">{tag}</span>' in response.text
+        return re.search(r'<table\b[^>]*id="guide-table"[^>]*>(.*?)</table>', response.text, re.S)[1]
+
+    womens_table = guide_markup(women, "FIT-WOMAN")
+    assert "Vòng 3 (cm)" in womens_table
+    assert guide_markup(wetsuit, "FIT-WOMAN") == womens_table
+    assert "Vòng ngực (cm)" in guide_markup(men, "FIT-MAN")
+    assert "132–140" in guide_markup(kids, "FIT-KIDS")
+    assert "Chiều dài chân vịt (mm)" in guide_markup(fins, "FIT-FIN · SHORT SILICONE FIN")
+
+    response = client.get(goggles.url)
+    assert response.status_code == 200
+    assert 'id="guide-table"' not in response.text
+    assert 'id="size-tab"' not in response.text
+
+
 # UC-12 AC-3: Bộ ảnh hiển thị theo thứ tự
 def test_uc12_ac3_gallery_order_and_hero_image(pr25):
     product = pr25.product(images=((3, IMAGES[2]), (1, IMAGES[0]), (2, IMAGES[1])))

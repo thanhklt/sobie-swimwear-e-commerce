@@ -1,7 +1,7 @@
 {% extends "storefront.html" %}
 {% from "_storefront/icons.html" import icon %}
 
-{% set is_accessory = product.category == "Phụ kiện" %}
+{% set is_accessory = product.category == accessory_category_name %}
 {% set active_nav = "accessories" if is_accessory else "products" %}
 
 {% block title %}{{ product.name }} · Sobie Swimwear{% endblock %}
@@ -13,7 +13,7 @@
 {% endblock %}
 
 {% block storefront_content %}
-{% set category_url = request.url_for('storefront_category_products', category_key=product.category_key).path %}
+{% set category_url = request.url_for('storefront_search').include_query_params(category=product.category) %}
 {% set guide = product.size_guide %}
 {% set editorial = product.accessory_editorial %}
 <div id="chi-tiet">
@@ -144,25 +144,9 @@
           </h3>
           <p class="detail-intro">{{ guide.intro }}</p>
           {% if guide.tip %}<p class="detail-tip">{{ guide.tip }}</p>{% endif %}
-          <div class="detail-table-wrap" tabindex="0" role="region" aria-label="Bảng kích cỡ sản phẩm">
-            <table class="detail-table" id="guide-table">
-              <thead>
-                <tr>
-                  {% for column in guide.columns %}<th scope="col">{{ column }}</th>{% endfor %}
-                </tr>
-              </thead>
-              <tbody>
-                {% for row in guide.rows %}
-                  <tr>
-                    <th scope="row">{{ row[0] }}</th>
-                    {% for value in row[1:] %}
-                      <td{% if row | length == 2 %} colspan="{{ guide.columns | length - 1 }}"{% endif %}>{{ value }}</td>
-                    {% endfor %}
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
+          {% with table_id="guide-table", table_label="Bảng kích cỡ sản phẩm" %}
+            {% include "catalog/_partials/size-guide-table.html" %}
+          {% endwith %}
           <p class="detail-note"><em>Bảng size mang tính tham khảo. Nếu chưa chắc về kích cỡ, anh chị có thể ghé cửa hàng để thử hoặc liên hệ SOBIE để được tư vấn.</em></p>
           {% if guide.show_fit_note %}
           <aside class="fit-guide-note">

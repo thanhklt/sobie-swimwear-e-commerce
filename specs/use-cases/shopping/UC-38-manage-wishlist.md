@@ -26,7 +26,8 @@ Khách hàng bấm nút thả tim trên thẻ sản phẩm hoặc trang chi ti�
 - **1a. Bỏ tim:** Khách hàng bấm nút tim của sản phẩm đã có trong danh sách (trên thẻ, trang chi tiết hoặc trang danh sách yêu thích); hệ thống xóa sản phẩm khỏi danh sách và đưa nút tim về trạng thái chưa chọn.
 - **1b. Khách vãng lai bấm tim trên trang chi tiết UC-12:** hệ thống chuyển sang đăng nhập storefront (UC-02) kèm `return_url` nội bộ an toàn của trang chi tiết đang xem. Sau khi đăng nhập thành công và đích được UC-02 kiểm tra, khách quay lại trang đó; hệ thống không tự thêm hoặc xóa wishlist_item. Nếu tài khoản chưa lưu sản phẩm thì tim chưa chọn và khách có thể bấm lại để thích; nếu đã lưu từ trước thì tim đã chọn, bảo toàn wishlist cũ. Thao tác bấm tim sau khi quay lại mới áp dụng Main Flow hoặc 1a.
 - **4a. Danh sách rỗng:** hệ thống hiển thị "Bạn chưa có sản phẩm yêu thích".
-- **4b. Sản phẩm đã ngừng bán:** sản phẩm vẫn nằm trong danh sách nhưng hiển thị nhãn "Ngừng bán" và không mở được trang chi tiết `[GD]`; khách vẫn bỏ tim được.
+- **4b. Sản phẩm đã ngừng bán:** sản phẩm (`product_status = INACTIVE`, hoặc sản phẩm đang bán nhưng không còn biến thể ACTIVE nào) vẫn nằm trong danh sách nhưng hiển thị màu xám kèm nhãn "Ngừng bán" và không mở được trang chi tiết; khách vẫn bỏ tim được.
+- **4c. Sản phẩm hết hàng:** sản phẩm đang bán nhưng tổng tồn kho của các biến thể ACTIVE bằng 0 vẫn nằm trong danh sách, hiển thị màu xám kèm nhãn "Hết hàng"; khách vẫn mở được trang chi tiết và bỏ tim được.
 
 ## Exceptions
 - **E1. Sản phẩm đã có trong danh sách:** yêu cầu thêm trùng (ví dụ bấm tim hai lần liên tiếp từ hai thẻ) — hệ thống không tạo thêm bản ghi, danh sách vẫn chỉ có sản phẩm đó một lần.
@@ -76,7 +77,8 @@ Then: hệ thống hiển thị "Bạn chưa có sản phẩm yêu thích"
 ### AC-7: Sản phẩm ngừng bán trong danh sách
 Given: sản phẩm A trong danh sách yêu thích chuyển sang Ngừng bán
 When: Khách hàng mở trang "Danh sách yêu thích"
-Then: sản phẩm A vẫn hiển thị kèm nhãn "Ngừng bán"
+Then: sản phẩm A vẫn hiển thị màu xám kèm nhãn "Ngừng bán"
+And: sản phẩm A không mở được trang chi tiết
 And: Khách hàng bỏ tim được sản phẩm A
 
 ### AC-8: Danh sách riêng theo tài khoản
@@ -90,12 +92,24 @@ When: X đăng nhập thành công qua UC-02 và quay lại trang chi tiết A t
 Then: wishlist_item của A vẫn giữ nguyên, không bị tạo trùng hoặc xóa bởi việc đăng nhập
 And: nút tim hiển thị đã chọn theo dữ liệu hiện có; chỉ thay đổi khi X chủ động thao tác tiếp
 
+### AC-10: Số trên biểu tượng yêu thích đúng ở mọi trang
+Given: danh sách yêu thích của Khách hàng có 3 sản phẩm, trong đó 1 sản phẩm hết hàng và 1 sản phẩm ngừng bán
+When: Khách hàng mở bất kỳ trang storefront nào (kể cả trang 404)
+Then: biểu tượng yêu thích ở thanh điều hướng hiển thị 3 ngay khi trang tải xong, không cần mở danh sách
+
+### AC-11: Sản phẩm hết hàng trong danh sách
+Given: sản phẩm B đang bán nhưng mọi biến thể ACTIVE đều có tồn kho bằng 0; B có trong danh sách yêu thích của Khách hàng
+When: Khách hàng mở danh sách yêu thích
+Then: sản phẩm B hiển thị màu xám kèm nhãn "Hết hàng"
+And: Khách hàng vẫn mở được trang chi tiết B và bỏ tim được B
+
 ## Dependencies
 - **Upstream UC:** UC-01 Đăng ký tài khoản, UC-02 Đăng nhập, UC-06 Tạo tài khoản, UC-10 Xem sản phẩm theo danh mục, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm
 - **Downstream UC:** UC-12 Xem chi tiết sản phẩm
 - **External Systems:** không có
 
 ## Notes
+- Thẻ sản phẩm còn hàng và đang bán trên trang yêu thích có khung thêm nhanh theo UC-18 1a.
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung).
 - UC-02 kiểm tra đích return_url ở server; UC-38 không dùng đích quay lại để tự thực hiện hành động thích/bỏ thích. Đồng bộ lần này chỉ chốt nguồn từ trang chi tiết UC-12; vị trí nút tim trên thẻ và các hành vi khác còn giữ giả định riêng bên dưới.
 
@@ -104,12 +118,12 @@ And: nút tim hiển thị đã chọn theo dữ liệu hiện có; chỉ thay �
 - Khách vãng lai bấm tim trên trang chi tiết UC-12 đăng nhập xong quay lại bằng return_url nội bộ an toàn; không tự thêm/xóa wishlist_item, tim phản ánh dữ liệu đã lưu của tài khoản. Khách chủ động bấm tim sau khi quay lại để thay đổi (UC-12-Q8, developer yêu cầu đồng bộ tại Codex 23/11/2026).
 - Wishlist là chức năng trong phạm vi MVP: khách thả tim để lưu sản phẩm vào một danh sách (đã chốt 15/11/2026).
 - Mỗi sản phẩm chỉ xuất hiện 1 lần trong danh sách của một tài khoản (theo ERD: unique account + product).
+- Sản phẩm ngừng bán hoặc hết hàng vẫn ở danh sách, hiển thị màu xám kèm nhãn "Ngừng bán" / "Hết hàng"; sản phẩm ngừng bán không mở được trang chi tiết. Số trên biểu tượng yêu thích đếm mọi sản phẩm trong danh sách và đúng trên mọi trang storefront (developer chốt 03/12/2026).
 - Mỗi Khách hàng có đúng 1 danh sách yêu thích trong DB, tạo cùng lúc tạo tài khoản Khách hàng (UC-01, UC-06). Trang danh sách yêu thích luôn có danh sách để đọc / ghi, không tạo danh sách khi thả tim lần đầu (đã chốt 21/11/2026, Q39).
 
 ### Giả định [GD]
 - Nút tim có trên cả thẻ sản phẩm và trang chi tiết.
 - Danh sách yêu thích sắp xếp mới thêm nhất trước (theo thứ tự thêm; ERD không có cột thời gian riêng), có phân trang.
-- Sản phẩm ngừng bán vẫn ở danh sách, hiển thị nhãn "Ngừng bán" và không mở được trang chi tiết.
 
 ## History
 - v1 (2026-11-15): initial
@@ -120,3 +134,5 @@ And: nút tim hiển thị đã chọn theo dữ liệu hiện có; chỉ thay �
 - v6 (2026-11-23): theo yêu cầu đồng bộ tại Codex, chốt Flow 1b từ trang chi tiết bằng return_url an toàn, không auto-like/unlike, bảo toàn dữ liệu wishlist; mở rộng AC-5 và thêm AC-9 cho sản phẩm đã thích từ trước. Giữ draft và các giả định khác.
 
 - v7 (2026-11-23): merge main, giữ quyết định module shopping và contract quay lại từ UC-12, bảo toàn wishlist sau đăng nhập.
+- v8 (2026-12-03): developer chốt hiển thị màu xám cho sản phẩm ngừng bán / hết hàng (4b, thêm 4c), số trên biểu tượng yêu thích đúng ở mọi trang; sửa AC-7, thêm AC-10, AC-11; chuyển giả định "Sản phẩm ngừng bán…" thành quyết định đã chốt.
+- v9 (2026-12-03): thêm khung thêm nhanh vào thẻ trên trang yêu thích theo UC-18 1a (Lượt E).

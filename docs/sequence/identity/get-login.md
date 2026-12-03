@@ -9,7 +9,7 @@ sequenceDiagram
     participant Registration as EmailRegistrationService
     participant Redis as Trạng thái đăng ký (Redis)
     Browser->>Route: GET /api/v1/identity/login với return_url tùy chọn
-    Route->>Route: Chỉ chấp nhận đường dẫn checkout hoặc chi tiết sản phẩm
+    Route->>Route: Chấp nhận đường dẫn checkout, danh sách yêu thích hoặc chi tiết sản phẩm hợp lệ
     alt Có phiên storefront
         Route-->>Browser: 303 tới đích hợp lệ hoặc trang chủ
     else Chưa có phiên storefront

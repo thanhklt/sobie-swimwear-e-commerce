@@ -14,7 +14,7 @@ const notice = element("notice");
 const stickyPurchase = element("sticky-purchase");
 const stickySizeButtons = element("sticky-sizes");
 const stickyAddButton = element("sticky-add");
-const cartStorageKey = "sobie.guest-cart";
+const { readGuestCart, guestQuantity, totalQuantity, setCount: setCartCount, storeGuestQuantity } = window.SobieCart;
 const soldOutText = "Tạm hết hàng";
 let selected = null;
 let currentPhoto = 0;
@@ -112,39 +112,6 @@ function setPurchaseNotice(message) {
   element("sticky-notice").textContent = message === "Còn hàng" ? "" : message;
 }
 
-function readGuestCart() {
-  try {
-    const cart = JSON.parse(localStorage.getItem(cartStorageKey));
-    return (Array.isArray(cart?.items) ? cart.items : []).filter(
-      item => typeof item?.variant_key === "string" && Number.isSafeInteger(item.quantity) && item.quantity > 0
-    );
-  } catch {
-    return [];
-  }
-}
-
-function guestQuantity(items, key) {
-  return items.find(item => item.variant_key === key)?.quantity ?? 0;
-}
-
-function setCartCount(count) {
-  const badge = element("cart-count");
-  badge.value = count;
-  badge.hidden = count === 0;
-}
-
-function storeGuestQuantity(key, count, previous) {
-  const items = readGuestCart();
-  if (guestQuantity(items, key) !== previous) {
-    return "Giỏ hàng vừa thay đổi. Vui lòng thử lại.";
-  }
-  const updated = items.filter(item => item.variant_key !== key);
-  updated.push({ variant_key: key, quantity: count });
-  localStorage.setItem(cartStorageKey, JSON.stringify({ items: updated }));
-  setCartCount(updated.reduce((total, item) => total + item.quantity, 0));
-  return "Đã thêm vào giỏ hàng";
-}
-
 async function addToCart() {
   const variant = product.variants[selected];
   if (!variant) {
@@ -181,7 +148,9 @@ async function addToCart() {
     } else if (product.isCustomer) {
       message = "Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang.";
     } else {
-      message = storeGuestQuantity(variant.key, result.quantity, previous);
+      message = storeGuestQuantity(variant.key, result.quantity, previous)
+        ? "Đã thêm vào giỏ hàng"
+        : "Giỏ hàng vừa thay đổi. Vui lòng thử lại.";
       if (variant.inCart !== undefined) {
         variant.inCart = guestQuantity(readGuestCart(), variant.key);
       }
@@ -300,7 +269,7 @@ function setupTabs() {
 setupTabs();
 element("picker")?.addEventListener("change", event => { location.href = event.target.value; });
 if (!product.isCustomer) {
-  setCartCount(readGuestCart().reduce((total, item) => total + item.quantity, 0));
+  setCartCount(totalQuantity());
 }
 thumbnailButtons.replaceChildren(...product.images.map((url, index) => {
   const thumb = button("");

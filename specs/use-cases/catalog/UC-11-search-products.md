@@ -18,14 +18,16 @@ Người dùng gửi yêu cầu từ ô tìm kiếm trên thanh điều hướng
 ## Main Flow
 1. Người dùng gửi yêu cầu tìm kiếm. Ô tìm kiếm cho phép để trống.
 2. Hệ thống cắt khoảng trắng ở hai đầu `q` nếu có. Nếu từ khóa sau khi cắt dài hơn 100 ký tự, hệ thống tự động lấy 100 ký tự đầu tiên để tìm kiếm (Q4 đã chốt 22/11/2026).
-3. Hệ thống tìm các sản phẩm cha Đang bán (`product_status = 'ACTIVE'`) thỏa các bộ lọc hợp lệ. Khi có từ khóa, tên sản phẩm (`product_name`) hoặc mô tả sản phẩm (`product_description`) phải khớp chuỗi con với từ khóa, không phân biệt chữ hoa, chữ thường và dấu tiếng Việt (PostgreSQL `unaccent` + `ILIKE`) (Q1 đã chốt 22/11/2026). Khi thiếu `q` hoặc `q` rỗng sau khi cắt khoảng trắng, hệ thống bỏ điều kiện tìm theo từ khóa.
+3. Hệ thống tìm các sản phẩm cha Đang bán (`product_status = 'ACTIVE'`) thỏa các bộ lọc hợp lệ. Khi có từ khóa, tên sản phẩm (`product_name`) hoặc mô tả sản phẩm (`product_description`) phải khớp chuỗi con với từ khóa, không phân biệt chữ hoa, chữ thường và dấu tiếng Việt (tương đương `unaccent` + `ILIKE` với tiếng Việt) (Q1 đã chốt 22/11/2026). Khi thiếu `q` hoặc `q` rỗng sau khi cắt khoảng trắng, hệ thống bỏ điều kiện tìm theo từ khóa.
    - **Quy tắc lọc tập sản phẩm hợp lệ:** Hệ thống loại trừ các sản phẩm cha ACTIVE không còn bất kỳ biến thể nào ở trạng thái ACTIVE có `variant_sell_price > 0` khỏi tập kết quả tìm kiếm TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và thực hiện phân trang LIMIT/OFFSET (đồng bộ ngày 23/11/2026). Hệ thống không ẩn sản phẩm chỉ vì hết tồn kho. Nếu sau khi loại trừ, tập kết quả rỗng thì chuyển sang Alternative Flow 3a.
    - `exclude_accessories` là tham số boolean tùy chọn, mặc định `false`. Khi bằng `true`, hệ thống loại các sản phẩm thuộc danh mục tên "Phụ kiện" trước khi đếm và phân trang.
-4. Hệ thống sắp xếp kết quả mặc định theo sản phẩm mới nhất, sử dụng `product_id ASC` làm khóa phụ cuối cùng duy nhất để đảm bảo thứ tự tất định (`product_created_at DESC, product_id ASC`) (Q3 đã chốt 22/11/2026, bổ sung tie-breaker ngày 23/11/2026).
+   - `best_sellers=week` lấy top 15 từ reporting, kiểm tra tính hợp lệ hiện hành và lấy tối đa 10 theo hạng trước khi áp dụng các tiêu chí khác theo AND.
+4. Khi có `best_sellers=week` và thiếu `sort`, hiển thị theo hạng trong tuần. Người dùng có thể chọn sắp xếp lại trong tập kết quả này. Nếu không lọc bán chạy, hệ thống sắp xếp kết quả mặc định theo sản phẩm mới nhất, sử dụng `product_id ASC` làm khóa phụ cuối cùng duy nhất để đảm bảo thứ tự tất định (`product_created_at DESC, product_id ASC`) (Q3 đã chốt 22/11/2026, bổ sung tie-breaker ngày 23/11/2026).
 5. Hệ thống hiển thị trang kết quả tìm kiếm gồm:
-   - Tiêu đề "Kết quả tìm kiếm" khi có từ khóa. Khi không có từ khóa và `exclude_accessories=true`, tiêu đề là "Đồ bơi" kèm tên giới tính viết thường nếu `gender_key` hợp lệ. Các trường hợp còn lại dùng tiêu đề "Tất cả sản phẩm". Breadcrumb hiển thị `Trang chủ / <tiêu đề>`.
+   - H1 và tiêu đề trình duyệt cố định "Tìm kiếm nâng cao". Breadcrumb hiển thị `Trang chủ / Tìm kiếm nâng cao`.
    - Từ khóa đã tìm (nếu có) và tổng số kết quả tìm thấy.
-   - Bộ lọc kết hợp gồm 4 tiêu chí phân loại: giới tính, size, danh mục, bộ sưu tập và khoảng giá (Q2 đã chốt 22/11/2026). Mỗi tiêu chí lọc chọn duy nhất một giá trị (Q7 đã chốt 22/11/2026).
+   - `category` và `collection` nhận tên, lặp được để chọn nhiều giá trị theo OR trong từng tiêu chí. `gender` và `size` mỗi tham số nhận một tên. Tất cả tên được so khớp bằng cách cắt khoảng trắng như unique index, gộp khoảng trắng liên tiếp và chuyển về chữ thường ở cả hai phía. Tên được mã hóa trên URL.
+   - `group` nhận một slug từ danh sách nhóm phụ kiện. Slug hợp lệ lọc tên sản phẩm theo mẫu của nhóm, đồng thời giới hạn trong danh mục "Phụ kiện". Radio nhóm phụ kiện có mục "Tất cả" và chỉ hiển thị khi "Phụ kiện" là danh mục duy nhất đang chọn.
    - Danh sách sản phẩm phân trang ở trang 1 với số sản phẩm cố định là 12 sản phẩm/trang kèm điều khiển phân trang (Q6 đã chốt 22/11/2026).
    - Mỗi thẻ sản phẩm hiển thị:
      + Ảnh đại diện (`gallery_order_no = 1`).
@@ -36,21 +38,21 @@ Người dùng gửi yêu cầu từ ô tìm kiếm trên thanh điều hướng
 6. Người dùng bấm một thẻ sản phẩm để chuyển hướng đến trang chi tiết sản phẩm tương ứng (UC-12).
 
 ## Alternative Flows
-- **5a. Lọc kết quả tìm kiếm (kết hợp bộ lọc):** người dùng chọn giá trị cho một hoặc nhiều tiêu chí lọc (giới tính, size, danh mục, bộ sưu tập); hệ thống hiển thị các sản phẩm khớp từ khóa nếu có và thỏa mãn đồng thời mọi tiêu chí lọc đã chọn (logic AND) (Q2 đã chốt 22/11/2026). Hệ thống giữ nguyên `q` và `exclude_accessories` và quay về trang 1. Mỗi tiêu chí lọc chọn duy nhất một giá trị (Q7 đã chốt 22/11/2026).
+- **5a. Lọc kết quả tìm kiếm (kết hợp bộ lọc):** thay đổi checkbox Danh mục hoặc Bộ sưu tập tự gửi form về cùng trang tìm kiếm, với một `category` hoặc `collection` theo tên cho mỗi mục đã chọn. Giới tính, Size, Nhóm phụ kiện và khoảng giá áp dụng khi bấm "Áp dụng bộ lọc". Các tiêu chí kết hợp theo AND. Bỏ chọn hết mục trong một tiêu chí thì áp dụng các tiêu chí còn lại. Hệ thống giữ `q`, `exclude_accessories`, `best_sellers`, thứ tự sắp xếp và quay về trang 1.
 - **5b. Lọc theo size:** sản phẩm được hiển thị khi có ít nhất một biến thể thuộc size đã chọn, không xét còn hàng hay hết hàng và không tự thêm điều kiện ACTIVE cho bộ lọc size (Q8 đã chốt 22/11/2026, xác nhận lại ngày 23/11/2026).
-- **5c. Bỏ lọc:** người dùng bỏ từng tiêu chí hoặc bấm "Xóa bộ lọc". Hệ thống giữ `q` và `exclude_accessories`, áp dụng các tiêu chí còn lại (nếu có) và quay về trang 1.
+- **5c. Bỏ lọc:** người dùng có thể bỏ từng tiêu chí. Chip "Bán chạy trong tuần" có nút bỏ riêng, giữ các tiêu chí khác và quay về trang 1. "Xóa bộ lọc" mở `/api/v1/catalog/search` không tham số và hiển thị tất cả sản phẩm hợp lệ.
 - **5d. Đổi tiêu chí sắp xếp:** người dùng chọn tiêu chí sắp xếp khác ("Giá tăng dần", "Giá giảm dần" hoặc "Mới nhất"):
   - "Giá tăng dần": sắp xếp theo `effective_min_price ASC, product_id ASC`.
   - "Giá giảm dần": sắp xếp theo `effective_min_price DESC, product_id ASC`.
   - "Mới nhất": sắp xếp theo `product_created_at DESC, product_id ASC`.
   Trong đó `effective_min_price` là mức giá bán thực tế thấp nhất hiển thị (giá sau khuyến mãi theo sản phẩm nếu có, làm tròn `ROUND_HALF_UP`) tính từ các biến thể `ACTIVE` có `variant_sell_price > 0`. Các tiêu chí sắp xếp đều có `product_id ASC` làm khóa phụ cuối cùng duy nhất để đảm bảo dữ liệu không bị lặp hoặc bỏ sót khi chuyển trang hoặc tải lại trang. Hệ thống giữ nguyên `q`, `exclude_accessories` và các tiêu chí lọc đang chọn rồi quay về trang 1 (Q10 đã chốt 23/11/2026, bổ sung tie-breaker ngày 23/11/2026).
 - **5e. Chuyển trang:** người dùng chọn trang khác. Hệ thống hiển thị sản phẩm của trang đó, giữ nguyên `q`, `exclude_accessories`, tiêu chí sắp xếp và các tiêu chí lọc đang chọn trên URL (Q2, Q6 đã chốt 22/11/2026).
-- **3a. Không có kết quả tìm kiếm:** nếu tập sản phẩm hợp lệ sau khi áp dụng từ khóa và các bộ lọc rỗng, hệ thống hiển thị thông báo "Không tìm thấy sản phẩm phù hợp với '<từ khóa>'" (hoặc "Không có sản phẩm phù hợp" khi kết hợp lọc hoặc không có từ khóa), kèm tổng số kết quả bằng 0. Ẩn thanh phân trang và không sinh trang 0 (kể cả khi URL có tham số `page`) (Q6 đã chốt 22/11/2026, đồng bộ ngày 23/11/2026).
+- **3a. Không có kết quả tìm kiếm:** hệ thống hiển thị thông báo "Không có sản phẩm phù hợp", tổng số bằng 0 và ẩn thanh phân trang. URL có `page` vẫn không sinh trang 0.
 
 ## Exceptions
 - **E1. Đã bỏ.** Từ khóa rỗng hiển thị toàn bộ sản phẩm hợp lệ theo bộ lọc (AC-10). Từ khóa dài hơn 100 ký tự được tự cắt theo bước 2.
 - **E2. Số trang yêu cầu vượt quá tổng số trang:** khi kết quả tìm kiếm có sản phẩm (tổng số trang ≥ 1), nếu người dùng yêu cầu số trang lớn hơn tổng số trang kết quả thì hệ thống hiển thị trang kết quả cuối cùng (Q6 đã chốt 22/11/2026). Trường hợp kết quả tìm kiếm là 0 sản phẩm (0 trang) thì áp dụng theo 3a.
-- **E3. Giá trị lọc không tồn tại:** giá trị giới tính, size, danh mục hoặc bộ sưu tập trên URL không tồn tại trong hệ thống; hệ thống bỏ qua tiêu chí không hợp lệ đó và hiển thị danh sách theo từ khóa cùng các tiêu chí hợp lệ còn lại (Q9 đã chốt 22/11/2026).
+- **E3. Giá trị lọc không tồn tại:** hệ thống bỏ qua từng tên danh mục, bộ sưu tập, giới tính, size không tồn tại và slug nhóm phụ kiện không được hỗ trợ. Nếu không còn giá trị hợp lệ trong một tiêu chí, bỏ tiêu chí đó và tiếp tục theo từ khóa cùng các tiêu chí hợp lệ khác.
 
 ## Postconditions
 - Hệ thống hiển thị kết quả theo từ khóa và bộ lọc nếu có, theo thứ tự sắp xếp đã chọn hoặc mặc định. Dữ liệu sản phẩm trong cơ sở dữ liệu không thay đổi.
@@ -58,7 +60,7 @@ Người dùng gửi yêu cầu từ ô tìm kiếm trên thanh điều hướng
 ## Lọc khoảng giá (đã chốt 28/11/2026)
 
 - Developer chấp thuận mở rộng bộ lọc trong phiên Codex: hai tham số GET tùy chọn `min_price`, `max_price`, biểu diễn số nguyên VND từ 0 đến 999999999999. Để trống một cận nghĩa là không giới hạn phía đó; hai cận cùng có giá trị phải thỏa `min_price <= max_price`. Dữ liệu không hợp lệ trả HTTP 400.
-- Lọc theo mức giá thấp nhất đang hiển thị trên thẻ sản phẩm, lấy từ tập biến thể ACTIVE có giá > 0, không phụ thuộc tồn kho. Khi có tích hợp promotion, dùng cùng mức giá sau giảm đã làm tròn ROUND_HALF_UP như thẻ; không tính một mức giá riêng cho bộ lọc. Demo chưa tích hợp promotion dùng giá gốc đang hiển thị.
+- Lọc theo mức giá thấp nhất đang hiển thị trên thẻ sản phẩm, lấy từ tập biến thể ACTIVE có giá > 0, không phụ thuộc tồn kho. Khi có tích hợp promotion, dùng cùng mức giá sau giảm đã làm tròn ROUND_HALF_UP như thẻ; không tính một mức giá riêng cho bộ lọc. Đã tích hợp promotion: thẻ, sắp xếp giá và lọc khoảng giá cùng dùng giá sau giảm (dev chốt 03/12/2026).
 - Hai cận đều bao gồm giá trị biên. Kết hợp AND với các bộ lọc hiện có và từ khóa khi tìm kiếm. Lọc trước khi đếm tổng số, tính tổng trang và lấy trang 12 sản phẩm; không thay đổi quy tắc sắp xếp hoặc tie-breaker.
 - Đổi bộ lọc hoặc sắp xếp quay về trang 1; chuyển trang và đổi danh mục giữ khoảng giá. Xóa bộ lọc bỏ cả hai cận.
 - Hai ô nhập và thanh kéo chỉ điều khiển tham số gửi lên server. Miền thanh kéo lấy từ giá thật của tập sản phẩm hợp lệ sau các tiêu chí khác, trước lọc giá; mở rộng miền để giữ cận đã nhập nếu cần. Nếu hai đầu miền bằng nhau thì vô hiệu hóa thanh kéo; vẫn có thể nhập cận bằng ô nhập.
@@ -140,13 +142,13 @@ And: từ khóa "Áo tắm", bộ lọc giới tính "Nữ" và tiêu chí sắp
 ### AC-9: Không có kết quả tìm kiếm và trường hợp toàn bộ sản phẩm bị ẩn
 Given: không có sản phẩm Đang bán nào khớp với từ khóa "xyz123", hoặc có sản phẩm khớp từ khóa "Áo lặn" nhưng tất cả sản phẩm đó đều không có biến thể ACTIVE có giá > 0
 When: người dùng tìm từ khóa "xyz123" hoặc "Áo lặn"
-Then: hệ thống hiển thị thông báo "Không tìm thấy sản phẩm phù hợp với '<từ khóa>'"
+Then: hệ thống hiển thị thông báo "Không có sản phẩm phù hợp"
 And: tổng số kết quả hiển thị là 0, không hiển thị thanh phân trang và không sinh trang 0
 
 ### AC-10: Từ khóa bị thiếu, rỗng hoặc chỉ có khoảng trắng
 Given: `exclude_accessories` dùng giá trị mặc định `false`
 When: người dùng gửi tìm kiếm với ô trống, chỉ nhập khoảng trắng hoặc mở URL tìm kiếm không có `q`
-Then: hệ thống trả HTTP 200 và hiển thị toàn bộ sản phẩm hợp lệ theo bộ lọc với tiêu đề "Tất cả sản phẩm"
+Then: hệ thống trả HTTP 200 và hiển thị toàn bộ sản phẩm hợp lệ theo bộ lọc với tiêu đề "Tìm kiếm nâng cao"
 
 ### AC-11: Cắt tỉa khoảng trắng và giới hạn độ dài từ khóa tối đa 100 ký tự
 Given: có sản phẩm Đang bán tên "Bikini chấm bi"
@@ -172,11 +174,11 @@ And: giá sau khuyến mãi của sản phẩm A hiển thị là 180.000đ (200
 And: thẻ sản phẩm A hiển thị nhãn "Hết hàng" (vì tất cả biến thể ACTIVE có giá > 0 đều có tồn kho bằng 0)
 And: thẻ sản phẩm B hiển thị giá 300.000đ và không có nhãn "Hết hàng"
 
-### AC-14: HTTP header không cache kết quả tìm kiếm
-Given: người dùng gửi yêu cầu tìm kiếm sản phẩm với từ khóa "Bikini"
-When: hệ thống trả về kết quả trang tìm kiếm đầy đủ hoặc mảnh HTMX
-Then: HTTP response header chứa `Cache-Control: private, no-cache` và `Vary: HX-Request`
-And: hệ thống không trả về header `ETag` và không lưu kết quả tìm kiếm vào cache Redis (khi Redis tăng version catalog bị lỗi cũng không khiến tìm kiếm phải đợi TTL, mọi request tìm kiếm mới luôn đọc trực tiếp từ Database)
+### AC-14: Tìm kiếm từ danh sách Redis và giữ HTTP header
+Given: `catalog:products` chứa danh sách sản phẩm hợp lệ
+When: người dùng gửi yêu cầu tìm kiếm thường trên trang đầy đủ hoặc mảnh HTMX
+Then: hệ thống lọc và phân trang từ danh sách Redis, không truy vấn lại danh sách từ DB
+And: phản hồi có `Cache-Control: private, no-cache` và không có `ETag`
 
 ### AC-15: Điều hướng xem chi tiết sản phẩm
 Given: người dùng đang ở trang kết quả tìm kiếm có sản phẩm "Bikini hoa nhí"
@@ -184,7 +186,7 @@ When: người dùng bấm vào thẻ sản phẩm "Bikini hoa nhí"
 Then: hệ thống điều hướng người dùng tới trang chi tiết của sản phẩm đó (UC-12)
 
 ### AC-16: Giá trị lọc trên URL không tồn tại
-Given: trong hệ thống không tồn tại danh mục có mã "danh-muc-la"
+Given: trong hệ thống không tồn tại danh mục có tên "danh-muc-la"
 When: người dùng tìm từ khóa "Bikini" và truy cập URL có bộ lọc danh mục không tồn tại (`?q=bikini&category=danh-muc-la`)
 Then: hệ thống bỏ qua tiêu chí lọc danh mục đó và hiển thị danh sách kết quả tìm kiếm theo từ khóa "Bikini" cùng các tiêu chí hợp lệ còn lại
 
@@ -215,6 +217,34 @@ Given: các tên khác nhau về dấu hoặc hoa/thường nhưng có cùng low
 When: sắp xếp theo tên ở một trong hai chiều
 Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng dần làm khóa phụ, không đảo chiều khóa phụ theo tên
 
+### AC-22: Chọn nhiều danh mục và kết hợp với tiêu chí khác
+Given: có sản phẩm Đang bán có biến thể hợp lệ thuộc các danh mục và giới tính khác nhau
+When: người dùng chọn hai danh mục và lọc theo một giới tính
+Then: danh sách gồm sản phẩm thuộc một trong hai danh mục và đồng thời có giới tính đã chọn
+
+### AC-23: Bỏ chọn hết danh mục
+Given: người dùng đang lọc theo danh mục và đã chọn tiêu chí lọc khác
+When: người dùng bỏ chọn hết checkbox Danh mục
+Then: danh sách hiển thị toàn bộ sản phẩm hợp lệ thỏa các tiêu chí còn lại ở trang 1
+
+### AC-24: Chọn nhiều bộ sưu tập và kết hợp với danh mục
+Given: có sản phẩm Đang bán hợp lệ thuộc một hoặc cả hai bộ sưu tập được chọn, nằm trong các danh mục khác nhau
+When: người dùng gửi hai tham số `collection` theo tên
+Then: danh sách gồm hợp sản phẩm của hai bộ sưu tập, mỗi sản phẩm xuất hiện một lần
+And: nếu gửi thêm `category` theo tên thì chỉ giữ các sản phẩm trong hợp kết quả thuộc danh mục đã chọn
+
+### AC-25: Lọc sản phẩm bán chạy trong tuần
+Given: top 15 có hơn 10 sản phẩm hợp lệ, và sản phẩm hợp lệ thứ 11 khớp một bộ lọc bổ sung
+When: người dùng mở `/api/v1/catalog/search?best_sellers=week` rồi áp dụng bộ lọc
+Then: mặc định hiển thị tối đa 10 sản phẩm hợp lệ theo hạng trong tuần
+And: tiêu chí bổ sung áp dụng theo AND trong tập 10 sản phẩm đã chọn, không lấy bù từ sản phẩm hợp lệ thứ 11
+And: đổi sắp xếp, phân trang hoặc áp dụng bộ lọc giữ `best_sellers=week`
+
+### AC-26: Xóa toàn bộ bộ lọc
+Given: trang tìm kiếm có từ khóa và các tham số lọc
+When: người dùng bấm "Xóa bộ lọc"
+Then: mở `/api/v1/catalog/search` không kèm tham số nào và hiển thị toàn bộ sản phẩm hợp lệ theo thứ tự mặc định
+
 ## Dependencies
 - **Upstream UC:** UC-14 Quản lý sản phẩm, UC-16 Quản lý giá bán theo size, UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính, UC-28 Quản lý khuyến mãi theo sản phẩm
 - **Downstream UC:** UC-12 Xem chi tiết sản phẩm
@@ -223,12 +253,24 @@ Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng d�
   - Module `inventory`: Service công khai để lấy số lượng tồn kho theo biến thể (`inventory.stock`) xác định nhãn "Hết hàng".
 - **External Systems:** không có
 
+### AC-27: Nhân viên thay đổi sản phẩm làm mới danh sách cache
+Given: danh sách sản phẩm đã có trong `catalog:products`
+When: Nhân viên sửa tên hoặc giá sản phẩm và DB commit thành công
+Then: hệ thống xóa key `catalog:products`
+And: lượt tìm kiếm tiếp theo hiển thị dữ liệu mới và ghi lại key với TTL 3600 giây
+
+### AC-28: Tìm kiếm dùng DB khi Redis lỗi
+Given: Redis lỗi khi đọc hoặc ghi `catalog:products`
+When: người dùng yêu cầu tìm kiếm
+Then: HTTP 200 trả đúng kết quả lọc từ danh sách DB và ghi log cảnh báo Redis
+
 ## Notes
+- Thẻ kết quả tìm kiếm, gồm danh sách bán chạy trong tuần, có khung thêm nhanh theo UC-18 1a.
 - **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp bảng `promotion.product_promotion` hay `inventory.stock`. Mọi dữ liệu khuyến mãi và tồn kho đều thông qua Service công khai của module tương ứng.
 - **Tiền tệ & Số học tài chính (AGENTS.md):** Tiền tệ luôn biểu diễn bằng số nguyên VND. Mức giá sau khuyến mãi được tính toán và làm tròn theo phương thức `ROUND_HALF_UP`.
-- **Constraint Cache (BR-GIAIDOAN1, chốt 21/11/2026):**
-  - Kết quả tìm kiếm **KHÔNG cache ở Redis** (đọc trực tiếp từ Database do từ khóa đa dạng). Lỗi tăng version catalog ở Redis không ảnh hưởng tìm kiếm, truy vấn mới luôn đọc trực tiếp từ DB.
-  - HTTP header của trang tìm kiếm và mảnh HTMX: `Cache-Control: private, no-cache`, `Vary: HX-Request`, không dùng `ETag`.
+- **Constraint Cache (BR-GIAIDOAN1, dev đổi 03/12/2026):**
+  - Trang tìm kiếm lọc, sắp xếp và phân trang trong Python từ `catalog:products` (TTL 3600 giây) và lựa chọn trong `catalog:taxa`. `q` so khớp chuỗi con trên tên và mô tả, bỏ dấu và không phân biệt hoa thường. Khi cache miss hoặc Redis lỗi, tải danh sách từ DB và trả kết quả lọc từ dữ liệu vừa tải.
+  - HTTP header của phản hồi tìm kiếm: `Cache-Control: private, no-cache`, không dùng `ETag`.
 - **Out of Scope (BR-GIAIDOAN1):** bộ lọc nâng cao, tự động gợi ý từ khóa (autocomplete), tìm kiếm mờ (fuzzy search) ở Giai đoạn 1.
 
 ### Quyết định đã chốt
@@ -236,19 +278,19 @@ Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng d�
 - Bổ sung Tên A–Z và Tên Z–A bằng sort=name_asc/name_desc; so sánh lower(unaccent(product_name)), dùng product_id ASC khi bằng nhau (developer yêu cầu 28/11/2026).
 - Bổ sung khoảng giá theo giá thấp nhất trên thẻ; hai cận bao gồm biên, kiểm tra tại server và lọc trước đếm/phân trang (developer chốt 28/11/2026).
 - Lọc sản phẩm theo giới tính, size, danh mục, bộ sưu tập (đã chốt 15/11/2026).
-- Kết quả tìm kiếm KHÔNG cache ở Redis; HTTP header `Cache-Control: private, no-cache`, `Vary: HX-Request`, không dùng ETag (đã chốt 21/11/2026, BR-GIAIDOAN1).
-- Tìm kiếm không phân biệt chữ hoa, chữ thường và dấu tiếng Việt (PostgreSQL `unaccent` + `ILIKE`) trên `product_name` và `product_description` của các sản phẩm có `product_status = 'ACTIVE'` (Q1 đã chốt 22/11/2026).
+- Lượt D lưu danh sách sản phẩm dùng chung trong Redis và trả HTML theo AC-14. Tìm Bán chạy trong tuần áp dụng AC-25, kiểm tra và lọc tập sản phẩm hiện hành từ DB.
+- Tìm kiếm không phân biệt chữ hoa, chữ thường và dấu tiếng Việt (tương đương `unaccent` + `ILIKE` với tiếng Việt) trên `product_name` và `product_description` của các sản phẩm có `product_status = 'ACTIVE'` (Q1 đã chốt 22/11/2026).
 - Hỗ trợ bộ lọc kết hợp (giới tính, size, danh mục, bộ sưu tập) trên kết quả tìm kiếm theo logic AND; khi lọc, đổi sắp xếp hoặc chuyển trang luôn duy trì từ khóa tìm kiếm `q` trên URL query parameters (Q2 đã chốt 22/11/2026).
 - Sắp xếp mặc định theo sản phẩm mới nhất (`product_created_at` giảm dần) (Q3 đã chốt 22/11/2026).
 - `q` là tham số tùy chọn. Khi thiếu tham số hoặc chỉ còn chuỗi rỗng sau khi cắt khoảng trắng hai đầu, hệ thống hiển thị toàn bộ sản phẩm hợp lệ theo bộ lọc. Nếu từ khóa sau khi cắt khoảng trắng dài hơn 100 ký tự, hệ thống tự lấy 100 ký tự đầu để tìm kiếm (Q4 đã chốt 22/11/2026).
-- Các ô Đồ bơi ở trang chủ dùng `exclude_accessories=true` để loại danh mục "Phụ kiện". Đổi bộ lọc, đổi sắp xếp, chuyển trang và "Xóa bộ lọc" giữ `q` và `exclude_accessories` (developer chốt 30/11/2026).
+- Các ô Đồ bơi ở trang chủ dùng `exclude_accessories=true` để loại danh mục "Phụ kiện". Đổi bộ lọc, đổi sắp xếp và chuyển trang giữ `q`, `exclude_accessories` và `best_sellers`. "Xóa bộ lọc" bỏ mọi tham số (developer chốt 03/12/2026).
 - Thẻ sản phẩm hiển thị: ảnh đại diện (`gallery_order_no = 1`), tên sản phẩm. Giá bán thấp nhất theo size và dùng để sắp xếp chỉ lấy từ các biến thể `ACTIVE` có `variant_sell_price > 0`, không xét tồn kho để tính giá. Giá sau khuyến mãi theo sản phẩm (nếu có) tính trên mức giá này và làm tròn theo quy tắc `ROUND_HALF_UP`. Nhãn "Hết hàng" hiển thị khi không có biến thể `ACTIVE` có giá > 0 nào còn tồn khả dụng > 0 (Q6 đã chốt 22/11/2026, đồng bộ ngày 23/11/2026 theo UC-10).
 - Loại trừ sản phẩm cha `ACTIVE` không còn bất kỳ biến thể `ACTIVE` có `variant_sell_price > 0` nào khỏi tập kết quả tìm kiếm TRƯỚC KHI tính tổng số, tổng trang và phân trang LIMIT/OFFSET. Không ẩn sản phẩm chỉ vì hết tồn kho. Nếu tập còn lại rỗng thì dùng luồng không có kết quả (3a), không sinh trang 0 (đồng bộ ngày 23/11/2026 theo UC-10/UC-14).
-- Phân trang cố định 12 sản phẩm/trang; số trang vượt quá tổng số trang (khi có sản phẩm) thì hiển thị trang cuối; không có kết quả hiển thị thông báo "Không tìm thấy sản phẩm phù hợp với '<từ khóa>'" (Q6 đã chốt 22/11/2026).
+- Phân trang cố định 12 sản phẩm/trang; số trang vượt quá tổng số trang (khi có sản phẩm) thì hiển thị trang cuối; không có kết quả hiển thị thông báo "Không có sản phẩm phù hợp" (Q6 đã chốt 22/11/2026).
 - Các tiêu chí sắp xếp đều có `product_id ASC` làm khóa phụ cuối cùng duy nhất: `product_created_at DESC, product_id ASC`; `effective_min_price ASC, product_id ASC`; `effective_min_price DESC, product_id ASC` nhằm đảm bảo dữ liệu cố định không bị lặp hay bỏ sót sản phẩm khi chuyển trang hoặc reload (Q10 đã chốt 23/11/2026, bổ sung tie-breaker ngày 23/11/2026).
-- Mỗi tiêu chí lọc chọn duy nhất một giá trị (single-select filter) (Q7 đã chốt 22/11/2026).
+- Danh mục và Bộ sưu tập chọn nhiều giá trị theo OR trong từng tiêu chí và tự gửi khi đổi checkbox. Giới tính, Size và Nhóm phụ kiện chọn tối đa một giá trị. Các tiêu chí kết hợp theo AND (Q7 cập nhật 03/12/2026 theo D13, D15, D16 và Q3 lượt B2).
 - Lọc theo size: sản phẩm có ít nhất một biến thể size đó, không xét còn hàng hay hết hàng và không tự thêm điều kiện ACTIVE cho bộ lọc size (Q8 đã chốt 22/11/2026, xác nhận ngày 23/11/2026).
-- Giá trị lọc trên URL không tồn tại trong hệ thống thì bỏ qua tiêu chí đó và hiển thị theo các tiêu chí hợp lệ còn lại (Q9 đã chốt 22/11/2026).
+- Bỏ qua từng giá trị lọc không tồn tại trên URL. Chỉ bỏ cả tiêu chí khi tiêu chí đó không còn giá trị hợp lệ (Q9 đã chốt 22/11/2026).
 
 ### Giả định [GD]
 - Hiện tại không còn giả định nội bộ hoặc câu hỏi mở nào bị chặn cho UC-11 (toàn bộ các quyết định và dependency đồng bộ đã được developer phê duyệt chốt).
@@ -262,3 +304,8 @@ Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng d�
 - v6 (2026-11-28): developer chấp thuận bổ sung bộ lọc khoảng giá hoạt động thật theo giá trên thẻ; thêm min_price/max_price, quy tắc cận và AC-17..19.
 - v7 (2026-11-28): thêm sắp xếp Tên A–Z/Z–A, giữ bộ lọc và khóa phụ product_id ASC; bổ sung AC-20..21.
 - v8 (2026-11-30): `q` trống hiển thị toàn bộ sản phẩm. Thêm `exclude_accessories` cho ô Đồ bơi trang chủ (dev chốt) và giữ quy tắc tự cắt từ khóa dài hơn 100 ký tự.
+- v9 (2026-12-03): cập nhật Q7 và luồng lọc Danh mục chọn nhiều (OR). Bổ sung AC-22 và AC-23.
+- v10 (2026-12-03): gộp các trang danh sách vào trang tìm kiếm với tiêu đề cố định, lọc theo tên và nhóm phụ kiện; cập nhật Q7, E3 và bổ sung AC-24 cho bộ sưu tập chọn nhiều.
+- v11 (2026-12-03): thêm bộ lọc bán chạy trong tuần và cập nhật hành vi "Xóa bộ lọc" theo Lượt C, AC-25 và AC-26.
+- v12 (2026-12-03): dùng danh sách đã cache để tìm kiếm. Cập nhật AC-14 và thêm AC-27, AC-28.
+- v13 (2026-12-03): thêm khung thêm nhanh vào thẻ kết quả tìm kiếm theo UC-18 1a (Lượt E).

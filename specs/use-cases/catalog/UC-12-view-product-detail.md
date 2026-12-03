@@ -20,7 +20,7 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
 2. Hệ thống tải thông tin sản phẩm và hiển thị:
    - Tên sản phẩm và mô tả chi tiết lấy từ `product_description`. Nếu mô tả trống, hiển thị “Sản phẩm chưa có mô tả.” [GD]
    - Bộ ảnh (gallery) theo thứ tự hiển thị (`gallery_order_no`), ảnh đầu tiên làm ảnh chính.
-   - Bảng size theo dòng sản phẩm. Không hiển thị bảng hoặc liên kết hướng dẫn size cho kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo.
+   - Ba bảng size dùng chung theo giới tính (Nữ, Nam, Trẻ em), áp dụng cho mọi sản phẩm cùng giới tính ở mọi danh mục và bộ sưu tập. Phụ kiện giữ hướng dẫn riêng. Không hiển thị bảng hoặc liên kết hướng dẫn size cho kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo.
    - Nút thả tim (yêu thích): hiển thị trạng thái đã chọn nếu Khách hàng đã đăng nhập và đã lưu sản phẩm này vào danh sách yêu thích; ngược lại hiển thị trạng thái chưa chọn.
    - Các lựa chọn kích cỡ (size) của sản phẩm. Ban đầu không chọn sẵn size, kể cả khi chỉ có một size.
    - Khoảng giá ban đầu: từ giá size thấp nhất đến giá size cao nhất trong tập các biến thể ở trạng thái Đang hoạt động có giá bán hợp lệ (`variant_status = ACTIVE` và `variant_sell_price > 0`), độc lập với tình trạng tồn kho (biến thể hết hàng vẫn tham gia tính giá; biến thể INACTIVE hoặc chưa có giá không tham gia tính giá). Nếu mọi size hợp lệ cùng mức giá, hiển thị một mức giá duy nhất. Nếu sản phẩm có chương trình khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hệ thống hiển thị đồng thời khoảng giá gốc và khoảng giá sau giảm.
@@ -46,7 +46,7 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
 - **7a. Module shopping từ chối thêm vào giỏ hàng:** Module shopping (UC-18) từ chối yêu cầu (do số lượng trong giỏ hàng cộng dồn vượt quá tồn kho hiện tại hoặc biến thể vừa hết hàng); hệ thống giữ nguyên trang chi tiết, hiển thị thông báo lỗi từ UC-18 (ví dụ: "Chỉ còn N sản phẩm") và không cập nhật số lượng giỏ hàng trên thanh điều hướng.
 
 ## Exceptions
-- **E1. Sản phẩm không tồn tại hoặc Ngừng bán:** Người dùng truy cập mã sản phẩm không tồn tại trong hệ thống hoặc sản phẩm có `product_status = INACTIVE`; hệ thống hiển thị trang thông báo lỗi "Không tìm thấy sản phẩm" (HTTP 404).
+- **E1. Sản phẩm không tồn tại hoặc Ngừng bán:** Người dùng truy cập mã sản phẩm không tồn tại trong hệ thống hoặc sản phẩm có `product_status = INACTIVE`; hệ thống hiển thị trang thông báo lỗi "Không tìm thấy sản phẩm" (HTTP 404), dùng chung template trang 404 storefront của UC-13 E1.4.
 
 ## Postconditions
 - Trang chi tiết sản phẩm được hiển thị; dữ liệu của sản phẩm và biến thể trong cơ sở dữ liệu không thay đổi.
@@ -62,11 +62,11 @@ Then: hệ thống hiển thị tên, mô tả, 3 ảnh theo thứ tự và các
 And: khoảng giá hiển thị là "300.000đ - 320.000đ"
 And: nút "Thêm vào giỏ hàng" hiển thị bình thường, số lượng mặc định là 1
 
-### AC-2: Bảng size theo dòng sản phẩm
-Given: có các sản phẩm Đang bán thuộc những dòng đồ bơi khác nhau và các nhóm phụ kiện kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô, balo
+### AC-2: Bảng size theo giới tính
+Given: có sản phẩm Đang bán thuộc các giới tính Nữ, Nam, Trẻ em, có sản phẩm cùng giới tính thuộc các danh mục hoặc bộ sưu tập khác nhau và có phụ kiện
 When: người dùng lần lượt mở trang chi tiết của từng sản phẩm
-Then: trang đồ bơi hiển thị bảng size phù hợp với dòng sản phẩm
-And: trang của các nhóm phụ kiện nêu trên không hiển thị bảng hoặc liên kết hướng dẫn size
+Then: trang đồ bơi hiển thị bảng size dùng chung theo giới tính. Sản phẩm cùng giới tính dùng cùng bảng số đo ở mọi danh mục và bộ sưu tập
+And: phụ kiện giữ hướng dẫn riêng. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không hiển thị bảng hoặc liên kết hướng dẫn size
 
 ### AC-3: Bộ ảnh hiển thị theo thứ tự
 Given: sản phẩm A có 3 ảnh với thứ tự hiển thị `gallery_order_no` lần lượt là 1, 2, 3
@@ -220,6 +220,7 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - **External Systems:** Không có
 
 ## Notes
+- Thẻ trong khối Sản phẩm liên quan có khung thêm nhanh theo UC-18 1a.
 - Giá sau khuyến mãi theo sản phẩm lấy từ module promotion (UC-28): `giá sau giảm = giá gốc × (100% − % giảm)`, làm tròn `ROUND_HALF_UP` về số nguyên VND theo BR-004 và AGENTS.md.
 - AC-7 và AC-8 chờ module promotion được triển khai. Phần giá sau giảm trong AC-22 có cùng phụ thuộc.
 - Tồn kho của biến thể lấy từ module inventory (bảng `inventory.stock`) qua service công khai.
@@ -230,7 +231,7 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - Bộ ảnh (gallery) gắn theo sản phẩm và có thứ tự hiển thị (theo ERD, đã chốt 15/11/2026).
 - Giá bán đổi theo size (đã chốt 15/11/2026).
 - Có chức năng thả tim lưu sản phẩm vào danh sách yêu thích (đã chốt 15/11/2026, UC-38).
-- Dùng bảng size theo dòng sản phẩm. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không hiển thị bảng size (đã chốt 29/11/2026).
+- Dùng ba bảng size theo giới tính Nữ, Nam và Trẻ em, chung cho mọi danh mục và bộ sưu tập (dev chốt 03/12/2026). Phụ kiện giữ hướng dẫn riêng. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không hiển thị bảng size (đã chốt 29/11/2026).
 - Size có biến thể INACTIVE hoặc chưa có giá hợp lệ vẫn hiển thị và bị vô hiệu hóa (UC-12-Q1, cập nhật 29/11/2026).
 - Khi chưa chọn size, hiển thị khoảng giá min - max (kèm giá sau giảm nếu có khuyến mãi). Chọn size sẽ hiển thị đơn giá của size đó (UC-12-Q2, cập nhật 29/11/2026).
 - Tập biến thể tính khoảng giá min - max ban đầu chỉ gồm biến thể `variant_status = ACTIVE` và `variant_sell_price > 0`, kể cả biến thể hết hàng. Bỏ chọn size đưa giá về khoảng ban đầu (đã chốt 23/11/2026, phê duyệt liên UC theo UC-10-Q9/Q10/Q11 và UC-14-Q10).
@@ -260,3 +261,6 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - v12 (2026-11-29): lựa chọn biến thể theo size, bỏ chọn sẵn, dùng bảng size theo dòng sản phẩm và nhãn "Tạm hết hàng". Ghi phụ thuộc promotion và giới hạn số lượng mua sau khi giỏ từ chối do vượt tồn.
 - v13 (2026-11-29): lấy mô tả từ `product_description`. Thêm khối đề xuất ưu tiên cùng bộ sưu tập và bổ sung theo giới tính, danh mục. Nút “Xem thêm” chờ UC-11.
 - v14 (2026-11-29): chốt điều kiện có biến thể ACTIVE có giá bán hợp lệ và bổ sung mức đề xuất cùng giới tính ở danh mục khác. Hiển thị ô size hết hàng bằng đường chéo ở hàng size chính và khung mua hàng nổi.
+- v15 (2026-12-03): E1 dùng chung template trang 404 storefront của UC-13 E1.4 (developer chốt).
+- v16 (2026-12-03): thay bảng theo dòng sản phẩm bằng ba bảng dùng chung theo giới tính và cập nhật AC-2.
+- v17 (2026-12-03): thêm khung thêm nhanh vào thẻ sản phẩm liên quan theo UC-18 1a (Lượt E).

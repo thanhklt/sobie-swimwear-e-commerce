@@ -15,6 +15,25 @@ Hiện repo **chỉ có khung thư mục / file** (mỗi file chỉ có docstrin
 | Schema và dữ liệu mẫu PostgreSQL | [infra/postgres/init.sql](infra/postgres/init.sql), [infra/postgres/seed.sql](infra/postgres/seed.sql) |
 | Quy tắc cho agent | [AGENTS.md](AGENTS.md) |
 
+## Tài khoản test (dev / demo)
+
+Do [infra/postgres/seed.sql](infra/postgres/seed.sql) tạo khi khởi tạo database trống. Chỉ dùng cho môi trường local, không dùng cho production. Đăng nhập bằng email.
+
+| Vai trò | Email đăng nhập | Mật khẩu | Trang đăng nhập |
+|---|---|---|---|
+| Admin | `admin123@gmail.com` | `admin123` | Portal nội bộ |
+| Nhân viên | `nhanvien123@gmail.com` | `nhanvien123` | Portal nội bộ |
+| Khách hàng | `khachhang123@gmail.com` | `khachhang123` | Storefront |
+
+Khách hàng test có sẵn giỏ hàng, 15 sản phẩm yêu thích (gồm còn hàng, hết hàng, ngừng bán) và đơn hàng mẫu. Seed cũng có khuyến mãi theo sản phẩm (SP-0024 giảm 20%, SP-0057 giảm 10%) và voucher `HE2026` (15%, đơn từ 300.000₫), `SOBIE10` (10%, đơn từ 500.000₫), `HETHAN5` (đã hết hạn).
+
+Nạp lại dữ liệu mẫu (xóa toàn bộ dữ liệu local):
+
+```bash
+docker compose -f infra/docker-compose.yml down -v
+docker compose -f infra/docker-compose.yml up -d postgres redis
+```
+
 ## Module
 
 Một module nghiệp vụ dùng chung **một tên** cho: thư mục use case `specs/use-cases/<module>/`, schema PostgreSQL, `TableGroup` trong data model và package `app/modules/<module>/`.

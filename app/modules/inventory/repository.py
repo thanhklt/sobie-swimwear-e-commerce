@@ -5,7 +5,9 @@
 - inventory.stock
 """
 
-from sqlalchemy import text
+from sqlalchemy import text, update
+
+from app.modules.inventory import models
 
 
 async def find_stock_quantities(db, variant_keys):
@@ -45,16 +47,18 @@ async def lock_stock_for_update(db, variant_keys):
     return {row.stock_variant_key: row.stock_quantity for row in rows}
 
 
-async def restore_variant_stock(db, variant_key, quantity: int) -> None:
-    result = await db.exec(
-        text("""
-            UPDATE inventory.stock SET stock_quantity = stock_quantity + :quantity
-            WHERE stock_variant_key = :variant_key RETURNING stock_key
-        """),
-        params={"variant_key": variant_key, "quantity": quantity},
+async def restore_variant_stock(db, variant_key, quantity: int) -> bool:
+    stock = models.Stock
+    query = (
+        update(stock)
+        .where(stock.stock_variant_key == variant_key)
+        .values(stock_quantity=stock.stock_quantity + quantity)
+        .returning(stock.stock_quantity)
     )
-    if result.first() is None:
+    row = (await db.exec(query)).first()
+    if row is None:
         raise ValueError("Không tìm thấy dòng tồn kho của biến thể cần hoàn.")
+    return row[0] == quantity > 0
 
 
 async def deduct_variant_stock(db, variant_key, quantity: int) -> None:

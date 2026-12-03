@@ -48,6 +48,7 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 - Đơn COD ở trạng thái "Chưa xử lý", tồn kho các biến thể đã bị trừ, tồn kho không âm.
 - Đơn lưu tên người nhận, số điện thoại nhận hàng và địa chỉ nhận hàng theo giá trị trên biểu mẫu lúc xác nhận. Hồ sơ tài khoản giữ nguyên khi đặt hàng.
 - Đơn lưu đơn giá từng dòng, khuyến mãi theo sản phẩm của từng dòng (nếu có), khuyến mãi được áp cho đơn (tối đa 1), tiền giảm, phí vận chuyển và tổng thanh toán tại thời điểm đặt.
+- Mỗi dòng đơn lưu giá vốn bình quân gia quyền của biến thể vào `order_detail_cost_price` tại lúc trừ tồn, trong cùng transaction đặt hàng (UC-34, UC-37).
 - Lịch sử trạng thái đơn có dòng đầu tiên: trạng thái mới "Chưa xử lý", nguồn là Khách hàng, thời điểm tạo đơn.
 - Nếu đặt hàng thất bại, không tạo đơn, không trừ tồn kho, không tăng lượt khuyến mãi và không xóa dòng giỏ.
 
@@ -173,6 +174,7 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - **External Systems:** Không có
 
 ## Notes
+- Khi tạo đơn, lưu doanh thu ròng từng dòng hàng sau khuyến mãi sản phẩm và phần giảm cấp đơn phân bổ theo tỷ trọng tiền hàng sau khuyến mãi sản phẩm. Phân bổ phần lẻ theo phần dư giảm dần để tổng các dòng khớp đúng tiền hàng sau giảm, không gồm phí vận chuyển.
 - Luôn kiểm tra lượt còn lại trong transaction tạo đơn. Chỉ thay đổi số lượt còn lại, trong khi khuyến mãi vẫn hợp lệ và giá, mức giảm, điều kiện áp dụng cho đơn không đổi, không yêu cầu khách xác nhận lại.
 - Phí vận chuyển là 1 mức cho mọi đơn, lấy từ biến môi trường, mặc định 12.000đ (BR-GIAIDOAN1, Constraints chung).
 - Kiểm tra/trừ tồn kho, áp khuyến mãi/voucher và tạo đơn chạy trong cùng một transaction (AGENTS.md).
@@ -208,3 +210,4 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - v14 (2026-11-27): cho phép nhập tay hoặc bổ sung hồ sơ tại checkout để tự điền sau khi lưu (2a, AC-17–AC-19); đồng bộ điều kiện xác nhận lại với UC-31.
 - v15 (2026-11-29): bỏ thuộc tính quốc gia khỏi địa chỉ nhận hàng.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v17 (2026-12-02): lưu doanh thu ròng từng dòng cho báo cáo UC-37.

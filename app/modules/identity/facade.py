@@ -3,7 +3,8 @@
 from starlette.requests import Request
 
 from .repository import AccountRepository
-from .schemas import AuthenticatedSession, Role, SessionPortal
+from .schemas import AccountFormError, AuthenticatedSession, Role, SessionPortal
+from .service import _rules
 
 __all__ = (
     "AuthenticatedSession",
@@ -52,11 +53,20 @@ async def account_checkout_profile(db, account_key) -> dict | None:
     if row is None:
         return None
     account, _role = row
+    fields = _rules.profile_values(account)
+    try:
+        _rules.validate_profile(fields, Role.CUSTOMER, include_email=False, require_complete=True)
+    except AccountFormError:
+        complete = False
+    else:
+        complete = True
     return {
-        "name": (account.account_name or "").strip(),
-        "phone": (account.account_phone_number or "").strip(),
-        "house_number": (account.account_house_number or "").strip(),
-        "ward": (account.account_ward or "").strip(),
-        "city": (account.account_city or "").strip(),
-        "email": account.account_email,
+        "name": fields["name"],
+        "phone": fields["phone_number"],
+        "house_number": fields["house_number"],
+        "ward": fields["ward"],
+        "city": fields["city"],
+        "email": fields["email"],
+        "date_of_birth": fields["date_of_birth"],
+        "complete": complete,
     }

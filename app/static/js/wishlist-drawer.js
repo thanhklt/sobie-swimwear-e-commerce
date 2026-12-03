@@ -11,6 +11,11 @@
   if (!root || !drawer || !openBtn || !body) return;
 
   const isCustomer = root.dataset.isCustomer === "1";
+  const cardSelector = "[data-wishlist-toggle][data-product-id]";
+  const pendingProducts = new Set();
+  let likedProductIds = null;
+  let wishlistRequest = null;
+  let wishlistRevision = 0;
   const viewAll = document.createElement("a");
   viewAll.href = "/account/wishlist";
   viewAll.textContent = "Xem tất cả";
@@ -21,6 +26,37 @@
     const n = Number(count) || 0;
     badge.textContent = String(n);
     badge.hidden = n <= 0;
+  }
+
+  function syncCardHearts() {
+    if (!likedProductIds) return;
+    for (const button of document.querySelectorAll(cardSelector)) {
+      const liked = likedProductIds.has(button.dataset.productId);
+      button.setAttribute("aria-pressed", String(liked));
+      button.setAttribute("aria-label", liked ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích");
+      button.classList.toggle("is-on", liked);
+    }
+  }
+
+  async function readWishlist() {
+    while (true) {
+      const revision = wishlistRevision;
+      const res = await fetch(root.dataset.wishlistUrl, { credentials: "same-origin" });
+      if (res.status === 401) return null;
+      if (!res.ok) throw new Error("wishlist");
+      const data = await res.json();
+      // A write completed while this snapshot was being read. Fetch the current list.
+      if (revision !== wishlistRevision) continue;
+      likedProductIds = new Set(data.items.map((item) => item.product_id));
+      syncCardHearts();
+      setBadge(data.wishlist_count);
+      return data;
+    }
+  }
+
+  function getWishlist() {
+    wishlistRequest ??= readWishlist().finally(() => { wishlistRequest = null; });
+    return wishlistRequest;
   }
 
   function openDrawer() {
@@ -59,14 +95,11 @@
       return;
     }
     try {
-      const res = await fetch(root.dataset.wishlistUrl, { credentials: "same-origin" });
-      if (res.status === 401) {
+      const data = await getWishlist();
+      if (!data) {
         location.assign(root.dataset.loginUrl);
         return;
       }
-      if (!res.ok) throw new Error("wishlist");
-      const data = await res.json();
-      setBadge(data.wishlist_count || 0);
       render(data);
     } catch {
       body.innerHTML = "<p class='cart-drawer__empty'>Không tải được danh sách yêu thích.</p>";
@@ -119,7 +152,7 @@
       button.className = "wish-drawer__unlike";
       button.dataset.id = item.product_id;
       button.textContent = "Bỏ thích";
-      button.addEventListener("click", () => unlike(item.product_id));
+      button.addEventListener("click", () => changeProduct(item.product_id, "DELETE"));
       content.append(name, button);
       row.append(thumbnail, content);
       list.appendChild(row);
@@ -127,24 +160,35 @@
     body.replaceChildren(list);
   }
 
-  async function unlike(productId) {
-    const res = await fetch(root.dataset.wishlistBase + "/" + encodeURIComponent(productId), {
-      method: "DELETE",
-      credentials: "same-origin",
-    });
-    if (res.status === 401) {
-      location.assign(root.dataset.loginUrl);
-      return;
-    }
-    const data = await res.json().catch(() => ({}));
-    if (typeof data.wishlist_count === "number") setBadge(data.wishlist_count);
-    document
-      .querySelectorAll('[data-wishlist-toggle][data-product-id="' + productId + '"]')
-      .forEach((btn) => {
-        btn.setAttribute("aria-pressed", "false");
-        btn.classList.remove("is-on");
+  async function changeProduct(productId, method) {
+    if (pendingProducts.has(productId)) return;
+    pendingProducts.add(productId);
+    try {
+      if (!likedProductIds && !(await getWishlist())) {
+        location.assign(root.dataset.loginUrl);
+        return;
+      }
+      const res = await fetch(root.dataset.wishlistBase + "/" + encodeURIComponent(productId), {
+        method: method ?? (likedProductIds.has(productId) ? "DELETE" : "PUT"),
+        credentials: "same-origin",
       });
-    await loadWishlist();
+      if (res.status === 401) {
+        location.assign(root.dataset.loginUrl);
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      wishlistRevision += 1;
+      if (data.liked) likedProductIds.add(productId);
+      else likedProductIds.delete(productId);
+      syncCardHearts();
+      if (typeof data.wishlist_count === "number") setBadge(data.wishlist_count);
+      if (drawer.classList.contains("is-open")) loadWishlist();
+    } catch {
+      /* keep previous state */
+    } finally {
+      pendingProducts.delete(productId);
+    }
   }
 
   openBtn.addEventListener("click", openDrawer);
@@ -157,18 +201,21 @@
   window.SobieWishlist = {
     open: openDrawer,
     close: closeDrawer,
-    setCount: setBadge,
+    setCount(count) {
+      wishlistRevision += 1;
+      setBadge(count);
+    },
     reload: loadWishlist,
   };
 
+  if (isCustomer) {
+    getWishlist().catch(() => {});
+  }
+
+  // Trang khôi phục từ bfcache giữ số cũ; đọc lại để badge và trái tim khớp danh sách hiện tại.
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted || !isCustomer) return;
-    fetch(root.dataset.wishlistUrl, { credentials: "same-origin" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data && typeof data.wishlist_count === "number") setBadge(data.wishlist_count);
-      })
-      .catch(() => {});
+    getWishlist().catch(() => {});
   });
 
   const wishlistPage = document.querySelector("[data-wishlist-page]");
@@ -188,6 +235,7 @@
       }
       if (!res.ok) throw new Error("wish");
       const { wishlist_count: count } = await res.json();
+      wishlistRevision += 1;
       button.closest(".wishlist-card").remove();
       setBadge(count);
 
@@ -212,33 +260,18 @@
   });
 
   document.addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-wishlist-toggle]");
+    const btn = e.target.closest(cardSelector);
     if (!btn) return;
     e.preventDefault();
     if (!isCustomer) {
       location.assign(root.dataset.loginUrl);
       return;
     }
-    const productId = btn.getAttribute("data-product-id");
+    const productId = btn.dataset.productId;
     if (!productId) return;
-    const liked = btn.getAttribute("aria-pressed") === "true";
     btn.disabled = true;
     try {
-      const res = await fetch(root.dataset.wishlistBase + "/" + encodeURIComponent(productId), {
-        method: liked ? "DELETE" : "PUT",
-        credentials: "same-origin",
-      });
-      if (res.status === 401) {
-        location.assign(root.dataset.loginUrl);
-        return;
-      }
-      if (!res.ok) throw new Error("wish");
-      const data = await res.json();
-      btn.setAttribute("aria-pressed", String(!!data.liked));
-      btn.classList.toggle("is-on", !!data.liked);
-      if (typeof data.wishlist_count === "number") setBadge(data.wishlist_count);
-    } catch {
-      /* keep previous state */
+      await changeProduct(productId);
     } finally {
       btn.disabled = false;
     }

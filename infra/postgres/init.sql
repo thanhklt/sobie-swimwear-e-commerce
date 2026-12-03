@@ -245,7 +245,8 @@ CREATE TABLE shopping.cart_item (
   CONSTRAINT cart_item_cart_variant_uq UNIQUE (cart_item_cart_key, cart_item_variant_key)
 );
 
-CREATE TABLE shopping.cart_merge (
+-- Khối này cũng dùng để bổ sung bảng gộp giỏ cho database hiện hữu (infra/README.md).
+CREATE TABLE IF NOT EXISTS shopping.cart_merge (
   cart_key     uuid NOT NULL REFERENCES shopping.cart (cart_key) ON DELETE CASCADE,
   merge_key    uuid NOT NULL,
   payload_hash char(64) NOT NULL,
@@ -408,6 +409,7 @@ CREATE TABLE ordering.order_detail (
   order_detail_quantity              int           NOT NULL CHECK (order_detail_quantity > 0),
   order_detail_unit_price            numeric(12,0) NOT NULL CHECK (order_detail_unit_price >= 0),
   order_detail_product_promotion_key uuid          REFERENCES promotion.product_promotion (promotion_key) ON DELETE RESTRICT,
+  order_detail_net_amount            numeric(12,0) NOT NULL CHECK (order_detail_net_amount >= 0),
   order_detail_cost_price            numeric(12,0) NOT NULL CHECK (order_detail_cost_price >= 0),
   CONSTRAINT order_detail_order_variant_uq UNIQUE (order_detail_order_key, order_detail_variant_key)
 );

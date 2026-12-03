@@ -4,13 +4,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.error.exceptions import SessionAccessError
 from app.modules.shopping import facade as shopping_facade
 
 from .. import facade as identity_facade
-from ..schemas import AccountFormError, AuthenticatedSession, PROFILE_FIELDS, SessionPortal
+from ..schemas import AccountFormError, AuthenticatedSession, PROFILE_FIELDS, Role, SessionPortal
 from ..service import AccountService
 
 from ._web import (
@@ -48,8 +48,8 @@ async def _profile_submission(request: Request, *, include_role: bool = False):
     return fields, str(form.get("password", ""))
 
 
-async def _get_account(account_service: AccountService, key: UUID, *, customers_only: bool = False):
-    account = await account_service.get_account_details(key, customers_only=customers_only)
+async def _get_account(account_service: AccountService, key: UUID, *, customers_only: bool = False, role: Role | None = None):
+    account = await account_service.get_account_details(key, customers_only=customers_only, role=role)
     if account is None:
         raise HTTPException(status_code=404, headers=_NO_STORE)
     return account
@@ -97,12 +97,23 @@ async def save_customer_profile(
     request: Request, account_service: AccountServiceDep, actor: Customer, account: CustomerAccount,
 ) -> Response:
     fields, _ = await _profile_submission(request)
+    checkout = request.query_params.get("checkout") == "1" and request.headers.get("accept") == "application/json"
     try:
-        await account_service.update_profile(actor, fields)
+        saved = await account_service.update_profile(actor, fields, require_complete=checkout)
     except AccountFormError as error:
+        if checkout:
+            return JSONResponse({"field": error.field, "message": str(error)}, status_code=400, headers=_NO_STORE)
         if account is None:
             raise HTTPException(status_code=404, headers=_NO_STORE)
         return _customer_profile_page(request, account=account, values=fields, editing=True, error=error)
+    if checkout:
+        return JSONResponse({
+            "name": saved["name"],
+            "phone": saved["phone_number"],
+            "house_number": saved["house_number"],
+            "ward": saved["ward"],
+            "city": saved["city"],
+        }, headers=_NO_STORE)
     return _redirect(request.url_for("customer_profile").path + "?saved=1")
 
 

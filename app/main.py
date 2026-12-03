@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config.settings import Config
-from app.database.engine import session_factory, engine
+from app.database.engine import engine, session_factory
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
@@ -21,10 +21,15 @@ from app.modules.catalog.service import CatalogService
 from app.modules.catalog.staff_router import router as catalog_staff_router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.service import build_identity_services
+from app.modules.inventory.router import PREFIX as INVENTORY_PORTAL_PREFIX
+from app.modules.inventory.router import router as inventory_router
 from app.modules.notification import facade as notification_facade
+from app.modules.ordering.cancellation_router import router as ordering_cancellation_router
+from app.modules.ordering.invoice_router import router as ordering_invoice_router
 from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
+from app.modules.reporting.router import router as reporting_router
 from app.modules.shipping.router import router as shipping_router
 from app.modules.shopping import facade as shopping_facade
 from app.modules.shopping.router import router as shopping_router
@@ -82,16 +87,18 @@ app.add_middleware(
     SessionMiddleware,
     api_prefix=API_PREFIX,
     public_path_prefixes=("/static/",),
-    portal_path_prefixes=("/admin",),
+    portal_path_prefixes=("/admin", INVENTORY_PORTAL_PREFIX),
 )
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"
 register_templates("identity", identity_dir / "templates")
 register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
+register_templates("inventory", app_dir / "modules" / "inventory" / "templates" / "inventory")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
 register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
 register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
+register_templates("reporting", app_dir / "modules" / "reporting" / "templates")
 templates.env.globals.update(
     accessory_category_name=ACCESSORY_CATEGORY_NAME,
     accessory_groups=tuple(ACCESSORY_GROUPS.values()),
@@ -105,10 +112,14 @@ app.mount("/static/identity", StaticFiles(directory=identity_dir / "css"), name=
 app.include_router(identity_router)
 app.include_router(catalog_router)
 app.include_router(catalog_staff_router)
+app.include_router(inventory_router)
 app.include_router(ordering_router)
+app.include_router(ordering_cancellation_router)
+app.include_router(ordering_invoice_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
 app.include_router(shipping_router)
+app.include_router(reporting_router)
 register_error_handlers(app)
 
 

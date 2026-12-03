@@ -9,7 +9,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app.error.exceptions import SessionAccessError
 from app.modules.identity import facade as identity_facade
-from app.modules.ordering import service
+from app.modules.ordering import invoice_service, service
+from app.modules.ordering.schemas import ShippingInfo
 from app.modules.ordering.service import (
     DiscountChangedError,
     EmptyCartError,
@@ -71,14 +72,26 @@ async def _previous_quote_from_request(request: Request) -> dict | None:
         return None
 
 
-def _checkout_error_redirect(request: Request, message: str, *, voucher: str | None = None):
-    query = {"error": message}
-    if voucher:
-        query["voucher"] = voucher
-    return RedirectResponse(
-        request.url_for("checkout").path + "?" + urlencode(query),
-        status_code=303,
-        headers=_NO_STORE,
+async def _checkout_page(
+    request: Request, account_key, *, voucher: str | None = None, shipping: dict | None = None,
+    payment_method: str = "cod", error: str | None = None, status_code: int = 200,
+):
+    quote = await service.build_checkout_quote(
+        request.app.state.shopping_session_factory, account_key, voucher_code=voucher
+    )
+    return templates.TemplateResponse(
+        request,
+        "ordering/checkout.html",
+        {
+            "title": "Thanh toán",
+            "active_nav": "account",
+            "quote": quote,
+            "shipping": shipping or {},
+            "payment_method": payment_method,
+            "flash_error": error,
+        },
+        status_code=status_code,
+        headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
     )
 
 
@@ -90,21 +103,7 @@ async def checkout(request: Request):
     actor = _require_customer(request)
     if actor is None:
         return _login_redirect(request, request.url_for("checkout").path)
-    voucher = await _voucher_from_request(request)
-    quote = await service.build_checkout_quote(
-        request.app.state.shopping_session_factory, actor.account_key, voucher_code=voucher
-    )
-    return templates.TemplateResponse(
-        request,
-        "ordering/checkout.html",
-        {
-            "title": "Thanh toán",
-            "active_nav": "account",
-            "quote": quote,
-            "flash_error": request.query_params.get("error"),
-        },
-        headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
-    )
+    return await _checkout_page(request, actor.account_key, voucher=await _voucher_from_request(request))
 
 
 @router.post("/discount-preview", name="ordering_discount_preview")
@@ -121,6 +120,7 @@ async def discount_preview(request: Request):
             "subtotal": quote["subtotal"],
             "shipping_fee": quote["shipping_fee"],
             "discount_amount": quote["discount_amount"],
+            "selected_source": quote["selected_source"],
             "discount_label": quote["discount_label"],
             "discount_notice": quote["discount_notice"],
             "total_price": quote["total_price"],
@@ -132,58 +132,45 @@ async def discount_preview(request: Request):
     )
 
 
-@router.post("/checkout/cod", name="checkout_cod")
+async def _place_checkout_order(request: Request, *, payment_method: str):
+    actor = _require_customer(request)
+    if actor is None:
+        return _login_redirect(request, request.url_for("checkout").path)
+    voucher = await _voucher_from_request(request)
+    form = await request.form()
+    shipping = {
+        field: form[field] if field in form and isinstance(form[field], str) else ""
+        for field in ShippingInfo.model_fields
+    }
+    place_order = service.place_cod_order if payment_method == "cod" else service.place_qr_order
+    try:
+        order = await place_order(
+            request.app.state.shopping_session_factory,
+            account_key=actor.account_key,
+            shipping=shipping,
+            voucher_code=voucher,
+            previous_quote=await _previous_quote_from_request(request),
+        )
+    except _PLACE_ERRORS as exc:
+        return await _checkout_page(
+            request, actor.account_key, voucher=voucher, shipping=shipping, payment_method=payment_method,
+            error=str(exc), status_code=400 if isinstance(exc, MissingShippingInfoError) else 409,
+        )
+    return RedirectResponse(
+        request.url_for("customer_order_detail", order_code=order["order_code"]).path,
+        status_code=303,
+        headers=_NO_STORE,
+    )
+
+
+@router.post("/checkout/cod", name="checkout_cod", dependencies=[Depends(shopping_facade.load_header_counts)])
 async def checkout_cod(request: Request):
-    actor = _require_customer(request)
-    if actor is None:
-        return _login_redirect(request, request.url_for("checkout").path)
-    voucher = await _voucher_from_request(request)
-    quote = await service.build_checkout_quote(
-        request.app.state.shopping_session_factory, actor.account_key, voucher_code=voucher
-    )
-    shipping = quote["profile"] or {}
-    try:
-        order = await service.place_cod_order(
-            request.app.state.shopping_session_factory,
-            account_key=actor.account_key,
-            shipping=shipping,
-            voucher_code=voucher,
-            previous_quote=await _previous_quote_from_request(request),
-        )
-    except _PLACE_ERRORS as exc:
-        return _checkout_error_redirect(request, str(exc), voucher=voucher)
-    return RedirectResponse(
-        request.url_for("customer_order_detail", order_code=order["order_code"]).path,
-        status_code=303,
-        headers=_NO_STORE,
-    )
+    return await _place_checkout_order(request, payment_method="cod")
 
 
-@router.post("/checkout/qr", name="checkout_qr")
+@router.post("/checkout/qr", name="checkout_qr", dependencies=[Depends(shopping_facade.load_header_counts)])
 async def checkout_qr(request: Request):
-    actor = _require_customer(request)
-    if actor is None:
-        return _login_redirect(request, request.url_for("checkout").path)
-    voucher = await _voucher_from_request(request)
-    quote = await service.build_checkout_quote(
-        request.app.state.shopping_session_factory, actor.account_key, voucher_code=voucher
-    )
-    shipping = quote["profile"] or {}
-    try:
-        order = await service.place_qr_order(
-            request.app.state.shopping_session_factory,
-            account_key=actor.account_key,
-            shipping=shipping,
-            voucher_code=voucher,
-            previous_quote=await _previous_quote_from_request(request),
-        )
-    except _PLACE_ERRORS as exc:
-        return _checkout_error_redirect(request, str(exc), voucher=voucher)
-    return RedirectResponse(
-        request.url_for("customer_order_detail", order_code=order["order_code"]).path,
-        status_code=303,
-        headers=_NO_STORE,
-    )
+    return await _place_checkout_order(request, payment_method="qr")
 
 
 @router.get(
@@ -248,6 +235,11 @@ async def customer_order_detail(request: Request, order_code: str):
             status_code=404,
             headers=_NO_STORE,
         )
+    invoice_id = None
+    if order["order_status"] == "DELIVERED":
+        invoice_id = await invoice_service.customer_invoice_id_for_order(
+            request.app.state.shopping_session_factory, actor.account_key, order["order_code"]
+        )
     return templates.TemplateResponse(
         request,
         "ordering/order_detail.html",
@@ -255,7 +247,10 @@ async def customer_order_detail(request: Request, order_code: str):
             "title": f"Đơn #{order['order_code']}",
             "active_nav": "account",
             "order": order,
+            "invoice_id": invoice_id,
+            "cancel_success": order["cancelled"] and request.query_params.get("cancelled") == "1",
+            "cancel_error": request.query_params.get("cancel_error", "")[:500],
             "orders_url": request.url_for("customer_orders").path,
         },
-        headers=_NO_STORE,
+        headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},
     )

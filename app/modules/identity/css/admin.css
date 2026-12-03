@@ -1,0 +1,48 @@
+.admin-shell .store-icon{width:20px;height:20px;flex:none;vertical-align:middle}
+.admin-shell ::selection{background:var(--brand-lime);color:var(--brand-ink)}
+.admin-shell input{caret-color:var(--brand-ink)}
+.admin-identity{display:flex;align-items:center;gap:12px;margin-top:auto;padding:20px 8px 0;border-top:1px solid #ffffff25;color:#d8e2e8;font-size:14px;font-weight:600}
+.admin-shell .portal-menu nav>a[aria-current]{background:#193744;color:white;box-shadow:inset 3px 0 var(--brand-lime)}
+.admin-shell .portal-menu nav>a[aria-current] .store-icon{color:var(--brand-lime)}
+.admin-header-actions form{margin:0}
+.admin-header-actions button{min-height:44px}
+.admin-shell .portal-menu .admin-role-placeholder:disabled{justify-content:flex-start;gap:12px;min-height:64px;padding:12px 16px;background:transparent;border:0;color:#d8e2e8;font-size:14px;font-weight:400;text-align:left}
+.admin-role-placeholder small{margin-top:3px;color:#b9c9d2;font-size:11px}
+.account-groups{display:flex;gap:4px;width:fit-content;max-width:100%;padding:4px;border:1px solid var(--border);border-radius:8px;background:#e9edf0}
+.account-groups a{min-height:42px;padding:10px 24px;border-radius:5px;font-size:14px;text-decoration:none;color:var(--text-secondary)}
+.account-groups a:hover{background:#f8fafb}
+.account-groups a[aria-current]{background:white;color:var(--brand-ink);font-weight:700}
+.admin-shell form.filters{margin-top:20px}
+.account-list-heading{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:32px}
+.account-list-heading h2{font:700 20px/1.4 var(--font-body);margin:0}
+.account-list-heading p{font-size:13px;margin:0}
+.account-table-hint{display:none}
+.admin-shell .account-table-hint+.table-scroll{margin-top:16px}
+.account-table{min-width:850px}
+.account-table tbody th{background:transparent;color:var(--text-primary);font-size:14px;font-weight:600;white-space:normal;min-width:220px}
+.account-table tbody th>a{white-space:normal;text-decoration:none}
+.account-table tbody th>a:hover{text-decoration:underline}
+.account-code{font-size:11px;font-weight:400;margin-top:5px;overflow-wrap:anywhere}
+.account-email{max-width:280px;overflow-wrap:anywhere}
+.account-table thead th:last-child{text-align:center}
+.account-table .status-badge.inactive{background:#fee2e2;color:#991b1b}
+.account-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:224px;margin-inline:auto;align-items:start}
+.account-edit,.account-actions summary{display:flex;gap:6px;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border:0;background:transparent;color:var(--brand-ink);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.account-edit:hover{text-decoration:underline}
+.account-actions details{min-width:0;font-size:13px;text-align:left}
+.account-actions summary{cursor:pointer;border-radius:999px;background:white;box-shadow:0 2px 7px #081d2a24;transition:background-color .15s,box-shadow .15s}
+.account-actions summary:hover{background:var(--surface-soft);box-shadow:0 3px 10px #081d2a30}
+.account-actions summary::-webkit-details-marker{display:none}
+.account-actions form{width:224px;margin:8px 0 0 calc(100% - 224px);padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--surface-soft)}
+.account-actions form p{margin:0 0 8px;overflow-wrap:anywhere}
+.account-actions button{min-height:44px}
+.account-actions button[value=no]{background:white;border-color:var(--border)}
+.admin-shell .identity-form{display:grid;gap:8px;max-width:720px;padding:24px}
+.admin-shell .identity-form>label{margin:8px 0 0;font-weight:600}
+.admin-shell .identity-form>input,.admin-shell .identity-form>select{width:100%}
+.admin-shell .identity-form>button{justify-self:start;margin-top:16px}
+.admin-shell .identity-form [role=alert]{color:var(--danger);margin:0;font-size:13px}
+.admin-shell .portal-workspace>p{overflow-wrap:anywhere}
+.admin-shell .success,.admin-shell .error{border-left-width:1px}
+.admin-shell .empty-state .button{margin-top:20px}
+@media(max-width:767px){.admin-identity{margin-top:20px;padding-top:16px}.admin-shell .portal-topbar{flex-wrap:nowrap}.admin-header-actions{flex:none}.account-list-heading{align-items:flex-start;flex-direction:column;gap:6px}.admin-shell .identity-form{padding:20px 16px}.admin-shell .filters label{flex-basis:100%}.account-groups{width:100%}.account-groups a{flex:1;text-align:center;padding-inline:12px}.account-table-hint{display:block;font-size:12px;margin:12px 0 0}}

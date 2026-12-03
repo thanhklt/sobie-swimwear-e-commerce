@@ -1,6 +1,6 @@
 # C11 — POST /api/v1/catalog/staff/products/{product_key}/status
 
-Nhận `status=ACTIVE|INACTIVE`. Mở bán thiếu biến thể, giá hoặc ảnh trả 409. Sản phẩm đã có biến thể trả 503 do chưa kiểm tra được lịch sử nhập. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận `status=ACTIVE|INACTIVE`. Mở bán thiếu biến thể, giá hoặc ảnh trả 409. Sản phẩm có phiếu nhập đã xác nhận trả 409 khi đổi trạng thái. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -33,6 +33,8 @@ sequenceDiagram
     Service->>Repo: Khóa sản phẩm, đọc biến thể
     Repo->>DB: SELECT FOR UPDATE và SELECT biến thể
     Repo-->>Service: Sản phẩm hoặc lỗi 404
+    participant Inventory as Inventory service
+    Service->>Inventory: Kiểm tra phiếu CONFIRMED sau khi khóa sản phẩm, trả 409 nếu có
     Service->>Repo: update_product khi đủ điều kiện
     Repo->>DB: UPDATE trạng thái và thời điểm sửa
     alt Thành công

@@ -1,6 +1,7 @@
 """Kiểm tra các tiêu chí UC-19 ở tầng nghiệp vụ, với dữ liệu giả lập."""
 
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -8,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.modules.ordering import service as ordering_service
 from app.modules.promotion import service as promotion_service
@@ -128,6 +130,7 @@ def checkout(monkeypatch):
 
     return SimpleNamespace(
         db=db,
+        session_factory=session_factory,
         variant=variant,
         place=place,
         preview=preview,
@@ -233,5 +236,90 @@ def test_uc19_ac2_total_uses_product_promotion_subtotal(checkout):
         quantity=1,
         unit_price=625_000,
         cost_price=200_000,
+        net_amount=450_000,
         product_promotion_key="product-promotion-key",
     )
+
+
+@pytest.fixture
+def checkout_browser(checkout, monkeypatch):
+    from app.main import app
+    from app.modules.identity.facade import Role
+    from app.security import session
+
+    actor = SimpleNamespace(account_key=_ACCOUNT_KEY, role=Role.CUSTOMER)
+    monkeypatch.setattr(session, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setitem(app.state._state, "shopping_session_factory", checkout.session_factory)
+    with TestClient(app, base_url="https://sobie.test", follow_redirects=False) as client:
+        client.cookies.set("storefront_session", "customer-session")
+        yield client
+
+
+def _checkout_form(client, quote, method, recipient):
+    return client.post(
+        f"/api/v1/ordering/checkout/{method}",
+        headers={"Origin": "https://sobie.test"},
+        data=recipient | {
+            "voucher_code": quote["voucher_code"],
+            "quoted_subtotal": quote["subtotal"],
+            "quoted_discount": quote["discount_amount"],
+            "quoted_source": quote["selected_source"],
+        },
+    )
+
+
+@pytest.mark.parametrize("method", ["cod", "qr"])
+@pytest.mark.parametrize("profile_complete", [True, False], ids=["saved-profile", "incomplete-profile"])
+def test_uc19_ac16_ac17_order_uses_final_recipient_fields(checkout, checkout_browser, method, profile_complete):
+    saved = _SHIPPING | {"complete": profile_complete}
+    ordering_service.identity_service.account_checkout_profile.return_value = saved
+    quote = asyncio.run(checkout.preview())
+    recipient = _SHIPPING | {"name": "Người nhận đơn", "phone": "0901234567", "ward": "Phường khác"}
+
+    response = _checkout_form(checkout_browser, quote, method, recipient)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/api/v1/ordering/orders/TESTORDR"
+    assert checkout.create_order.await_args.kwargs["shipping"] == recipient
+    assert ordering_service.repository.payment_key_by_name.await_args.args[-1] == method.upper()
+    assert saved["name"] == _SHIPPING["name"]
+    assert saved["phone"] == _SHIPPING["phone"]
+    assert saved["ward"] == _SHIPPING["ward"]
+
+
+def test_uc19_ac15_checkout_waits_for_customer_to_copy_profile(checkout_browser):
+    saved = _SHIPPING | {"complete": True}
+    ordering_service.identity_service.account_checkout_profile.return_value = saved
+
+    response = checkout_browser.get("/api/v1/ordering/checkout")
+
+    assert response.status_code == 200
+    assert "Sử dụng thông tin hồ sơ" in response.text
+    assert re.search(r'name="name"[^>]*form="place-form" value=""', response.text)
+
+
+def test_uc19_ac9_checkout_retains_recipient_and_payment_after_new_quote(checkout, checkout_browser):
+    quote = asyncio.run(checkout.preview(voucher_code=checkout.voucher["code"]))
+    quote["subtotal"] += 50_000
+    recipient = _SHIPPING | {"name": "Người nhận khác"}
+
+    response = _checkout_form(checkout_browser, quote, "qr", recipient)
+
+    assert response.status_code == 409
+    assert "Người nhận khác" in response.text
+    assert 'name="pay_method" value="qr" checked' in response.text
+    assert f'name="voucher_code" id="place-voucher" value="{checkout.voucher["code"]}"' in response.text
+    checkout.create_order.assert_not_awaited()
+
+
+@pytest.mark.parametrize("method", ["cod", "qr"])
+def test_uc19_ac7_checkout_requires_complete_recipient(checkout, checkout_browser, method):
+    quote = asyncio.run(checkout.preview())
+    recipient = _SHIPPING | {"name": "Địa chỉ đang nhập", "ward": ""}
+
+    response = _checkout_form(checkout_browser, quote, method, recipient)
+
+    assert response.status_code == 400
+    assert "Địa chỉ đang nhập" in response.text
+    checkout.create_order.assert_not_awaited()
+    checkout.deduct.assert_not_awaited()

@@ -1,4 +1,10 @@
-"""Tầng Service của module ordering: điều phối checkout và vòng đời đơn hàng.
+"""Tầng Service của module ordering: điều phối checkout, vòng đời đơn hàng và số liệu bán hàng.
+
+Service công khai cho module khác:
+- Đổi trạng thái đơn khi bàn giao / vận chuyển (cho shipping).
+- Tìm đơn QR theo order_code và đánh dấu Đã thanh toán (cho payment).
+- Đọc số liệu bán hàng và số đơn theo trạng thái qua get_sales_stats() (cho reporting).
+- Đọc số lượng theo biến thể và thời điểm đặt gần nhất qua get_units_sold() (cho reporting).
 
 Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service/facade của module đó.
 """
@@ -8,7 +14,11 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
+from uuid import UUID
 from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config.settings import Config
 from app.config.store import STORE_SHIPPING_FEE
@@ -21,6 +31,7 @@ from app.modules.inventory import facade as inventory_facade
 from app.modules.inventory import service as inventory_service
 from app.modules.ordering import repository
 from app.modules.promotion import facade as promotion_facade
+from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo, VariantSales
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import facade as shopping_facade
 from app.utils import discounted_price
@@ -112,6 +123,28 @@ class DiscountChangedError(Exception):
     pass
 
 
+# UC-37 Xem dashboard — Main Flow 3.1–3.4, AC-1–AC-3 và AC-9
+# specs/use-cases/reporting/UC-37-view-dashboard.md
+async def get_sales_stats(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> SalesStats:
+    return await repository.get_sales_stats(db, starts_at, ends_before)
+
+
+async def get_variant_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID, int]:
+    return await repository.get_variant_revenues(db, starts_at, ends_before)
+
+
+# UC-09 Xem trang chủ — AC-8, AC-9, AC-12 và AC-13
+# specs/use-cases/catalog/UC-09-view-home-page.md
+async def get_units_sold(
+    db: AsyncSession, starts_at: datetime, ends_at: datetime
+) -> dict[UUID, VariantSales]:
+    return await repository.get_units_sold(db, starts_at, ends_at)
+
+
 async def preview_checkout(session_factory, account_key):
     async with session_factory() as db:
         return await shopping_facade.get_checkout_items(db, account_key)
@@ -119,12 +152,6 @@ async def preview_checkout(session_factory, account_key):
 
 def _new_order_code() -> str:
     return "".join(secrets.choice(_CROCKFORD) for _ in range(8))
-
-
-def _profile_ready(profile: dict | None) -> bool:
-    if not profile:
-        return False
-    return all(str(profile.get(field, "")).strip() for field in ("name", "phone", "house_number", "ward", "city"))
 
 
 async def build_checkout_quote(session_factory, account_key, *, voucher_code: str | None = None):
@@ -159,7 +186,7 @@ async def build_checkout_quote(session_factory, account_key, *, voucher_code: st
         "voucher_code": code or "",
         "total_price": subtotal - discount_amount + shipping_fee,
         "profile": profile,
-        "profile_ready": _profile_ready(profile),
+        "profile_ready": bool(profile and profile.get("complete")),
         "cart_empty": len(lines) == 0,
     }
 
@@ -169,15 +196,35 @@ async def preview_cart_discount(session_factory, account_key, *, voucher_code: s
     return await build_checkout_quote(session_factory, account_key, voucher_code=voucher_code)
 
 
+def _allocate_net_amounts(lines: list[OrderLine], subtotal: int, discount: int) -> dict[UUID, int]:
+    """Phân bổ giảm giá của đơn theo tiền hàng từng dòng sau khuyến mãi sản phẩm."""
+    if discount == 0:
+        return {line.variant_key: line.subtotal for line in lines}
+
+    # Phân bổ phần nguyên trước, rồi bù mỗi dòng tối đa một đồng theo phần dư.
+    net_amounts = {}
+    remainders = {}
+    undistributed = discount
+    for line in lines:
+        share, remainder = divmod(line.subtotal * discount, subtotal)
+        net_amounts[line.variant_key] = line.subtotal - share
+        remainders[line.variant_key] = remainder
+        undistributed -= share
+    for variant_key in sorted(remainders, key=lambda key: (-remainders[key], key))[:undistributed]:
+        net_amounts[variant_key] -= 1
+    return net_amounts
+
+
 # UC-19 Đặt hàng COD — Xóa cache sau commit nếu hết tồn kho hoặc hết lượt voucher (specs/use-cases/ordering/UC-19-place-order-cod.md)
 # UC-20 Đặt hàng QR — Dùng cùng transaction đặt hàng và điều kiện xóa cache (specs/use-cases/ordering/UC-20-place-order-qr.md)
 async def _place_order(
     session_factory, *, account_key, payment_name: str, shipping: dict,
     voucher_code: str | None = None, previous_quote: dict | None = None,
 ):
-    required = ("name", "phone", "house_number", "ward", "city")
-    if any(not str(shipping.get(field, "")).strip() for field in required):
-        raise MissingShippingInfoError("Vui lòng cập nhật đủ địa chỉ giao hàng trên hồ sơ.")
+    try:
+        recipient = ShippingInfo.model_validate(shipping)
+    except ValidationError as exc:
+        raise MissingShippingInfoError("Vui lòng nhập thông tin nhận hàng đầy đủ và hợp lệ.") from exc
     code = (voucher_code or "").strip() or None
 
     async with session_factory() as db, transaction(db):
@@ -190,7 +237,7 @@ async def _place_order(
         product_promotions = await promotion_service.product_promotions_for_products(
             db, {variant.variant_product_key for variant in variants.values() if variant.sellable},
         )
-        lines = []
+        lines: list[OrderLine] = []
         product_lines = []
         subtotal = 0
         for variant_key, quantity in quantities.items():
@@ -210,8 +257,9 @@ async def _place_order(
                 percentage = product_promotion["discount_percentage"]
                 sale_price = discounted_price(unit_price, percentage)
                 product_lines.append((unit_price, quantity, percentage))
-            lines.append((variant_key, quantity, unit_price, cost_price, product_promotion_key))
-            subtotal += sale_price * quantity
+            line_subtotal = sale_price * quantity
+            lines.append(OrderLine(variant_key, quantity, unit_price, cost_price, line_subtotal, product_promotion_key))
+            subtotal += line_subtotal
 
         valid_previous_quote = (
             previous_quote is not None
@@ -235,6 +283,7 @@ async def _place_order(
                 "Vui lòng xác nhận lại tổng thanh toán trước khi đặt hàng."
             )
         discount_amount = int(discount.get("selected_discount") or 0)
+        net_amounts = _allocate_net_amounts(lines, subtotal, discount_amount)
         shipping_fee = int(STORE_SHIPPING_FEE)
         total_price = subtotal - discount_amount + shipping_fee
         payment_key = await repository.payment_key_by_name(db, payment_name)
@@ -267,12 +316,12 @@ async def _place_order(
             voucher_exhausted = code_promo_key is not None and consumed == "EXHAUSTED"
 
         stock_exhausted = False
-        for variant_key, quantity, *_ in lines:
+        for line in lines:
             try:
-                await inventory_service.deduct_stock(db, variant_key, quantity)
+                await inventory_service.deduct_stock(db, line.variant_key, line.quantity)
             except ValueError as exc:
                 raise InsufficientStockError(str(exc)) from exc
-            if stock[variant_key] == quantity > 0:
+            if stock[line.variant_key] == line.quantity > 0:
                 stock_exhausted = True
 
         order = await repository.create_customer_order(
@@ -280,22 +329,23 @@ async def _place_order(
             order_code=order_code,
             account_key=account_key,
             payment_key=payment_key,
-            shipping={k: str(shipping[k]).strip() for k in required},
+            shipping=recipient.model_dump(),
             shipping_fee=shipping_fee,
             total_price=total_price,
             discount_amount=discount_amount,
             order_promotion_key=order_promo_key,
             code_promotion_key=code_promo_key,
         )
-        for variant_key, quantity, unit_price, cost_price, product_promotion_key in lines:
+        for line in lines:
             await repository.add_order_detail(
                 db,
                 order_key=order["order_key"],
-                variant_key=variant_key,
-                quantity=quantity,
-                unit_price=unit_price,
-                cost_price=cost_price,
-                product_promotion_key=product_promotion_key,
+                variant_key=line.variant_key,
+                quantity=line.quantity,
+                unit_price=line.unit_price,
+                cost_price=line.cost_price,
+                net_amount=net_amounts[line.variant_key],
+                product_promotion_key=line.product_promotion_key,
             )
         await repository.add_status_history(
             db,
@@ -305,7 +355,7 @@ async def _place_order(
             changed_by=account_key,
         )
         await shopping_facade.remove_ordered_variants(
-            db, account_key, [variant_key for variant_key, *_ in lines]
+            db, account_key, [line.variant_key for line in lines]
         )
     if stock_exhausted:
         await catalog_facade.invalidate_product_list()

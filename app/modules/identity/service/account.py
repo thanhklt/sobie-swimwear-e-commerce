@@ -19,22 +19,29 @@ class AccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
-    async def get_account_details(self, key: UUID, *, customers_only: bool = False):
+    async def get_account_details(self, key: UUID, *, customers_only: bool = False, role: Role | None = None):
         async with self.session_factory() as db:
             record = await self.accounts.account_record(db, key)
             if not record or (customers_only and record[1] != Role.CUSTOMER):
                 return None
+            if role is not None and record[1] != role:
+                return None
             return public_account(*record)
 
     # UC-04 Main 3–5, E1, E2, AC-2 — Lưu hồ sơ storefront, giữ email của tài khoản.
-    async def update_profile(self, actor: AuthenticatedSession, fields: dict[str, str]) -> None:
-        values = _rules.validate_profile(fields, Role.CUSTOMER, include_email=False)
+    async def update_profile(
+        self, actor: AuthenticatedSession, fields: dict[str, str], *, require_complete: bool = False
+    ) -> dict[str, str]:
+        values = _rules.validate_profile(
+            fields, Role.CUSTOMER, include_email=False, require_complete=require_complete
+        )
         try:
             async with self.session_factory() as db, transaction(db):
                 account, _ = await active_actor(self.accounts, self.sessions, db, actor, (Role.CUSTOMER,))
                 await check_contacts(self.accounts, db, values, actor.account_key)
                 account.sqlmodel_update(values)
                 await self.accounts.save_account(db, account)
+                return _rules.profile_values(account)
         except IntegrityError as exc:
             map_account_integrity_error(exc)
 

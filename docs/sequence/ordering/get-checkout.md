@@ -1,6 +1,6 @@
 # GET /api/v1/ordering/checkout
 
-Điểm vào và quay lại checkout trong UC-02 AC-7.
+Điểm vào và quay lại checkout trong UC-02 AC-7, chọn dữ liệu nhận hàng trong UC-19 và UC-20.
 
 ```mermaid
 sequenceDiagram
@@ -10,6 +10,7 @@ sequenceDiagram
     participant Route as Ordering router và middleware
     participant Service as Ordering service
     participant Shopping as shopping.service
+    participant Identity as Identity facade
     participant Repo as Shopping repository
     participant DB as PostgreSQL
     Browser->>Route: Mở checkout
@@ -30,8 +31,17 @@ sequenceDiagram
         Shopping->>Repo: Đọc giỏ và số lượng từng biến thể
         Repo->>DB: SELECT shopping.cart và shopping.cart_item
         Shopping->>Shopping: Lấy tên sản phẩm và kích cỡ qua Catalog service
-        Service-->>Route: Giỏ tài khoản
-        Route-->>Browser: 200 trang checkout và script gộp giỏ vãng lai
+        Service->>Identity: Lấy dữ liệu hồ sơ và kiểm tra độ đầy đủ
+        Service-->>Route: Giỏ tài khoản, báo giá và hồ sơ
+        Route-->>Browser: 200 trang checkout với biểu mẫu nhận hàng trống
+        opt Khách bấm Sử dụng thông tin hồ sơ
+            alt Hồ sơ đầy đủ
+                Browser->>Browser: Điền tên, số điện thoại và địa chỉ vào biểu mẫu
+            else Hồ sơ thiếu hoặc sai dữ liệu
+                Browser->>Browser: Mở biểu mẫu hồ sơ tại checkout
+                Note over Browser,Identity: Lưu qua POST /api/v1/identity/account/profile?checkout=1
+            end
+        end
         opt Có giỏ trong localStorage
             Browser->>Browser: Gửi POST gộp giỏ qua Shopping, tải lại giỏ sau HTTP 200
         end

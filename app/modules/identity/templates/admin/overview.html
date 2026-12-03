@@ -1,7 +1,31 @@
 {% set portal_role = request.state.auth_session.role.value if request.state.auth_portal.value == 'portal' else 'customer' %}
 {% extends {'admin': 'identity/_layouts/admin.html', 'employee': 'identity/_layouts/portal.html'}.get(portal_role, 'identity/_layouts/account.html') %}
-{% set active_nav = 'portal_home' if portal_role == 'employee' else 'overview' %}
+{% set active_nav = 'overview' %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}
+{% block head %}
+  {{ super() }}
+  {% if portal_role == 'employee' %}
+  <style>{% include 'reporting/reporting/dashboard.css' %}{% include 'reporting/reporting/statistics.css' %}</style>
+  {% endif %}
+{% endblock %}
+{% block portal_content %}
+  {% if portal_role == 'employee' %}
+  <div id="main-content" tabindex="-1" hx-get="{{ request.url_for('reporting_dashboard').path }}" hx-trigger="load" hx-target="#main-content" hx-swap="outerHTML" hx-push-url="false">
+    <section class="content" id="portal-content" aria-labelledby="identity-title">
+      <h1 id="identity-title">Tổng quan Nhân viên</h1>
+      <p style="color:var(--muted,#52616a);margin-top:6px;">Đang tải tổng quan bán hàng...</p>
+    </section>
+  </div>
+  {% else %}
+  {{ super() }}
+  {% endif %}
+{% endblock %}
+{% block portal_scripts %}
+  {% if portal_role == 'employee' %}
+  <script>{% include 'reporting/reporting/dashboard.js' %}</script>
+  <script>{% include 'reporting/reporting/status-chart.js' %}</script>
+  {% endif %}
+{% endblock %}
 {% block account_content %}
   <h1 id="identity-title">Tổng quan {{ role_label }}</h1>
   <p>Tab tổng quan đang được triển khai.</p>

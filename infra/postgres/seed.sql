@@ -2426,15 +2426,24 @@ VALUES
   ('D3M00006',  30, 'CANCELLED',       'SP-0102-M', 12),
   ('D3M00007',  22, 'DELIVERY_FAILED', 'SP-0102-L',  8),
   ('D3M00008', 192, 'DELIVERED',       'SP-0102-S', 14),
-  ('D3M00009',  52, 'DELIVERED',       'SP-0056-M',  2);
+  ('D3M00009',  52, 'DELIVERED',       'SP-0056-M',  2),
+  ('D3M00010',  60, 'DELIVERED',       'SP-0004-M', 12),
+  ('D3M00011',  84, 'DELIVERED',       'SP-0011-M',  8),
+  ('D3M00012', 108, 'DELIVERED',       'SP-0057-M',  5),
+  ('D3M00013', 132, 'DELIVERED',       'SP-0080-M',  4),
+  ('D3M00014', 156, 'DELIVERED',       'SP-0005-M',  3),
+  ('D3M00015', 180, 'DELIVERED',       'SP-0058-M',  1);
 
--- Nhập 24 đơn vị mỗi biến thể của nhóm sản phẩm demo. Giá vốn chỉ dùng
+-- Nhập 24 đơn vị mỗi biến thể của 10 sản phẩm bán chạy tháng 11/2026. Giá vốn chỉ dùng
 -- cho dữ liệu mẫu và được làm tròn theo số nguyên VND.
 CREATE TEMP TABLE sobie_seed_sales_stock ON COMMIT DROP AS
 SELECT v.variant_key, 24 AS quantity, round(v.variant_sell_price * 0.60) AS cost_price
 FROM catalog.variant v
 JOIN catalog.product p ON p.product_key = v.variant_product_key
-WHERE p.product_id IN ('SP-0004', 'SP-0011', 'SP-0024', 'SP-0048', 'SP-0056', 'SP-0057', 'SP-0080', 'SP-0102')
+WHERE p.product_id IN (
+  'SP-0004', 'SP-0005', 'SP-0011', 'SP-0024', 'SP-0048',
+  'SP-0056', 'SP-0057', 'SP-0058', 'SP-0080', 'SP-0102'
+)
   AND v.variant_status = 'ACTIVE'
   AND v.variant_sell_price > 0;
 
@@ -2442,7 +2451,7 @@ INSERT INTO inventory.goods_receipt
   (goods_receipt_id, goods_receipt_final_price, goods_receipt_status,
    goods_receipt_created_date, goods_receipt_supplier_key, goods_receipt_account_key)
 SELECT 'PN-0002', (SELECT sum(quantity * cost_price) FROM sobie_seed_sales_stock),
-       'CONFIRMED', now() - interval '216 hours',
+       'CONFIRMED', TIMESTAMPTZ '2026-11-30 14:00:00+07' - interval '216 hours',
        (SELECT supplier_key FROM inventory.supplier WHERE supplier_id = 'NCC-0001'),
        (SELECT account_key FROM identity.account WHERE account_email = 'employee@gmail.com');
 
@@ -2470,7 +2479,7 @@ FROM sobie_seed_sales_orders s
 JOIN catalog.variant v ON v.variant_id = s.variant_id
 JOIN identity.account a ON a.account_email = 'customer@gmail.com'
 JOIN ordering.payment pay ON pay.payment_name = 'COD'
-CROSS JOIN LATERAL (SELECT now() - s.age_hours * interval '1 hour' AS created_at) demo;
+CROSS JOIN LATERAL (SELECT TIMESTAMPTZ '2026-11-30 14:00:00+07' - s.age_hours * interval '1 hour' AS created_at) demo;
 
 INSERT INTO ordering.order_detail
   (order_detail_order_key, order_detail_variant_key, order_detail_quantity,

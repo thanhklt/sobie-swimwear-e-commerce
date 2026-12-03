@@ -15,7 +15,7 @@ sequenceDiagram
     alt Phiên Admin hợp lệ
         Route-->>Browser: 200 Tổng quan Admin với liên kết quản lý tài khoản
     else Phiên Nhân viên hợp lệ
-        Route-->>Browser: 200 Tổng quan Nhân viên với liên kết quản lý khách hàng
+        Route-->>Browser: 200 Portal Nhân viên (tab Tổng quan, liên kết khách hàng và tự nạp Tổng quan bán hàng qua HTMX)
     else Chưa đăng nhập
         Route-->>Browser: 303 /api/v1/identity/portal/login
     end

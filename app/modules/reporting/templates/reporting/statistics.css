@@ -85,10 +85,10 @@
 
 /* Card 1: Annual Financial Table */
 .table-wrap { overflow-x: auto; }
-.fin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; color: var(--ink); }
-.fin-table th, .fin-table td { padding: 10px 10px; border-bottom: 1px solid #edf1ef; color: var(--ink); }
+.fin-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13.5px; color: var(--ink); }
+.fin-table th, .fin-table td { min-width: 0; padding: 10px 10px; border-bottom: 1px solid #edf1ef; color: var(--ink); }
 .fin-table thead th { color: var(--ink); font-size: 12px; font-weight: 650; text-align: right; background: #f8faf9; white-space: nowrap; }
-.fin-table thead th:first-child { text-align: left; }
+.fin-table thead th:first-child { text-align: left; width: 28%; }
 .fin-table thead th.unit-col { text-align: center; width: 72px; padding-left: 14px; }
 .fin-table tbody td.num { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fin-table tbody td.unit-col { text-align: center; color: var(--ink); font-size: 13px; font-weight: 500; padding-left: 14px; white-space: nowrap; }
@@ -220,8 +220,9 @@
 }
 
 /* Card 3: Top 10 Heatmap Table */
-.heat-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 580px; }
-.heat-table th, .heat-table td { padding: 7px 6px; border-bottom: 1px solid #edf1ef; }
+.heat-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
+.heat-table th, .heat-table td { min-width: 0; padding: 7px 5px; border-bottom: 1px solid #edf1ef; }
+.heat-table td:nth-child(2) { min-width: 120px; }
 .heat-table thead th { color: var(--ink); font-size: 12px; font-weight: 650; text-align: right; background: #f8faf9; white-space: nowrap; }
 .heat-table thead th:first-child { width: 42px; text-align: center; }
 .heat-table thead th:nth-child(2) { text-align: left; }
@@ -231,8 +232,8 @@
 .heat-table tbody td.heat-cell { padding: 3px 3px; text-align: right; font-variant-numeric: tabular-nums; }
 .heat-box {
   display: block;
-  min-width: 68px;
-  padding: 5px 8px;
+  min-width: 54px;
+  padding: 5px 6px;
   border-radius: 4px;
   font-size: 12.5px;
   font-weight: 600;

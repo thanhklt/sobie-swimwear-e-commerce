@@ -25,15 +25,16 @@ sequenceDiagram
             ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
             Shopping-->>ShoppingFacade: cart_count và wishlist_count
         end
-        Route->>Service: Đọc giỏ để hiển thị
+        Route->>Service: build_checkout_quote với voucher tùy chọn
         Service->>ShoppingFacade: get_checkout_items
         ShoppingFacade->>Shopping: get_checkout_items
         Shopping->>Repo: Đọc giỏ và số lượng từng biến thể
         Repo->>DB: SELECT shopping.cart và shopping.cart_item
-        Shopping->>Shopping: Lấy tên sản phẩm và kích cỡ qua Catalog service
+        Shopping->>Shopping: Lấy thông tin sản phẩm, giá sau khuyến mãi và tồn hiện hành
+        Service->>Service: Tính báo giá dựa trên các dòng còn bán và còn hàng
         Service->>Identity: Lấy dữ liệu hồ sơ và kiểm tra độ đầy đủ
         Service-->>Route: Giỏ tài khoản, báo giá và hồ sơ
-        Route-->>Browser: 200 trang checkout với biểu mẫu nhận hàng trống
+        Route-->>Browser: 200 trang checkout với biểu mẫu nhận hàng trống và nhãn cho dòng ngừng bán, hết hàng
         opt Khách bấm Sử dụng thông tin hồ sơ
             alt Hồ sơ đầy đủ
                 Browser->>Browser: Điền tên, số điện thoại và địa chỉ vào biểu mẫu
@@ -43,7 +44,8 @@ sequenceDiagram
             end
         end
         opt Có giỏ trong localStorage
-            Browser->>Browser: Gửi POST gộp giỏ qua Shopping, tải lại giỏ sau HTTP 200
+            Browser->>Browser: Gửi POST gộp giỏ qua Shopping
+            Browser->>Browser: Sau HTTP 200, tải lại checkout với voucher đã chọn nếu có
         end
     end
 ```

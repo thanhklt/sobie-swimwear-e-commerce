@@ -129,6 +129,24 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 
 - Tài khoản test `admin123@gmail.com`, `nhanvien123@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
 
+## 04/12/2026 — Quyết định sau merge PR #35
+
+| # | Quyết định |
+|---|---|
+| — | Bán chạy trang chủ dùng `get_top_sellers`, `refresh_top_sellers_cache` và `compute_top_sellers`. Top 15 chỉ tính các đơn chuyển sang Giao thành công trong 168 giờ UTC theo UC-09 AC-8–AC-13. Khi đồng hạng về số lượng, ưu tiên lần giao thành công gần nhất rồi `product_id` tăng dần. |
+| — | Sau khi commit xác nhận phiếu nhập kho, inventory gọi `catalog.facade.bump_catalog_version()`. Facade gửi `INCR catalog:version`, rồi `DEL catalog:products` khi `INCR` thành công. Lỗi Redis được ghi log và kết quả xác nhận vẫn thành công. |
+
+## 04/12/2026 — Ngăn giỏ cho khách vãng lai (Lượt F, dev chốt)
+
+| # | Quyết định |
+|---|---|
+| GD-1 | Ngăn giỏ của Khách hàng và khách vãng lai đều hiện nhãn "Hết hàng" theo UC-18 AC-7. Số lượng và tạm tính trong phản hồi xem giỏ chỉ tính dòng còn bán và còn hàng. |
+| GD-2 | Mỗi request xem giỏ hoặc xem trước giảm giá cho giỏ vãng lai nhận tối đa 100 dòng đầu vào. |
+| GD-3 | Cộng dồn số lượng của các `variant_key` trùng, với tổng tối đa 2.147.483.647 cho mỗi khóa. |
+| GD-4 | `POST /api/v1/shopping/cart/guest-view` dùng được với mọi loại phiên và chỉ đọc dữ liệu công khai. Giá và trạng thái lấy từ server. |
+| GD-5 | Ngăn giỏ vãng lai dùng chung giao diện với Khách hàng, gồm ô voucher và dòng giảm giá. Khi bấm "Thanh toán", khách đăng nhập hoặc tạo tài khoản rồi quay lại checkout. |
+| GD-6 | Báo giá ngăn giỏ và checkout chỉ cộng dòng `sellable and in_stock` vào tạm tính và tính giảm giá trên số đó. |
+
 ## Thay đổi API chưa có trên API Contract (Drive)
 
 | Endpoint | Thay đổi | Đồng bộ Drive |

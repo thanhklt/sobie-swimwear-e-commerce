@@ -20,8 +20,14 @@
   const money = new Intl.NumberFormat("vi-VN");
   const formatPrice = (n) => money.format(n) + "₫";
   const isCustomer = root.dataset.isCustomer === "1";
-  const { readGuestCart, totalQuantity, setCount: setBadge } = window.SobieCart;
+  const {
+    readGuestCart, guestQuantity, totalQuantity, setCount: setBadge,
+    storeGuestQuantity, setGuestQuantity, removeGuestItems,
+  } = window.SobieCart;
   const voucherKey = "sobie.voucher";
+  let cartRequest = 0;
+  let voucherRequest = 0;
+  let updatingCart = false;
 
   function readVoucher() {
     try {
@@ -73,47 +79,54 @@
     document.body.classList.remove("cart-drawer-open");
   }
 
-  function updateGuestBadge(items = readGuestCart()) {
-    setBadge(totalQuantity(items));
+  function updateGuestBadge() {
+    setBadge(totalQuantity());
+  }
+
+  function postCart(url, data) {
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
   }
 
   async function loadCart() {
+    const request = ++cartRequest;
+    ++voucherRequest;
     body.innerHTML = "<p class='cart-drawer__empty'>Đang tải…</p>";
     foot.hidden = true;
     if (discountRow) discountRow.hidden = true;
     if (voucherMsg) voucherMsg.hidden = true;
-    if (!isCustomer) {
-      const items = readGuestCart();
-      updateGuestBadge(items);
-      if (!items.length) {
-        body.innerHTML =
-          "<p class='cart-drawer__empty'>Giỏ hàng trống. <a href='" +
-          root.dataset.loginUrl +
-          "'>Đăng nhập</a> để đồng bộ giỏ.</p>";
-        return;
-      }
-      body.innerHTML =
-        "<p class='cart-drawer__empty'>Bạn đang mua với tư cách khách. <a href='" +
-        root.dataset.loginUrl +
-        "'>Đăng nhập</a> để xem chi tiết và thanh toán.</p>";
-      foot.hidden = false;
-      subtotalEl.textContent = "—";
-      syncCheckoutLink(readVoucher());
+    const items = isCustomer ? null : readGuestCart();
+    if (items && !items.length) {
+      renderCart({ items, subtotal: 0, cart_count: 0 });
       return;
     }
     try {
-      const res = await fetch(root.dataset.cartUrl, { credentials: "same-origin" });
-      if (res.status === 401) {
+      const res = items
+        ? await postCart(root.dataset.guestViewUrl, { items })
+        : await fetch(root.dataset.cartUrl, { credentials: "same-origin" });
+      if (isCustomer && res.status === 401) {
         location.assign(root.dataset.loginUrl);
         return;
       }
       if (!res.ok) throw new Error("cart");
       const data = await res.json();
+      if (request !== cartRequest) return;
+      if (items) {
+        const known = new Set(data.items.map(item => item.variant_key));
+        removeGuestItems(items.map(item => item.variant_key).filter(key => !known.has(key)));
+      }
       renderCart(data);
-      await applyVoucher(readVoucher(), { silentEmpty: true });
     } catch {
-      body.innerHTML = "<p class='cart-drawer__empty'>Không tải được giỏ hàng.</p>";
+      if (request === cartRequest) {
+        body.innerHTML = "<p class='cart-drawer__empty'>Không tải được giỏ hàng.</p>";
+      }
+      return;
     }
+    if (!foot.hidden) await applyVoucher(readVoucher(), { silentEmpty: true });
   }
 
   function renderCart(data) {
@@ -129,7 +142,7 @@
       const li = document.createElement("li");
       li.className = "cart-drawer__item";
       const img = item.image_url
-        ? "<img class='cart-drawer__thumb' src='" + item.image_url + "' alt='' loading='lazy'>"
+        ? "<img class='cart-drawer__thumb' alt='' loading='lazy'>"
         : "<div class='cart-drawer__thumb cart-drawer__thumb--ph' aria-hidden='true'></div>";
       li.innerHTML =
         "<div class='cart-drawer__main'>" +
@@ -148,6 +161,7 @@
         "<button type='button' class='cart-drawer__remove' data-act='remove'>Xóa</button>" +
         "</div></div>";
       li.querySelector("strong").textContent = item.name;
+      if (item.image_url) li.querySelector("img").src = item.image_url;
       const size = item.size === "OSFA" ? "Một cỡ (OSFA)" : item.size;
       const meta = li.querySelector(".cart-drawer__meta");
       meta.textContent = "Size " + size + " · " + formatPrice(item.unit_price);
@@ -156,18 +170,18 @@
         originalPrice.textContent = formatPrice(item.original_unit_price);
         meta.append(" ", originalPrice);
       }
-      if (item.sellable === false) {
+      if (item.sellable === false || item.in_stock === false) {
         const status = document.createElement("span");
-        status.textContent = " · Ngừng bán";
+        status.textContent = item.sellable === false ? " · Ngừng bán" : " · Hết hàng";
         meta.appendChild(status);
       }
       li.querySelector("[data-qty]").textContent = String(item.quantity);
       li.querySelector("[data-line]").textContent = formatPrice(item.line_total);
       li.querySelector("[data-act='dec']").addEventListener("click", () =>
-        updateQty(item.variant_key, Math.max(0, item.quantity - 1))
+        updateQty(item, -1)
       );
       li.querySelector("[data-act='inc']").addEventListener("click", () =>
-        updateQty(item.variant_key, item.quantity + 1)
+        updateQty(item, 1)
       );
       li.querySelector("[data-act='remove']").addEventListener("click", () =>
         removeItem(item.variant_key)
@@ -181,7 +195,8 @@
   }
 
   async function applyVoucher(code, { silentEmpty } = {}) {
-    if (!isCustomer || !root.dataset.discountUrl) return;
+    if (!root.dataset.discountUrl) return;
+    const request = ++voucherRequest;
     const trimmed = (code || "").trim();
     if (!trimmed && silentEmpty) {
       if (discountRow) discountRow.hidden = true;
@@ -190,18 +205,34 @@
     }
     const bodyForm = new URLSearchParams();
     if (trimmed) bodyForm.set("voucher_code", trimmed);
-    const res = await fetch(root.dataset.discountUrl, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: bodyForm,
-    });
-    if (res.status === 401) {
-      location.assign(root.dataset.loginUrl);
+    if (!isCustomer) {
+      for (const { variant_key, quantity } of readGuestCart()) {
+        bodyForm.append("variant_key", variant_key);
+        bodyForm.append("quantity", quantity);
+      }
+    }
+    let data;
+    try {
+      const res = await fetch(root.dataset.discountUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: bodyForm,
+      });
+      if (isCustomer && res.status === 401) {
+        location.assign(root.dataset.loginUrl);
+        return;
+      }
+      if (!res.ok) throw new Error("discount");
+      data = await res.json();
+    } catch {
+      if (request === voucherRequest && voucherMsg) {
+        voucherMsg.hidden = false;
+        voucherMsg.textContent = "Không áp dụng được mã. Vui lòng thử lại.";
+      }
       return;
     }
-    if (!res.ok) throw new Error("discount");
-    const data = await res.json();
+    if (request !== voucherRequest) return;
     subtotalEl.textContent = formatPrice(data.subtotal || 0);
     const amount = Number(data.discount_amount) || 0;
     if (discountRow && discountEl) {
@@ -229,54 +260,67 @@
     syncCheckoutLink(trimmed);
   }
 
-  async function updateQty(variantKey, quantity) {
-    const res = await fetch(root.dataset.setQtyUrl, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variant_key: variantKey, quantity }),
-    });
-    if (res.status === 401) {
-      location.assign(root.dataset.loginUrl);
-      return;
+  async function updateCart(postUpdate) {
+    if (updatingCart) return;
+    updatingCart = true;
+    const fallback = "Không cập nhật được giỏ hàng. Vui lòng thử lại.";
+    let error;
+    try {
+      const res = await postUpdate();
+      if (res?.status === 401 && isCustomer) {
+        location.assign(root.dataset.loginUrl);
+        return;
+      }
+      if (res && !res.ok) error = (await res.json()).message || fallback;
+    } catch {
+      error = fallback;
+    } finally {
+      updatingCart = false;
     }
-    if (!res.ok) {
-      const error = await res.json().catch(() => null);
-      await loadCart();
+    await loadCart();
+    if (error) {
       const message = document.createElement("p");
       message.className = "cart-drawer__empty";
       message.setAttribute("role", "alert");
-      message.textContent = error?.message || "Không cập nhật được số lượng. Vui lòng thử lại.";
+      message.textContent = error;
       body.prepend(message);
-      return;
     }
-    await loadCart();
   }
 
-  async function removeItem(variantKey) {
-    const res = await fetch(root.dataset.removeUrl, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ variant_key: variantKey }),
-    });
-    if (res.status === 401) {
-      location.assign(root.dataset.loginUrl);
-      return;
+  function updateQty(item, delta) {
+    const variantKey = item.variant_key;
+    if (isCustomer) {
+      const quantity = Math.max(0, item.quantity + delta);
+      return updateCart(() => postCart(root.dataset.setQtyUrl, { variant_key: variantKey, quantity }));
     }
-    await loadCart();
-  }
-
-  voucherForm?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await applyVoucher(voucherInput?.value || "");
-    } catch {
-      if (voucherMsg) {
-        voucherMsg.hidden = false;
-        voucherMsg.textContent = "Không áp dụng được mã. Vui lòng thử lại.";
+    if (delta < 0) {
+      return updateCart(() => {
+        const current = guestQuantity(readGuestCart(), variantKey);
+        setGuestQuantity(variantKey, Math.max(0, current + delta));
+      });
+    }
+    return updateCart(async () => {
+      const previous = guestQuantity(readGuestCart(), variantKey);
+      const res = await postCart(root.dataset.cartAddUrl, {
+        variant_key: variantKey, quantity: 1, guest_quantity: previous,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        storeGuestQuantity(variantKey, data.quantity, previous);
       }
-    }
+      return res;
+    });
+  }
+
+  function removeItem(variantKey) {
+    return updateCart(() => isCustomer
+      ? postCart(root.dataset.removeUrl, { variant_key: variantKey })
+      : removeGuestItems([variantKey]));
+  }
+
+  voucherForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    applyVoucher(voucherInput?.value || "");
   });
 
   openBtn.addEventListener("click", openDrawer);

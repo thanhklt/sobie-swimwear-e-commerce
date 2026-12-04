@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlencode
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from starlette.datastructures import FormData
 
 from app.error.exceptions import SessionAccessError
 from app.modules.identity import facade as identity_facade
@@ -54,6 +57,21 @@ async def _voucher_from_request(request: Request) -> str | None:
     form = await request.form()
     raw = form.get("voucher_code") or form.get("voucher")
     return str(raw).strip() if raw else None
+
+
+def _guest_quantities_from_form(form: FormData) -> dict[UUID, int]:
+    variants, quantities = form.getlist("variant_key"), form.getlist("quantity")
+    if len(variants) != len(quantities) or len(variants) > 100:
+        raise ValueError
+    items = []
+    for variant, quantity in zip(variants, quantities):
+        if not isinstance(quantity, str) or not re.fullmatch(r"[0-9]{1,10}", quantity):
+            raise ValueError
+        count = int(quantity)
+        if not 0 < count <= 2_147_483_647:
+            raise ValueError
+        items.append((UUID(str(variant)), count))
+    return shopping_facade.normalize_guest_quantities(items)
 
 
 async def _previous_quote_from_request(request: Request) -> dict | None:
@@ -109,11 +127,21 @@ async def checkout(request: Request):
 @router.post("/discount-preview", name="ordering_discount_preview")
 async def discount_preview(request: Request):
     actor = _require_customer(request)
+    guest_quantities = None
     if actor is None:
-        return JSONResponse({"message": "Cần đăng nhập."}, status_code=401, headers=_NO_STORE)
+        try:
+            media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+            if media_type != "application/x-www-form-urlencoded":
+                raise ValueError
+            guest_quantities = _guest_quantities_from_form(await request.form())
+        except ValueError:
+            return JSONResponse(
+                {"message": "Dữ liệu giỏ hàng không hợp lệ."}, status_code=400, headers=_NO_STORE,
+            )
     voucher = await _voucher_from_request(request)
     quote = await service.preview_cart_discount(
-        request.app.state.shopping_session_factory, actor.account_key, voucher_code=voucher
+        request.app.state.shopping_session_factory, actor.account_key if actor else None,
+        voucher_code=voucher, guest_quantities=guest_quantities,
     )
     return JSONResponse(
         {

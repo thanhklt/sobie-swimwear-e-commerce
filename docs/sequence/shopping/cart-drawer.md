@@ -10,6 +10,7 @@ sequenceDiagram
   participant Repo as shopping.repository
   participant Catalog as catalog.facade
   participant Promotion as promotion.service
+  participant Inventory as inventory.service
   participant DB
 
   Browser->>Router: GET /api/v1/shopping/cart
@@ -20,10 +21,73 @@ sequenceDiagram
   Service->>Promotion: product_promotions_for_products(product_keys)
   Promotion->>DB: Đọc khuyến mãi theo sản phẩm đang ENABLED trong một truy vấn
   Promotion-->>Service: Khuyến mãi theo product_key
+  Service->>Inventory: get_stock_for_cart_merge theo danh sách biến thể
+  Inventory->>DB: Đọc tồn hiện hành
   Service->>Service: Tính đơn giá sau giảm và thành tiền từng dòng
-  Service-->>Router: items + subtotal và cart_count chỉ tính dòng còn bán
+  Service-->>Router: items có in_stock, subtotal và cart_count chỉ tính dòng còn bán và còn hàng
   Router-->>Browser: JSON
-  Browser->>Browser: Hiện giá gốc gạch ngang và nhãn Ngừng bán nếu có
+  Browser->>Browser: Hiện giá gốc gạch ngang và nhãn Ngừng bán hoặc Hết hàng nếu có
+```
+
+## POST `/api/v1/shopping/cart/guest-view`
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Router as shopping.router
+  participant Service as shopping.service
+  participant Catalog as catalog.facade
+  participant Promotion as promotion.service
+  participant Inventory as inventory.service
+
+  Browser->>Browser: Đọc các biến thể và số lượng từ localStorage
+  Browser->>Router: POST /api/v1/shopping/cart/guest-view (JSON items)
+  alt Origin thiếu hoặc không hợp lệ
+    Router-->>Browser: 403 từ middleware
+  else Body không hợp lệ hoặc quá 100 dòng
+    Router-->>Browser: 422
+  else Body hợp lệ, mọi loại phiên
+    Router->>Service: get_guest_cart_view
+    Service->>Service: Cộng dồn khóa trùng, chặn mỗi tổng ở 2147483647
+    opt Có dòng cần đọc
+      Service->>Catalog: get_cart_variants
+      Service->>Promotion: Đọc khuyến mãi sản phẩm hiện hành
+      Service->>Inventory: Đọc tồn hiện hành
+    end
+    Service-->>Router: Dòng tồn tại trong catalog, tạm tính và cart_count
+    Router-->>Browser: 200 JSON, Cache-Control no-store
+    Browser->>Browser: Xóa khóa lạ đã gửi, hiển thị dòng, trạng thái bán/tồn và cập nhật số giỏ
+    opt Có mã voucher đã lưu
+      Browser->>Browser: Xem trước mức giảm với giỏ local và voucher
+    end
+  end
+```
+
+## Sửa số lượng và xóa dòng trong giỏ vãng lai
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Router as shopping.router
+  participant Service as shopping.service
+  participant Inventory as inventory.service
+
+  alt Bấm tăng
+    Browser->>Router: POST /api/v1/shopping/cart/items (variant_key, quantity=1, guest_quantity)
+    Router->>Service: add_cart_item với account_key=None
+    Service->>Service: Kiểm trạng thái bán qua catalog.facade
+    Service->>Inventory: Đọc tồn hiện hành
+    alt Tăng được
+      Router-->>Browser: 200 và số lượng mới
+      Browser->>Browser: Ghi số lượng nếu localStorage vẫn khớp lúc gửi
+    else Không tăng được
+      Router-->>Browser: 409 và message
+      Browser->>Browser: Giữ số lượng và hiện lỗi sau khi tải lại giỏ
+    end
+  else Bấm giảm hoặc xóa
+    Browser->>Browser: Giảm 1 và xóa nếu về 0, hoặc xóa dòng được chọn
+  end
+  Browser->>Router: POST /api/v1/shopping/cart/guest-view nếu giỏ còn dòng
 ```
 
 ## POST set-qty / remove

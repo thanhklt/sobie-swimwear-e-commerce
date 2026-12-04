@@ -16,15 +16,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.ordering import models
-from app.modules.ordering.schemas import SalesStats, VariantSales
-
-_BESTSELLER_ORDER_STATUSES = (
-    "PENDING",
-    "CONFIRMED",
-    "AWAITING_PICKUP",
-    "SHIPPING",
-    "DELIVERED",
-)
+from app.modules.ordering.schemas import SalesStats
 
 
 def _delivered_orders_cte(starts_at: datetime, ends_before: datetime):
@@ -112,31 +104,6 @@ async def get_sales_stats(
         },
         orders_by_status=row["orders_by_status"],
     )
-
-
-async def get_units_sold(
-    db: AsyncSession, starts_at: datetime, ends_at: datetime
-) -> dict[UUID, VariantSales]:
-    statement = (
-        select(
-            models.OrderDetail.order_detail_variant_key,
-            func.sum(models.OrderDetail.order_detail_quantity),
-            func.max(models.Order.order_created_date),
-        )
-        .select_from(models.Order)
-        .join(models.OrderDetail, models.OrderDetail.order_detail_order_key == models.Order.order_key)
-        .where(
-            models.Order.order_created_date >= starts_at,
-            models.Order.order_created_date <= ends_at,
-            models.Order.order_status.in_(_BESTSELLER_ORDER_STATUSES),
-        )
-        .group_by(models.OrderDetail.order_detail_variant_key)
-    )
-    result = await db.exec(statement)
-    return {
-        variant_key: VariantSales(quantity, latest_order_at)
-        for variant_key, quantity, latest_order_at in result
-    }
 
 
 async def get_variant_revenues(

@@ -154,6 +154,8 @@
           <div class="co-line__price">
             {% if not item.sellable %}
               <span class="muted">Ngừng bán</span>
+            {% elif not item.in_stock %}
+              <span class="muted">Hết hàng</span>
             {% else %}
               {% if item.product_promotion_key %}
                 <s class="muted">{{ (item.original_unit_price * item.quantity) | vnd }}</s><br>
@@ -349,7 +351,10 @@
     if (!response.ok) throw new Error("merge failed");
     if (localStorage.getItem(key) === submitted) localStorage.removeItem(key);
     const url = new URL(checkoutUrl, location.origin);
-    if (placeVoucher?.value) url.searchParams.set("voucher", placeVoucher.value);
+    const checkoutQuery = new URLSearchParams(location.search);
+    const voucher = placeVoucher?.value || checkoutQuery.get("voucher")
+      || checkoutQuery.get("voucher_code") || localStorage.getItem("sobie.voucher");
+    if (voucher) url.searchParams.set("voucher", voucher);
     location.replace(url);
   }
 

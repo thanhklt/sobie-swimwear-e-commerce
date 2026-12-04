@@ -21,6 +21,7 @@
   {% include "_storefront/footer.html" %}
 
   <div class="cart-drawer-root" data-cart-url="{{ request.url_for('cart_get').path }}"
+       data-guest-view-url="{{ request.url_for('cart_guest_view').path }}"
        data-cart-add-url="{{ request.url_for('cart_add').path }}"
        data-set-qty-url="{{ request.url_for('cart_set_qty').path }}"
        data-remove-url="{{ request.url_for('cart_remove').path }}"

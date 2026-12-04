@@ -12,10 +12,12 @@ from . import service
 
 __all__ = (
     "get_checkout_items",
+    "get_guest_cart_items",
     "initialize_customer_shopping",
     "is_product_liked",
     "list_cart_variant_quantities",
     "load_header_counts",
+    "normalize_guest_quantities",
     "remove_ordered_variants",
 )
 
@@ -30,6 +32,14 @@ async def is_product_liked(session_factory, account_key: UUID, product_key: UUID
 
 async def get_checkout_items(db: AsyncSession, account_key: UUID):
     return await service.get_checkout_items(db, account_key)
+
+
+async def get_guest_cart_items(db: AsyncSession, quantities: dict[UUID, int]):
+    return await service._cart_lines(db, quantities)
+
+
+def normalize_guest_quantities(items: Iterable[tuple[UUID, int]]) -> dict[UUID, int]:
+    return service.normalize_guest_quantities(items)
 
 
 async def list_cart_variant_quantities(

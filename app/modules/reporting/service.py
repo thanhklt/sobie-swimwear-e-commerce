@@ -3,13 +3,9 @@
 Module không có bảng riêng nên không có repository; mọi dữ liệu lấy qua service của module khác.
 """
 
-import json
 import logging
 from collections import Counter
-from collections.abc import Awaitable
-from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
 
 from pydantic import TypeAdapter, ValidationError
 from redis.exceptions import RedisError
@@ -22,7 +18,6 @@ from app.modules.reporting.schemas import (
     REPORTING_TIME_ZONE,
     AnnualFinancialSummary,
     Dashboard,
-    HomeBestseller,
     LowStock,
     QuarterlyStatistics,
     QuarterlyTopProduct,
@@ -34,10 +29,6 @@ from app.redis.engine import get_redis
 
 DASHBOARD_BESTSELLERS_LIMIT = 10
 STATISTICS_BESTSELLERS_LIMIT = 10
-HOME_BESTSELLERS_CACHE_KEY = "reporting:home_bestsellers"
-HOME_BESTSELLERS_TTL_SECONDS = 30 * 60
-_HOME_BESTSELLERS_WINDOW = timedelta(hours=168)
-_HOME_BESTSELLERS_LIMIT = 15
 TOP_SELLERS_KEY = "reporting:top_sellers:week"
 TOP_SELLERS_TTL = 1800
 TOP_SELLERS_LIMIT = 15
@@ -53,10 +44,6 @@ ORDER_STATUS_LABELS = {
     "DELIVERY_FAILED": "Giao không thành công",
     "CANCELLED": "Đã hủy",
 }
-
-
-class BestsellerCacheWriter(Protocol):
-    def set(self, name: str, value: str, *, ex: int) -> Awaitable[object]: ...
 
 
 # UC-37 Xem dashboard — Main Flow 3.1–3.6, AC-1–AC-6 và AC-9
@@ -202,59 +189,6 @@ async def get_quarterly_statistics(
         annual_summaries=annual_summaries,
         top_products=top_products,
         quarter_totals=quarter_totals,
-    )
-
-
-# UC-09 Xem trang chủ — AC-8, AC-9, AC-12, AC-13, AC-19 và AC-25
-# specs/use-cases/catalog/UC-09-view-home-page.md
-async def get_home_bestsellers(*, now: datetime | None = None) -> list[HomeBestseller]:
-    """Tính Top 15 từ dữ liệu đơn hiện tại để catalog dùng khi cần fallback."""
-    from app.database.engine import session_factory
-
-    if now is not None and now.utcoffset() is None:
-        raise ValueError("Mốc tính bảng xếp hạng phải có múi giờ.")
-    ends_at = now.astimezone(UTC) if now is not None else datetime.now(UTC)
-    starts_at = ends_at - _HOME_BESTSELLERS_WINDOW
-
-    async with session_factory() as db:
-        variant_sales = await ordering.get_units_sold(db, starts_at, ends_at)
-        variants = await catalog.get_variants(db, set(variant_sales))
-
-    units_by_product: Counter[str] = Counter()
-    latest_order_by_product: dict[str, datetime] = {}
-    for variant_key, sale in variant_sales.items():
-        product_id = variants[variant_key].product_code
-        units_by_product[product_id] += sale.quantity
-        latest_order_by_product[product_id] = max(
-            latest_order_by_product.get(product_id, sale.latest_order_at),
-            sale.latest_order_at,
-        )
-
-    # AC-13 — Khoảng cách ngắn hơn tới ends_at tương ứng với đơn đặt gần hơn.
-    ranked = sorted(
-        units_by_product,
-        key=lambda product_id: (
-            -units_by_product[product_id],
-            ends_at - latest_order_by_product[product_id],
-            product_id,
-        ),
-    )[:_HOME_BESTSELLERS_LIMIT]
-    return [
-        HomeBestseller(product_id, units_by_product[product_id])
-        for product_id in ranked
-    ]
-
-
-# UC-09 Xem trang chủ — AC-6, AC-8 và AC-25
-# specs/use-cases/catalog/UC-09-view-home-page.md
-async def refresh_bestsellers(
-    redis: BestsellerCacheWriter, *, now: datetime | None = None
-) -> None:
-    """Tính lại bảng xếp hạng và ghi Top 15 vào Redis trong 30 phút."""
-    top = await get_home_bestsellers(now=now)
-    payload = json.dumps([asdict(product) for product in top])
-    await redis.set(
-        HOME_BESTSELLERS_CACHE_KEY, payload, ex=HOME_BESTSELLERS_TTL_SECONDS
     )
 
 

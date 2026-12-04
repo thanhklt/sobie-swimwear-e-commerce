@@ -1,7 +1,6 @@
 """Schema đầu vào / đầu ra API của module ordering, tách biệt với model lưu trữ."""
 
 from dataclasses import dataclass
-from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -64,9 +63,3 @@ class SalesStats:
     cost_of_goods: int
     units_by_variant: dict[UUID, int]
     orders_by_status: dict[str, int]
-
-
-@dataclass(frozen=True, slots=True)
-class VariantSales:
-    quantity: int
-    latest_order_at: datetime

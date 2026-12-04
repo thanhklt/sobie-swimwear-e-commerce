@@ -383,6 +383,17 @@ def test_uc23_ac10_search_matches_name_or_phone(monkeypatch):
     assert " OR " in sql
 
 
+def test_uc23_ac10_search_phone_ignores_spaces_and_dashes(monkeypatch):
+    _patch_tx(monkeypatch)
+    db = FakeDb()
+    asyncio.run(ordering_service.list_staff_orders(db, q="0900 000 003"))
+    params = _list_params(db)
+    sql = db.statements[-1][0]
+    assert params["q"] == "%0900 000 003%"
+    assert params["q_phone"] == "%0900000003%"
+    assert "regexp_replace(o.order_customer_phone_number" in sql
+
+
 def _list_params_at(db: FakeDb, index: int):
     return [params for _sql, params in db.statements if "limit" in params][index]
 
@@ -468,9 +479,18 @@ def test_uc23_ac14_empty_result_shows_the_empty_message(monkeypatch):
             "page": 1,
             "page_size": 20,
             "page_count": 1,
-            "filters": {"status": "PENDING", "preset": "all", "date_from": "", "date_to": "", "q": "zzzz"},
+            "range_from": 0,
+            "range_to": 0,
+            "pager_items": [],
+            "filters": {
+                "status": "PENDING", "preset": "all", "date_from": "", "date_to": "", "q": "zzzz",
+                "amount_preset": "all", "amount_from": "", "amount_to": "",
+                "payment_method": "", "payment_status": "", "payment_combo": "all",
+            },
             "statuses": (("PENDING", "Chưa xử lý"),),
             "presets": (("all", "Tất cả thời gian"),),
+            "amount_presets": ordering_service.STAFF_INVOICE_AMOUNT_PRESETS,
+            "payment_combos": ordering_service.STAFF_PAYMENT_COMBOS,
             "prev_query": None,
             "next_query": None,
         }
@@ -480,7 +500,8 @@ def test_uc23_ac14_empty_result_shows_the_empty_message(monkeypatch):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert "Không tìm thấy đơn hàng phù hợp" in response.text
-    assert 'href="/api/v1/ordering/staff/orders" aria-current="page"' in response.text
+    assert "Quản lý đơn hàng" in response.text
+    assert "Danh sách hóa đơn" not in response.text
 
 
 # UC-23 Notes: tìm kiếm HTMX partial — không reload full page, giữ form/ô tìm
@@ -492,6 +513,9 @@ def test_uc23_search_htmx_returns_results_fragment_only(monkeypatch):
             "page": 1,
             "page_size": 20,
             "page_count": 1,
+            "range_from": 0,
+            "range_to": 0,
+            "pager_items": [],
             "filters": {
                 "status": "", "preset": "all", "date_from": "", "date_to": "", "q": "7k",
                 "amount_preset": "all", "amount_from": "", "amount_to": "",
@@ -519,7 +543,6 @@ def test_uc23_search_htmx_returns_results_fragment_only(monkeypatch):
     assert partial.headers["cache-control"] == "no-store"
     assert "Không tìm thấy đơn hàng phù hợp" in partial.text
     assert 'id="staff-order-q"' not in partial.text
-    assert 'hx-swap-oob="true"' in partial.text
     assert "SOBIE" not in partial.text
 
 
@@ -701,7 +724,7 @@ def test_uc23_ac18_ignores_leftover_custom_params_when_not_custom(monkeypatch):
     assert query.amount_from is None and query.amount_to is None
 
 
-# UC-23 AC-22: Dropdown Thanh toán map sang payment_method / payment_status
+# UC-23 AC-22: Backend lọc payment_method; service vẫn nhận payment_status nội bộ nếu gọi trực tiếp.
 def test_uc23_ac22_payment_combo_filters_method_and_status(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb(rows=[], total=0)
@@ -716,15 +739,14 @@ def test_uc23_ac22_payment_combo_filters_method_and_status(monkeypatch):
     assert "o.order_payment_status = :payment_status" in sql
 
     page = asyncio.run(ordering_service.list_staff_orders(db, payment_method="COD"))
-    assert page["filters"]["payment_combo"] == "cod"
     assert page["filters"]["payment_method"] == "COD"
-    assert page["filters"]["payment_status"] == ""
+    assert "payment_status" not in page["filters"]
     list_params = [p for _sql, p in db.statements if "limit" in p][-1]
     assert list_params["payment_method"] == "COD"
     assert "payment_status" not in list_params
 
 
-# UC-23 AC-23: AND + UI dropdown; clear stale payment_status
+# UC-23 AC-23: Phương thức TT AND với lọc khác; URL sót payment_status bị bỏ qua.
 def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
     _patch_tx(monkeypatch)
     fixed = datetime(2026, 12, 1, 15, 0, tzinfo=_HCM)
@@ -746,7 +768,7 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
         "filters": {
             "status": "", "preset": "all", "date_from": "", "date_to": "", "q": "",
             "amount_preset": "all", "amount_from": "", "amount_to": "",
-            "payment_method": "", "payment_status": "", "payment_combo": "all",
+            "payment_method": "",
         },
         "statuses": tuple(ordering_service.STAFF_ORDER_STATUS_LABELS.items()),
         "presets": ordering_service.STAFF_TIME_PRESETS,
@@ -768,20 +790,21 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
         )
         cod_only = client.get("/api/v1/ordering/staff/orders?payment_method=COD")
     assert page.status_code == 200
-    assert "Thanh toán" in page.text
-    assert "Tất cả thanh toán" in page.text
-    assert "COD – Chưa thanh toán" in page.text
-    assert 'data-payment-combo' in page.text
-    assert "<optgroup label=\"Chung\">" in page.text
+    assert "Phương thức thanh toán" in page.text
+    assert "Phương thức TT" in page.text
+    assert 'name="payment_method"' in page.text
+    assert "QR CODE" in page.text
+    assert 'name="payment_status"' not in page.text
+    assert "Trạng thái thanh toán" not in page.text
     assert filtered.status_code == 200
     assert calls[-2]["payment_method"] == "QR"
-    assert calls[-2]["payment_status"] == "PAID"
+    assert calls[-2].get("payment_status") in (None, "")
     assert calls[-2]["status"] == "PENDING"
     assert calls[-1]["payment_method"] == "COD"
     assert calls[-1].get("payment_status") in (None, "")
 
 
-# UC-23 AC-24: layout bảng tách ngày/giờ + colgroup
+# UC-23 AC-24 (điều chỉnh UI staff): 7 cột + thao tác Xác nhận/Hủy trên list
 def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
     _patch_tx(monkeypatch)
     row = {
@@ -800,6 +823,9 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
     assert order["created_date_label"] == "01/12/2026"
     assert order["created_time_label"] == "10:00"
     assert order["created_label"] == "01/12/2026 10:00"
+    assert order["can_confirm"] is True
+    assert order["can_cancel"] is True
+    assert order["payment_label"] == "COD"
 
     async def listing(_db, **_kwargs):
         return {
@@ -810,8 +836,14 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
     with _client(monkeypatch, list_staff_orders=listing) as client:
         html = client.get("/api/v1/ordering/staff/orders")
     assert html.status_code == 200
-    assert 'class="orders-table"' in html.text
-    assert 'class="col-customer"' in html.text
-    assert "01/12/2026" in html.text
-    assert "10:00" in html.text
+    assert "orders-table" in html.text
+    assert "col-customer" in html.text
+    assert "orders-card" in html.text
+    assert "<th>Trạng thái thanh toán</th>" not in html.text
+    assert "<th>Phương thức TT</th>" in html.text
+    assert "01/12/2026 10:00" in html.text
     assert "customer-name" in html.text
+    assert "btn-confirm" in html.text
+    assert "btn-cancel" in html.text
+    assert "pager-numbered" in html.text
+    assert "Danh sách hóa đơn" not in html.text

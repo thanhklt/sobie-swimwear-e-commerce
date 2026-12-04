@@ -141,27 +141,35 @@
     const amountFromText = form.querySelector("[data-amount-from-text]");
     const amountToText = form.querySelector("[data-amount-to-text]");
     const paymentCombo = form.querySelector("[data-payment-combo]");
-    const paymentMethod = form.querySelector("[data-payment-method]");
-    const paymentStatus = form.querySelector("[data-payment-status]");
+    const paymentMethodHidden = form.querySelector("[data-payment-method]");
+    const paymentStatusHidden = form.querySelector("[data-payment-status]");
+    const paymentMethodSelect = form.querySelector('select[name="payment_method"]');
+    const paymentStatusSelect = form.querySelector('select[name="payment_status"]');
 
     function paymentSelection() {
-      if (!paymentCombo) return { method: "", status: "" };
-      const option = paymentCombo.options[paymentCombo.selectedIndex];
+      // Combo (cũ) hoặc hai select riêng — cùng map ra payment_method / payment_status.
+      if (paymentCombo) {
+        const option = paymentCombo.options[paymentCombo.selectedIndex];
+        return {
+          method: option ? (option.getAttribute("data-method") || "") : "",
+          status: option ? (option.getAttribute("data-status") || "") : "",
+        };
+      }
       return {
-        method: option ? (option.getAttribute("data-method") || "") : "",
-        status: option ? (option.getAttribute("data-status") || "") : "",
+        method: paymentMethodSelect ? (paymentMethodSelect.value || "") : "",
+        status: paymentStatusSelect ? (paymentStatusSelect.value || "") : "",
       };
     }
 
     function syncPaymentFields(parameters) {
       const { method, status } = paymentSelection();
-      if (paymentMethod) paymentMethod.value = method;
-      if (paymentStatus) paymentStatus.value = status;
-      // Không disable hidden: HTMX serialize trước change handler sẽ bỏ mất payment_status.
+      if (paymentMethodHidden) paymentMethodHidden.value = method;
+      if (paymentStatusHidden) paymentStatusHidden.value = status;
       if (parameters) {
         if (method) parameters.payment_method = method;
         else delete parameters.payment_method;
-        if (status) parameters.payment_status = status;
+        // Trang đơn hàng không còn lọc payment_status; luôn bỏ param khỏi request.
+        if (paymentStatusSelect && status) parameters.payment_status = status;
         else delete parameters.payment_status;
       }
     }
@@ -281,6 +289,11 @@
       const fromPicker = form.querySelector('[data-date-from] [data-date-picker]');
       const toPicker = form.querySelector('[data-date-to] [data-date-picker]');
       syncDateLimits(dateFrom, dateTo, fromPicker, toPicker);
+      // Form hóa đơn: chỉ lọc khi bấm Áp dụng trên popover.
+      if (form.hasAttribute("data-invoice-filters")) {
+        validateDates();
+        return;
+      }
       if (validateDates()) {
         if (typeof htmx !== "undefined") htmx.trigger(form, "submit");
         else form.requestSubmit();
@@ -337,12 +350,20 @@
       updateVisibility();
       const datesOk = validateDates();
       const amountsOk = validateAmounts();
+      const invoiceForm = form.hasAttribute("data-invoice-filters");
+      const openPopover = form.dataset.openPopover || "";
+      // Hóa đơn: chỉ chặn theo popover đang mở / đang áp dụng, không khóa cả form
+      // khi custom còn thiếu ở chiều còn lại.
       if (preset && preset.value === "custom" && !datesOk) {
-        event.preventDefault();
-        return;
+        if (!invoiceForm || openPopover === "date") {
+          event.preventDefault();
+          return;
+        }
       }
       if (amountPreset && amountPreset.value === "custom" && !amountsOk) {
-        event.preventDefault();
+        if (!invoiceForm || openPopover === "amount") {
+          event.preventDefault();
+        }
       }
     });
 

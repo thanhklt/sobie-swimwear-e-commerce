@@ -17,8 +17,10 @@ PaymentFilter = Literal["COD", "QR"]
 PaymentMethod = Literal["COD", "QR"]
 PaymentStatus = Literal["UNPAID", "PAID"]
 AmountPreset = Literal[
-    "all", "under_500k", "from_500k", "from_1m", "from_2m", "from_5m", "custom",
+    "all", "under_500k", "from_500k", "from_1m", "from_1m_to_2m",
+    "from_2m", "from_5m", "over_2m", "custom",
 ]
+InvoiceSort = Literal["issued_desc", "issued_asc", "total_asc", "total_desc"]
 _ORDER_CODE = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _HCM = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -103,10 +105,9 @@ class StaffOrdersQuery(BaseModel):
     amount_from: int | None = None
     amount_to: int | None = None
     payment_method: PaymentMethod | None = None
-    payment_status: PaymentStatus | None = None
 
     @field_validator(
-        "status", "date_from", "date_to", "payment_method", "payment_status",
+        "status", "date_from", "date_to", "payment_method",
         mode="before",
     )
     @classmethod
@@ -157,8 +158,10 @@ class StaffInvoicesQuery(BaseModel):
     amount_preset: AmountPreset = "all"
     amount_from: int | None = None
     amount_to: int | None = None
+    sort: InvoiceSort = "issued_desc"
+    selected: str | None = None
 
-    @field_validator("payment", "date_from", "date_to", mode="before")
+    @field_validator("payment", "date_from", "date_to", "selected", mode="before")
     @classmethod
     def empty_as_none(cls, value):
         return _blank_to_none(value)
@@ -170,10 +173,27 @@ class StaffInvoicesQuery(BaseModel):
             return "all"
         return value
 
+    @field_validator("sort", mode="before")
+    @classmethod
+    def empty_sort(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "issued_desc"
+        return value
+
     @field_validator("q")
     @classmethod
     def trim_query(cls, value: str) -> str:
         return value.strip()[:100]
+
+    @field_validator("selected")
+    @classmethod
+    def normalize_selected(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        code = value.strip().upper()
+        if not code:
+            return None
+        return code
 
     @field_validator("amount_from", "amount_to", mode="before")
     @classmethod

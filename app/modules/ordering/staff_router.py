@@ -4,11 +4,11 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Path, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.ordering import schemas, service
+from app.modules.ordering import invoice_pdf, schemas, service
 from app.modules.ordering.service import CancelReasonError
 from app.security.origin import has_allowed_origin
 from app.security.session import require_roles
@@ -35,11 +35,11 @@ def _same_origin(request: Request) -> bool:
     return has_allowed_origin(request)
 
 
-def _render(request: Request, page: str, context: dict, status: int = 200):
+def _render(request: Request, page: str, context: dict, status: int = 200, *, active_nav: str = "orders"):
     return templates.TemplateResponse(
         request,
         f"ordering/staff/{page}.html",
-        {"active_nav": "orders", **context},
+        {"active_nav": active_nav, **context},
         status_code=status,
         headers=_NO_STORE,
     )
@@ -92,6 +92,8 @@ async def staff_orders(
                 amount_preset=invoice_query.amount_preset,
                 amount_from=invoice_query.amount_from,
                 amount_to=invoice_query.amount_to,
+                sort=invoice_query.sort,
+                selected=invoice_query.selected,
             )
         except (ValidationError, ValueError) as exc:
             error = _reason_message(exc) if isinstance(exc, ValidationError) else str(exc)
@@ -105,9 +107,13 @@ async def staff_orders(
                 "amount_preset": request.query_params.get("amount_preset") or "all",
                 "amount_from": request.query_params.get("amount_from") or "",
                 "amount_to": request.query_params.get("amount_to") or "",
+                "sort": request.query_params.get("sort") or "issued_desc",
             }
             page["invoices"] = []
             page["total"] = 0
+            page["selected"] = ""
+            page["selected_invoice"] = None
+            page["pager_items"] = []
             page["prev_query"] = None
             page["next_query"] = None
         context = {**page, "error": error, "htmx": htmx, "list_tab": "invoices"}
@@ -115,10 +121,10 @@ async def staff_orders(
             return templates.TemplateResponse(
                 request,
                 "ordering/staff/_invoices_results.html",
-                {"active_nav": "orders", **context},
+                {"active_nav": "invoices", **context},
                 headers=_NO_STORE,
             )
-        return _render(request, "invoices", context)
+        return _render(request, "invoices", context, active_nav="invoices")
 
     error = None
     try:
@@ -126,7 +132,8 @@ async def staff_orders(
             {
                 key: value
                 for key, value in request.query_params.multi_items()
-                if key not in {"view", "payment"}
+                # UC-23 v14: trang đơn không nhận payment_status trên query.
+                if key not in {"view", "payment", "payment_status"}
             }
         )
         page = await service.list_staff_orders(
@@ -136,7 +143,6 @@ async def staff_orders(
             amount_preset=order_query.amount_preset,
             amount_from=order_query.amount_from, amount_to=order_query.amount_to,
             payment_method=order_query.payment_method,
-            payment_status=order_query.payment_status,
         )
     except (ValidationError, ValueError) as exc:
         error = _reason_message(exc) if isinstance(exc, ValidationError) else str(exc)
@@ -144,11 +150,6 @@ async def staff_orders(
         page["filters"] = {
             "status": request.query_params.get("status") or "",
             "payment_method": request.query_params.get("payment_method") or "",
-            "payment_status": request.query_params.get("payment_status") or "",
-            "payment_combo": service._payment_combo_code(
-                request.query_params.get("payment_method"),
-                request.query_params.get("payment_status"),
-            ),
             "preset": request.query_params.get("preset") or "all",
             "date_from": request.query_params.get("date_from") or "",
             "date_to": request.query_params.get("date_to") or "",
@@ -159,6 +160,9 @@ async def staff_orders(
         }
         page["orders"] = []
         page["total"] = 0
+        page["range_from"] = 0
+        page["range_to"] = 0
+        page["pager_items"] = []
         page["prev_query"] = None
         page["next_query"] = None
     context = {**page, "error": error, "htmx": htmx, "list_tab": "orders"}
@@ -172,6 +176,11 @@ async def staff_orders(
     return _render(request, "orders", context)
 
 
+def _wants_order_detail_modal(request: Request) -> bool:
+    modal = (request.query_params.get("modal") or "").strip().lower()
+    return modal in {"1", "true", "yes"}
+
+
 # UC-23 Xác nhận đơn hàng — Main 6; UC-22 Main 1; UC-27 E2; UC-40 Main 2 (specs/use-cases/ordering/UC-23-confirm-order.md)
 @router.get("/orders/{code}", response_class=HTMLResponse, name="staff_order_detail")
 async def staff_order_detail(
@@ -180,9 +189,30 @@ async def staff_order_detail(
     _employee: Employee,
     db=Depends(_db),
 ):
+    wants_modal = _wants_order_detail_modal(request)
     order = await service.get_staff_order(db, params.code)
     if order is None:
+        if wants_modal:
+            return templates.TemplateResponse(
+                request,
+                "ordering/staff/_order_detail_modal.html",
+                {"active_nav": "orders", "order": None, "error": "Không tìm thấy đơn hàng."},
+                status_code=404,
+                headers=_NO_STORE,
+            )
         return _render(request, "missing", {"message": "Không tìm thấy đơn hàng."}, 404)
+    if wants_modal:
+        return templates.TemplateResponse(
+            request,
+            "ordering/staff/_order_detail_modal.html",
+            {
+                "active_nav": "orders",
+                "order": order,
+                "error": None,
+                "notice": request.query_params.get("notice"),
+            },
+            headers=_NO_STORE,
+        )
     return _render(request, "detail", {
         "order": order,
         "notice": request.query_params.get("notice"),
@@ -273,4 +303,35 @@ async def staff_view_invoice(
     source = (from_ or "").strip().lower()
     if source not in {"invoices", "order"}:
         source = "order"
-    return _render(request, "invoice", {"invoice": invoice, "invoice_from": source})
+    active = "invoices" if source == "invoices" else "orders"
+    return _render(
+        request,
+        "invoice",
+        {"invoice": invoice, "invoice_from": source},
+        active_nav=active,
+    )
+
+
+@router.get("/orders/{code}/invoice.pdf", name="staff_invoice_pdf")
+async def staff_invoice_pdf(
+    params: Annotated[schemas.OrderCodePath, Path()],
+    _employee: Employee,
+    db=Depends(_db),
+):
+    try:
+        invoice = await service.get_staff_invoice(db, params.code)
+    except LookupError as exc:
+        return HTMLResponse(str(exc), status_code=404, headers=_NO_STORE)
+    try:
+        payload = invoice_pdf.build_invoice_pdf(invoice)
+    except Exception:
+        return HTMLResponse("Không xuất được PDF hóa đơn.", status_code=500, headers=_NO_STORE)
+    filename = f"{invoice['invoice_id']}.pdf"
+    return Response(
+        content=payload,
+        media_type="application/pdf",
+        headers={
+            **_NO_STORE,
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )

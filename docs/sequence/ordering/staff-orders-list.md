@@ -11,9 +11,9 @@ sequenceDiagram
     participant S as ordering.service
     participant P as ordering.repository
     participant DB as PostgreSQL
-    NV->>R: GET /orders?status&payment_method&payment_status&preset&amount_preset&q&page
+    NV->>R: GET /orders?status&payment_method&preset&amount_preset&q&page
     R->>R: EMPLOYEE; validate StaffOrdersQuery
-    Note over R: UI Thanh toán map sang payment_method + payment_status độc lập
+    Note over R: Bỏ qua payment_status nếu còn trên URL
     Note over R: preset/amount != custom bỏ qua date_*/amount_* sót
     alt Khoảng tùy chỉnh không hợp lệ
         R-->>NV: HTML form + lỗi; không lọc theo điều kiện lỗi
@@ -21,7 +21,7 @@ sequenceDiagram
         R->>S: list_staff_orders(...)
         S->>S: Bounds HCM; future date; order_total_price
         S->>P: count_staff_orders + list_staff_orders
-        P->>DB: WHERE status AND payment_name AND payment_status AND created_at AND total AND ILIKE fold
+        P->>DB: WHERE status AND payment_name AND created_at AND total AND ILIKE fold
         DB-->>P: Trang 20, created_at DESC
         P-->>S: Dòng đơn
         S-->>R: Nhãn VND, ngày/giờ, today_hcm, phân trang

@@ -459,4 +459,4 @@ def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
         app.dependency_overrides.pop(promotion_router._db, None)
     assert response.status_code == 200
     assert "HE2026" in response.text
-    assert "300.000₫" in response.text
+    assert "300.000 đ" in response.text

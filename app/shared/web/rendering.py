@@ -29,7 +29,8 @@ templates = Jinja2Templates(
 
 
 def format_vnd(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".") + "₫"
+    # Admin/portal: "690.000 đ". Storefront JS vẫn tự format bằng ₫.
+    return f"{int(amount):,}".replace(",", ".") + " đ"
 
 
 templates.env.filters["vnd"] = format_vnd

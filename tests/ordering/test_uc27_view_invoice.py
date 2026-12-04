@@ -91,7 +91,7 @@ def _client(monkeypatch, **methods):
 
 def _detail(**overrides):
     detail = {
-        "order_code": "B6TQ2R5D", "order_status": "SHIPPING", "status_label": "Đang giao",
+        "order_code": "B6TQ2R5D", "order_status": "SHIPPING", "status_label": "Đang giao hàng",
         "payment_label": "COD", "payment_status_label": "Chưa thanh toán",
         "customer_name": "A", "phone": "090", "email": "a@example.test", "address": "HCM",
         "created_label": "01/12/2026 10:00", "lines": [], "line_count": 0, "history": [],
@@ -243,16 +243,17 @@ def test_uc27_ac3_staff_invoice_is_not_limited_to_one_customer(monkeypatch):
     assert "HD-4HZP8W1N" in page.text
     assert "Khách A" in page.text
     assert "Khách B" in page.text
-    assert "Phương thức" in page.text
-    assert "Chuyển khoản QR" in page.text
+    assert "Quản lý hóa đơn" in page.text
+    assert "Danh sách hóa đơn" in page.text
+    assert "Chi tiết hóa đơn" in page.text
     assert listing["invoices"][0]["payment_label"] == "COD"
-    assert listing["invoices"][1]["payment_label"] == "Chuyển khoản QR"
+    assert listing["invoices"][1]["payment_label"] == "QR CODE"
     assert "Trạng thái thanh toán" not in page.text
-    assert "Đặt lại bộ lọc" in page.text
-    assert "from=invoices" in page.text
-    assert 'class="filters-primary"' in page.text
+    assert "Đặt lại" in page.text
+    assert "filters-primary" in page.text
     assert 'placeholder="VD: 500.000"' in page.text
     assert "ordering-staff-filters.js" in page.text
+    assert "ordering-staff-invoices.js" in page.text
     assert page.headers.get("cache-control") == "no-store"
 
 
@@ -322,14 +323,17 @@ def test_uc27_ac7_invoice_list_filters_and_snapshot_total(monkeypatch):
     assert params["amount_max"] == 2_000_000
 
     empty = {
-        "invoices": [], "total": 0, "page": 1, "page_size": 20, "page_count": 1,
+        "invoices": [], "total": 0, "page": 1, "page_size": 5, "page_count": 1,
         "filters": {
             "q": "", "payment": "", "preset": "all", "date_from": "", "date_to": "",
-            "amount_preset": "all", "amount_from": "", "amount_to": "",
+            "amount_preset": "all", "amount_from": "", "amount_to": "", "sort": "issued_desc",
         },
-        "presets": ordering_service.STAFF_TIME_PRESETS,
+        "presets": ordering_service.STAFF_INVOICE_TIME_PRESETS,
         "payments": ordering_service.STAFF_INVOICE_PAYMENT_FILTERS,
-        "amount_presets": ordering_service.STAFF_INVOICE_AMOUNT_PRESETS,
+        "amount_presets": ordering_service.STAFF_INVOICE_UI_AMOUNT_PRESETS,
+        "sort_options": ordering_service.STAFF_INVOICE_SORT_OPTIONS,
+        "selected": "", "selected_invoice": None, "pager_items": [], "base_query": "view=invoices",
+        "today_hcm": "2026-12-01",
         "prev_query": None, "next_query": None,
     }
     calls = []
@@ -363,9 +367,10 @@ def test_uc27_ac4_invoice_page_is_read_only(monkeypatch):
     async def invoice(_db, _code):
         return {
             "invoice_id": "HD-7K3M9Q2X", "order_code": "7K3M9Q2X", "issued_label": "01/12/2026 15:30",
-            "customer_name": "Khách A", "phone": "090", "email": "a@example.test",
+            "issued_display": "01/12/2026 · 15:30",
+            "customer_name": "Khách A", "recipient_name": "Khách A", "phone": "090", "email": "a@example.test",
             "address": "HCM", "lines": [], "subtotal": 1, "product_discount": 0,
-            "order_discount": 0, "shipping_fee": 0, "total": 1,
+            "order_discount": 0, "discount_total": 0, "shipping_fee": 0, "total": 1,
             "payment_name": "COD", "payment_label": "COD",
             "payment_status": "PAID", "payment_status_label": "Đã thanh toán",
         }
@@ -398,7 +403,7 @@ def test_uc27_ac5_invoice_link_only_when_delivered(monkeypatch):
         if code == "B6TQ2R5D":
             return _detail()
         return _detail(
-            order_code="7K3M9Q2X", order_status="DELIVERED", status_label="Giao thành công",
+            order_code="7K3M9Q2X", order_status="DELIVERED", status_label="Đã giao hàng",
             can_view_invoice=True,
         )
 

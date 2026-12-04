@@ -2,7 +2,9 @@
 
 `GET /api/v1/ordering/staff/orders?view=invoices`
 
-UC-27 alternative 1a; AC-3, AC-6–AC-10. Cache: `Cache-Control: no-store`.
+UC-27 alternative 1a + UI quản lý hóa đơn (split pane). Cache: `Cache-Control: no-store`.
+
+Query: `view=invoices`, `q`, `payment` (optional, backend), `preset`, `date_from`/`date_to`, `amount_preset`, `amount_from`/`amount_to`, `sort`, `page`, `selected`.
 
 ```mermaid
 sequenceDiagram
@@ -11,24 +13,26 @@ sequenceDiagram
     participant S as ordering.service
     participant P as ordering.repository
     participant DB as PostgreSQL
-    NV->>R: GET ?view=invoices&q&payment&preset&amount_preset&page
+    NV->>R: GET ?view=invoices&q&preset&amount_preset&sort&page&selected
     R->>R: EMPLOYEE; validate StaffInvoicesQuery
-    Note over R: custom UI 2 tang; clear khi roi Tuy chinh
-    alt Khoang tuy chinh khong hop le
-        R-->>NV: Giu form, bao loi; khong goi list voi filter loi
-    else Hop le
-        R->>S: list_staff_invoices(...)
-        S->>S: Bounds HCM; amount tu snapshot; bo qua leftover non-custom
+    alt Khoảng tùy chỉnh không hợp lệ
+        R-->>NV: Giữ form, báo lỗi; không áp filter lỗi
+    else Hợp lệ
+        R->>S: list_staff_invoices(... sort, selected)
+        S->>S: Bounds HCM; amount từ snapshot; sort trước phân trang
         S->>P: count_staff_invoices + list_staff_invoices
-        P->>DB: JOIN invoice x order x payment; OR tim; AND loc
-        Note over P,DB: Tong loc = snapshot total_payment hoac total_price
-        DB-->>P: Trang 20, issued_at DESC
-        P-->>S: Dong hoa don kem payment_name
-        S-->>R: Nhan HCM, VND, PTTT, today_hcm
+        P->>DB: JOIN invoice × order × payment; OR tìm; AND lọc; ORDER BY sort
+        Note over P,DB: page_size = 5
+        DB-->>P: Trang kết quả
+        P-->>S: Dòng hóa đơn
+        alt Có selected trên trang hoặc chọn dòng đầu
+            S->>P: get_invoice_by_order_code
+            P-->>S: Snapshot chi tiết
+        end
         alt HX-Request
-            R-->>NV: Fragment results + OOB count
+            R-->>NV: Fragment list+detail no-store
         else Full page
-            R-->>NV: HTML list no-store hoac empty message
+            R-->>NV: HTML quản lý hóa đơn no-store
         end
     end
 ```

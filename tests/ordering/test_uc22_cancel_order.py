@@ -222,7 +222,7 @@ def test_uc22_ac11_shipping_order_rejects_direct_cancel(monkeypatch):
     monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
     monkeypatch.setattr(ordering_service.repository, "cancel_order", cancel)
     monkeypatch.setattr(ordering_service.inventory_service, "restore_failed_delivery_stock", restore)
-    with pytest.raises(ValueError, match="Đang giao"):
+    with pytest.raises(ValueError, match="Đang giao hàng"):
         asyncio.run(ordering_service.cancel_order_by_staff(
             object(), "7K3M9Q2X", "employee-key", "Muộn",
         ))
@@ -232,7 +232,7 @@ def test_uc22_ac11_shipping_order_rejects_direct_cancel(monkeypatch):
 def test_uc22_ac11_shipping_detail_has_no_cancel_button(monkeypatch):
     async def detail(_db, _code):
         return {
-            "order_code": "B6TQ2R5D", "order_status": "SHIPPING", "status_label": "Đang giao",
+            "order_code": "B6TQ2R5D", "order_status": "SHIPPING", "status_label": "Đang giao hàng",
             "payment_label": "COD", "payment_status_label": "Chưa thanh toán",
             "customer_name": "A", "phone": "090", "email": "a@example.test", "address": "HCM",
             "created_label": "01/12/2026 10:00", "lines": [], "line_count": 0, "history": [],

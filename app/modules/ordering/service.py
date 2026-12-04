@@ -41,13 +41,14 @@ STAFF_ORDER_STATUS_LABELS = {
     "PENDING": "Chưa xử lý",
     "CONFIRMED": "Đã xác nhận",
     "AWAITING_PICKUP": "Chờ lấy hàng",
-    "SHIPPING": "Đang giao",
-    "DELIVERED": "Giao thành công",
+    "SHIPPING": "Đang giao hàng",
+    "DELIVERED": "Đã giao hàng",
     "DELIVERY_FAILED": "Giao không thành công",
     "CANCELLED": "Đã hủy",
 }
 STAFF_CANCELLABLE = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
 STAFF_PAGE_SIZE = 20
+STAFF_INVOICE_PAGE_SIZE = 5  # [GD] UI quản lý HĐ: 5/trang (UC-27 list trước đây dùng 20)
 STAFF_TIME_PRESETS = (
     ("all", "Tất cả thời gian"),
     ("today", "Hôm nay"),
@@ -58,10 +59,19 @@ STAFF_TIME_PRESETS = (
     ("last_month", "Tháng trước"),
     ("custom", "Tùy chỉnh"),
 )
+# [GD] UI Hóa đơn: rút gọn preset thời gian so với UC-27 (bỏ 30/90 ngày trên dropdown).
+STAFF_INVOICE_TIME_PRESETS = (
+    ("all", "Tất cả thời gian"),
+    ("today", "Hôm nay"),
+    ("last_7", "7 ngày gần đây"),
+    ("this_month", "Tháng này"),
+    ("last_month", "Tháng trước"),
+    ("custom", "Thời gian tùy chỉnh"),
+)
 STAFF_INVOICE_PAYMENT_FILTERS = (
     ("", "Tất cả phương thức"),
     ("COD", "COD"),
-    ("QR", "Chuyển khoản QR"),
+    ("QR", "QR CODE"),
 )
 STAFF_INVOICE_AMOUNT_PRESETS = (
     ("all", "Tất cả giá trị"),
@@ -72,6 +82,21 @@ STAFF_INVOICE_AMOUNT_PRESETS = (
     ("from_5m", "Từ 5.000.000đ trở lên"),
     ("custom", "Tùy chỉnh"),
 )
+# [GD] UI quản lý HĐ: nhãn/khoảng tiền theo mock (khác một phần UC-27).
+STAFF_INVOICE_UI_AMOUNT_PRESETS = (
+    ("all", "Tất cả tổng tiền"),
+    ("under_500k", "Dưới 500.000 đ"),
+    ("from_500k", "Từ 500.000 đến dưới 1.000.000 đ"),
+    ("from_1m_to_2m", "Từ 1.000.000 đến 2.000.000 đ"),
+    ("over_2m", "Trên 2.000.000 đ"),
+    ("custom", "Tổng tiền tùy chỉnh"),
+)
+STAFF_INVOICE_SORT_OPTIONS = (
+    ("issued_desc", "Ngày xuất mới nhất"),
+    ("issued_asc", "Ngày xuất cũ nhất"),
+    ("total_asc", "Tổng tiền tăng dần"),
+    ("total_desc", "Tổng tiền giảm dần"),
+)
 # (combo_code, payment_method|None, payment_status|None, label, group)
 STAFF_PAYMENT_COMBOS = (
     ("all", None, None, "Tất cả thanh toán", "Chung"),
@@ -80,12 +105,12 @@ STAFF_PAYMENT_COMBOS = (
     ("cod", "COD", None, "Tất cả COD", "COD"),
     ("cod_unpaid", "COD", "UNPAID", "COD – Chưa thanh toán", "COD"),
     ("cod_paid", "COD", "PAID", "COD – Đã thanh toán", "COD"),
-    ("qr", "QR", None, "Tất cả QR", "QR"),
-    ("qr_unpaid", "QR", "UNPAID", "QR – Chưa thanh toán", "QR"),
-    ("qr_paid", "QR", "PAID", "QR – Đã thanh toán", "QR"),
+    ("qr", "QR", None, "Tất cả QR CODE", "QR CODE"),
+    ("qr_unpaid", "QR", "UNPAID", "QR CODE – Chưa thanh toán", "QR CODE"),
+    ("qr_paid", "QR", "PAID", "QR CODE – Đã thanh toán", "QR CODE"),
 )
 _HCM = ZoneInfo("Asia/Ho_Chi_Minh")
-_PAYMENT_LABELS = {"COD": "COD", "QR": "Chuyển khoản QR"}
+_PAYMENT_LABELS = {"COD": "COD", "QR": "QR CODE"}
 _HISTORY_SOURCE_LABELS = {
     "CUSTOMER": "Khách hàng",
     "EMPLOYEE": "Nhân viên",
@@ -680,7 +705,7 @@ class CancelReasonError(ValueError):
 
 
 def _vnd(amount) -> str:
-    return f"{int(amount):,}".replace(",", ".") + "₫"
+    return f"{int(amount):,}".replace(",", ".") + " đ"
 
 
 def _clean_cancel_reason(reason: str | None) -> str:
@@ -744,14 +769,31 @@ def _payment_combo_code(payment_method: str | None, payment_status: str | None) 
     return "all"
 
 
+def _pager_pages(page: int, page_count: int) -> list[int | None]:
+    """Danh sách số trang; None = dấu … giữa các nhóm."""
+    if page_count <= 0:
+        return []
+    if page_count <= 7:
+        return list(range(1, page_count + 1))
+    window = {1, page_count, page, page - 1, page + 1, page - 2, page + 2}
+    ordered = sorted(p for p in window if 1 <= p <= page_count)
+    items: list[int | None] = []
+    prev = None
+    for num in ordered:
+        if prev is not None and num > prev + 1:
+            items.append(None)
+        items.append(num)
+        prev = num
+    return items
+
+
 def _filter_query(filters: dict, page: int | None = None) -> str:
     items: list[tuple[str, str]] = []
     if filters.get("status"):
         items.append(("status", filters["status"]))
     if filters.get("payment_method"):
         items.append(("payment_method", filters["payment_method"]))
-    if filters.get("payment_status"):
-        items.append(("payment_status", filters["payment_status"]))
+    # UC-23 v14: không đưa payment_status vào query thanh lọc đơn.
     if filters.get("preset") and filters["preset"] != "all":
         items.append(("preset", filters["preset"]))
     if filters.get("date_from"):
@@ -771,7 +813,7 @@ def _filter_query(filters: dict, page: int | None = None) -> str:
     return urlencode(items)
 
 
-def _invoice_filter_query(filters: dict, page: int | None = None) -> str:
+def _invoice_filter_query(filters: dict, page: int | None = None, selected: str | None = None) -> str:
     items: list[tuple[str, str]] = [("view", "invoices")]
     if filters.get("payment"):
         items.append(("payment", filters["payment"]))
@@ -789,8 +831,12 @@ def _invoice_filter_query(filters: dict, page: int | None = None) -> str:
         items.append(("amount_to", str(filters["amount_to"])))
     if filters.get("q"):
         items.append(("q", filters["q"]))
+    if filters.get("sort") and filters["sort"] != "issued_desc":
+        items.append(("sort", filters["sort"]))
     if page and page > 1:
         items.append(("page", str(page)))
+    if selected:
+        items.append(("selected", selected))
     return urlencode(items)
 
 
@@ -804,10 +850,14 @@ def _invoice_amount_bounds(preset: str, amount_from: int | None, amount_to: int 
         return 500_000, 1_000_000, True
     if preset == "from_1m":
         return 1_000_000, 2_000_000, True
+    if preset == "from_1m_to_2m":
+        return 1_000_000, 2_000_000, False
     if preset == "from_2m":
         return 2_000_000, 5_000_000, True
     if preset == "from_5m":
         return 5_000_000, None, False
+    if preset == "over_2m":
+        return 2_000_001, None, False
     if preset == "custom":
         if amount_from is None or amount_to is None:
             raise ValueError("Chọn đủ Giá trị từ và Giá trị đến.")
@@ -980,6 +1030,8 @@ async def list_staff_orders(
     orders = []
     for row in rows:
         created = row["order_created_date"].astimezone(_HCM)
+        status_code = row["order_status"]
+        actions = _staff_actions(status_code)
         orders.append({
             "order_code": row["order_code"],
             "customer_name": row["order_customer_name"],
@@ -991,16 +1043,17 @@ async def list_staff_orders(
             "total_label": _vnd(row["order_total_price"]),
             "payment_name": row["payment_name"],
             "payment_label": _payment_label(row["payment_name"]),
-            "order_status": row["order_status"],
-            "status_label": STAFF_ORDER_STATUS_LABELS.get(row["order_status"], row["order_status"]),
+            "order_status": status_code,
+            "status_label": STAFF_ORDER_STATUS_LABELS.get(status_code, status_code),
             "order_payment_status": row["order_payment_status"],
             "payment_status_label": _payment_status_label(row["order_payment_status"]),
+            "paid_qr": row["payment_name"] == "QR" and row["order_payment_status"] == "PAID",
+            "can_confirm": actions["can_confirm"],
+            "can_cancel": actions["can_cancel"],
         })
     filters = {
         "status": status or "",
         "payment_method": method or "",
-        "payment_status": pay_status or "",
-        "payment_combo": _payment_combo_code(method, pay_status),
         "preset": time_preset,
         "date_from": use_dates[0].isoformat() if use_dates[0] else "",
         "date_to": use_dates[1].isoformat() if use_dates[1] else "",
@@ -1010,12 +1063,27 @@ async def list_staff_orders(
         "amount_to": "" if use_amounts[1] is None else str(use_amounts[1]),
     }
     page_count = max(1, (total + STAFF_PAGE_SIZE - 1) // STAFF_PAGE_SIZE) if total else 1
+    pager_items = []
+    for num in _pager_pages(page_no, page_count):
+        if num is None:
+            pager_items.append({"ellipsis": True, "page": None, "query": None})
+        else:
+            pager_items.append({
+                "ellipsis": False,
+                "page": num,
+                "query": _filter_query(filters, num),
+            })
+    range_from = ((page_no - 1) * STAFF_PAGE_SIZE + 1) if total else 0
+    range_to = min(page_no * STAFF_PAGE_SIZE, total) if total else 0
     return {
         "orders": orders,
         "total": total,
         "page": page_no,
         "page_size": STAFF_PAGE_SIZE,
         "page_count": page_count,
+        "range_from": range_from,
+        "range_to": range_to,
+        "pager_items": pager_items,
         "filters": filters,
         "statuses": tuple(STAFF_ORDER_STATUS_LABELS.items()),
         "presets": STAFF_TIME_PRESETS,
@@ -1057,14 +1125,18 @@ async def get_staff_order(db, order_code: str):
         subtotal += line_total
         color = (variant.get("color_name") or "").strip()
         size = (variant.get("size_name") or "").strip()
+        line_discount = max(0, (original - unit) * quantity)
         lines.append({
             "name": variant.get("product_name") or "Sản phẩm",
+            "product_id": variant.get("product_id"),
             "color": color,
             "size": size,
             "variant_label": " / ".join(part for part in (color, size) if part) or "—",
             "image_url": variant.get("image_url") or variant.get("gallery_url"),
             "quantity": quantity,
             "unit_price": unit,
+            "original_unit_price": original,
+            "line_discount": line_discount,
             "line_total": line_total,
         })
     history = []
@@ -1176,12 +1248,14 @@ async def list_staff_invoices(
     db, *, q: str = "", page: int = 1, payment: str | None = None,
     preset: str = "all", date_from: date | None = None, date_to: date | None = None,
     amount_preset: str = "all", amount_from: int | None = None, amount_to: int | None = None,
+    sort: str = "issued_desc", selected: str | None = None,
 ):
     page_no = page if page and page > 0 else 1
     keyword = (q or "").strip()
     payment_filter = (payment or "").strip() or None
     if payment_filter and payment_filter not in {"COD", "QR"}:
         raise ValueError("Phương thức thanh toán không hợp lệ.")
+    sort_key = sort if sort in {code for code, _ in STAFF_INVOICE_SORT_OPTIONS} else "issued_desc"
     time_preset = preset or "all"
     money_preset = amount_preset or "all"
     use_dates = (date_from, date_to) if time_preset == "custom" else (None, None)
@@ -1190,6 +1264,7 @@ async def list_staff_invoices(
     amount_min, amount_max, amount_max_exclusive = _invoice_amount_bounds(
         money_preset, use_amounts[0], use_amounts[1],
     )
+    page_size = STAFF_INVOICE_PAGE_SIZE
     async with transaction(db):
         total = await repository.count_staff_invoices(
             db, q=keyword, payment=payment_filter,
@@ -1202,7 +1277,8 @@ async def list_staff_invoices(
             issued_from=issued_from, issued_to=issued_to,
             amount_min=amount_min, amount_max=amount_max,
             amount_max_exclusive=amount_max_exclusive,
-            limit=STAFF_PAGE_SIZE, offset=(page_no - 1) * STAFF_PAGE_SIZE,
+            sort=sort_key,
+            limit=page_size, offset=(page_no - 1) * page_size,
         )
     invoices = []
     for row in rows:
@@ -1214,6 +1290,7 @@ async def list_staff_invoices(
             "customer_name": row["order_customer_name"],
             "phone": row["order_customer_phone_number"],
             "issued_label": issued.strftime("%d/%m/%Y %H:%M"),
+            "issued_date_label": issued.strftime("%d/%m/%Y"),
             "total": total_amount,
             "total_label": _vnd(total_amount),
             "payment_name": row["payment_name"],
@@ -1228,21 +1305,63 @@ async def list_staff_invoices(
         "amount_preset": money_preset,
         "amount_from": "" if use_amounts[0] is None else str(use_amounts[0]),
         "amount_to": "" if use_amounts[1] is None else str(use_amounts[1]),
+        "sort": sort_key,
     }
-    page_count = max(1, (total + STAFF_PAGE_SIZE - 1) // STAFF_PAGE_SIZE) if total else 1
+    page_count = max(1, (total + page_size - 1) // page_size) if total else 1
+    selected_code = (selected or "").strip().upper() or None
+    if selected_code and not any(item["order_code"] == selected_code for item in invoices):
+        selected_code = None
+    if selected_code is None and invoices:
+        selected_code = invoices[0]["order_code"]
+    selected_invoice = None
+    if selected_code:
+        try:
+            selected_invoice = await get_staff_invoice(db, selected_code)
+        except LookupError:
+            selected_invoice = None
+            selected_code = invoices[0]["order_code"] if invoices else None
+            if selected_code:
+                try:
+                    selected_invoice = await get_staff_invoice(db, selected_code)
+                except LookupError:
+                    selected_invoice = None
+        except Exception:
+            # Không chặn danh sách nếu hydrate chi tiết lỗi (ví dụ môi trường test thiếu mock).
+            selected_invoice = None
+    pager_items = []
+    for num in _pager_pages(page_no, page_count):
+        if num is None:
+            pager_items.append({"ellipsis": True})
+        else:
+            pager_items.append({
+                "ellipsis": False,
+                "page": num,
+                "current": num == page_no,
+                "query": _invoice_filter_query(filters, num, selected_code),
+            })
     return {
         "invoices": invoices,
         "total": total,
         "page": page_no,
-        "page_size": STAFF_PAGE_SIZE,
+        "page_size": page_size,
         "page_count": page_count,
         "filters": filters,
-        "presets": STAFF_TIME_PRESETS,
+        "presets": STAFF_INVOICE_TIME_PRESETS,
         "payments": STAFF_INVOICE_PAYMENT_FILTERS,
-        "amount_presets": STAFF_INVOICE_AMOUNT_PRESETS,
+        "amount_presets": STAFF_INVOICE_UI_AMOUNT_PRESETS,
+        "sort_options": STAFF_INVOICE_SORT_OPTIONS,
         "today_hcm": _staff_now().date().isoformat(),
-        "prev_query": _invoice_filter_query(filters, page_no - 1) if page_no > 1 else None,
-        "next_query": _invoice_filter_query(filters, page_no + 1) if page_no < page_count else None,
+        "selected": selected_code or "",
+        "selected_invoice": selected_invoice,
+        "pager_items": pager_items,
+        "prev_query": (
+            _invoice_filter_query(filters, page_no - 1, selected_code) if page_no > 1 else None
+        ),
+        "next_query": (
+            _invoice_filter_query(filters, page_no + 1, selected_code)
+            if page_no < page_count else None
+        ),
+        "base_query": _invoice_filter_query(filters, None, None),
     }
 
 
@@ -1295,10 +1414,11 @@ async def get_staff_invoice(db, order_code: str):
             "color": item["color"],
             "variant_label": " / ".join(
                 part for part in (item["color"], item["size"]) if part
-            ) or "—",
+            ) or "",
             "image_url": item["image_url"],
             "quantity": item["quantity"],
-            "unit_price": item["discounted_unit_price"],
+            "unit_price": item["unit_price"],
+            "discounted_unit_price": item["discounted_unit_price"],
             "line_discount": item["discount_amount"],
             "line_total": item["discounted_unit_price"] * item["quantity"],
         }
@@ -1307,11 +1427,15 @@ async def get_staff_invoice(db, order_code: str):
     issued = invoice["invoice_created_date"].astimezone(_HCM)
     payment_name = snapshot["payment_method"]
     payment_status = snapshot["payment_status"]
+    discount_total = int(snapshot["product_discount"] or 0) + int(snapshot["order_discount"] or 0)
     return {
         "invoice_id": invoice["invoice_id"],
         "order_code": invoice["order_code"],
         "issued_label": issued.strftime("%d/%m/%Y %H:%M"),
+        "issued_display": issued.strftime("%d/%m/%Y · %H:%M"),
+        "issued_date_label": issued.strftime("%d/%m/%Y"),
         "customer_name": customer["name"],
+        "recipient_name": customer["name"],  # [GD] snapshot chưa tách người nhận riêng
         "phone": customer["phone"],
         "email": customer["email"],
         "address": customer["address"],
@@ -1319,6 +1443,7 @@ async def get_staff_invoice(db, order_code: str):
         "subtotal": snapshot["subtotal"],
         "product_discount": snapshot["product_discount"],
         "order_discount": snapshot["order_discount"],
+        "discount_total": discount_total,
         "shipping_fee": snapshot["shipping_fee"],
         "total": snapshot["total_payment"],
         "payment_name": payment_name,

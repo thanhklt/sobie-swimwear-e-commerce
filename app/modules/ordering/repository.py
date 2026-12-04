@@ -329,6 +329,22 @@ def _ilike_pattern(raw: str | None) -> str | None:
     return f"%{escaped}%"
 
 
+def _phone_digits_pattern(raw: str | None) -> str | None:
+    """Khi từ khóa chủ yếu là số điện thoại: bỏ khoảng trắng/gạch để khớp SĐT lưu dạng liền."""
+    keyword = (raw or "").strip()
+    if keyword.startswith("#"):
+        keyword = keyword.lstrip("#").strip()
+    digits = "".join(ch for ch in keyword if ch.isdigit())
+    if len(digits) < 3:
+        return None
+    non_digit = "".join(ch for ch in keyword if not ch.isdigit() and not ch.isspace() and ch not in "-.()/+")
+    if non_digit:
+        return None
+    digits = digits[:100]
+    escaped = digits.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def _staff_where(
     *, status: str | None, created_from, created_to, q: str | None,
     amount_min: int | None = None, amount_max: int | None = None,
@@ -360,16 +376,22 @@ def _staff_where(
         clauses.append(f"o.order_total_price {op} :amount_max")
         params["amount_max"] = amount_max
     pattern = _ilike_pattern(q)
+    phone_pattern = _phone_digits_pattern(q)
     if pattern:
         code = _SQL_FOLD.format(col="o.order_code")
         name = _SQL_FOLD.format(col="o.order_customer_name")
         phone = _SQL_FOLD.format(col="o.order_customer_phone_number")
-        clauses.append(
-            f"({code} ILIKE :q ESCAPE '\\'"
-            f" OR {name} ILIKE :q ESCAPE '\\'"
-            f" OR {phone} ILIKE :q ESCAPE '\\')"
-        )
+        phone_digits = "regexp_replace(o.order_customer_phone_number, '[^0-9]', '', 'g')"
+        search_parts = [
+            f"{code} ILIKE :q ESCAPE '\\'",
+            f"{name} ILIKE :q ESCAPE '\\'",
+            f"{phone} ILIKE :q ESCAPE '\\'",
+        ]
         params["q"] = pattern
+        if phone_pattern:
+            search_parts.append(f"{phone_digits} ILIKE :q_phone ESCAPE '\\'")
+            params["q_phone"] = phone_pattern
+        clauses.append("(" + " OR ".join(search_parts) + ")")
     where = "WHERE " + " AND ".join(clauses) if clauses else ""
     return where, params
 
@@ -556,11 +578,20 @@ async def count_staff_invoices(
     return int(row[0]) if row else 0
 
 
+_INVOICE_SORT_SQL = {
+    "issued_desc": "invoice.invoice_created_date DESC, invoice.invoice_id DESC",
+    "issued_asc": "invoice.invoice_created_date ASC, invoice.invoice_id ASC",
+    "total_asc": f"({_INVOICE_TOTAL_SQL}) ASC NULLS LAST, invoice.invoice_created_date DESC",
+    "total_desc": f"({_INVOICE_TOTAL_SQL}) DESC NULLS LAST, invoice.invoice_created_date DESC",
+}
+
+
 async def list_staff_invoices(
     db, *, q: str | None = None, payment: str | None = None,
     issued_from=None, issued_to=None,
     amount_min: int | None = None, amount_max: int | None = None,
     amount_max_exclusive: bool = False,
+    sort: str = "issued_desc",
     limit: int = 20, offset: int = 0,
 ):
     where, params = _staff_invoice_where(
@@ -570,6 +601,7 @@ async def list_staff_invoices(
     )
     params["limit"] = limit
     params["offset"] = offset
+    order_by = _INVOICE_SORT_SQL.get(sort) or _INVOICE_SORT_SQL["issued_desc"]
     result = await db.exec(text(f'''
         SELECT invoice.invoice_id, invoice.invoice_created_date,
                o.order_code, o.order_customer_name, o.order_customer_phone_number,
@@ -577,7 +609,7 @@ async def list_staff_invoices(
                payment.payment_name
         {_INVOICE_FROM}
         {where}
-        ORDER BY invoice.invoice_created_date DESC, invoice.invoice_id DESC
+        ORDER BY {order_by}
         LIMIT :limit OFFSET :offset
     '''), params=params)
     return [dict(row) for row in result.mappings().all()]

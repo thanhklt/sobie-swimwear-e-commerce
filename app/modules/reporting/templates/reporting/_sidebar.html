@@ -1,4 +1,4 @@
-{% set nav = namespace(dashboard='#', orders='') %}
+{% set nav = namespace(dashboard='#', orders='', invoices='') %}
 {% for route in request.app.routes %}
   {% set mounted = route.original_router if route.original_router is defined else none %}
   {% set children = mounted.routes if mounted else [route] %}
@@ -8,6 +8,7 @@
   {% endfor %}
 {% endfor %}
 {% set dashboard_url = nav.dashboard %}
+{% if nav.orders %}{% set nav.invoices = nav.orders ~ '?view=invoices' %}{% endif %}
 <aside class="sidebar">
   <a class="brand" href="{{ dashboard_url }}" aria-label="Sobie Swimwear, tổng quan">
     SOBIE
@@ -25,6 +26,13 @@
           <a class="portal-item" href="{{ nav.orders }}"{% if active_nav == 'orders' %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">≡</span>Đơn hàng</a>
           {% else %}
           <span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">≡</span>Đơn hàng</span>
+          {% endif %}
+        </li>
+        <li>
+          {% if nav.invoices %}
+          <a class="portal-item" href="{{ nav.invoices }}"{% if active_nav == 'invoices' %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">☰</span>Hóa đơn</a>
+          {% else %}
+          <span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">☰</span>Hóa đơn</span>
           {% endif %}
         </li>
         <li><span class="portal-item" aria-disabled="true"><span class="portal-icon" aria-hidden="true">▦</span>Sản phẩm</span></li>

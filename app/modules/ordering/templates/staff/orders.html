@@ -2,21 +2,22 @@
 {% block page_title %}Quản lý đơn hàng{% endblock %}
 {% block staff %}
 {% set orders_url = request.url_for('staff_orders').path %}
+<div class="staff-orders-page">
+<nav class="breadcrumb" aria-label="Đường dẫn">
+  <span>Bán hàng</span>
+  <span aria-hidden="true">/</span>
+  <span>Đơn hàng</span>
+</nav>
+
 <header class="page-head">
   <div>
-    <h1 class="page-title">QUẢN LÝ ĐƠN HÀNG</h1>
+    <h1 class="page-title">Quản lý đơn hàng</h1>
   </div>
-  <p id="staff-order-count" class="result-count">{{ total }} đơn</p>
 </header>
-
-<nav class="list-tabs" aria-label="Loại danh sách">
-  <a class="list-tab" href="{{ orders_url }}" aria-current="page">Danh sách đơn hàng</a>
-  <a class="list-tab" href="{{ orders_url }}?view=invoices">Danh sách hóa đơn</a>
-</nav>
 
 <form
   id="staff-order-filters"
-  class="filters"
+  class="filters filters-toolbar"
   method="get"
   action="{{ orders_url }}"
   data-staff-filters
@@ -27,58 +28,53 @@
   hx-trigger="submit, change from:[data-auto-submit], input changed delay:300ms from:#staff-order-q, input changed delay:300ms from:[data-amount-input]"
 >
   <div class="filters-primary">
-    <label class="search">
-      <span>Tìm kiếm</span>
-      <input id="staff-order-q" type="search" name="q" value="{{ filters.q }}" placeholder="Tìm mã đơn, tên khách, SĐT..." autocomplete="off" maxlength="100">
+    <label class="filter-time">
+      <span class="sr-only">Khoảng thời gian</span>
+      <select name="preset" data-auto-submit aria-label="Khoảng thời gian">
+        {% for code, label in presets %}
+        <option value="{{ code }}" {% if filters.preset == code %}selected{% endif %}>{% if code == 'all' %}Thời gian{% else %}{{ label }}{% endif %}</option>
+        {% endfor %}
+      </select>
     </label>
-    <label>
-      <span>Trạng thái</span>
-      <select name="status" data-auto-submit>
-        <option value="" {% if not filters.status %}selected{% endif %}>Tất cả trạng thái</option>
+    <label class="filter-status">
+      <span class="sr-only">Trạng thái đơn hàng</span>
+      <select name="status" data-auto-submit aria-label="Trạng thái đơn hàng">
+        <option value="" {% if not filters.status %}selected{% endif %}>Trạng thái</option>
         {% for code, label in statuses %}
         <option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </label>
-    <label class="filter-payment">
-      <span>Thanh toán</span>
-      <select data-payment-combo data-auto-submit>
-        <optgroup label="Chung">
-          <option value="all" data-method="" data-status="" {% if filters.payment_combo == 'all' %}selected{% endif %}>Tất cả thanh toán</option>
-          <option value="unpaid" data-method="" data-status="UNPAID" {% if filters.payment_combo == 'unpaid' %}selected{% endif %}>Tất cả đơn chưa thanh toán</option>
-          <option value="paid" data-method="" data-status="PAID" {% if filters.payment_combo == 'paid' %}selected{% endif %}>Tất cả đơn đã thanh toán</option>
-        </optgroup>
-        <optgroup label="COD">
-          <option value="cod" data-method="COD" data-status="" {% if filters.payment_combo == 'cod' %}selected{% endif %}>Tất cả COD</option>
-          <option value="cod_unpaid" data-method="COD" data-status="UNPAID" {% if filters.payment_combo == 'cod_unpaid' %}selected{% endif %}>COD – Chưa thanh toán</option>
-          <option value="cod_paid" data-method="COD" data-status="PAID" {% if filters.payment_combo == 'cod_paid' %}selected{% endif %}>COD – Đã thanh toán</option>
-        </optgroup>
-        <optgroup label="QR">
-          <option value="qr" data-method="QR" data-status="" {% if filters.payment_combo == 'qr' %}selected{% endif %}>Tất cả QR</option>
-          <option value="qr_unpaid" data-method="QR" data-status="UNPAID" {% if filters.payment_combo == 'qr_unpaid' %}selected{% endif %}>QR – Chưa thanh toán</option>
-          <option value="qr_paid" data-method="QR" data-status="PAID" {% if filters.payment_combo == 'qr_paid' %}selected{% endif %}>QR – Đã thanh toán</option>
-        </optgroup>
-      </select>
-      <input type="hidden" name="payment_method" value="{{ filters.payment_method }}" data-payment-method>
-      <input type="hidden" name="payment_status" value="{{ filters.payment_status }}" data-payment-status>
-    </label>
-    <label>
-      <span>Thời gian</span>
-      <select name="preset" data-auto-submit>
-        {% for code, label in presets %}
-        <option value="{{ code }}" {% if filters.preset == code %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
+    <label class="filter-pay-method">
+      <span class="sr-only">Phương thức thanh toán</span>
+      <select name="payment_method" data-auto-submit aria-label="Phương thức thanh toán">
+        <option value="" {% if not filters.payment_method %}selected{% endif %}>Phương thức TT</option>
+        <option value="COD" {% if filters.payment_method == 'COD' %}selected{% endif %}>COD</option>
+        <option value="QR" {% if filters.payment_method == 'QR' %}selected{% endif %}>QR CODE</option>
       </select>
     </label>
-    <label>
-      <span>Giá trị đơn hàng</span>
-      <select name="amount_preset" data-auto-submit>
+    <label class="filter-amount">
+      <span class="sr-only">Giá trị đơn hàng</span>
+      <select name="amount_preset" data-auto-submit aria-label="Giá trị đơn hàng">
         {% for code, label in amount_presets %}
-        <option value="{{ code }}" {% if filters.amount_preset == code %}selected{% endif %}>{{ label }}</option>
+        <option value="{{ code }}" {% if filters.amount_preset == code %}selected{% endif %}>{% if code == 'all' %}Giá trị{% else %}{{ label }}{% endif %}</option>
         {% endfor %}
       </select>
     </label>
-    <a class="button-ghost filters-reset" href="{{ orders_url }}">Đặt lại bộ lọc</a>
+    <label class="search">
+      <span class="sr-only">Tìm kiếm</span>
+      <input
+        id="staff-order-q"
+        type="search"
+        name="q"
+        value="{{ filters.q }}"
+        placeholder="Tìm mã đơn, SĐT, tên khách..."
+        autocomplete="off"
+        maxlength="100"
+        aria-label="Tìm kiếm"
+      >
+    </label>
+    <a class="button-ghost filters-reset" href="{{ orders_url }}">Đặt lại</a>
   </div>
 
   {% include "ordering/staff/_filters_custom.html" %}
@@ -88,5 +84,46 @@
   {% include "ordering/staff/_orders_results.html" %}
 </div>
 
+<dialog id="list-cancel-dialog">
+  <form id="list-cancel-form" method="post" action="">
+    <h2>Hủy đơn</h2>
+    <p class="alert" data-paid-qr-warning hidden>Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống.</p>
+    <label>
+      <span>Lý do hủy</span>
+      <textarea name="reason" maxlength="500" required rows="4"></textarea>
+    </label>
+    <div class="dialog-actions">
+      <button type="submit">Xác nhận hủy</button>
+      <button class="button-ghost" type="button" data-close-list-cancel>Đóng</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="staff-order-detail-host"></div>
+</div>
+
 <script defer src="{{ request.url_for('static_js', path='/ordering-staff-filters.js').path }}"></script>
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-order-detail.js').path }}"></script>
+<script>
+(function () {
+  var dialog = document.getElementById("list-cancel-dialog");
+  var form = document.getElementById("list-cancel-form");
+  if (!dialog || !form) return;
+  var warning = form.querySelector("[data-paid-qr-warning]");
+  var closeBtn = form.querySelector("[data-close-list-cancel]");
+  document.addEventListener("click", function (event) {
+    var trigger = event.target.closest("[data-open-list-cancel]");
+    if (!trigger) return;
+    var action = trigger.getAttribute("data-cancel-action");
+    if (!action) return;
+    form.setAttribute("action", action);
+    if (warning) {
+      warning.hidden = trigger.getAttribute("data-paid-qr") !== "1";
+    }
+    form.querySelector("textarea[name='reason']").value = "";
+    dialog.showModal();
+  });
+  if (closeBtn) closeBtn.addEventListener("click", function () { dialog.close(); });
+})();
+</script>
 {% endblock %}

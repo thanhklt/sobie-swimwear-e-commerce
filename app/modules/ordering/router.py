@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import re
+from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.datastructures import FormData
 
 from app.error.exceptions import SessionAccessError
+from app.error.handlers import register_validation_page
 from app.modules.identity import facade as identity_facade
 from app.modules.ordering import invoice_service, service
-from app.modules.ordering.schemas import ShippingInfo
+from app.modules.ordering.schemas import OrderCodeParams, ShippingInfo
 from app.modules.ordering.service import (
     DiscountChangedError,
     EmptyCartError,
@@ -25,6 +27,8 @@ from app.shared.web.rendering import templates
 
 router = APIRouter(prefix="/api/v1/ordering", tags=["ordering"])
 _NO_STORE = {"Cache-Control": "no-store"}
+_ORDER_NOT_FOUND = "Không tìm thấy đơn hàng."
+register_validation_page("order_placed", "Không tìm thấy đơn hàng", _ORDER_NOT_FOUND)
 _PLACE_ERRORS = (
     EmptyCartError,
     MissingShippingInfoError,
@@ -184,8 +188,9 @@ async def _place_checkout_order(request: Request, *, payment_method: str):
             request, actor.account_key, voucher=voucher, shipping=shipping, payment_method=payment_method,
             error=str(exc), status_code=400 if isinstance(exc, MissingShippingInfoError) else 409,
         )
+    route_name = "order_placed" if payment_method == "cod" else "customer_order_detail"
     return RedirectResponse(
-        request.url_for("customer_order_detail", order_code=order["order_code"]).path,
+        request.url_for(route_name, order_code=order["order_code"]).path,
         status_code=303,
         headers=_NO_STORE,
     )
@@ -232,6 +237,53 @@ async def customer_orders(request: Request, status: str | None = None):
     )
 
 
+def _customer_order_not_found(request: Request):
+    return templates.TemplateResponse(
+        request,
+        "ordering/orders.html",
+        {
+            "title": "Đơn hàng của tôi",
+            "active_nav": "account",
+            "orders": [],
+            "counts": {},
+            "total_count": 0,
+            "status_filter": "all",
+            "status_labels": service.LIST_TAB_LABELS,
+            "profile_url": request.url_for("customer_profile").path,
+            "flash_error": _ORDER_NOT_FOUND,
+        },
+        status_code=404,
+        headers=_NO_STORE,
+    )
+
+
+@router.get(
+    "/orders/{order_code}/placed", response_class=HTMLResponse, name="order_placed",
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
+async def order_placed(request: Request, params: Annotated[OrderCodeParams, Path()]):
+    actor = _require_customer(request)
+    if actor is None:
+        return _login_redirect(request, request.url.path)
+    order = await service.get_customer_order(
+        request.app.state.shopping_session_factory, actor.account_key, params.order_code
+    )
+    if order is None:
+        return _customer_order_not_found(request)
+    if order["order_status"] != "PENDING":
+        return RedirectResponse(
+            request.url_for("customer_order_detail", order_code=order["order_code"]).path,
+            status_code=303,
+            headers=_NO_STORE,
+        )
+    return templates.TemplateResponse(
+        request,
+        "ordering/order_placed.html",
+        {"active_nav": "account", "order": order},
+        headers=_NO_STORE,
+    )
+
+
 @router.get(
     "/orders/{order_code}", response_class=HTMLResponse, name="customer_order_detail",
     dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
@@ -246,23 +298,7 @@ async def customer_order_detail(request: Request, order_code: str):
         request.app.state.shopping_session_factory, actor.account_key, order_code
     )
     if order is None:
-        return templates.TemplateResponse(
-            request,
-            "ordering/orders.html",
-            {
-                "title": "Đơn hàng của tôi",
-                "active_nav": "account",
-                "orders": [],
-                "counts": {},
-                "total_count": 0,
-                "status_filter": "all",
-                "status_labels": service.LIST_TAB_LABELS,
-                "profile_url": request.url_for("customer_profile").path,
-                "flash_error": "Không tìm thấy đơn hàng.",
-            },
-            status_code=404,
-            headers=_NO_STORE,
-        )
+        return _customer_order_not_found(request)
     invoice_id = None
     if order["order_status"] == "DELIVERED":
         invoice_id = await invoice_service.customer_invoice_id_for_order(

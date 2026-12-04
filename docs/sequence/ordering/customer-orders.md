@@ -40,6 +40,51 @@ sequenceDiagram
   end
 ```
 
+## GET `/api/v1/ordering/orders/{order_code}/placed`
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Router as ordering.router
+  participant Shopping as shopping.facade
+  participant Identity as identity.facade
+  participant Errors as error.handlers
+  participant Service as ordering.service
+  participant Repo as ordering.repository
+  participant DB
+
+  Browser->>Router: GET /orders/{order_code}/placed
+  Router->>Shopping: load_header_counts(request)
+  Router->>Identity: load_account_summary(request)
+  Note over Router,Browser: Cache-Control no-store
+  alt Mã sai dạng Crockford Base32
+    Router->>Errors: Xử lý lỗi OrderCodeParams theo register_validation_page
+    Errors-->>Browser: 404 HTML Không tìm thấy đơn hàng
+  else Chưa đăng nhập
+    Router-->>Browser: 303 tới đăng nhập kèm return_url về /orders/{order_code}/placed
+  else Phiên Nhân viên hoặc Admin
+    Router-->>Browser: 403
+  else Phiên Khách hàng
+    Router->>Service: get_customer_order(account_key, order_code)
+    Service->>Repo: get_order_for_account(account_key, order_code)
+    Repo->>DB: Đọc đơn theo mã và khóa tài khoản
+    DB-->>Repo: Đơn của khách hoặc không có kết quả
+    Repo-->>Service: Đơn của khách hoặc None
+    opt Tìm thấy đơn của khách
+      Service->>Repo: Đọc dòng hàng và lịch sử trạng thái
+      Repo->>DB: Truy vấn theo khóa đơn
+    end
+    Service-->>Router: Dữ liệu đơn hoặc None
+    alt Không tìm thấy đơn của tài khoản
+      Router-->>Browser: 404 HTML orders.html như trang chi tiết
+    else Đơn đã rời PENDING
+      Router-->>Browser: 303 tới customer_order_detail
+    else Đơn PENDING
+      Router-->>Browser: 200 HTML order_placed.html với mã, phương thức, tổng tiền và hai liên kết
+    end
+  end
+```
+
 ## GET `/api/v1/ordering/orders/{order_code}`
 
 ```mermaid
@@ -183,7 +228,11 @@ sequenceDiagram
     end
     Note over Service,Redis: DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
     Service-->>Router: order
-    Router-->>Browser: 303 order detail (hiển thị VietQR cho đơn QR chưa thanh toán)
+    alt Đơn COD
+      Router-->>Browser: 303 Location /api/v1/ordering/orders/{order_code}/placed (order_placed)
+    else Đơn QR
+      Router-->>Browser: 303 Location /api/v1/ordering/orders/{order_code} (hiển thị VietQR cho đơn QR chưa thanh toán)
+    end
   end
   Note over Router,DB: Lỗi trong transaction rollback; checkout hiển thị lại dữ liệu đã nhập
 ```

@@ -1,0 +1,23 @@
+{% extends "storefront.html" %}
+{% from "_storefront/order_icons.html" import order_icon %}
+
+{% block title %}Đặt hàng thành công · Sobie{% endblock %}
+
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+{% endblock %}
+
+{% block storefront_content %}
+<section class="co-page">
+  <div class="co-card co-empty">
+    <span class="co-card__ico">{{ order_icon('check') }}</span>
+    <h1>Đặt hàng thành công</h1>
+    <p>Mã đơn hàng: <strong>{{ order.order_code }}</strong></p>
+    <p>{{ order.payment_label }}</p>
+    <p>Tổng thanh toán: <strong>{{ order.total_label }}</strong></p>
+    <a class="co-btn co-btn--ghost" href="{{ request.url_for('root').path }}">Tiếp tục mua sắm</a>
+    <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_detail', order_code=order.order_code).path }}">Chi tiết đơn hàng</a>
+  </div>
+</section>
+{% endblock %}

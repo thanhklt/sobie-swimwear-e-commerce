@@ -211,3 +211,4 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - v15 (2026-11-29): bỏ thuộc tính quốc gia khỏi địa chỉ nhận hàng.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v17 (2026-12-02): lưu doanh thu ròng từng dòng cho báo cáo UC-37.
+- v18 (2026-12-04): triển khai Main 7 và AC-1 qua route `GET /api/v1/ordering/orders/{order_code}/placed` sau khi đặt COD thành công.

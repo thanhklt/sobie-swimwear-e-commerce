@@ -72,7 +72,7 @@ def checkout(monkeypatch):
     deduct = AsyncMock()
     monkeypatch.setattr(stock_service, "deduct_stock", deduct)
 
-    order = {"order_key": "new-order-key", "order_code": "TESTORDR"}
+    order = {"order_key": "new-order-key", "order_code": "8XYZ2345"}
     create_order = AsyncMock(return_value=order)
     add_detail = AsyncMock()
     monkeypatch.setattr(order_repository, "payment_key_by_name", AsyncMock(return_value="cod-key"))
@@ -251,6 +251,10 @@ def checkout_browser(checkout, monkeypatch):
     actor = SimpleNamespace(account_key=_ACCOUNT_KEY, role=Role.CUSTOMER)
     monkeypatch.setattr(session, "authenticate_session", AsyncMock(return_value=actor))
     monkeypatch.setitem(app.state._state, "shopping_session_factory", checkout.session_factory)
+    monkeypatch.setitem(
+        app.state._state, "identity",
+        SimpleNamespace(account=SimpleNamespace(get_account_details=AsyncMock(return_value=None))),
+    )
     with TestClient(app, base_url="https://sobie.test", follow_redirects=False) as client:
         client.cookies.set("storefront_session", "customer-session")
         yield client
@@ -269,6 +273,61 @@ def _checkout_form(client, quote, method, recipient):
     )
 
 
+# UC-19 AC-1 / Main 7: Trang xác nhận sau khi đặt COD
+def test_uc19_ac1_cod_redirects_to_order_placed(checkout_browser, monkeypatch):
+    code = "8XYZ2345"
+    placed = AsyncMock(return_value={"order_code": code})
+    lookup = AsyncMock(return_value={
+        "order_code": code,
+        "order_status": "PENDING",
+        "payment_label": "Thanh toán khi nhận hàng (COD)",
+        "total_label": "512.000₫",
+    })
+    monkeypatch.setattr(ordering_service, "place_cod_order", placed)
+    monkeypatch.setattr(ordering_service, "get_customer_order", lookup)
+
+    response = checkout_browser.post(
+        "/api/v1/ordering/checkout/cod",
+        headers={"Origin": "https://sobie.test"},
+        data=_SHIPPING,
+    )
+
+    detail_path = f"/api/v1/ordering/orders/{code}"
+    assert response.status_code == 303
+    assert response.headers["location"] == f"{detail_path}/placed"
+    assert response.headers["cache-control"] == "no-store"
+
+    confirmation = checkout_browser.get(response.headers["location"])
+
+    assert confirmation.status_code == 200
+    assert confirmation.headers["cache-control"] == "no-store"
+    assert "<h1>Đặt hàng thành công</h1>" in confirmation.text
+    assert f"Mã đơn hàng: <strong>{code}</strong>" in confirmation.text
+    assert "Thanh toán khi nhận hàng (COD)" in confirmation.text
+    assert "512.000₫" in confirmation.text
+    assert 'href="/">Tiếp tục mua sắm</a>' in confirmation.text
+    assert f'href="{detail_path}">Chi tiết đơn hàng</a>' in confirmation.text
+    placed.assert_awaited_once()
+    lookup.assert_awaited_once_with(placed.await_args.args[0], _ACCOUNT_KEY, code)
+
+
+# UC-20 AC-1 / Main 4: Mở chi tiết để khách xem VietQR
+def test_uc20_ac1_qr_redirects_to_order_detail(checkout_browser, monkeypatch):
+    code = "8XYZ2345"
+    placed = AsyncMock(return_value={"order_code": code})
+    monkeypatch.setattr(ordering_service, "place_qr_order", placed)
+
+    response = checkout_browser.post(
+        "/api/v1/ordering/checkout/qr",
+        headers={"Origin": "https://sobie.test"},
+        data=_SHIPPING,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/api/v1/ordering/orders/{code}"
+    placed.assert_awaited_once()
+
+
 @pytest.mark.parametrize("method", ["cod", "qr"])
 @pytest.mark.parametrize("profile_complete", [True, False], ids=["saved-profile", "incomplete-profile"])
 def test_uc19_ac16_ac17_order_uses_final_recipient_fields(checkout, checkout_browser, method, profile_complete):
@@ -280,7 +339,10 @@ def test_uc19_ac16_ac17_order_uses_final_recipient_fields(checkout, checkout_bro
     response = _checkout_form(checkout_browser, quote, method, recipient)
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/api/v1/ordering/orders/TESTORDR"
+    expected_location = "/api/v1/ordering/orders/8XYZ2345"
+    if method == "cod":
+        expected_location += "/placed"
+    assert response.headers["location"] == expected_location
     assert checkout.create_order.await_args.kwargs["shipping"] == recipient
     assert ordering_service.repository.payment_key_by_name.await_args.args[-1] == method.upper()
     assert saved["name"] == _SHIPPING["name"]

@@ -5,7 +5,7 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261204">
 {% endblock %}
 
 {% block storefront_content %}

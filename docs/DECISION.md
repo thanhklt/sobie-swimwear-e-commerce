@@ -147,6 +147,14 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 | GD-5 | Ngăn giỏ vãng lai dùng chung giao diện với Khách hàng, gồm ô voucher và dòng giảm giá. Khi bấm "Thanh toán", khách đăng nhập hoặc tạo tài khoản rồi quay lại checkout. |
 | GD-6 | Báo giá ngăn giỏ và checkout chỉ cộng dòng `sellable and in_stock` vào tạm tính và tính giảm giá trên số đó. |
 
+## 04/12/2026 — Trang đặt hàng thành công sau checkout COD (Lượt G, dev chốt)
+
+| # | Quyết định |
+|---|---|
+| GD-2 | Đặt hàng QR thành công chuyển 303 tới chi tiết đơn có VietQR theo UC-20 Main 4. |
+| GD-3 | Liên kết "Chi tiết đơn hàng" trên trang đặt hàng thành công mở trong tab hiện tại. |
+| GD-5 | Khi đơn đã rời trạng thái "Chưa xử lý" (PENDING), trang đặt hàng thành công chuyển 303 sang chi tiết đơn. |
+
 ## Thay đổi API chưa có trên API Contract (Drive)
 
 | Endpoint | Thay đổi | Đồng bộ Drive |

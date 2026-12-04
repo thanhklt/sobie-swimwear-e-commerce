@@ -119,12 +119,6 @@ class QuarterlyStatistics:
     quarter_totals: tuple[int, int, int, int]
 
 
-@dataclass(frozen=True, slots=True)
-class HomeBestseller:
-    product_id: str
-    quantity: int
-
-
 # UC-09 — Một dòng trong bảng xếp hạng bán chạy cache ở Redis.
 class TopSeller(BaseModel):
     model_config = ConfigDict(extra="forbid")

@@ -19,7 +19,7 @@ sequenceDiagram
     Service->>DB: BEGIN (shared transaction)
     Service->>Repo: get_receipt(lock=True); recheck DRAFT; receipt_lines
     Repo->>DB: SELECT receipt FOR UPDATE; reread details
-    participant Catalog as Catalog public service
+    participant Catalog as Catalog facade
     participant CatalogRepo as Catalog repository
     Service->>Catalog: get_inventory_variants(same session, lock=True)
     Catalog->>CatalogRepo: lock all parents ASC, then all variants ASC
@@ -33,12 +33,18 @@ sequenceDiagram
     participant Redis
     Service->>Catalog: bump_catalog_version() AFTER commit
     Catalog->>Redis: INCR catalog:version with bounded timeout
-    alt Cache failure after commit
+    alt INCR fails or times out
+        Catalog-->>Service: raise error
         Service->>Service: log receipt ID; no rollback and no retry
+    else INCR succeeds
+        Catalog->>Redis: DEL catalog:products via catalog.cache.invalidate
+        opt Redis DEL fails
+            Catalog->>Catalog: cache invalidation logs a warning
+        end
     end
     Service-->>Web: committed success
     Web-->>Staff: 303 receipt detail (even if cache failed)
-    Note over Service,DB: Database write/commit failure rolls back entire transaction; no success or cache increment.
+    Note over Service,DB: Database write/commit failure rolls back entire transaction; no success, INCR or DEL.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```
 

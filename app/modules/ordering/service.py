@@ -4,7 +4,6 @@ Service công khai cho module khác:
 - Đổi trạng thái đơn khi bàn giao / vận chuyển (cho shipping).
 - Tìm đơn QR theo order_code và đánh dấu Đã thanh toán (cho payment).
 - Đọc số liệu bán hàng và số đơn theo trạng thái qua get_sales_stats() (cho reporting).
-- Đọc số lượng theo biến thể và thời điểm đặt gần nhất qua get_units_sold() (cho reporting).
 
 Chỉ gọi repository của chính module này; dữ liệu module khác lấy qua service/facade của module đó.
 """
@@ -31,7 +30,7 @@ from app.modules.inventory import facade as inventory_facade
 from app.modules.inventory import service as inventory_service
 from app.modules.ordering import repository
 from app.modules.promotion import facade as promotion_facade
-from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo, VariantSales
+from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import facade as shopping_facade
 from app.utils import discounted_price
@@ -135,14 +134,6 @@ async def get_variant_revenues(
     db: AsyncSession, starts_at: datetime, ends_before: datetime
 ) -> dict[UUID, int]:
     return await repository.get_variant_revenues(db, starts_at, ends_before)
-
-
-# UC-09 Xem trang chủ — AC-8, AC-9, AC-12 và AC-13
-# specs/use-cases/catalog/UC-09-view-home-page.md
-async def get_units_sold(
-    db: AsyncSession, starts_at: datetime, ends_at: datetime
-) -> dict[UUID, VariantSales]:
-    return await repository.get_units_sold(db, starts_at, ends_at)
 
 
 async def preview_checkout(session_factory, account_key):

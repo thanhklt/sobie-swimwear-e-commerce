@@ -129,6 +129,13 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 
 - Tài khoản test `admin123@gmail.com`, `nhanvien123@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
 
+## 04/12/2026 — Quyết định sau merge PR #35
+
+| # | Quyết định |
+|---|---|
+| — | Bán chạy trang chủ dùng `get_top_sellers`, `refresh_top_sellers_cache` và `compute_top_sellers`. Top 15 chỉ tính các đơn chuyển sang Giao thành công trong 168 giờ UTC theo UC-09 AC-8–AC-13. Khi đồng hạng về số lượng, ưu tiên lần giao thành công gần nhất rồi `product_id` tăng dần. |
+| — | Sau khi commit xác nhận phiếu nhập kho, inventory gọi `catalog.facade.bump_catalog_version()`. Facade gửi `INCR catalog:version`, rồi `DEL catalog:products` khi `INCR` thành công. Lỗi Redis được ghi log và kết quả xác nhận vẫn thành công. |
+
 ## 04/12/2026 — Ngăn giỏ cho khách vãng lai (Lượt F, dev chốt)
 
 | # | Quyết định |

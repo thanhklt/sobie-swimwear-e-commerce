@@ -112,6 +112,10 @@ def product_promotion_cart(monkeypatch):
         assert set(keys) == {variant_key}
         return {variant_key: variant}
 
+    async def stock(_db, keys):
+        assert set(keys) == {variant_key}
+        return {variant_key: 2}
+
     async def product_promotions(_db, keys):
         assert set(keys) == {product_key}
         return {product_key: {
@@ -122,6 +126,7 @@ def product_promotion_cart(monkeypatch):
 
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", cart_quantities)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", stock)
     monkeypatch.setattr(promotion_service.repository, "product_promotions_for_products", product_promotions)
     return account_key, promotion_key
 

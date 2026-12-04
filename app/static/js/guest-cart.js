@@ -17,7 +17,7 @@ window.SobieCart = (() => {
   }
 
   function guestQuantity(items, key) {
-    return items.find(item => item.variant_key === key)?.quantity ?? 0;
+    return Math.min(totalQuantity(items.filter(item => item.variant_key === key)), 2147483647);
   }
 
   function totalQuantity(items = readGuestCart()) {
@@ -31,16 +31,36 @@ window.SobieCart = (() => {
     badge.hidden = !count;
   }
 
+  function saveGuestCart(items) {
+    localStorage.setItem(storageKey, JSON.stringify({ items }));
+    setCount(totalQuantity(items));
+  }
+
+  function setGuestQuantity(key, quantity) {
+    // Giữ vị trí dòng cũ để thứ tự trong ngăn giỏ không đổi khi bấm +/−.
+    const current = readGuestCart();
+    const index = current.findIndex(item => item.variant_key === key);
+    const items = current.filter(item => item.variant_key !== key);
+    if (quantity > 0) items.splice(index < 0 ? items.length : index, 0, { variant_key: key, quantity });
+    saveGuestCart(items);
+  }
+
+  function removeGuestItems(keys) {
+    const removed = new Set(keys);
+    const items = readGuestCart();
+    const remaining = items.filter(item => !removed.has(item.variant_key));
+    if (remaining.length !== items.length) saveGuestCart(remaining);
+  }
+
   // Ghi số lượng mới nếu giỏ local chưa bị tab khác sửa từ lúc gửi request; trả false khi đã bị sửa.
   function storeGuestQuantity(key, quantity, previous) {
-    const items = readGuestCart();
-    if (guestQuantity(items, key) !== previous) return false;
-    const updated = items.filter(item => item.variant_key !== key);
-    updated.push({ variant_key: key, quantity });
-    localStorage.setItem(storageKey, JSON.stringify({ items: updated }));
-    setCount(totalQuantity(updated));
+    if (guestQuantity(readGuestCart(), key) !== previous) return false;
+    setGuestQuantity(key, quantity);
     return true;
   }
 
-  return Object.freeze({ readGuestCart, guestQuantity, totalQuantity, setCount, storeGuestQuantity });
+  return Object.freeze({
+    readGuestCart, guestQuantity, totalQuantity, setCount, storeGuestQuantity,
+    setGuestQuantity, removeGuestItems,
+  });
 })();

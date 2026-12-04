@@ -9,6 +9,7 @@ Chỉ gọi repository của chính module này; dữ liệu module khác lấy 
 """
 
 import json
+from collections.abc import Iterable
 from hashlib import sha256
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -16,6 +17,7 @@ from uuid import UUID
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog
 from app.modules.catalog.facade import get_cart_variants, get_product_key, get_wishlist_products
+from app.modules.inventory import facade as inventory_facade
 from app.modules.inventory.service import get_stock_for_cart_merge
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import repository
@@ -237,12 +239,24 @@ async def merge_guest_cart(session_factory, account_key, merge_key, quantities):
         return merged
 
 
-async def get_checkout_items(db, account_key):
-    quantities = await repository.cart_quantities(db, account_key)
+def normalize_guest_quantities(items: Iterable[tuple[UUID, int]]) -> dict[UUID, int]:
+    quantities: dict[UUID, int] = {}
+    for key, quantity in items:
+        quantities[key] = min(quantities.get(key, 0) + quantity, 2_147_483_647)
+    return quantities
+
+
+async def _cart_lines(db, quantities: dict[UUID, int]):
+    if not quantities:
+        return []
     variants = await get_cart_variants(db, quantities)
+    if not variants:
+        return []
     promotions = await promotion_service.product_promotions_for_products(
         db, {variant.variant_product_key for variant in variants.values()},
     )
+    # Chỉ đọc để hiển thị, không khóa dòng tồn kho (route xem giỏ khách vãng lai là công khai).
+    stock = await inventory_facade.get_stock(db, variants)
     items = []
     for key, quantity in quantities.items():
         variant = variants.get(key)
@@ -266,18 +280,34 @@ async def get_checkout_items(db, account_key):
             "product_promotion_id": promotion["promotion_id"] if promotion else None,
             "discount_percentage": str(percentage) if percentage is not None else None,
             "sellable": bool(variant.sellable),
+            "in_stock": stock.get(key, 0) > 0,
             "image_url": getattr(variant, "image_url", None),
         })
     return items
 
 
+async def get_checkout_items(db, account_key):
+    return await _cart_lines(db, await repository.cart_quantities(db, account_key))
+
+
+def _cart_summary(lines):
+    eligible = [line for line in lines if line["sellable"] and line["in_stock"]]
+    return {
+        "items": lines,
+        "cart_count": sum(line["quantity"] for line in eligible),
+        "subtotal": sum(line["line_total"] for line in eligible),
+    }
+
+
 async def get_cart_view(session_factory, account_key):
     async with session_factory() as db:
-        items = await get_checkout_items(db, account_key)
-        sellable_items = [item for item in items if item["sellable"]]
-        cart_count = sum(item["quantity"] for item in sellable_items)
-        subtotal = sum(item["line_total"] for item in sellable_items)
-        return {"items": items, "cart_count": cart_count, "subtotal": subtotal}
+        return _cart_summary(await get_checkout_items(db, account_key))
+
+
+async def get_guest_cart_view(session_factory, items: Iterable[tuple[UUID, int]]):
+    quantities = normalize_guest_quantities(items)
+    async with session_factory() as db:
+        return _cart_summary(await _cart_lines(db, quantities))
 
 
 async def set_cart_item_quantity(session_factory, account_key, variant_key, quantity):

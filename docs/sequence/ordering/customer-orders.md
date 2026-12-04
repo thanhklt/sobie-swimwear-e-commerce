@@ -120,14 +120,14 @@ sequenceDiagram
   end
   Router->>Service: build_checkout_quote
   Service->>ShoppingFacade: get_checkout_items
-  ShoppingFacade->>Shopping: get_checkout_items (giá sau khuyến mãi theo dòng)
+  ShoppingFacade->>Shopping: get_checkout_items (giá sau khuyến mãi và tồn hiện hành)
   Service->>Identity: account_checkout_profile
-  Service->>Promotion: quote_order_discount(tạm tính dòng còn bán, voucher)
+  Service->>Promotion: quote_order_discount(tạm tính dòng còn bán và còn hàng, voucher)
   Service-->>Router: quote (tạm tính, mức giảm, nguồn, dòng giỏ và hồ sơ)
   Router-->>Browser: checkout.html với thông tin nhận hàng có thể nhập tay hoặc sao chép từ hồ sơ
   opt Khách áp dụng voucher
     Browser->>Router: POST /discount-preview (voucher)
-    Router->>Service: preview_cart_discount
+    Note over Browser,Service: Xem sequence discount-preview bên dưới
     Router-->>Browser: Tổng tiền, mức giảm và nguồn ưu đãi
     Browser->>Browser: Cập nhật báo giá và giữ các trường nhận hàng đang nhập
   end
@@ -186,4 +186,40 @@ sequenceDiagram
     Router-->>Browser: 303 order detail (hiển thị VietQR cho đơn QR chưa thanh toán)
   end
   Note over Router,DB: Lỗi trong transaction rollback; checkout hiển thị lại dữ liệu đã nhập
+```
+
+## POST `/api/v1/ordering/discount-preview`
+
+```mermaid
+sequenceDiagram
+  participant Browser
+  participant Router as ordering.router
+  participant Service as ordering.service
+  participant Shopping as shopping.facade
+  participant Identity as identity.service
+  participant Promotion as promotion.service
+
+  Browser->>Router: POST discount-preview (voucher và cặp variant_key/quantity nếu vãng lai)
+  alt Origin thiếu hoặc không hợp lệ, hoặc phiên Nhân viên/Admin
+    Router-->>Browser: 403
+  else Form giỏ vãng lai không hợp lệ hoặc vượt 100 cặp
+    Router-->>Browser: 400 JSON với message
+  else Yêu cầu hợp lệ
+    opt Khách vãng lai
+      Router->>Shopping: normalize_guest_quantities (cộng dồn khóa trùng)
+    end
+    Router->>Service: preview_cart_discount → build_checkout_quote
+    alt Khách vãng lai
+      Service->>Shopping: get_guest_cart_items từ giỏ trong request
+    else Khách hàng
+      Service->>Shopping: get_checkout_items từ giỏ tài khoản
+      Service->>Identity: account_checkout_profile
+    end
+    Service->>Service: Tạm tính và số lượng chỉ từ dòng còn bán và còn hàng
+    opt Có dòng được tính vào tạm tính
+      Service->>Promotion: quote_order_discount(tạm tính, voucher)
+    end
+    Service-->>Router: Báo giá
+    Router-->>Browser: 200 JSON, Cache-Control no-store
+  end
 ```

@@ -204,3 +204,4 @@ Then: thẻ trên hai trang có cùng khung thêm nhanh và cùng tùy chọn bi
 - v15 (2026-11-29): đồng bộ lựa chọn biến thể và nội dung dòng giỏ theo size với UC-12.
 - v16 (2026-12-03): developer chốt số trên biểu tượng giỏ hàng phải đúng ở mọi trang storefront, cho cả Khách vãng lai và khi bấm Back; bổ sung AC-15, AC-16, AC-17.
 - v17 (2026-12-03): thêm luồng 1a và AC-18–21 cho khung thêm nhanh từ thẻ sản phẩm (E-Q1–E-Q6).
+- v18 (2026-12-04): thêm `POST /api/v1/shopping/cart/guest-view` để ngăn giỏ vãng lai hiển thị giá hiện hành. Cả hai loại giỏ hiển thị nhãn "Hết hàng" và loại các dòng này khỏi tạm tính (AC-7).

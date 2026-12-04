@@ -62,6 +62,7 @@ def checkout(monkeypatch):
     monkeypatch.setattr(ordering_service, "STORE_SHIPPING_FEE", 12_000)
     monkeypatch.setattr(ordering_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service.repository, "lock_cart", AsyncMock(return_value="cart-key"))
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service, "remove_ordered_variants", AsyncMock())

@@ -16,13 +16,14 @@ from pydantic import BaseModel, Field
 from app.error.exceptions import SessionAccessError
 from app.modules.identity import facade as identity_facade
 from app.modules.shopping import facade as shopping_facade
-from app.modules.shopping.schemas import AddCartItem, WishlistPageQuery
+from app.modules.shopping.schemas import AddCartItem, GuestCartViewBody, WishlistPageQuery
 from app.modules.shopping.service import (
     CartItemRejected,
     CartMergeConflict,
     WishlistProductNotFound,
     add_cart_item,
     get_cart_view,
+    get_guest_cart_view,
     get_wishlist_page,
     get_wishlist_view,
     like_product,
@@ -52,6 +53,16 @@ class CartRemoveBody(BaseModel):
 @router.get("/api/v1/shopping/cart")
 async def cart_get(request: Request, actor: Customer) -> JSONResponse:
     view = await get_cart_view(request.app.state.shopping_session_factory, actor.account_key)
+    return JSONResponse(view, headers=_NO_STORE)
+
+
+@router.post("/api/v1/shopping/cart/guest-view", name="cart_guest_view")
+# UC-18 Quản lý giỏ hàng — Main 4; 2a, 4a; E2
+async def cart_guest_view(request: Request, body: GuestCartViewBody) -> JSONResponse:
+    view = await get_guest_cart_view(
+        request.app.state.shopping_session_factory,
+        ((item.variant_key, item.quantity) for item in body.items),
+    )
     return JSONResponse(view, headers=_NO_STORE)
 
 

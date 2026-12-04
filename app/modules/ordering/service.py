@@ -154,17 +154,24 @@ def _new_order_code() -> str:
     return "".join(secrets.choice(_CROCKFORD) for _ in range(8))
 
 
-async def build_checkout_quote(session_factory, account_key, *, voucher_code: str | None = None):
+async def build_checkout_quote(
+    session_factory, account_key, *, voucher_code: str | None = None,
+    guest_quantities: dict[UUID, int] | None = None,
+):
     code = (voucher_code or "").strip() or None
     async with session_factory() as db:
         # Đặt tên key `lines` (không dùng `items`) — Jinja `quote.items` sẽ trúng method dict.items.
-        lines = await shopping_facade.get_checkout_items(db, account_key)
-        profile = await identity_service.account_checkout_profile(db, account_key)
-        sellable_lines = [item for item in lines if item["sellable"]]
-        subtotal = sum(item["line_total"] for item in sellable_lines)
+        if account_key is None:
+            lines = await shopping_facade.get_guest_cart_items(db, guest_quantities or {})
+            profile = None
+        else:
+            lines = await shopping_facade.get_checkout_items(db, account_key)
+            profile = await identity_service.account_checkout_profile(db, account_key)
+        eligible_lines = [item for item in lines if item["sellable"] and item["in_stock"]]
+        subtotal = sum(item["line_total"] for item in eligible_lines)
         discount = (
             await promotion_service.quote_order_discount(db, subtotal, voucher_code=code)
-            if sellable_lines
+            if eligible_lines
             else {
                 "selected_discount": 0,
                 "selected_source": "NONE",
@@ -176,7 +183,7 @@ async def build_checkout_quote(session_factory, account_key, *, voucher_code: st
     discount_amount = int(discount.get("selected_discount") or 0)
     return {
         "lines": lines,
-        "item_count": sum(item["quantity"] for item in sellable_lines),
+        "item_count": sum(item["quantity"] for item in eligible_lines),
         "subtotal": subtotal,
         "shipping_fee": shipping_fee,
         "discount_amount": discount_amount,
@@ -191,9 +198,14 @@ async def build_checkout_quote(session_factory, account_key, *, voucher_code: st
     }
 
 
-async def preview_cart_discount(session_factory, account_key, *, voucher_code: str | None = None):
+async def preview_cart_discount(
+    session_factory, account_key, *, voucher_code: str | None = None,
+    guest_quantities: dict[UUID, int] | None = None,
+):
     """Preview UC-31 cho giỏ / checkout mà không tạo đơn."""
-    return await build_checkout_quote(session_factory, account_key, voucher_code=voucher_code)
+    return await build_checkout_quote(
+        session_factory, account_key, voucher_code=voucher_code, guest_quantities=guest_quantities,
+    )
 
 
 def _allocate_net_amounts(lines: list[OrderLine], subtotal: int, discount: int) -> dict[UUID, int]:

@@ -1,7 +1,30 @@
 {% set portal_role = request.state.auth_session.role.value if request.state.auth_portal.value == 'portal' else 'customer' %}
-{% extends {'admin': 'identity/_layouts/admin.html', 'employee': 'identity/_layouts/portal.html'}.get(portal_role, 'identity/_layouts/account.html') %}
-{% set active_nav = 'portal_home' if portal_role == 'employee' else 'overview' %}
+{% extends {'admin': 'identity/_layouts/admin.html', 'employee': 'reporting/reporting/_layout.html'}.get(portal_role, 'identity/_layouts/account.html') %}
+{% set active_nav = 'overview' %}
+{% set report_navigation = portal_role == 'employee' %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}
+{% block portal_content %}
+  {% if portal_role == 'employee' %}
+  {# htmx-setup.js mặc định thay #main-content bằng phản hồi 404; lần tự nạp dashboard thì giữ khung chờ và báo lỗi. #}
+  <div id="main-content" tabindex="-1"
+       hx-get="{{ request.url_for('reporting_dashboard').path }}" hx-trigger="load"
+       hx-target="#main-content" hx-swap="outerHTML" hx-push-url="false"
+       hx-on::before-swap="if (event.detail.xhr.status === 404 &amp;&amp; event.detail.pathInfo.requestPath === this.getAttribute('hx-get')) {
+         event.detail.shouldSwap = false;
+         event.detail.isError = true;
+       }"
+       hx-on::response-error="this.querySelector('#dashboard-loading').hidden = true; this.querySelector('[role=alert]').hidden = false;"
+       hx-on::send-error="this.querySelector('#dashboard-loading').hidden = true; this.querySelector('[role=alert]').hidden = false;">
+    <section class="content" id="portal-content" aria-labelledby="identity-title">
+      <h1 id="identity-title">Tổng quan Nhân viên</h1>
+      <p id="dashboard-loading" class="muted">Đang tải tổng quan bán hàng...</p>
+      <p role="alert" hidden>Không tải được tổng quan bán hàng. Vui lòng tải lại trang.</p>
+    </section>
+  </div>
+  {% else %}
+  {{ super() }}
+  {% endif %}
+{% endblock %}
 {% block account_content %}
   <h1 id="identity-title">Tổng quan {{ role_label }}</h1>
   <p>Tab tổng quan đang được triển khai.</p>

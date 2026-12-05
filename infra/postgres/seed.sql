@@ -2429,15 +2429,24 @@ VALUES
   ('D3M00006',  30, 'CANCELLED',       'SP-0102-M', 12),
   ('D3M00007',  22, 'DELIVERY_FAILED', 'SP-0102-L',  8),
   ('D3M00008', 192, 'DELIVERED',       'SP-0102-S', 14),
-  ('D3M00009',  52, 'DELIVERED',       'SP-0056-M',  2);
+  ('D3M00009',  52, 'DELIVERED',       'SP-0056-M',  2),
+  ('D3M00010',  60, 'DELIVERED',       'SP-0004-M', 12),
+  ('D3M00011',  84, 'DELIVERED',       'SP-0011-M',  8),
+  ('D3M00012', 108, 'DELIVERED',       'SP-0057-M',  5),
+  ('D3M00013', 132, 'DELIVERED',       'SP-0080-M',  4),
+  ('D3M00014', 156, 'DELIVERED',       'SP-0005-M',  3),
+  ('D3M00015', 150, 'DELIVERED',       'SP-0058-M',  1);
 
--- Nhập 24 đơn vị mỗi biến thể của nhóm sản phẩm demo. Giá vốn chỉ dùng
+-- Nhập 24 đơn vị mỗi biến thể của 10 sản phẩm bán chạy demo. Giá vốn chỉ dùng
 -- cho dữ liệu mẫu và được làm tròn theo số nguyên VND.
 CREATE TEMP TABLE sobie_seed_sales_stock ON COMMIT DROP AS
 SELECT v.variant_key, 24 AS quantity, round(v.variant_sell_price * 0.60) AS cost_price
 FROM catalog.variant v
 JOIN catalog.product p ON p.product_key = v.variant_product_key
-WHERE p.product_id IN ('SP-0004', 'SP-0011', 'SP-0024', 'SP-0048', 'SP-0056', 'SP-0057', 'SP-0080', 'SP-0102')
+WHERE p.product_id IN (
+  'SP-0004', 'SP-0005', 'SP-0011', 'SP-0024', 'SP-0048',
+  'SP-0056', 'SP-0057', 'SP-0058', 'SP-0080', 'SP-0102'
+)
   AND v.variant_status = 'ACTIVE'
   AND v.variant_sell_price > 0;
 

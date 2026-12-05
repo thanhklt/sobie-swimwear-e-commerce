@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.modules.catalog import service as catalog_service
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import service as shopping_service
 from app.utils import discounted_price, percent_of
@@ -35,7 +36,7 @@ def test_uc28_ac1_product_price_uses_active_product_promotion(monkeypatch):
     async def promotion(_db, product_id):
         assert product_id == "product-key"
         return {"discount_percentage": Decimal("10"), "promotion_id": "KM-0001"}
-    monkeypatch.setattr(promotion_service.catalog_service, "active_product_key", product_key)
+    monkeypatch.setattr(catalog_service, "active_product_key", product_key)
     monkeypatch.setattr(promotion_service.repository, "product_promotion_for_product", promotion)
     assert asyncio.run(promotion_service.product_price(object(), "SP-0001", 300_000)) == (270_000, "KM-0001")
 
@@ -381,8 +382,6 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
     assert "đã tạo thì không thể sửa" in response.text
     assert "Số lượt tối đa" in response.text
     assert "Sửa chương trình" not in response.text
-    assert "Thử tính ưu đãi cho đơn hàng" in response.text
-    assert "/admin/promotions/quote-preview" in response.text
     assert "label[hidden],[hidden]{display:none!important}" in response.text
     assert "control.disabled=!show" in response.text
 
@@ -470,7 +469,7 @@ def test_uc28_ac6_product_already_in_active_promotion_is_rejected(monkeypatch):
 
     monkeypatch.setattr(promotion_service, "transaction", fake_tx)
     monkeypatch.setattr(promotion_service.repository, "acquire_promotion_lock", AsyncMock())
-    monkeypatch.setattr(promotion_service.catalog_service, "active_product_key", AsyncMock(return_value="prod-key"))
+    monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value="prod-key"))
     monkeypatch.setattr(promotion_service.repository, "product_has_active_promotion", AsyncMock(return_value=True))
     create_repo = AsyncMock()
     monkeypatch.setattr(promotion_service.repository, "create_promotion", create_repo)
@@ -573,54 +572,47 @@ def test_uc29_ac9_uc30_ac9_date_range_intersection_filter(monkeypatch):
     assert "C3" not in res.text
 
 
-# UC-30 AC-1 & AC-4 [GD]: Lưu voucher chuẩn hóa mã in hoa và chặn trùng mã không phân biệt hoa thường
-def test_uc30_ac1_ac4_voucher_uppercase_and_case_insensitive_duplicate(monkeypatch):
+# UC-30 AC-1 & AC-4 [GD]: Lưu voucher đúng hoa/thường và chặn trùng mã không phân biệt hoa thường
+def test_uc30_ac1_ac4_voucher_code_keeps_case_and_rejects_case_insensitive_duplicate(monkeypatch):
     @asynccontextmanager
     async def fake_tx(_db):
         yield
 
+    db = object()
     monkeypatch.setattr(promotion_service, "transaction", fake_tx)
     monkeypatch.setattr(promotion_service.repository, "acquire_promotion_lock", AsyncMock())
-    monkeypatch.setattr(promotion_service.repository, "code_promotion_exists", AsyncMock(return_value=False))
-    created_Capture = AsyncMock(side_effect=lambda _db, data: {
+    code_exists = AsyncMock(return_value=False)
+    monkeypatch.setattr(promotion_service.repository, "code_promotion_exists", code_exists)
+    create_repo = AsyncMock(side_effect=lambda _db, data: {
         "promotion_id": "KM-0005", "promotion_used_amount": 0, **data,
     })
-    monkeypatch.setattr(promotion_service.repository, "create_promotion", created_Capture)
+    monkeypatch.setattr(promotion_service.repository, "create_promotion", create_repo)
 
-    saved = asyncio.run(
-        promotion_service.create_promotion(
-            object(),
-            {
-                "promotion_type": "CODE",
-                "discount_percentage": "10",
-                "threshold_price": "300000",
-                "quantity": "100",
-                "code": "summer10",
-                "start_date": "2026-11-01",
-                "end_date": "2026-11-30",
-            },
-        )
-    )
-    assert saved["code"] == "SUMMER10"
+    form = {
+        "promotion_type": "CODE",
+        "discount_percentage": "10",
+        "threshold_price": "300000",
+        "quantity": "100",
+        "code": "Summer10",
+        "start_date": "2026-11-01",
+        "end_date": "2026-11-30",
+    }
+    saved = asyncio.run(promotion_service.create_promotion(db, form))
+    assert saved["code"] == "Summer10"
     assert saved["promotion_used_amount"] == 0
+    code_exists.assert_awaited_once_with(db, "Summer10")
 
-    monkeypatch.setattr(promotion_service.repository, "code_promotion_exists", AsyncMock(return_value=True))
-    with pytest.raises(promotion_service.PromotionValidationError) as exc_info:
-        asyncio.run(
-            promotion_service.validate_promotion(
-                object(),
-                {
-                    "promotion_type": "CODE",
-                    "discount_percentage": "10",
-                    "threshold_price": "300000",
-                    "quantity": "100",
-                    "code": "summer10",
-                    "start_date": "2026-11-01",
-                    "end_date": "2026-11-30",
-                },
-            )
-        )
+    code_exists.side_effect = lambda _db, code: code.lower() == saved["code"].lower()
+    duplicate = {**form, "code": "SUMMER10"}
+    with pytest.raises(promotion_service.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
+        asyncio.run(promotion_service.validate_promotion(db, duplicate))
     assert exc_info.value.field == "code"
+    code_exists.assert_awaited_with(db, "SUMMER10")
+
+    with pytest.raises(promotion_service.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
+        asyncio.run(promotion_service.create_promotion(db, duplicate))
+    assert exc_info.value.field == "code"
+    create_repo.assert_awaited_once()
 
 
 # UC-31 3a: Không nhập voucher (hoặc chỉ nhập khoảng trắng) và không có khuyến mãi hóa đơn -> mức giảm = 0
@@ -780,7 +772,7 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
             "size_prices": [{"size": "S", "price": 199_999}, {"size": "M", "price": 300_000}],
         }]),
     )
-    monkeypatch.setattr(promotion_service.catalog_service, "active_product_key", AsyncMock(return_value=prod_key))
+    monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value=prod_key))
     monkeypatch.setattr(promotion_service.repository, "product_has_active_promotion", AsyncMock(return_value=False))
 
     app.dependency_overrides[promotion_router.employee_only] = lambda: object()

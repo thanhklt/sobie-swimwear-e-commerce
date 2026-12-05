@@ -349,38 +349,6 @@
           {% endfor %}
         </div>
       </div>
-
-      <!-- TÍNH THỬ ƯU ĐÃI ĐƠN HÀNG -->
-      <section class="quote-banner gsap-card">
-        <div class="quote-banner__row">
-          <div class="quote-banner__intro">
-            <h2 class="quote-banner__title">Thử tính ưu đãi cho đơn hàng</h2>
-            <p class="quote-banner__desc">Xem ưu đãi áp dụng trước khi tạo đơn.</p>
-          </div>
-
-          <form class="quote-banner__form" id="quote-form">
-            <label>Tạm tính sau giảm sản phẩm (đ)
-              <input name="subtotal" type="number" min="0" step="1" required placeholder="Ví dụ: 510000">
-            </label>
-            <label>Mã voucher (nếu có)
-              <input name="voucher_code" maxlength="50" placeholder="Ví dụ: HE2026" style="text-transform:uppercase;font-weight:700">
-            </label>
-            <button type="submit" id="quote-submit" class="btn btn--lime">Tính mức giảm</button>
-          </form>
-        </div>
-
-        <div id="quote-error" class="quote-error" role="alert" hidden></div>
-        <div id="quote-result" class="quote-result" aria-live="polite" hidden>
-          <strong>Kết quả tính thử</strong>
-          <div class="quote-grid">
-            <div class="quote-item"><span class="quote-label">Tạm tính</span><span class="quote-value" id="quote-subtotal"></span></div>
-            <div class="quote-item"><span class="quote-label">Mức giảm được chọn</span><span class="quote-value quote-value--lime" id="quote-discount"></span></div>
-            <div class="quote-item"><span class="quote-label">Ưu đãi được áp dụng</span><span class="quote-value" id="quote-source"></span></div>
-            <div class="quote-item"><span class="quote-label">Còn lại trước phí vận chuyển</span><span class="quote-value quote-value--lime" id="quote-payable"></span></div>
-          </div>
-          <p id="quote-note" class="quote-note" hidden></p>
-        </div>
-      </section>
     </div>
 
     <!-- MODAL TẠO CHƯƠNG TRÌNH KHUYẾN MÃI -->
@@ -427,7 +395,7 @@
               <span class="field-error" data-error-for="quantity" hidden></span>
             </label>
             <label data-for="CODE">Mã voucher
-              <input name="code" maxlength="50" placeholder="VD: HE2026" style="text-transform:uppercase;font-weight:700">
+              <input name="code" maxlength="50" placeholder="VD: HE2026" style="font-weight:700">
               <span class="field-error" data-error-for="code" hidden></span>
             </label>
             <label data-for="CODE">Thứ tự trên trang chủ
@@ -783,7 +751,7 @@
         const target = type === 'PRODUCT'
           ? `Sản phẩm: ${productOpt?.dataset?.productLabel || productOpt?.textContent || ''}`
           : type === 'CODE'
-            ? `Mã voucher: ${String(fields.get('code') || '').trim().toUpperCase()}`
+            ? `Mã voucher: ${String(fields.get('code') || '').trim()}`
             : 'Áp dụng theo giá trị hóa đơn';
         let priceLines = '';
         if (type === 'PRODUCT' && result.price_summary?.has_prices) {
@@ -833,72 +801,6 @@
     endAccept.addEventListener('click', () => {
       endModal.hidden = true;
       if (pendingEndForm) pendingEndForm.submit();
-    });
-
-    // Tính thử ưu đãi đơn hàng
-    const quoteForm = document.querySelector('#quote-form');
-    const quoteResult = document.querySelector('#quote-result');
-    const quoteError = document.querySelector('#quote-error');
-    const quoteButton = document.querySelector('#quote-submit');
-    const money = (value) => `${new Intl.NumberFormat('vi-VN').format(value)} đ`;
-
-    quoteForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      quoteError.hidden = true;
-      quoteError.textContent = '';
-      quoteResult.hidden = true;
-      quoteButton.disabled = true;
-      quoteButton.textContent = 'Đang tính…';
-      try {
-        const body = new URLSearchParams(new FormData(quoteForm));
-        const response = await fetch('/admin/promotions/quote-preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body,
-          credentials: 'same-origin',
-          redirect: 'manual',
-        });
-        if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 303 || response.status === 302) {
-          quoteError.textContent = 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.';
-          quoteError.hidden = false;
-          return;
-        }
-        const contentType = response.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) {
-          quoteError.textContent = (response.status === 401 || response.status === 403)
-            ? 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.'
-            : `Máy chủ trả phản hồi không đọc được (HTTP ${response.status}).`;
-          quoteError.hidden = false;
-          return;
-        }
-        const data = await response.json();
-        if (!response.ok) {
-          quoteError.textContent = data.error || data.detail || `Không tính được ưu đãi (HTTP ${response.status}).`;
-          quoteError.hidden = false;
-          return;
-        }
-        const subtotal = Number(data.subtotal) || 0;
-        const discount = Number(data.selected_discount) || 0;
-        const payable = Number.isFinite(Number(data.payable_before_shipping))
-          ? Number(data.payable_before_shipping)
-          : subtotal - discount;
-        document.querySelector('#quote-subtotal').textContent = money(subtotal);
-        document.querySelector('#quote-discount').textContent = money(discount);
-        document.querySelector('#quote-source').textContent = data.selected_promotion_label || 'Không có ưu đãi đơn hàng';
-        document.querySelector('#quote-payable').textContent = money(payable);
-        const note = document.querySelector('#quote-note');
-        note.textContent = data.notice || '';
-        note.classList.toggle('quote-note--error', Boolean(data.voucher_error));
-        note.hidden = !data.notice;
-        quoteResult.hidden = false;
-        quoteResult.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } catch (_error) {
-        quoteError.textContent = 'Không kết nối được. Hãy thử lại.';
-        quoteError.hidden = false;
-      } finally {
-        quoteButton.disabled = false;
-        quoteButton.textContent = 'Tính mức giảm';
-      }
     });
   </script>
 {% endblock %}

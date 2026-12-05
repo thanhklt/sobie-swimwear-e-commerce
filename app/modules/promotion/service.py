@@ -12,7 +12,6 @@ from pydantic import ValidationError
 
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog
-from app.modules.catalog import service as catalog_service
 from app.modules.promotion import repository, schemas
 from app.utils import discounted_price, percent_of
 
@@ -136,7 +135,7 @@ def filter_promotions_by_date(
 
 async def list_selectable_products(db) -> list[dict[str, Any]]:
     """Lấy danh sách sản phẩm đang bán từ catalog cho form tạo khuyến mãi sản phẩm."""
-    return await catalog_service.active_products_for_promotion(db)
+    return await catalog.active_products_for_promotion(db)
 
 
 # UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
@@ -318,7 +317,7 @@ def _normalise_promotion_form(form: dict[str, Any]) -> dict[str, Any]:
                 )
 
         if kind == "CODE":
-            code = (form.get("code") or "").strip().upper()
+            code = (form.get("code") or "").strip()
             if not code:
                 errors["code"] = "Vui lòng nhập mã voucher."
             elif len(code) > 50:
@@ -362,7 +361,7 @@ def _local_date(value: Any, field: str) -> date:
 
 async def _validate_promotion_references(db, data: dict[str, Any]) -> None:
     if data["promotion_type"] == "PRODUCT":
-        product_key = await catalog_service.active_product_key(db, data["product_id"])
+        product_key = await catalog.active_product_key(db, data["product_id"])
         if product_key is None:
             raise PromotionValidationError("product_id", "Không tìm thấy sản phẩm đang bán.")
         if await repository.product_has_active_promotion(db, product_key):
@@ -390,7 +389,7 @@ async def validate_promotion(db, form: dict[str, Any]) -> dict[str, Any]:
             if product_id and len(product_id) <= 10:
                 data["product_id"] = product_id
         elif kind == "CODE" and "code" not in errors:
-            code = (form.get("code") or "").strip().upper()
+            code = (form.get("code") or "").strip()
             if code and len(code) <= 50:
                 data["code"] = code
 
@@ -474,7 +473,7 @@ async def end_promotion(db, promotion_id: str) -> bool:
 
 
 async def product_price(db, product_id: str, sell_price: int) -> tuple[int, str | None]:
-    product_key = await catalog_service.active_product_key(db, product_id)
+    product_key = await catalog.active_product_key(db, product_id)
     if product_key is None:
         return sell_price, None
     promotion = await repository.product_promotion_for_product(db, product_key)
@@ -563,36 +562,6 @@ async def quote_order_discount(
         notice=notice,
         voucher_error=voucher_error,
     ).model_dump(exclude={"requires_reconfirm"})
-
-
-async def quote_preview_for_employee(db, form: dict[str, str]) -> dict[str, Any]:
-    """Xác thực dữ liệu nhập và tính thử mức giảm UC-31 cho portal Nhân viên."""
-    try:
-        subtotal = _parse_strict_int(form.get("subtotal", 0))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Tạm tính không hợp lệ.") from exc
-    if subtotal < 0:
-        raise ValueError("Tạm tính phải lớn hơn hoặc bằng 0 đồng.")
-    voucher = (form.get("voucher_code") or "").strip() or None
-    try:
-        validated = schemas.QuotePreviewInput(subtotal=subtotal, voucher_code=voucher)
-    except ValidationError as exc:
-        first_loc = exc.errors()[0]["loc"][0] if exc.errors() and exc.errors()[0].get("loc") else ""
-        if first_loc == "voucher_code":
-            raise ValueError("Mã voucher dài tối đa 50 ký tự.") from exc
-        raise ValueError("Tạm tính vượt quá giới hạn cho phép.") from exc
-
-    quote = await quote_order_discount(db, validated.subtotal, voucher_code=validated.voucher_code)
-    return {
-        "subtotal": validated.subtotal,
-        "selected_discount": int(quote["selected_discount"]),
-        "selected_source": quote["selected_source"],
-        "selected_promotion_id": quote.get("selected_promotion_id"),
-        "selected_promotion_label": quote["selected_promotion_label"],
-        "payable_before_shipping": validated.subtotal - int(quote["selected_discount"]),
-        "notice": quote["notice"],
-        "voucher_error": bool(quote.get("voucher_error")),
-    }
 
 
 async def consume_promotion(db, promotion_key) -> Literal["CONSUMED", "EXHAUSTED"] | None:

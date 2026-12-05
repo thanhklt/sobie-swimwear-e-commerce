@@ -1,4 +1,4 @@
-"""Các endpoint UC-28, UC-29, UC-30, UC-31 (quản trị khuyến mãi); chỉ gọi promotion.service."""
+"""Các endpoint UC-28, UC-29, UC-30 (quản trị khuyến mãi); chỉ gọi promotion.service."""
 
 from typing import Annotated
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
@@ -157,30 +157,6 @@ async def promotion_validate(
     payload: dict[str, object] = {"valid": True}
     if "price_summary" in validated:
         payload["price_summary"] = validated["price_summary"]
-    return JSONResponse(payload, headers=_NO_STORE)
-
-
-@router.post("/quote-preview", name="promotion_quote_preview")
-async def promotion_quote_preview(
-    request: Request, _employee=Depends(employee_only), db=Depends(_db),
-):
-    """Preview UC-31 for employees without consuming a promotion or creating an order."""
-    if not _same_origin(request):
-        return JSONResponse({"error": "Yêu cầu không hợp lệ."}, status_code=403, headers=_NO_STORE)
-    try:
-        form = _raw_form(await request.body())
-    except UnicodeDecodeError:
-        return JSONResponse({"error": "Dữ liệu gửi lên không hợp lệ."}, status_code=400, headers=_NO_STORE)
-    try:
-        payload = await service.quote_preview_for_employee(db, form)
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=422, headers=_NO_STORE)
-    except Exception:
-        return JSONResponse(
-            {"error": "Không tính được ưu đãi lúc này. Vui lòng thử lại."},
-            status_code=500,
-            headers=_NO_STORE,
-        )
     return JSONResponse(payload, headers=_NO_STORE)
 
 

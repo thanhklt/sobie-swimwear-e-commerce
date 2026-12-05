@@ -105,13 +105,6 @@ class PromotionIdParams(BaseModel):
     promotion_id: str = Field(min_length=1, max_length=20)
 
 
-class QuotePreviewInput(BaseModel):
-    """Dữ liệu tính thử mức giảm đơn hàng UC-31 trên portal Nhân viên."""
-
-    subtotal: int = Field(ge=0, le=999_999_999_999)
-    voucher_code: str | None = Field(default=None, max_length=50)
-
-
 class DiscountQuote(BaseModel):
     """Kết quả tính mức giảm đơn hàng theo UC-31."""
 

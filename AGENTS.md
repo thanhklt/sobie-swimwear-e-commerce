@@ -43,7 +43,6 @@
 ## 6. Việc tồn đọng (thực hiện sau)
 - **Refactor theo luật facade (§2)**, dev yêu cầu ghi lại ngày 03/12/2026. Các import chéo module chưa qua `facade.py` (sau khi plan `docs/plans/header-badge-counts.md` đã chuyển phần gọi shopping và `catalog → inventory`):
   - `ordering/service.py` → `catalog.service`, `inventory.service`, `promotion.service`
-  - `promotion/router.py`, `promotion/service.py` → `catalog.service`
   - `shipping/service.py` → `ordering.service`
   - `shopping/service.py` → `inventory.service`, `promotion.service`
   - Cách làm: tạo `facade.py` cho `inventory` (bổ sung), `promotion`, `ordering`; chuyển các import trên sang facade; test monkeypatch `service` hiện có phải vẫn pass. Lập plan riêng trước khi làm.

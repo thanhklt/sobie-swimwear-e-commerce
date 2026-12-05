@@ -11,6 +11,9 @@ sequenceDiagram
     participant Repo as Shopping repository
     participant Catalog as Catalog service
     participant Inventory as Inventory service
+    opt Khách vãng lai
+        Browser->>Browser: Lọc giỏ local và từ chối thêm biến thể mới nếu đã đủ 100 dòng
+    end
     Browser->>Middleware: POST JSON variant_key, quantity, guest_quantity
     Middleware->>Route: Kiểm tra Origin và xác thực phiên nếu có
     Route->>Service: add_cart_item(...)
@@ -29,7 +32,9 @@ sequenceDiagram
         end
     else Có thể thêm vào giỏ
         opt Có phiên Khách hàng
-            Service->>Repo: Lưu số lượng mới và commit
+            Service->>Repo: Lưu số lượng mới
+            Service->>Inventory: Đọc tồn của các dòng còn bán để đếm dòng còn hàng
+            Service->>Service: Commit
         end
         Route-->>Browser: 200 quantity, cart_count
         opt Khách vãng lai thực sự

@@ -182,3 +182,25 @@ async def check_sale_price_order(catalog):
     cheap = await catalog.search_products(SearchQuery(q="Đồ bơi", max_price=150_000))
     assert [item.product_id for item in cheap["items"]] == ["SP-0002"]
     assert cheap["price_filter"] == {"min": 150_000, "max": 250_000}
+
+
+@pytest.mark.parametrize("page", ["0", "-3", "abc", "1.5", ""])
+# UC-10 AC-19: Số trang yêu cầu nhỏ hơn 1 hoặc không phải số hợp lệ khi có dữ liệu
+def test_uc10_ac19_invalid_page_displays_first_page(monkeypatch, page):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    from unittest.mock import AsyncMock
+
+    from app.modules.promotion import facade as promotion
+
+    monkeypatch.setattr(promotion, "product_promotions_for_products", AsyncMock(return_value={}))
+    catalog = CatalogService(session, repository=FixtureRepository(uuid4()))
+    monkeypatch.setitem(app.state._state, "catalog", catalog)
+    with TestClient(app, base_url="https://testserver") as client:
+        response = client.get("/api/v1/catalog/search", params={"category": "Đồ bơi", "page": page})
+    assert response.status_code == 200
+    assert response.context["page"] == 1
+    assert len(response.context["items"]) == 12
+    assert response.context["items"][0].product_id == "SP-0001"

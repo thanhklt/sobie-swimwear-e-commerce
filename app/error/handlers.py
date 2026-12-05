@@ -16,6 +16,7 @@ from starlette.routing import NoMatchFound
 
 from app.error.exceptions import SessionAccessError
 from app.modules.identity.facade import SessionPortal, authenticate_session
+from app.modules.identity import facade as identity_facade
 from app.modules.shopping import facade as shopping_facade
 from app.security.session import STOREFRONT_SESSION_COOKIE
 from app.shared.web.rendering import templates
@@ -26,7 +27,7 @@ LOGIN_ROUTES = {
     SessionPortal.PORTAL: "portal_login",
 }
 HOME_ROUTES = {
-    SessionPortal.STOREFRONT: "storefront_home",
+    SessionPortal.STOREFRONT: "root",
     SessionPortal.PORTAL: "portal_home",
 }
 
@@ -93,6 +94,8 @@ async def render_not_found_page(request: Request, title: str, message: str) -> R
     is_htmx = request.headers.get("HX-Request") == "true"
     headers = _NO_STORE | {"Referrer-Policy": "strict-origin", "Vary": "HX-Request"}
     await shopping_facade.load_header_counts(request)
+    if not is_htmx and not hasattr(request.state, "account_summary"):
+        await identity_facade.load_account_summary(request)
     return templates.TemplateResponse(
         request,
         "_storefront/not_found_fragment.html" if is_htmx else "storefront_not_found.html",
@@ -125,6 +128,7 @@ async def unmatched_page_not_found(request: Request, exc: HTTPException) -> Resp
                 await authenticate_session(request, token, SessionPortal.STOREFRONT) if token else None
             )
         await shopping_facade.load_header_counts(request)
+        await identity_facade.load_account_summary(request)
 
     template = "_storefront/not_found_fragment.html" if is_htmx else "storefront_not_found.html"
     return templates.TemplateResponse(

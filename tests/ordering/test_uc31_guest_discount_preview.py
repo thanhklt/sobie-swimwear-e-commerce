@@ -31,8 +31,9 @@ def test_uc31_guest_discount_matches_customer(monkeypatch, code, discount, notic
     customer = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     key = uuid4()
     lines = [
-        {"variant_key": str(key), "sellable": True, "in_stock": True, "quantity": 2, "line_total": 500_000},
-        {"sellable": True, "in_stock": False, "quantity": 1, "line_total": 100_000},
+        {"variant_key": str(key), "sellable": True, "in_stock": True, "available": 2, "quantity": 2,
+         "original_unit_price": 300_000, "line_total": 500_000},
+        {"sellable": True, "in_stock": False, "available": 0, "quantity": 1, "line_total": 100_000},
         {"sellable": False, "in_stock": True, "quantity": 1, "line_total": 100_000},
     ]
     profile = AsyncMock(return_value=None)
@@ -73,6 +74,8 @@ def test_uc31_guest_discount_matches_customer(monkeypatch, code, discount, notic
     quote = guest.json()
     assert quote == signed_in.json()
     assert quote["subtotal"] == 500_000
+    assert quote["original_subtotal"] == 600_000
+    assert quote["product_discount"] == 100_000
     assert quote["cart_count"] == 2
     assert quote["discount_amount"] == discount
     assert quote["discount_notice"] == notice

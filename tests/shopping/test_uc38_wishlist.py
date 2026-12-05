@@ -162,6 +162,7 @@ def test_uc38_ac10_wishlist_badge_includes_unavailable_products(monkeypatch):
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
     counts = AsyncMock(return_value={"cart_count": 0, "wishlist_count": 3})
+    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
 
     with TestClient(app) as client:

@@ -45,7 +45,7 @@ def storefront(monkeypatch):
             product_key=uuid4(), product_id="SP-0002", product_name="Đồ bơi", product_description=None,
             product_created_at=datetime.now(UTC), image=None, category=category, gender=gender,
             collections=[], size_keys=set(), sellable_size_keys=set(), variants=variants,
-            min_price=300_000, discount_percent=None, out_of_stock=not any(v.in_stock for v in variants),
+            min_price=300_000, max_price=300_000, discount_percent=None, out_of_stock=not any(v.in_stock for v in variants),
         )
         payloads[cache.PRODUCTS] = cache.PRODUCT_LIST.dump_json([row])
         return row

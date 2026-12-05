@@ -30,12 +30,13 @@ sequenceDiagram
     Service-->>Identity: Hồ sơ tài khoản
     Identity-->>Route: Hồ sơ và request.state.account_summary
     Route->>Service: Cập nhật hồ sơ của chủ phiên Khách hàng
-    Service->>Service: Bỏ qua email nếu được gửi và kiểm tra dữ liệu được sửa (ngày sinh dd/mm/yyyy)
+    Service->>Service: Bỏ qua email nếu được gửi và kiểm tra dữ liệu được sửa (ngày sinh dd/mm/yyyy từ 01/01/1900)
     Service->>Data: Khóa tài khoản, kiểm tra phiên và số điện thoại trùng
     Service->>Data: Lưu các trường được sửa trong transaction
     Service-->>Route: Kết quả xử lý nghiệp vụ
     alt Yêu cầu từ checkout (checkout=1, Accept application/json)
         Note over Route,Service: Kiểm tra đủ tên, ngày sinh, điện thoại và địa chỉ trước khi lưu
+        Note over Service: Ngày sinh không được sau ngày hiện tại theo Asia/Ho_Chi_Minh
         alt Lưu thành công
             Route-->>Browser: 200 JSON các trường nhận hàng đã lưu
             Browser->>Browser: Đóng biểu mẫu hồ sơ và điền thông tin nhận hàng

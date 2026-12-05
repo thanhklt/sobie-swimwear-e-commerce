@@ -88,7 +88,7 @@ def _assert_htmx_page(client, page, hrefs):
             link.get("href") == href
             and link.get("hx-get") == path
             and link.get("hx-target") == "#main-content"
-            and link.get("hx-push-url") == "true"
+            and link.get("hx-push-url") == (href if href.endswith("#doi-tra") else "true")
             for link in links
         ), f"Thiếu liên kết HTMX {href} ở footer"
 
@@ -191,6 +191,7 @@ def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
         side_effect=lambda token, portal: sessions.get((token, portal)),
     ))
     monkeypatch.setattr(app.state.catalog, "get_product_detail", AsyncMock(return_value=None))
+    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
     counts = AsyncMock(return_value={"cart_count": 2, "wishlist_count": 0})
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
     client.cookies.set("storefront_session", "customer")

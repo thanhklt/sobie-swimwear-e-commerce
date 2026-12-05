@@ -1,7 +1,11 @@
 import re
+from decimal import Decimal
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from playwright.sync_api import expect, sync_playwright
+
+from app.modules.promotion import facade as promotion
 
 
 IMAGES = tuple(f"https://example.com/product-{number}.jpg" for number in (1, 2, 3))
@@ -64,6 +68,50 @@ def test_uc12_ac3_gallery_order_and_hero_image(pr25):
     assert f'<img id="hero" src="{IMAGES[0]}"' in response.text
 
 
+@pytest.fixture
+def ten_percent_promotion(monkeypatch):
+    discounts = {}
+
+    async def product_promotions(_db, product_keys):
+        return {key: discounts[key] for key in product_keys if key in discounts}
+
+    monkeypatch.setattr(promotion, "product_promotions_for_products", product_promotions)
+
+    def apply(product):
+        discounts[product.key] = {"discount_percentage": Decimal("10")}
+
+    return apply
+
+
+# UC-12 AC-7: Hiển thị khoảng giá ban đầu khi có khuyến mãi theo sản phẩm
+def test_uc12_ac7_initial_promotion_price_range(pr25, ten_percent_promotion):
+    product = pr25.product(variants=(("S", 300_000, 5, "ACTIVE"), ("M", 320_000, 5, "ACTIVE")))
+    ten_percent_promotion(product)
+    response = pr25.client().get(product.url)
+    data = pr25.page_data(response)
+    assert (data["minimumSalePrice"], data["maximumSalePrice"]) == (270_000, 288_000)
+    assert '<span id="current-price">270.000₫ – 288.000₫</span>' in response.text
+    assert '<del id="original-price">300.000₫ – 320.000₫</del>' in response.text
+    assert 'home-card__badge--sale">-10%</span>' in response.text
+
+
+# UC-12 AC-8: Hiển thị đơn giá sau khuyến mãi khi chọn size cụ thể
+def test_uc12_ac8_selected_size_promotion_price(pr25, ten_percent_promotion, live_server, browser_type_launch_args):
+    product = pr25.product(variants=(("S", 300_000, 5, "ACTIVE"), ("M", 320_000, 5, "ACTIVE")))
+    ten_percent_promotion(product)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(**(browser_type_launch_args | {"channel": "msedge"}))
+        try:
+            page = browser.new_page()
+            assert page.goto(live_server + product.url, wait_until="domcontentloaded").status == 200
+            page.locator("#sizes").get_by_role("button", name="M", exact=True).click()
+            expect(page.locator("#current-price")).to_have_text("288.000₫")
+            expect(page.locator("del#original-price")).to_have_text("320.000₫")
+            expect(page.locator("#discount-badge")).to_have_text("-10%")
+        finally:
+            browser.close()
+
+
 # UC-12 AC-17: Khách hàng đã thích sản phẩm khi mở trang chi tiết
 def test_uc12_ac17_saved_product_is_pressed(pr25):
     account = pr25.customer()
@@ -100,17 +148,22 @@ def test_uc12_ac20_unavailable_product_renders_html_404(pr25, inactive):
 
 
 # UC-12 AC-22: Tính khoảng giá ban đầu trên tập biến thể ACTIVE có giá hợp lệ
-def test_uc12_ac22_price_range_uses_active_priced_sizes(pr25):
+def test_uc12_ac22_price_range_uses_active_priced_sizes(pr25, ten_percent_promotion):
     product = pr25.product(variants=(
         ("S", 100_000, 5, "INACTIVE"), ("M", 200_000, 0, "ACTIVE"),
         ("L", 250_000, 10, "ACTIVE"), ("XL", None, 5, "ACTIVE"),
     ))
+    ten_percent_promotion(product)
     data = pr25.page_data(pr25.client().get(product.url))
     assert (data["minimumPrice"], data["maximumPrice"]) == (200_000, 250_000)
+    assert (data["minimumSalePrice"], data["maximumSalePrice"]) == (180_000, 225_000)
     assert {variant["label"]: variant["price"] for variant in data["variants"]} == {
         "S": None, "M": 200_000, "L": 250_000, "XL": None,
     }
     assert next(variant for variant in data["variants"] if variant["label"] == "M")["stockQuantity"] == 0
+    assert {variant["label"]: variant["salePrice"] for variant in data["variants"]} == {
+        "S": None, "M": 180_000, "L": 225_000, "XL": None,
+    }
 
 
 # UC-12 AC-23: Truy cập URL trực tiếp của sản phẩm cha ACTIVE nhưng không có biến thể hợp lệ

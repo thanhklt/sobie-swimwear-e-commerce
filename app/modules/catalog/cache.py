@@ -60,6 +60,7 @@ class Product(BaseModel):
     sellable_size_keys: frozenset[UUID]
     variants: list[CardVariant]
     min_price: int = Field(gt=0)
+    max_price: int = Field(gt=0)
     discount_percent: Decimal | None
     out_of_stock: bool
 

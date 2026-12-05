@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     SHIPPING_FEE: str
     SEPAY_API_KEY: str
+    # Bật khi có webhook SePay (UC-25).
+    QR_PAYMENT_ENABLED: bool = False
     # Tài khoản nhận VietQR (UC-20) — demo an toàn [GD]
     VIETQR_BANK_ID: str = "970422"
     VIETQR_ACCOUNT_NO: str = "0123456789"

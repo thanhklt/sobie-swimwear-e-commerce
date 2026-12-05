@@ -32,7 +32,7 @@ async def load_account_summary(request: Request) -> dict | None:
         actor.account_key, customers_only=True,
     )
     if account is not None:
-        display_name = (account["name"] or "").strip() or account["email"].split("@", 1)[0]
+        display_name = (account["name"] or "").strip() or (account["email"] or "").split("@", 1)[0] or "Tài khoản"
         request.state.account_summary = {
             "display_name": display_name,
             "initials": "".join(word[0].upper() for word in display_name.split()[-2:]),

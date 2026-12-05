@@ -23,6 +23,7 @@ sequenceDiagram
     alt Sản phẩm không tồn tại hoặc INACTIVE
         Service-->>Route: WishlistProductNotFound
         Route-->>Browser: 404 Không tìm thấy sản phẩm
+        Browser->>Browser: Hiện thông báo và giữ trạng thái nút tim
     else Sản phẩm ACTIVE
         Service->>Repo: Tìm wishlist của tài khoản
         Repo->>DB: Đọc wishlist_key

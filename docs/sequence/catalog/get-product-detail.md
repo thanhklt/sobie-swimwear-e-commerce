@@ -30,6 +30,7 @@ sequenceDiagram
     participant SizeData as _hard_code_value.py
     participant Repo as Catalog repository
     participant InventoryFacade as inventory.facade
+    participant Promotion as promotion.facade
     participant Inventory as Inventory service
     participant Stock as Inventory repository
     participant Shopping as shopping.service
@@ -39,6 +40,7 @@ sequenceDiagram
     participant Render as Jinja
     Browser->>Route: GET /products/{product_id}
     Route->>ShoppingFacade: load_header_counts(request)
+    Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
     opt Phiên Khách hàng, Accept có text/html và không phải HTMX
         ShoppingFacade->>Shopping: get_header_counts(account_key)
         Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
@@ -72,6 +74,10 @@ sequenceDiagram
         InventoryFacade->>Inventory: get_stock(variant_keys)
         Inventory->>Stock: find_stock_quantities(variant_keys)
         Stock->>DB: Đọc tồn kho
+        opt Có biến thể ACTIVE giá dương
+            Service->>Promotion: product_promotions_for_products(product_key)
+            Service->>Service: Tính giá giảm từng size và khoảng giá bằng ROUND_HALF_UP, kể cả size ACTIVE đã hết hàng
+        end
         Service->>Repo: list_related_products(product_key, category_key, gender_key)
         Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể ACTIVE có giá
         Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và danh mục, rồi cùng giới tính ở danh mục khác
@@ -80,7 +86,7 @@ sequenceDiagram
         opt Có sản phẩm liên quan
             Service->>Redis: GET catalog:products
             Note over Service,Redis: Thiếu key, thiếu variants hoặc Redis lỗi thì dựng lại như GET tìm kiếm
-            Service->>Service: Tra tùy chọn thêm nhanh theo product_id cho thẻ đề xuất
+            Service->>Service: Dựng thẻ đề xuất từ cùng dữ liệu giá, giảm giá, tồn và biến thể của danh sách
         end
         Service->>SizeData: Đọc bảng size theo giới tính hoặc hướng dẫn phụ kiện
         SizeData-->>Service: Số đo và ghi chú
@@ -92,10 +98,16 @@ sequenceDiagram
             Shopping-->>ShoppingFacade: Trạng thái đã thích
             ShoppingFacade-->>Route: Trạng thái đã thích
         end
-        Route->>Render: catalog/product_detail.html với liked, wishlistUrl và loginUrl
-        Note over Render: Mã hóa tên danh mục trong liên kết breadcrumb tới storefront_search
-        Note over Render: Render quick_add.html trên thẻ liên quan có tùy chọn
+        Route->>Render: catalog/product_detail.html với giá gốc, giá giảm, discountPercent và trạng thái yêu thích
+        Note over Render: Thông tin thanh toán chỉ giới thiệu VietQR khi QR_PAYMENT_ENABLED bật.
+        Note over Render: Breadcrumb dùng đường dẫn tương đối; thẻ đề xuất dùng product_card.html
         Route-->>Browser: 200 HTML
+        opt Khách chọn size
+            Browser->>Browser: Cập nhật giá bán, giá gốc gạch ngang và nhãn giảm
+        end
+        opt HTMX thay main-content
+            Browser->>Browser: Gỡ listener và observer, bỏ lớp tạo khoảng trống cho thanh mua hàng
+        end
         opt Khách vãng lai bấm nút tim
             Browser->>Browser: Mở đăng nhập storefront với return_url trỏ về trang sản phẩm
         end
@@ -103,3 +115,5 @@ sequenceDiagram
 ```
 
 [Thêm vào giỏ hàng](../shopping/post-cart-items.md) · [Thả tim](../shopping/put-wishlist-item.md) · [Bỏ tim](../shopping/delete-wishlist-item.md)
+
+Thẻ sản phẩm dùng giá nhỏ nhất và lớn nhất của biến thể hợp lệ, cùng khoảng giá sau giảm nếu có khuyến mãi. Chỉ hiện “Từ” khi các giá đang hiển thị khác nhau.

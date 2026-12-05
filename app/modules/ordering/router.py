@@ -7,15 +7,17 @@ from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.datastructures import FormData
 
+from app.config.settings import Config
 from app.error.exceptions import SessionAccessError
 from app.error.handlers import register_validation_page
 from app.modules.identity import facade as identity_facade
 from app.modules.ordering import invoice_service, service
-from app.modules.ordering.schemas import OrderCodeParams, ShippingInfo
+from app.modules.ordering.cancellation_service import CUSTOMER_CANCELLATION_MESSAGES
+from app.modules.ordering.schemas import CustomerOrdersQuery, OrderCodeParams, ShippingInfo
 from app.modules.ordering.service import (
     DiscountChangedError,
     EmptyCartError,
@@ -119,7 +121,7 @@ async def _checkout_page(
 
 @router.get(
     "/checkout", response_class=HTMLResponse, name="checkout",
-    dependencies=[Depends(shopping_facade.load_header_counts)],
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
 )
 async def checkout(request: Request):
     actor = _require_customer(request)
@@ -150,6 +152,9 @@ async def discount_preview(request: Request):
     return JSONResponse(
         {
             "subtotal": quote["subtotal"],
+            "original_subtotal": quote["original_subtotal"],
+            "product_discount": quote["product_discount"],
+            "has_blocked_lines": quote["has_blocked_lines"],
             "shipping_fee": quote["shipping_fee"],
             "discount_amount": quote["discount_amount"],
             "selected_source": quote["selected_source"],
@@ -174,6 +179,11 @@ async def _place_checkout_order(request: Request, *, payment_method: str):
         field: form[field] if field in form and isinstance(form[field], str) else ""
         for field in ShippingInfo.model_fields
     }
+    if payment_method == "qr" and not Config.QR_PAYMENT_ENABLED:
+        return await _checkout_page(
+            request, actor.account_key, voucher=voucher, shipping=shipping,
+            error="Hiện Sobie chỉ hỗ trợ thanh toán khi nhận hàng (COD).", status_code=409,
+        )
     place_order = service.place_cod_order if payment_method == "cod" else service.place_qr_order
     try:
         order = await place_order(
@@ -196,12 +206,12 @@ async def _place_checkout_order(request: Request, *, payment_method: str):
     )
 
 
-@router.post("/checkout/cod", name="checkout_cod", dependencies=[Depends(shopping_facade.load_header_counts)])
+@router.post("/checkout/cod", name="checkout_cod", dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 async def checkout_cod(request: Request):
     return await _place_checkout_order(request, payment_method="cod")
 
 
-@router.post("/checkout/qr", name="checkout_qr", dependencies=[Depends(shopping_facade.load_header_counts)])
+@router.post("/checkout/qr", name="checkout_qr", dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 async def checkout_qr(request: Request):
     return await _place_checkout_order(request, payment_method="qr")
 
@@ -210,15 +220,21 @@ async def checkout_qr(request: Request):
     "/orders", response_class=HTMLResponse, name="customer_orders",
     dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
 )
-async def customer_orders(request: Request, status: str | None = None):
+async def customer_orders(request: Request, query: Annotated[CustomerOrdersQuery, Query()]):
     actor = _require_customer(request)
     if actor is None:
         return _login_redirect(request, request.url_for("customer_orders").path)
-    status_filter = status if status in service.LIST_TAB_LABELS else None
+    status_filter = query.status if query.status in service.LIST_TAB_LABELS else None
+    return await _customer_orders_page(
+        request, actor.account_key, status_filter=status_filter, page=query.page, q=query.q, days=query.days,
+    )
+
+
+async def _customer_orders_page(
+    request: Request, account_key, *, status_filter=None, page=1, q="", days=None, not_found=False,
+):
     data = await service.list_customer_orders(
-        request.app.state.shopping_session_factory,
-        actor.account_key,
-        status=status_filter,
+        request.app.state.shopping_session_factory, account_key, status=status_filter, page=page, q=q, days=days,
     )
     return templates.TemplateResponse(
         request,
@@ -230,29 +246,16 @@ async def customer_orders(request: Request, status: str | None = None):
             "counts": data["counts"],
             "total_count": data["total_count"],
             "status_filter": status_filter or "all",
+            "q": q,
+            "days": days,
+            "order_filters": [(key, value) for key, value in (("q", q), ("days", days)) if value],
+            "page": data["page"],
+            "pages": data["pages"],
             "status_labels": service.LIST_TAB_LABELS,
             "profile_url": request.url_for("customer_profile").path,
+            "flash_error": _ORDER_NOT_FOUND if not_found else None,
         },
-        headers=_NO_STORE,
-    )
-
-
-def _customer_order_not_found(request: Request):
-    return templates.TemplateResponse(
-        request,
-        "ordering/orders.html",
-        {
-            "title": "Đơn hàng của tôi",
-            "active_nav": "account",
-            "orders": [],
-            "counts": {},
-            "total_count": 0,
-            "status_filter": "all",
-            "status_labels": service.LIST_TAB_LABELS,
-            "profile_url": request.url_for("customer_profile").path,
-            "flash_error": _ORDER_NOT_FOUND,
-        },
-        status_code=404,
+        status_code=404 if not_found else 200,
         headers=_NO_STORE,
     )
 
@@ -269,7 +272,7 @@ async def order_placed(request: Request, params: Annotated[OrderCodeParams, Path
         request.app.state.shopping_session_factory, actor.account_key, params.order_code
     )
     if order is None:
-        return _customer_order_not_found(request)
+        return await _customer_orders_page(request, actor.account_key, not_found=True)
     if order["order_status"] != "PENDING":
         return RedirectResponse(
             request.url_for("customer_order_detail", order_code=order["order_code"]).path,
@@ -298,7 +301,7 @@ async def customer_order_detail(request: Request, order_code: str):
         request.app.state.shopping_session_factory, actor.account_key, order_code
     )
     if order is None:
-        return _customer_order_not_found(request)
+        return await _customer_orders_page(request, actor.account_key, not_found=True)
     invoice_id = None
     if order["order_status"] == "DELIVERED":
         invoice_id = await invoice_service.customer_invoice_id_for_order(
@@ -313,7 +316,7 @@ async def customer_order_detail(request: Request, order_code: str):
             "order": order,
             "invoice_id": invoice_id,
             "cancel_success": order["cancelled"] and request.query_params.get("cancelled") == "1",
-            "cancel_error": request.query_params.get("cancel_error", "")[:500],
+            "cancel_error": CUSTOMER_CANCELLATION_MESSAGES.get(request.query_params.get("cancel_error")),
             "orders_url": request.url_for("customer_orders").path,
         },
         headers=_NO_STORE | {"Referrer-Policy": "strict-origin"},

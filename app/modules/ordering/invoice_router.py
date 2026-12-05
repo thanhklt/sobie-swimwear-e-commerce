@@ -11,7 +11,8 @@ from app.modules.ordering import invoice_service
 from app.modules.ordering.schemas import (
     OrderCodeParams, StaffInvoiceListQuery, StaffInvoiceParams,
 )
-from app.modules.shopping.service import get_cart_count
+from app.modules.identity import facade as identity_facade
+from app.modules.shopping import facade as shopping_facade
 from app.security.session import require_roles
 from app.shared.web.rendering import templates
 
@@ -24,7 +25,10 @@ register_validation_page("customer_order_invoice", *_NOT_FOUND)
 register_validation_page("staff_invoice_detail", *_NOT_FOUND)
 
 
-@router.get("/api/v1/ordering/orders/{order_code}/invoice", response_class=HTMLResponse, name="customer_order_invoice")
+@router.get(
+    "/api/v1/ordering/orders/{order_code}/invoice", response_class=HTMLResponse, name="customer_order_invoice",
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
 async def customer_order_invoice(request: Request, actor: Customer, params: Annotated[OrderCodeParams, Path()]):
     session_factory = request.app.state.shopping_session_factory
     try:
@@ -39,7 +43,6 @@ async def customer_order_invoice(request: Request, actor: Customer, params: Anno
         {
             "invoice": invoice,
             "active_nav": "account",
-            "cart_count": await get_cart_count(session_factory, actor.account_key),
         },
         headers=_NO_STORE,
     )

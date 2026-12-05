@@ -130,11 +130,7 @@ async def customer_wishlist(request: Request, query: Annotated[WishlistPageQuery
     if actor.role != identity_facade.Role.CUSTOMER:
         raise SessionAccessError(status_code=403)
 
-    try:
-        page = int(query.page) if re.fullmatch(r"[0-9]+", query.page) else 1
-    except ValueError:
-        page = 1
-    view = await get_wishlist_page(request.app.state.shopping_session_factory, actor.account_key, page)
+    view = await get_wishlist_page(request.app.state.shopping_session_factory, actor.account_key, query.page)
     return templates.TemplateResponse(
         request, "shopping/wishlist.html",
         {"active_nav": "account", **view}, headers=_NO_STORE,

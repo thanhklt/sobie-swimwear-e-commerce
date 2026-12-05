@@ -57,6 +57,7 @@ class _Flow:
     retry_at: float = 0
     checkout: bool = False  # Giữ để đọc các lượt OIDC cũ trong Redis.
     return_url: str | None = None
+    login: bool = False
 
     def encode(self) -> str:
         return json.dumps(asdict(self), separators=(",", ":"))

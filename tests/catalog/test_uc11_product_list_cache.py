@@ -59,7 +59,7 @@ def test_uc11_ac14_search_reads_product_list_from_cache(redis, monkeypatch, hx):
     product = cache.Product(
         product_key=uuid4(), product_id="SP-0100", product_name="Bikini hoa nhí", product_description=None,
         product_created_at=datetime.now(UTC), image=None, category=category, gender=gender, collections=[],
-        size_keys={size.key}, sellable_size_keys={size.key}, min_price=300_000,
+        size_keys={size.key}, sellable_size_keys={size.key}, min_price=300_000, max_price=300_000,
         discount_percent=None, out_of_stock=False,
         variants=[cache.CardVariant(variant_key=uuid4(), size_name=size.name, in_stock=True)],
     )

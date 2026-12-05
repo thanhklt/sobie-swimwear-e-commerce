@@ -2,6 +2,7 @@
 
 import re
 from typing import Annotated
+from urllib.parse import unquote
 
 from fastapi import Depends, Request
 from fastapi.responses import RedirectResponse, Response
@@ -44,13 +45,24 @@ def _home(request: Request) -> RedirectResponse:
 
 
 def _valid_storefront_return_url(request: Request, path: str | None) -> str | None:
-    if not path:
+    if not path or "#" in path or re.search(r"%(?![0-9A-Fa-f]{2})", path):
         return None
-    if path in (request.url_for("checkout").path, request.url_for("customer_wishlist").path):
+    decoded = path
+    while True:
+        if "\\" in decoded or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in decoded):
+            return None
+        next_value = unquote(decoded)
+        if next_value == decoded:
+            break
+        decoded = next_value
+
+    pathname = path.partition("?")[0]
+    allowed = ("root", "storefront_search", "checkout", "customer_wishlist")
+    if pathname in (request.url_for(name).path for name in allowed):
         return path
-    product_id = path.rsplit("/", 1)[-1]
+    product_id = pathname.rsplit("/", 1)[-1]
     if re.fullmatch(r"SP-[0-9]{4}", product_id):
-        if path == request.url_for("storefront_product_detail", product_id=product_id).path:
+        if pathname == request.url_for("storefront_product_detail", product_id=product_id).path:
             return path
     return None
 

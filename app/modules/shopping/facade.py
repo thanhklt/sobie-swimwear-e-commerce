@@ -19,6 +19,7 @@ __all__ = (
     "load_header_counts",
     "normalize_guest_quantities",
     "remove_ordered_variants",
+    "summarize_cart_lines",
 )
 
 
@@ -50,6 +51,10 @@ async def list_cart_variant_quantities(
 
 async def remove_ordered_variants(db: AsyncSession, account_key: UUID, variant_keys: Iterable[UUID]) -> None:
     await service.remove_ordered_variants(db, account_key, variant_keys)
+
+
+def summarize_cart_lines(lines: list[dict]) -> dict:
+    return service.summarize_cart_lines(lines)
 
 
 async def load_header_counts(request: Request) -> None:

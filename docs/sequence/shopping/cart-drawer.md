@@ -24,9 +24,9 @@ sequenceDiagram
   Service->>Inventory: get_stock_for_cart_merge theo danh sách biến thể
   Inventory->>DB: Đọc tồn hiện hành
   Service->>Service: Tính đơn giá sau giảm và thành tiền từng dòng
-  Service-->>Router: items có in_stock, subtotal và cart_count chỉ tính dòng còn bán và còn hàng
+  Service-->>Router: items có tồn hiện hành, số đếm và các khoản tạm tính trên dòng còn bán và còn hàng
   Router-->>Browser: JSON
-  Browser->>Browser: Hiện giá gốc gạch ngang và nhãn Ngừng bán hoặc Hết hàng nếu có
+  Browser->>Browser: Hiện giá, cảnh báo Ngừng bán / Hết hàng / Chỉ còn N; chỉ cho xóa dòng ngừng bán
 ```
 
 ## POST `/api/v1/shopping/cart/guest-view`
@@ -40,7 +40,7 @@ sequenceDiagram
   participant Promotion as promotion.service
   participant Inventory as inventory.service
 
-  Browser->>Browser: Đọc các biến thể và số lượng từ localStorage
+  Browser->>Browser: Đọc localStorage, lọc UUID và số lượng sai, gộp khóa trùng, giữ tối đa 100 dòng
   Browser->>Router: POST /api/v1/shopping/cart/guest-view (JSON items)
   alt Origin thiếu hoặc không hợp lệ
     Router-->>Browser: 403 từ middleware
@@ -56,7 +56,7 @@ sequenceDiagram
     end
     Service-->>Router: Dòng tồn tại trong catalog, tạm tính và cart_count
     Router-->>Browser: 200 JSON, Cache-Control no-store
-    Browser->>Browser: Xóa khóa lạ đã gửi, hiển thị dòng, trạng thái bán/tồn và cập nhật số giỏ
+    Browser->>Browser: Xóa khóa lạ đã gửi, hiển thị trạng thái từng dòng và cập nhật biểu tượng từ cart_count của server
     opt Có mã voucher đã lưu
       Browser->>Browser: Xem trước mức giảm với giỏ local và voucher
     end
@@ -105,12 +105,13 @@ sequenceDiagram
   Router->>Service: set_cart_item_quantity
   Service->>Repo: lock_cart
   Service->>Catalog: get_cart_variants
-  opt Sửa số lượng > 0 của dòng còn bán
+  opt Tăng số lượng của dòng còn bán
     Service->>Inventory: get_stock_for_cart_merge
   end
   alt Cập nhật hợp lệ
     Service->>Repo: set_cart_quantity
-    Service-->>Router: cart_count chỉ tính dòng còn bán
+    Service->>Inventory: Đọc tồn hiện hành qua inventory.facade
+    Service-->>Router: cart_count chỉ tính số lượng dòng còn bán và có tồn dương
     Router-->>Browser: JSON
     Browser->>Router: GET /api/v1/shopping/cart
   else Không thể cập nhật số lượng
@@ -120,3 +121,7 @@ sequenceDiagram
     Browser->>Browser: Hiện lại số lượng hiện tại và thông báo lỗi
   end
 ```
+
+Ngăn giỏ khách hàng và vãng lai hiển thị tồn hiện hành từ phản hồi. Dòng vượt tồn hiện “Chỉ còn N”. Dòng ngừng bán chỉ có nút Xóa. Liên kết Thanh toán vẫn mở checkout hoặc chuyển khách vãng lai qua đăng nhập.
+
+Phản hồi xem giỏ giữ subtotal sau giảm và thêm original_subtotal, product_discount để hiển thị tạm tính trước giảm và số tiền giảm theo sản phẩm. Kết quả guest-view cấp số đếm cho biểu tượng giỏ vãng lai sau khi tải ngăn giỏ. Khi phiên Khách hàng hết hạn, ngăn giỏ chuyển sang đăng nhập kèm đường dẫn và query hiện tại.

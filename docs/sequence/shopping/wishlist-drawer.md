@@ -17,6 +17,9 @@ sequenceDiagram
   participant Promotion as promotion.service
   participant DB
 
+  opt Khách chưa đăng nhập hoặc phiên hết hạn
+    Browser->>Browser: Dẫn tới đăng nhập với return_url gồm đường dẫn và query hiện tại
+  end
   Browser->>Router: GET /api/v1/shopping/wishlist
   Router->>Service: get_wishlist_view
   Service->>Repo: list_wishlist_product_keys
@@ -52,6 +55,16 @@ sequenceDiagram
 
   Browser->>Router: PUT/DELETE /wishlist/items/{product_id}
   Router->>Service: like_product / unlike_product
-  Service-->>Router: liked + wishlist_count
-  Router-->>Browser: JSON (badge +1 / -1)
+  alt Thành công
+    Service-->>Router: liked + wishlist_count
+    Router-->>Browser: JSON, cập nhật biểu tượng và danh sách
+  else Sản phẩm không còn được bán hoặc không tồn tại khi thêm
+    Service-->>Router: WishlistProductNotFound
+    Router-->>Browser: 404
+    Browser->>Browser: Báo Không tìm thấy sản phẩm
+  else Lỗi cập nhật hoặc kết nối
+    Browser->>Browser: Hiện thông báo lỗi và giữ trạng thái nút tim
+  end
 ```
+
+Liên kết đăng nhập trong ngăn yêu thích và từ nút tim trên thẻ mang return_url bằng đường dẫn và query hiện tại. Identity kiểm tra đích qua danh sách cho phép của storefront.

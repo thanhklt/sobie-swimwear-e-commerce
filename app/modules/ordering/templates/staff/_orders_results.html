@@ -1,0 +1,111 @@
+{% if error %}
+<p class="alert" role="alert">{{ error }}</p>
+{% endif %}
+{% if total == 0 and not error %}
+<p class="empty">Không tìm thấy đơn hàng phù hợp</p>
+{% elif orders %}
+<div class="orders-card panel">
+  <div class="table-wrap">
+    <table class="orders-table">
+      <colgroup>
+        <col class="col-code">
+        <col class="col-date">
+        <col class="col-customer">
+        <col class="col-total">
+        <col class="col-order-status">
+        <col class="col-method">
+        <col class="col-actions">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Mã đơn hàng</th>
+          <th>Ngày đặt</th>
+          <th>Khách hàng</th>
+          <th class="num">Tổng tiền</th>
+          <th>Trạng thái đơn</th>
+          <th>Phương thức TT</th>
+          <th class="col-actions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+        <tr>
+          <td>
+            <a
+              class="code code-link"
+              href="{{ request.url_for('employee_order_detail', order_code=order.order_code).path }}"
+              data-open-order-detail
+              data-order-code="{{ order.order_code }}"
+              data-detail-url="{{ request.url_for('employee_order_detail', order_code=order.order_code).path }}"
+            >#{{ order.order_code }}</a>
+          </td>
+          <td class="cell-date">{{ order.created_label }}</td>
+          <td class="cell-customer">
+            <span class="customer-name">{{ order.customer_name }}</span>
+            {% if order.phone %}
+            <span class="customer-phone">{{ order.phone }}</span>
+            {% endif %}
+          </td>
+          <td class="num cell-total">{{ order.total_label }}</td>
+          <td class="cell-status">
+            <span class="badge badge-{{ order.order_status }}">{{ order.status_label }}</span>
+          </td>
+          <td class="cell-method">
+            <span class="pay-method">{{ order.payment_label }}</span>
+          </td>
+          <td class="col-actions cell-actions">
+            <div class="row-actions">
+              {% if order.can_confirm %}
+              <form method="post" action="{{ request.url_for('employee_confirm_order', order_code=order.order_code).path }}">
+                <button class="btn-confirm" type="submit">Xác nhận</button>
+              </form>
+              {% else %}
+              <button class="btn-confirm" type="button" disabled title="Chỉ đơn chưa xử lý mới xác nhận được">Xác nhận</button>
+              {% endif %}
+              {% if order.can_cancel %}
+              <button
+                class="btn-cancel"
+                type="button"
+                data-open-list-cancel
+                data-cancel-action="{{ request.url_for('employee_cancel_order', order_code=order.order_code).path }}"
+                data-paid-qr="{% if order.paid_qr %}1{% else %}0{% endif %}"
+              >Hủy</button>
+              {% else %}
+              <button class="btn-cancel" type="button" disabled title="Không hủy được đơn ở trạng thái này">Hủy</button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="pager pager-numbered" aria-label="Phân trang">
+    <p class="pager-summary">
+      Hiển thị {{ range_from }} - {{ range_to }} trong {{ total }} đơn hàng
+    </p>
+    {% if page_count > 1 %}
+    <ol class="pager-pages">
+      {% for item in pager_items %}
+      <li>
+        {% if item.ellipsis %}
+        <span class="pager-ellipsis" aria-hidden="true">…</span>
+        {% elif item.page == page %}
+        <span class="pager-page is-current" aria-current="page">{{ item.page }}</span>
+        {% else %}
+        <a
+          class="pager-page"
+          href="{{ request.url_for('employee_orders').path }}{% if item.query %}?{{ item.query }}{% endif %}"
+          hx-get="{{ request.url_for('employee_orders').path }}{% if item.query %}?{{ item.query }}{% endif %}"
+          hx-target="#staff-order-results"
+          hx-swap="innerHTML"
+          hx-push-url="true"
+        >{{ item.page }}</a>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </nav>
+</div>
+{% endif %}

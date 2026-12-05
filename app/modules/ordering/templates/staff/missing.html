@@ -1,0 +1,7 @@
+{% extends "ordering/staff/layout.html" %}
+{% block page_title %}Không tìm thấy đơn{% endblock %}
+{% block staff %}
+<p class="back"><a href="{{ request.url_for('employee_orders').path }}">← Danh sách đơn</a></p>
+<h1>Đơn hàng</h1>
+<p class="alert" role="alert">{{ message }}</p>
+{% endblock %}

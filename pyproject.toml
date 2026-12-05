@@ -13,6 +13,7 @@ dependencies = [
     "redis (>=8.1.0,<9.0.0)",
     "authlib (>=1.9.10,<2.0.0)",
     "tzdata (>=2026.6,<2027.0) ; sys_platform == \"win32\"",
+    "fpdf2 (>=2.9.0,<3.0.0)",
 ]
 
 [dependency-groups]

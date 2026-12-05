@@ -906,12 +906,13 @@ Ghi mọi lần đổi order_status; đổi order_payment_status không ghi vào
 | `invoice_id` | `varchar(11)` | UK | NOT NULL | [KEY][MOI] mã hóa đơn, hệ thống cấp, không sửa (đã chốt Q21): HD-<order_code>, ví dụ HD-7K3M9Q2X; dùng để tìm hóa đơn (UC-27) |
 | `invoice_order_key` | `uuid` | FK, UK | NOT NULL | → `ordering.order.order_key`. Mỗi đơn tối đa 1 hóa đơn |
 | `invoice_created_date` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [SUA] thay invoice_payment_date: thời điểm xuất = lúc đơn chuyển DELIVERED |
-| `invoice_snapshot_json` | `jsonb` |  | NOT NULL | [MOI] (đã chốt Q4) chụp tên SP, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT — để hóa đơn không đổi khi sản phẩm bị sửa |
+| `invoice_snapshot_json` | `jsonb` |  | NOT NULL | [MOI] (đã chốt Q4) chụp tên SP, URL ảnh SP (nếu có), size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT, trạng thái TT — để hóa đơn không đổi khi sản phẩm hoặc thanh toán sau đó thay đổi |
 
 **Ghi chú**
 
 ```text
 Tự xuất khi đơn sang "Giao thành công"; chỉ xem, không sửa / xuất lại (BR-003).
+Snapshot jsonb; không tách cột SQL cho từng field snapshot.
 ```
 
 ## 5. payment — giao dịch SePay (BR-006)

@@ -787,7 +787,14 @@ class CatalogRepository:
 
 
 _INVOICE_VARIANTS = text("""
-    SELECT v.variant_key, v.variant_id, p.product_name, NULL AS color_name, s.size_name
+    SELECT v.variant_key, v.variant_id, p.product_id, p.product_name, NULL AS color_name, s.size_name,
+           (
+             SELECT g.gallery_url
+             FROM catalog.gallery g
+             WHERE g.gallery_product_key = p.product_key
+             ORDER BY g.gallery_order_no, g.gallery_key
+             LIMIT 1
+           ) AS image_url
     FROM catalog.variant v
     JOIN catalog.product p ON p.product_key = v.variant_product_key
     JOIN catalog.size s ON s.size_key = v.variant_size_key

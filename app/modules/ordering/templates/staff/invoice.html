@@ -1,0 +1,49 @@
+{% extends "ordering/employee_layout.html" %}
+{% set active_nav = 'invoices' if invoice_from == 'invoices' else 'orders' %}
+{% block title %}Chi tiết hóa đơn {{ invoice.invoice_id }} · Sobie{% endblock %}
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}">
+{% endblock %}
+{% block employee_content %}
+{% set orders_url = request.url_for('employee_orders').path %}
+{% set detail_url = request.url_for('employee_order_detail', order_code=invoice.order_code).path %}
+{% set invoices_url = request.url_for('staff_invoices').path %}
+{% set back_url = invoices_url if invoice_from == 'invoices' else detail_url %}
+{% set back_label = 'Quay lại danh sách hóa đơn' if invoice_from == 'invoices' else 'Quay lại chi tiết đơn hàng' %}
+
+<section class="staff-invoices-page invoice-standalone">
+<nav class="breadcrumb invoice-detail-breadcrumb" aria-label="Đường dẫn">
+  <a class="invoice-back" href="{{ back_url }}" aria-label="{{ back_label }}">←</a>
+  <a href="{{ orders_url }}">Quản lý đơn hàng</a>
+  <span aria-hidden="true">/</span>
+  {% if invoice_from == 'invoices' %}
+  <a href="{{ invoices_url }}">Danh sách hóa đơn</a>
+  {% else %}
+  <a href="{{ detail_url }}">Chi tiết đơn hàng</a>
+  {% endif %}
+  <span aria-hidden="true">/</span>
+  <span>Chi tiết hóa đơn</span>
+</nav>
+
+<div class="panel invoice-detail" id="invoice-print-root">
+  <div class="invoice-detail-head no-print-actions">
+    <div>
+      <h1 class="page-title" style="font-size:22px">Chi tiết hóa đơn</h1>
+      <p class="invoice-detail-id">{{ invoice.invoice_id }}</p>
+    </div>
+    <div class="invoice-detail-actions">
+      <a class="button invoice-btn-pdf" href="{{ request.url_for('employee_invoice_pdf', order_code=invoice.order_code).path }}">
+        Xuất PDF
+      </a>
+      <button type="button" class="button-ghost invoice-btn-print" data-print-invoice>In hóa đơn</button>
+    </div>
+  </div>
+
+  {% set inv = invoice %}
+  {% include "ordering/staff/_invoice_meta_grid.html" %}
+  {% include "ordering/staff/_invoice_lines_totals.html" %}
+</div>
+</section>
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-invoices.js').path }}"></script>
+{% endblock %}

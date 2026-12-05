@@ -15,7 +15,7 @@
         <td>{{ order.recipient }}</td>
         <td>{{ order.status }}</td>
         <td>{{ order.date }}</td>
-        <td>{{ order.total | vnd }}</td>
+        <td>{{ order.total | vnd_admin }}</td>
       </tr>
       {% else %}
       <tr><td class="table-empty" colspan="5">Chưa có đơn hàng.</td></tr>

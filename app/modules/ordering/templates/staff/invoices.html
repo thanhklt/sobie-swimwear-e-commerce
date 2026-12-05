@@ -1,0 +1,155 @@
+{% extends "ordering/employee_layout.html" %}
+{% set active_nav = 'invoices' %}
+{% block title %}Quản lý hóa đơn · Sobie{% endblock %}
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=invoices-ui-4">
+{% endblock %}
+{% block employee_content %}
+{% set invoices_url = request.url_for('staff_invoices').path %}
+{% set orders_url = request.url_for('employee_orders').path %}
+<section class="staff-invoices-page" data-staff-invoices>
+<nav class="breadcrumb" aria-label="Đường dẫn">
+  <span>Bán hàng</span>
+  <span aria-hidden="true">/</span>
+  <span>Hóa đơn</span>
+</nav>
+
+<header class="page-head">
+  <div>
+    <h1 class="page-title">Quản lý hóa đơn</h1>
+  </div>
+</header>
+
+<form
+  id="staff-invoice-filters"
+  class="invoice-filters filters"
+  method="get"
+  action="{{ invoices_url }}"
+  data-staff-filters
+  data-invoice-filters
+  hx-get="{{ invoices_url }}"
+  hx-target="#staff-invoice-results"
+  hx-swap="innerHTML"
+  hx-push-url="true"
+  hx-trigger="submit, change from:[data-auto-submit], input changed delay:300ms from:#staff-invoice-q"
+>
+  <input type="hidden" name="selected" value="{{ selected }}" data-selected-input>
+  <div class="filters-primary invoice-filters-primary">
+    <label class="search invoice-search">
+      <span class="visually-hidden">Tìm kiếm</span>
+      <input
+        id="staff-invoice-q"
+        type="search"
+        name="q"
+        value="{{ filters.q }}"
+        placeholder="Tìm mã hóa đơn hoặc mã đơn..."
+        autocomplete="off"
+        maxlength="100"
+      >
+    </label>
+
+    <div class="filter-popover-wrap" data-popover-wrap>
+      <label>
+        <span class="visually-hidden">Thời gian</span>
+        <select name="preset" data-popover-trigger="date">
+          {% for code, label in presets %}
+          <option value="{{ code }}" {% if filters.preset == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="filter-popover" data-popover="date" {% if filters.preset != 'custom' %}hidden{% endif %}>
+        <div class="filter-custom-group" data-date-group {% if filters.preset != 'custom' %}hidden{% endif %}>
+          <div class="filter-custom-fields">
+            <label>
+              <span>Từ ngày</span>
+              <input type="hidden" name="date_from" value="{{ filters.date_from }}">
+              <div class="filter-date" data-date-field data-date-from>
+                <input type="text" data-date-text inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" value="">
+                <button type="button" class="filter-date-button" data-date-button hidden aria-label="Chọn từ ngày">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </button>
+                <input type="date" class="filter-date-picker" data-date-picker tabindex="-1" aria-hidden="true" {% if today_hcm %}max="{{ today_hcm }}"{% endif %}>
+              </div>
+            </label>
+            <label>
+              <span>Đến ngày</span>
+              <input type="hidden" name="date_to" value="{{ filters.date_to }}">
+              <div class="filter-date" data-date-field data-date-to>
+                <input type="text" data-date-text inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10" value="">
+                <button type="button" class="filter-date-button" data-date-button hidden aria-label="Chọn đến ngày">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </button>
+                <input type="date" class="filter-date-picker" data-date-picker tabindex="-1" aria-hidden="true" {% if today_hcm %}max="{{ today_hcm }}"{% endif %}>
+              </div>
+            </label>
+          </div>
+          <p class="filter-error" data-date-error role="alert" hidden></p>
+          <button type="button" class="button-navy filter-apply" data-apply-custom="date">Áp dụng</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-popover-wrap" data-popover-wrap>
+      <label>
+        <span class="visually-hidden">Tổng tiền</span>
+        <select name="amount_preset" data-popover-trigger="amount">
+          {% for code, label in amount_presets %}
+          <option value="{{ code }}" {% if filters.amount_preset == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="filter-popover" data-popover="amount" {% if filters.amount_preset != 'custom' %}hidden{% endif %}>
+        <div class="filter-custom-group" data-amount-group {% if filters.amount_preset != 'custom' %}hidden{% endif %}>
+          <div class="filter-custom-fields">
+            <label>
+              <span>Số tiền tối thiểu</span>
+              <input type="hidden" name="amount_from" value="{{ filters.amount_from }}">
+              <div class="amount-field">
+                <input type="text" data-amount-from-text data-amount-input inputmode="numeric" autocomplete="off" placeholder="VD: 500.000" value="">
+                <span class="amount-suffix" aria-hidden="true">đ</span>
+              </div>
+            </label>
+            <label>
+              <span>Số tiền tối đa</span>
+              <input type="hidden" name="amount_to" value="{{ filters.amount_to }}">
+              <div class="amount-field">
+                <input type="text" data-amount-to-text data-amount-input inputmode="numeric" autocomplete="off" placeholder="VD: 500.000" value="">
+                <span class="amount-suffix" aria-hidden="true">đ</span>
+              </div>
+            </label>
+          </div>
+          <p class="filter-error" data-amount-error role="alert" hidden></p>
+          <button type="button" class="button-navy filter-apply" data-apply-custom="amount">Áp dụng</button>
+        </div>
+      </div>
+    </div>
+
+    <label>
+      <span class="visually-hidden">Sắp xếp</span>
+      <select name="sort" data-auto-submit>
+        {% for code, label in sort_options %}
+        <option value="{{ code }}" {% if filters.sort == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <a class="button-ghost filters-reset" href="{{ invoices_url }}">Đặt lại</a>
+  </div>
+
+</form>
+
+<div id="staff-invoice-results">
+  {% include "ordering/staff/_invoices_results.html" %}
+</div>
+</section>
+
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-filters.js').path }}?v=invoices-ui-4"></script>
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-invoices.js').path }}?v=invoices-ui-4"></script>
+{% endblock %}

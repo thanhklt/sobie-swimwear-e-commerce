@@ -13,6 +13,7 @@ from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog_facade
 from app.modules.identity import facade as identity_facade
 from app.modules.ordering import repository
+from app.modules.ordering import service as ordering_service
 from app.modules.promotion import facade as promotion_facade
 from app.utils import discounted_price
 
@@ -573,6 +574,12 @@ async def confirm_order(session_factory, order_code: str, employee_key):
             source="EMPLOYEE", changed_by=employee_key,
         )
     return "CONFIRMED"
+
+
+async def handoff_order(session_factory, order_code: str, employee_key) -> bool:
+    """UC-40 từ chi tiết đơn: giữ NV trên trang đơn sau bàn giao."""
+    async with session_factory() as db:
+        return await ordering_service.handoff_order(db, order_code, employee_key)
 
 
 async def list_staff_invoices(

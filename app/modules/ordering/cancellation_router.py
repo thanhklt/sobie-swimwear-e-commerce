@@ -29,6 +29,7 @@ _ORDER_NOT_FOUND = ("Không tìm thấy đơn hàng", "Không tìm thấy đơn 
 NOTICE_MESSAGES = {
     "confirmed": "Đã xác nhận đơn hàng.",
     "cancelled": "Đã hủy đơn hàng.",
+    "handed_off": "Đã bàn giao vận chuyển.",
 }
 ERROR_MESSAGES = {
     "confirm_failed": "Xác nhận không thành công.",
@@ -37,6 +38,7 @@ ERROR_MESSAGES = {
     "not_found": "Không tìm thấy đơn hàng.",
     "forbidden": "Yêu cầu không hợp lệ.",
     "invalid_reason": "Vui lòng nhập lý do hủy.",
+    "handoff_failed": "Không bàn giao được. Chỉ bàn giao khi đơn Đã xác nhận.",
 }
 
 
@@ -263,10 +265,30 @@ async def employee_cancel_order(
     return _order_redirect(request, "employee_order_detail", params.order_code, {"notice": "cancelled"})
 
 
+@router.post("/admin/orders/{order_code}/handoff", name="employee_handoff_order")
+async def employee_handoff_order(
+    request: Request,
+    params: Annotated[OrderCodeParams, Path()],
+    actor: _EMPLOYEE,
+):
+    if not has_allowed_origin(request):
+        return HTMLResponse(ERROR_MESSAGES["forbidden"], status_code=403, headers=_NO_STORE)
+    try:
+        await portal.handoff_order(
+            request.app.state.shopping_session_factory, params.order_code, actor.account_key,
+        )
+    except LookupError:
+        return _order_redirect(request, "employee_order_detail", params.order_code, {"error": "not_found"})
+    except ValueError:
+        return _order_redirect(request, "employee_order_detail", params.order_code, {"error": "handoff_failed"})
+    return _order_redirect(request, "employee_order_detail", params.order_code, {"notice": "handed_off"})
+
+
 for route in (
     "customer_cancel_order",
     "employee_order_detail",
     "employee_cancel_order",
     "employee_confirm_order",
+    "employee_handoff_order",
 ):
     register_validation_page(route, *_ORDER_NOT_FOUND)

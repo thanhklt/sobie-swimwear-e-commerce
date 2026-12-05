@@ -9,7 +9,8 @@ sequenceDiagram
     participant Service as EmailRegistrationService
     participant Store as ChallengeStore
     participant Redis as Trạng thái đăng ký (Redis)
-    Browser->>Route: Nộp OTP kèm Origin
+    Browser->>Route: Nộp OTP kèm Origin và return_url tùy chọn
+    Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: HTTP 403 trước khi xác thực phiên hoặc gọi dịch vụ
     end
@@ -32,6 +33,7 @@ sequenceDiagram
         Service->>Store: Đổi trạng thái sang quyền tạo mật khẩu
         Store->>Redis: Lưu quyền tạo mật khẩu
         Route-->>Browser: Hiển thị biểu mẫu tạo mật khẩu
+        Note over Browser,Route: Biểu mẫu giữ đích quay lại đã lọc
     else Thiếu lượt OTP hợp lệ
         Service-->>Route: Lỗi lượt xác minh
         Route-->>Browser: Hiển thị biểu mẫu nhập email

@@ -4,7 +4,7 @@ Không gọi repository hoặc database trực tiếp.
 """
 
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlunsplit
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,13 +13,16 @@ from fastapi.routing import APIRoute
 
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.catalog import schemas
+from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
+from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME
 from app.modules.catalog.schemas import ProductDetailParams
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import Role
-from app.modules.shopping.service import get_cart_count, is_product_liked
+from app.modules.identity import facade as identity_facade
+from app.modules.shopping import facade as shopping_facade
 from app.shared.web.rendering import templates
 
-router = APIRouter()
+router = APIRouter(tags=["catalog:storefront"])
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "strict-origin"}
 _PRODUCT_NOT_FOUND = ("Không tìm thấy sản phẩm", "Sản phẩm đã ngừng bán hoặc không tồn tại.")
 
@@ -33,12 +36,18 @@ async def get_catalog_service(request: Request) -> CatalogService:
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
 
 
-# UC-09 Xem trang chủ — Hiển thị trang chủ và liên kết danh mục (specs/use-cases/catalog/UC-09-view-home-page.md)
+# UC-09 Xem trang chủ — Hiển thị trang chủ và xử lý lỗi tải dữ liệu (specs/use-cases/catalog/UC-09-view-home-page.md)
 async def storefront_home(request: Request, catalog: CatalogService) -> Response:
+    home_error = None
+    try:
+        home = await catalog.get_home_page()
+    except schemas.CatalogError as exc:
+        home = schemas.HomePage(categories=HOME_CATEGORY_TILES)
+        home_error = exc.message
     return templates.TemplateResponse(
         request,
         "catalog/home.html",
-        {"home": await catalog.get_home_page()},
+        {"home": home, "home_error": home_error},
         headers={
             "Cache-Control": "private, no-cache",
             "Referrer-Policy": "strict-origin",
@@ -51,16 +60,18 @@ async def storefront_home(request: Request, catalog: CatalogService) -> Response
 async def storefront_navigation(request: Request, catalog: CatalogServiceDep) -> JSONResponse:
     groups = await catalog.get_navigation_groups()
     menus: dict[str, list[dict[str, str]]] = {"danh-muc": [], "bo-suu-tap": []}
+    search_url = request.url_for("storefront_search")
     for group in groups:
-        if group.kind == "danh-muc":
-            url = request.url_for("storefront_category_products", category_key=group.key)
-        else:
-            url = request.url_for("storefront_collection_products", collection_key=group.key)
-        menus[group.kind].append({"name": group.name, "url": url.path})
+        field = "category" if group.kind == "danh-muc" else "collection"
+        url = search_url.include_query_params(**{field: group.name})
+        menus[group.kind].append({"name": group.name, "url": urlunsplit(("", "", url.path, url.query, ""))})
     return JSONResponse(menus, headers=_NO_STORE)
 
 
-@router.get("/products/{product_id}", response_class=HTMLResponse)
+@router.get(
+    "/products/{product_id}", response_class=HTMLResponse,
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
 # UC-12 Xem chi tiết sản phẩm — Main 1–2; 2a, 2b, 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
 async def storefront_product_detail(
     request: Request, params: Annotated[ProductDetailParams, Path()], catalog: CatalogServiceDep,
@@ -68,31 +79,35 @@ async def storefront_product_detail(
     product_id = params.product_id
     product = await catalog.get_product_detail(product_id)
     if product is None:
-        return render_not_found_page(request, *_PRODUCT_NOT_FOUND)
+        return await render_not_found_page(request, *_PRODUCT_NOT_FOUND)
 
     actor = request.state.auth_session
     is_customer = actor is not None and actor.role == Role.CUSTOMER
-    cart_count = 0
     liked = False
     if is_customer:
         shopping_sessions = request.app.state.shopping_session_factory
-        cart_count = await get_cart_count(shopping_sessions, actor.account_key)
-        liked = await is_product_liked(shopping_sessions, actor.account_key, product.key)
+        liked = await shopping_facade.is_product_liked(shopping_sessions, actor.account_key, product.key)
     return_url = request.url_for("storefront_product_detail", product_id=product_id).path
     login_url = request.url_for("storefront_login").path + "?" + urlencode({"return_url": return_url})
     page_data = {
         "name": product.name,
         "category": product.category,
         "gender": product.gender,
-        "isAccessory": product.category == "Phụ kiện",
+        "isAccessory": product.category == ACCESSORY_CATEGORY_NAME,
         "images": product.images,
         "variants": [
             {"key": str(variant.key), "label": variant.size,
-             "price": variant.price, "stockQuantity": variant.stock}
+             "price": variant.price, "salePrice": variant.sale_price, "stockQuantity": variant.stock}
             for variant in product.variants
         ],
         "minimumPrice": product.minimum_price,
         "maximumPrice": product.maximum_price,
+        "minimumSalePrice": product.minimum_sale_price,
+        "maximumSalePrice": product.maximum_sale_price,
+        "discountPercent": (
+            format(product.discount_percent.normalize(), "f").replace(".", ",")
+            if product.discount_percent is not None else None
+        ),
         "isCustomer": is_customer,
         "cartUrl": request.url_for("cart_add").path,
         "liked": liked,
@@ -101,7 +116,7 @@ async def storefront_product_detail(
     }
     return templates.TemplateResponse(
         request, "catalog/product_detail.html",
-        {"product": product, "page_data": page_data, "cart_count": cart_count},
+        {"product": product, "page_data": page_data},
         headers=_NO_STORE,
     )
 
@@ -129,15 +144,8 @@ class CatalogStorefrontRoute(APIRoute):
             try:
                 return await handle(request)
             except RequestValidationError as exc:
-                if self.name == "storefront_collection_products" and any(
-                    error["loc"][:1] == ("path",) for error in exc.errors()
-                ):
-                    return _storefront_error(request, "Không tìm thấy bộ sưu tập", 404)
                 errors = schemas.field_errors(exc)
-                invalid_query = (
-                    "Bộ lọc không hợp lệ" if self.name == "storefront_category_products" else "Truy vấn không hợp lệ"
-                )
-                return _storefront_error(request, invalid_query, 400, errors=errors)
+                return _storefront_error(request, "Truy vấn không hợp lệ", 400, errors=errors)
             except schemas.CatalogError as exc:
                 return _storefront_error(request, exc.message, exc.status)
 
@@ -147,47 +155,11 @@ class CatalogStorefrontRoute(APIRoute):
 storefront_router = APIRouter(prefix="/api/v1/catalog", route_class=CatalogStorefrontRoute)
 
 
-@storefront_router.get("/categories/{category_key}/products", response_class=HTMLResponse)
-# UC-10 Xem sản phẩm theo danh mục — Luồng chính, lọc, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
-async def storefront_category_products(
-    request: Request,
-    params: Annotated[schemas.CategoryProductsParams, Path()],
-    query: Annotated[schemas.ProductListQuery, Query()],
-    catalog: CatalogServiceDep,
-) -> Response:
-    context = await catalog.list_category_products(params.category_key, query)
-    return templates.TemplateResponse(
-        request, "catalog/category_products.html", context, headers=_CATALOG_CACHE,
-    )
-
-
-@storefront_router.get("/collections/{collection_key}/products", response_class=HTMLResponse)
-# UC-10 Xem sản phẩm theo danh mục — Duyệt sản phẩm theo bộ sưu tập (specs/use-cases/catalog/UC-10-browse-category.md)
-async def storefront_collection_products(
-    request: Request,
-    params: Annotated[schemas.CollectionProductsParams, Path()],
-    query: Annotated[schemas.CollectionProductListQuery, Query()],
-    catalog: CatalogServiceDep,
-) -> Response:
-    context = await catalog.list_collection_products(params.collection_key, query)
-    return templates.TemplateResponse(
-        request, "catalog/collection_products.html", context, headers=_CATALOG_CACHE,
-    )
-
-
-@storefront_router.get("/accessories", response_class=HTMLResponse)
-# UC-10 Xem sản phẩm theo danh mục — Duyệt sản phẩm theo nhóm phụ kiện (specs/use-cases/catalog/UC-10-browse-category.md)
-async def storefront_accessories(
-    request: Request, query: Annotated[schemas.AccessoryListQuery, Query()], catalog: CatalogServiceDep,
-) -> Response:
-    context = await catalog.list_accessories(query)
-    return templates.TemplateResponse(
-        request, "catalog/accessories.html", context, headers=_CATALOG_CACHE,
-    )
-
-
-@storefront_router.get("/search", response_class=HTMLResponse)
-# UC-11 Tìm kiếm sản phẩm — Luồng chính, xử lý từ khóa và bộ lọc (specs/use-cases/catalog/UC-11-search-products.md)
+@storefront_router.get(
+    "/search", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
+# UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc theo tên hoặc hạng tuần, sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
+# UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục, bộ sưu tập và nhóm phụ kiện qua query (specs/use-cases/catalog/UC-10-browse-category.md)
 async def storefront_search(
     request: Request, query: Annotated[schemas.SearchQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
@@ -210,22 +182,28 @@ async def _render_info_page(
     )
 
 
-@router.get("/api/v1/about", response_class=HTMLResponse)
+@router.get("/api/v1/about", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_about(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "about")
 
 
-@router.get("/api/v1/policy", response_class=HTMLResponse)
+@router.get("/api/v1/policy", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_policy(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "policy")
 
 
-@router.get("/api/v1/faq", response_class=HTMLResponse)
+@router.get("/api/v1/faq", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_faq(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "faq")
+
+
+@router.get("/api/v1/size-guide", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
+# UC-13 Xem trang giới thiệu, chính sách, FAQ, bảng size — trang Bảng size (specs/use-cases/catalog/UC-13-view-info-pages.md)
+async def storefront_size_guide(request: Request, catalog: CatalogServiceDep) -> Response:
+    return await _render_info_page(request, catalog, "size-guide")
 
 
 router.include_router(storefront_router)

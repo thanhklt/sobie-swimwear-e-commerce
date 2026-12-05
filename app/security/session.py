@@ -1,6 +1,7 @@
 """Xác thực phiên theo cổng và kiểm tra vai trò dành cho các route."""
 
-from collections.abc import Awaitable, Callable, Set
+from collections.abc import Awaitable, Callable
+from collections.abc import Set as AbstractSet
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -8,9 +9,15 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 from app.error.exceptions import SessionAccessError
-from app.modules.identity.facade import AuthenticatedSession, Role, SessionPortal, authenticate_session
+from app.modules.identity.facade import (
+    AuthenticatedSession,
+    Role,
+    SessionPortal,
+    authenticate_session,
+)
 from app.security.origin import has_allowed_origin, origin_rejected
 
+STAFF_REPORTING_PREFIX = "/api/v1/reporting/staff"
 STOREFRONT_SESSION_COOKIE = "storefront_session"
 PORTAL_SESSION_COOKIE = "portal_session"
 # BR-GIAIDOAN1 — Xác thực: chống CSRF bằng SameSite=Lax + Origin, không dùng CSRF token.
@@ -23,14 +30,19 @@ class SessionMiddleware(BaseHTTPMiddleware):
         app: ASGIApp,
         *,
         api_prefix: str,
-        origin_exempt_paths: Set[str] = frozenset(),
+        origin_exempt_paths: AbstractSet[str] = frozenset(),
         public_path_prefixes: tuple[str, ...] = (),
         portal_path_prefixes: tuple[str, ...] = (),
     ) -> None:
         super().__init__(app)
         self.portal_prefix = f"{api_prefix}/identity/portal"
         self.catalog_portal_prefix = f"{api_prefix}/catalog/staff"
-        self.portal_prefixes = (self.portal_prefix, self.catalog_portal_prefix, *portal_path_prefixes)
+        self.portal_prefixes = (
+            self.portal_prefix,
+            self.catalog_portal_prefix,
+            STAFF_REPORTING_PREFIX,
+            *portal_path_prefixes,
+        )
         # Chỉ dành cho request máy-máy không có Origin (ví dụ webhook SePay).
         self.origin_exempt_paths = origin_exempt_paths
         self.public_path_prefixes = public_path_prefixes

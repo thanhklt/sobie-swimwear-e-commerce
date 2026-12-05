@@ -14,6 +14,7 @@ sequenceDiagram
     end
     Route->>Service: Khóa bảo vệ Admin và xác nhận quyền trong transaction
     Service->>Data: Kiểm tra hồ sơ, điều kiện chuyển vai trò và Admin hoạt động cuối cùng
+    Note over Service: Ngày sinh không được sau ngày hiện tại theo Asia/Ho_Chi_Minh
     Service->>Data: Lưu hồ sơ trong transaction. Nếu vai trò đổi, cấp mã mới, lưu vai trò và xóa mọi phiên trong cùng transaction
     alt Lưu thành công
         Service-->>Route: Kết quả lưu
@@ -27,3 +28,5 @@ sequenceDiagram
         Route-->>Browser: 500 với trang HTML báo cập nhật không thành công
     end
 ```
+
+Khi có ngày sinh, quy tắc hồ sơ từ chối ngày trước 01/01/1900 với lỗi ngày sinh hiện hành.

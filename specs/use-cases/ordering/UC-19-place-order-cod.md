@@ -14,7 +14,7 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 
 ## Preconditions
 - Khách đã đăng nhập.
-- Giỏ hàng có ít nhất 1 dòng còn hàng.
+- Giỏ có ít nhất một dòng để mở checkout. Chỉ được xác nhận đặt hàng khi mọi dòng còn bán và đủ tồn cho số lượng đã chọn.
 
 ## Hiện trạng triển khai
 
@@ -24,7 +24,7 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 1. Hệ thống mở biểu mẫu với các trường tên người nhận, số điện thoại nhận hàng, và địa chỉ nhận hàng gồm số nhà và đường, phường/xã, tỉnh/thành phố. Khách có thể nhập tay ngay.
 2. Khách nhập thông tin nhận hàng hoặc bấm "Sử dụng thông tin hồ sơ". Nếu hồ sơ có đủ họ tên, ngày sinh, số điện thoại và địa chỉ hợp lệ, hệ thống sao chép tên, số điện thoại và địa chỉ vào biểu mẫu. Nếu hồ sơ chưa đầy đủ, áp dụng 2a. Khách vẫn có thể sửa các trường nhận hàng trước khi xác nhận. Đơn lưu thông tin nhận hàng cuối cùng trên biểu mẫu.
 3. Khách chọn phương thức "Thanh toán khi nhận hàng (COD)" và có thể nhập mã voucher.
-4. Hệ thống tính và hiển thị: tạm tính (đã áp khuyến mãi theo sản phẩm trên từng dòng), mức giảm do UC-31 chọn (tối đa 1 khuyến mãi: theo hóa đơn hoặc voucher), phí vận chuyển cố định, tổng thanh toán. Mọi mức giảm tính theo phần trăm, tiền làm tròn `ROUND_HALF_UP` về số nguyên VND.
+4. Hệ thống tính và hiển thị: tạm tính trước khuyến mãi sản phẩm, giảm theo sản phẩm, mức giảm do UC-31 chọn (tối đa 1 khuyến mãi: theo hóa đơn hoặc voucher), phí vận chuyển cố định, tổng thanh toán. Mọi mức giảm tính theo phần trăm, tiền làm tròn `ROUND_HALF_UP` về số nguyên VND.
 5. Khách bấm "Xác nhận đặt hàng".
 6. Trong cùng một transaction, hệ thống gọi Service công khai của `catalog` để khóa các dòng sản phẩm cha theo thứ tự `product_key` tăng dần, dùng chung giao thức `FOR UPDATE` với UC-14/15, rồi kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và từng biến thể có `variant_status = ACTIVE` (không dùng cache storefront); giữ khóa từ trước kiểm tra đến commit/rollback. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7. Sau đó, hệ thống kiểm tra lại tồn kho từng dòng qua Service công khai inventory, giá hiện tại, điều kiện và lượt còn lại của khuyến mãi được chọn; trừ tồn kho, tăng lượt đã dùng của khuyến mãi được chọn (voucher hoặc khuyến mãi theo hóa đơn) `[GD]`, tạo đơn ở trạng thái "Chưa xử lý" với phương thức COD, lưu lịch sử trạng thái đơn và xóa các dòng đã đặt khỏi giỏ `[GD]`.
 7. Sau khi transaction thành công, hệ thống hiển thị trang đặt hàng thành công kèm mã đơn.
@@ -36,6 +36,7 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 - **4a. Không có khuyến mãi theo hóa đơn hay voucher nào áp được:** mức giảm bằng 0; đơn không gắn khuyến mãi nào.
 
 ## Exceptions
+- **Giỏ có dòng không thể đặt tại checkout:** đánh dấu từng dòng hết hàng, ngừng bán hoặc vượt tồn kho; giữ báo giá, khóa nút đặt hàng và cho khách quay lại giỏ để sửa.
 - **E1. Hết hàng khi xác nhận:** một dòng không còn đủ tồn kho → không tạo đơn, rollback toàn bộ transaction, báo dòng nào thiếu hàng.
 - **E2. Voucher không hợp lệ:** UC-31 báo lỗi; khách sửa hoặc bỏ voucher rồi đặt lại.
 - **E3. Thiếu thông tin nhận hàng:** nếu thiếu tên người nhận, số điện thoại nhận hàng hoặc một phần bắt buộc của địa chỉ nhận hàng, hệ thống báo trường thiếu và không tạo đơn.
@@ -48,6 +49,7 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 - Đơn COD ở trạng thái "Chưa xử lý", tồn kho các biến thể đã bị trừ, tồn kho không âm.
 - Đơn lưu tên người nhận, số điện thoại nhận hàng và địa chỉ nhận hàng theo giá trị trên biểu mẫu lúc xác nhận. Hồ sơ tài khoản giữ nguyên khi đặt hàng.
 - Đơn lưu đơn giá từng dòng, khuyến mãi theo sản phẩm của từng dòng (nếu có), khuyến mãi được áp cho đơn (tối đa 1), tiền giảm, phí vận chuyển và tổng thanh toán tại thời điểm đặt.
+- Mỗi dòng đơn lưu giá vốn bình quân gia quyền của biến thể vào `order_detail_cost_price` tại lúc trừ tồn, trong cùng transaction đặt hàng (UC-34, UC-37).
 - Lịch sử trạng thái đơn có dòng đầu tiên: trạng thái mới "Chưa xử lý", nguồn là Khách hàng, thời điểm tạo đơn.
 - Nếu đặt hàng thất bại, không tạo đơn, không trừ tồn kho, không tăng lượt khuyến mãi và không xóa dòng giỏ.
 
@@ -173,6 +175,7 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - **External Systems:** Không có
 
 ## Notes
+- Khi tạo đơn, lưu doanh thu ròng từng dòng hàng sau khuyến mãi sản phẩm và phần giảm cấp đơn phân bổ theo tỷ trọng tiền hàng sau khuyến mãi sản phẩm. Phân bổ phần lẻ theo phần dư giảm dần để tổng các dòng khớp đúng tiền hàng sau giảm, không gồm phí vận chuyển.
 - Luôn kiểm tra lượt còn lại trong transaction tạo đơn. Chỉ thay đổi số lượt còn lại, trong khi khuyến mãi vẫn hợp lệ và giá, mức giảm, điều kiện áp dụng cho đơn không đổi, không yêu cầu khách xác nhận lại.
 - Phí vận chuyển là 1 mức cho mọi đơn, lấy từ biến môi trường, mặc định 12.000đ (BR-GIAIDOAN1, Constraints chung).
 - Kiểm tra/trừ tồn kho, áp khuyến mãi/voucher và tạo đơn chạy trong cùng một transaction (AGENTS.md).
@@ -208,3 +211,6 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - v14 (2026-11-27): cho phép nhập tay hoặc bổ sung hồ sơ tại checkout để tự điền sau khi lưu (2a, AC-17–AC-19); đồng bộ điều kiện xác nhận lại với UC-31.
 - v15 (2026-11-29): bỏ thuộc tính quốc gia khỏi địa chỉ nhận hàng.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v17 (2026-12-02): lưu doanh thu ròng từng dòng cho báo cáo UC-37.
+- v18 (2026-12-04): triển khai Main 7 và AC-1 qua route `GET /api/v1/ordering/orders/{order_code}/placed` sau khi đặt COD thành công.
+- (2026-12-05): theo quyết định dev chặn cả đơn nếu giỏ có dòng không thể đặt và tách số tiền giảm theo sản phẩm tại checkout.

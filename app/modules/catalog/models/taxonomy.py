@@ -24,6 +24,8 @@ class Collection(SQLModel, table=True):
         default=None, primary_key=True, sa_column_kwargs={"server_default": func.gen_random_uuid()},
     )
     collection_name: str = Field(max_length=255, unique=True)
+    collection_banner_image_url: str | None = Field(default=None, max_length=500)
+    collection_banner_description: str | None = Field(default=None, max_length=300)
 
 
 class Gender(SQLModel, table=True):

@@ -1,0 +1,27 @@
+{% from "_storefront/order_icons.html" import order_icon %}
+{% if order.show_qr %}
+<section class="co-card order-qr">
+  <h2 class="co-card__title">
+    <span class="co-card__ico" aria-hidden="true">{{ order_icon('card') }}</span>
+    Thanh toán QR
+  </h2>
+  <div class="order-qr__grid">
+    <div class="order-qr__info">
+      <p><strong>Số tiền:</strong> {{ order.total_label }}</p>
+      <p><strong>Nội dung CK:</strong> <code>{{ order.transfer_content }}</code></p>
+      {% if order.bank_account_no %}
+      <p><strong>Số tài khoản:</strong> {{ order.bank_account_no }}</p>
+      {% endif %}
+      {% if order.bank_account_name %}
+      <p><strong>Chủ tài khoản:</strong> {{ order.bank_account_name }}</p>
+      {% endif %}
+      <p class="muted">Hạn thanh toán: {{ order.payment_deadline }}</p>
+    </div>
+    {% if order.vietqr_image_url %}
+    <figure class="order-qr__figure">
+      <img src="{{ order.vietqr_image_url }}" alt="Mã VietQR thanh toán đơn {{ order.order_code }}" width="280" height="280" loading="lazy">
+    </figure>
+    {% endif %}
+  </div>
+</section>
+{% endif %}

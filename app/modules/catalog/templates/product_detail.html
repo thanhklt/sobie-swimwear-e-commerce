@@ -1,8 +1,14 @@
 {% extends "storefront.html" %}
 {% from "_storefront/icons.html" import icon %}
 
-{% set is_accessory = product.category == "Phụ kiện" %}
+{% set is_accessory = product.category == accessory_category_name %}
 {% set active_nav = "accessories" if is_accessory else "products" %}
+
+{% macro price_range(minimum, maximum) -%}
+  {%- if minimum is not none -%}
+    {{ minimum | vnd }}{% if minimum != maximum %} – {{ maximum | vnd }}{% endif %}
+  {%- endif -%}
+{%- endmacro %}
 
 {% block title %}{{ product.name }} · Sobie Swimwear{% endblock %}
 
@@ -13,7 +19,7 @@
 {% endblock %}
 
 {% block storefront_content %}
-{% set category_url = request.url_for('storefront_category_products', category_key=product.category_key).path %}
+{% set category_url = request.url_for('storefront_search').path ~ '?' ~ ({'category': product.category} | urlencode) %}
 {% set guide = product.size_guide %}
 {% set editorial = product.accessory_editorial %}
 <div id="chi-tiet">
@@ -60,9 +66,11 @@
       </div>
       <div class="details">
         <p class="price" id="price">
-          {%- if product.minimum_price is not none -%}
-            {{ product.minimum_price | vnd }}{% if product.minimum_price != product.maximum_price %} – {{ product.maximum_price | vnd }}{% endif %}
-          {%- endif -%}
+          {% if product.minimum_price is not none %}
+          <span id="current-price">{{ price_range(product.minimum_sale_price, product.maximum_sale_price) if page_data.discountPercent else price_range(product.minimum_price, product.maximum_price) }}</span>
+          <del id="original-price"{% if not page_data.discountPercent %} hidden{% endif %}>{{ price_range(product.minimum_price, product.maximum_price) if page_data.discountPercent else '' }}</del>
+          <span id="discount-badge" class="home-card__badge home-card__badge--sale"{% if not page_data.discountPercent %} hidden{% endif %}>{% if page_data.discountPercent %}-{{ page_data.discountPercent }}%{% endif %}</span>
+          {% endif %}
         </p>
         {# Giá gốc và nhãn giảm giá nằm sau giá bán khi có dữ liệu khuyến mãi. #}
         <div class="controls">
@@ -92,7 +100,7 @@
         </div>
         <ul class="product-services" aria-label="Giao hàng và thanh toán">
           <li>{{ icon("truck") }} <span>Giao hàng <strong>{{ store.shipping_fee | vnd }}</strong></span></li>
-          <li>{{ icon("card") }} <span>Thanh toán <strong>COD / VietQR</strong></span></li>
+          <li>{{ icon("card") }} <span>Thanh toán <strong>COD{% if qr_payment_enabled %} / VietQR{% endif %}</strong></span></li>
         </ul>
       </div>
     </article>
@@ -144,25 +152,9 @@
           </h3>
           <p class="detail-intro">{{ guide.intro }}</p>
           {% if guide.tip %}<p class="detail-tip">{{ guide.tip }}</p>{% endif %}
-          <div class="detail-table-wrap" tabindex="0" role="region" aria-label="Bảng kích cỡ sản phẩm">
-            <table class="detail-table" id="guide-table">
-              <thead>
-                <tr>
-                  {% for column in guide.columns %}<th scope="col">{{ column }}</th>{% endfor %}
-                </tr>
-              </thead>
-              <tbody>
-                {% for row in guide.rows %}
-                  <tr>
-                    <th scope="row">{{ row[0] }}</th>
-                    {% for value in row[1:] %}
-                      <td{% if row | length == 2 %} colspan="{{ guide.columns | length - 1 }}"{% endif %}>{{ value }}</td>
-                    {% endfor %}
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
+          {% with table_id="guide-table", table_label="Bảng kích cỡ sản phẩm" %}
+            {% include "catalog/_partials/size-guide-table.html" %}
+          {% endwith %}
           <p class="detail-note"><em>Bảng size mang tính tham khảo. Nếu chưa chắc về kích cỡ, anh chị có thể ghé cửa hàng để thử hoặc liên hệ SOBIE để được tư vấn.</em></p>
           {% if guide.show_fit_note %}
           <aside class="fit-guide-note">
@@ -178,7 +170,7 @@
       <section class="detail-panel shipping-panel" id="product-shipping" role="tabpanel" aria-labelledby="shipping-tab" tabindex="0">
         <h2 class="section-title">Giao hàng &amp; đổi trả</h2>
         <p>Phí giao hàng: <strong>{{ store.shipping_fee | vnd }}</strong>.</p>
-        <p>Thanh toán khi nhận hàng (COD) hoặc chuyển khoản qua VietQR.</p>
+        <p>Thanh toán khi nhận hàng (COD){% if qr_payment_enabled %} hoặc chuyển khoản qua VietQR{% endif %}.</p>
         <p>Để được hỗ trợ đổi trả, liên hệ Sobie qua <a href="{{ store.zalo_url }}">Zalo</a> hoặc <a href="tel:{{ store.hotline }}">hotline {{ store.hotline }}</a>.</p>
       </section>
     </div>
@@ -190,8 +182,9 @@
         <h2 id="related-heading">Sobie đề xuất cho bạn</h2>
       </div>
       <div class="home-product-grid home-product-grid--new">
+        {% set card_size = "small" %}
         {% for product in product.related %}
-          {% include "catalog/_partials/catalog_card.html" %}
+          {% include "catalog/_partials/product_card.html" %}
         {% endfor %}
       </div>
     </div>

@@ -46,7 +46,8 @@
       </div>
 
       <div class="profile-layout">
-        {% include "identity/_partials/account_sidebar.html" %}
+        {% set account_current = "profile" %}
+        {% include "_storefront/account_sidebar.html" %}
 
         <div class="profile-content">
           {% if saved %}<p class="profile-status" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}

@@ -46,7 +46,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
      + Tạo bản ghi biến thể mới trong bảng `catalog.variant`.
      + Module `catalog` gọi Service công khai của module `inventory` để khởi tạo bản ghi tồn kho tương ứng trong bảng `inventory.stock` với `stock_quantity = 0` và `stock_cost_price = 0`.
    - Nếu xảy ra lỗi kỹ thuật, lỗi mạng liên module hoặc vi phạm ràng buộc dữ liệu tại bất kỳ biến thể nào trong lô: chuyển sang Exception E3 (toàn bộ transaction bị rollback, các biến thể đã tồn tại từ trước giữ nguyên không đổi).
-7. Sau khi tất cả các biến thể mới và các bản ghi tồn kho tương ứng trong lô đều được tạo thành công, hệ thống commit Database Transaction duy nhất này. Ngay sau khi commit thành công, hệ thống thực hiện tăng số phiên bản `catalog_version` trong cache Redis để làm mới dữ liệu storefront (nếu giao dịch DB thất bại/rollback thì tuyệt đối không tăng version; nếu Redis gặp sự cố khi tăng version, hệ thống ghi log cảnh báo warning và vẫn trả kết quả thành công cho Nhân viên, dữ liệu storefront sẽ tự làm mới sau TTL dự phòng 5 phút). Hệ thống làm mới danh sách biến thể trên giao diện và hiển thị thông báo thành công: "Đã tạo thành công {N} biến thể mới".
+7. Sau khi tất cả các biến thể mới và các bản ghi tồn kho tương ứng trong lô đều được tạo thành công, hệ thống commit Database Transaction duy nhất này. Ngay sau khi commit thành công, hệ thống thực hiện gửi `DEL catalog:products` tới Redis để làm mới dữ liệu storefront (nếu giao dịch DB thất bại/rollback thì tuyệt đối không gửi `DEL`; nếu Redis gặp sự cố khi gửi `DEL`, hệ thống ghi log cảnh báo warning và vẫn trả kết quả thành công cho Nhân viên, dữ liệu storefront sẽ tự làm mới sau TTL dự phòng 1 giờ). Hệ thống làm mới danh sách biến thể trên giao diện và hiển thị thông báo thành công: "Đã tạo thành công {N} biến thể mới".
 
 ## Alternative Flows
 
@@ -57,7 +57,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
     1. Nhân viên bấm nút "Ngừng bán" (khi biến thể đang `ACTIVE`) hoặc "Bán lại" (khi biến thể đang `INACTIVE`) tại dòng biến thể tương ứng.
     2. Hệ thống mở một Database Transaction, thực hiện khóa dòng sản phẩm cha trong cơ sở dữ liệu (`SELECT * FROM catalog.product WHERE product_key = :product_key FOR UPDATE`) và giữ khóa đến khi commit/rollback (không giữ khóa chờ thao tác bấm của người dùng).
     3. Sau khi giữ khóa, gọi Service công khai `inventory` kiểm tra mọi biến thể của sản phẩm có phiếu `CONFIRMED` hay không; nếu có thì từ chối theo E7. Nếu chưa có, đọc lại trạng thái hiện tại của biến thể và sản phẩm cha, rồi cập nhật trường `variant_status` thành `INACTIVE` hoặc `ACTIVE`.
-    4. Hệ thống commit transaction. Ngay sau khi commit thành công, hệ thống tăng số phiên bản `catalog_version` trong Redis để làm mới cache storefront (nếu Redis gặp lỗi thì ghi log warning và tiếp tục; storefront tự làm mới sau TTL 5 phút). Hệ thống làm mới trạng thái trên giao diện và hiển thị thông báo: "Cập nhật trạng thái biến thể thành công".
+    4. Hệ thống commit transaction. Ngay sau khi commit thành công, hệ thống gửi `DEL catalog:products` tới Redis để làm mới cache storefront (nếu Redis gặp lỗi thì ghi log warning và tiếp tục; storefront tự làm mới sau TTL 1 giờ). Hệ thống làm mới trạng thái trên giao diện và hiển thị thông báo: "Cập nhật trạng thái biến thể thành công".
   - Tác động storefront: Size của biến thể `INACTIVE` (Ngừng bán) vẫn hiển thị nhưng bị vô hiệu hóa (`disabled`), không cho khách hàng chọn mua (nhất quán với UC-12).
 
 - **1b. Xóa biến thể:**
@@ -77,7 +77,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
          + Module `catalog` gọi Service công khai của module `inventory` để xóa bản ghi `stock` liên kết của biến thể.
          + Module `catalog` xóa bản ghi biến thể trong bảng `catalog.variant` (các dòng trong `shopping.cart_item` nếu có sẽ tự động xóa theo ràng buộc cascade).
     3. Nếu quá trình xóa gặp lỗi kỹ thuật hoặc lỗi liên module: chuyển sang Exception E3 (toàn bộ transaction bị rollback, dữ liệu `stock` và `variant` được bảo toàn nguyên trạng).
-    4. Hệ thống commit hoàn tất transaction. Ngay sau khi commit thành công, hệ thống tăng số phiên bản `catalog_version` trong Redis để làm mới cache storefront (nếu Redis gặp lỗi thì ghi log warning và tiếp tục; storefront tự làm mới sau TTL 5 phút). Hệ thống cập nhật lại danh sách biến thể trên giao diện và hiển thị thông báo: "Xóa biến thể thành công".
+    4. Hệ thống commit hoàn tất transaction. Ngay sau khi commit thành công, hệ thống gửi `DEL catalog:products` tới Redis để làm mới cache storefront (nếu Redis gặp lỗi thì ghi log warning và tiếp tục; storefront tự làm mới sau TTL 1 giờ). Hệ thống cập nhật lại danh sách biến thể trên giao diện và hiển thị thông báo: "Xóa biến thể thành công".
 
 - **5a. Một số size đã có biến thể:**
   - Điểm rẽ: Bắt đầu từ bước 5 (đánh giá sơ bộ) và được quyết định chính thức tại bước 6 của Main Flow sau khi có khóa sản phẩm cha.
@@ -95,7 +95,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
 
 ## Exceptions
 
-- **E7. Sản phẩm đã nhập kho chỉ được sửa Mô tả:** Sau khóa sản phẩm, Service inventory xác nhận có phiếu `CONFIRMED` thì chặn tạo cả lô, xóa hoặc đổi trạng thái bất kỳ biến thể nào của sản phẩm; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Rollback toàn bộ request, giữ nguyên variant/stock và không tăng `catalog_version`, kể cả request trực tiếp hoặc form đã mở trước lúc xác nhận nhập kho (UC-14-Q11).
+- **E7. Sản phẩm đã nhập kho chỉ được sửa Mô tả:** Sau khóa sản phẩm, Service inventory xác nhận có phiếu `CONFIRMED` thì chặn tạo cả lô, xóa hoặc đổi trạng thái bất kỳ biến thể nào của sản phẩm; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Rollback toàn bộ request, giữ nguyên variant/stock và không gửi `DEL catalog:products`, kể cả request trực tiếp hoặc form đã mở trước lúc xác nhận nhập kho (UC-14-Q11).
 
 - **E1. Không chọn size:**
   - Điểm rẽ: Bắt đầu từ bước 4 của Main Flow.
@@ -230,7 +230,7 @@ Given: Nhân viên thực hiện tạo biến thể mới cho size XL
 When: quá trình ghi bản ghi biến thể `catalog.variant` hoàn tất nhưng cuộc gọi khởi tạo tồn kho sang module `inventory` gặp lỗi
 Then: toàn bộ transaction bị rollback ngay lập tức
 And: biến thể size XL không được lưu trong bảng `catalog.variant`
-And: số phiên bản `catalog_version` trong Redis không bị tăng (giữ nguyên giá trị hiện hành)
+And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Thao tác không thành công do lỗi hệ thống. Dữ liệu đã được khôi phục, vui lòng thử lại sau"
 
 ### AC-16: Toàn vẹn Transaction khi xóa biến thể gặp lỗi dọn tồn kho (Exception E3)
@@ -238,7 +238,7 @@ Given: biến thể size S đủ điều kiện xóa (tồn kho = 0, không có 
 When: Nhân viên xác nhận xóa nhưng cuộc gọi xóa bản ghi `stock` tại module inventory gặp sự cố
 Then: toàn bộ transaction bị rollback ngay lập tức
 And: bản ghi biến thể size S trong `catalog.variant` và bản ghi tồn kho trong `inventory.stock` đều được giữ nguyên
-And: số phiên bản `catalog_version` trong Redis không bị tăng (giữ nguyên giá trị hiện hành)
+And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Thao tác không thành công do lỗi hệ thống. Dữ liệu đã được khôi phục, vui lòng thử lại sau"
 
 ### AC-17: Xử lý lỗi trùng mã SKU hoặc vượt quá độ dài trong lô (Exception E4)
@@ -247,7 +247,7 @@ When: Nhân viên chọn size "L" và "MDai" rồi bấm "Tạo biến thể". S
 Then: hệ thống từ chối tạo biến thể và rollback toàn bộ Database Transaction của cả lô
 And: không có bất kỳ biến thể hay bản ghi stock mới nào được lưu vào hệ thống (biến thể hợp lệ size L cũng không được tạo)
 And: biến thể đã tồn tại từ trước (size "M Dài") giữ nguyên dữ liệu
-And: số phiên bản `catalog_version` trong Redis không bị tăng (giữ nguyên giá trị hiện hành)
+And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Mã SKU sinh ra (SP-0001-MDAI) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại tên thuộc tính tại Quản lý thuộc tính (UC-17)"
 
 [GD] Tên size hợp lệ dài tối đa 50 ký tự. SKU có tiền tố 8 ký tự. Cần chốt dữ liệu kiểm nhánh vượt 60 ký tự của E4.
@@ -263,7 +263,7 @@ When: Nhân viên chọn size "M", "XL" rồi bấm "Tạo biến thể". Size M
 Then: hệ thống từ chối tạo biến thể và rollback toàn bộ Database Transaction của cả lô
 And: không có bất kỳ biến thể hay bản ghi tồn kho mới nào được lưu vào hệ thống
 And: biến thể size M giữ nguyên dữ liệu
-And: số phiên bản `catalog_version` trong Redis không bị tăng (giữ nguyên giá trị hiện hành)
+And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới"
 
 ### AC-20: (bỏ: không còn thuộc tính màu)
@@ -273,7 +273,7 @@ Given: sản phẩm "SP-0001" đang ở trạng thái Đang bán (`product_statu
 When: Nhân viên bấm xóa biến thể size M và xác nhận
 Then: hệ thống từ chối xóa và rollback transaction
 And: biến thể size M vẫn tồn tại trong danh sách
-And: số phiên bản `catalog_version` trong Redis không bị tăng (giữ nguyên giá trị hiện hành)
+And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Không thể xóa biến thể duy nhất còn lại khi sản phẩm đang Đang bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi xóa"
 
 ### AC-22: Kiểm soát tương tranh giữa tạo biến thể (UC-15) và cập nhật giá size (UC-16)
@@ -285,24 +285,24 @@ Then: nhờ cơ chế khóa `SELECT ... FROM catalog.product WHERE product_key =
 And: sau cả hai commit, size M có giá 350.000đ và size L có giá NULL
 
 ### AC-23: Làm mới cache storefront sau khi thay đổi biến thể thành công
-Given: hệ thống storefront đang cache danh mục và chi tiết sản phẩm "SP-0001" theo số phiên bản `catalog_version` = 10 trong Redis
+Given: hệ thống storefront đang có sản phẩm "SP-0001" trong cache `catalog:products`
 When: Nhân viên thực hiện một thao tác ghi biến thể (tạo biến thể mới, xóa biến thể, hoặc đổi trạng thái ACTIVE ↔ INACTIVE) và Database Transaction commit thành công
-Then: hệ thống thực hiện tăng số phiên bản `catalog_version` lên 11 trong Redis
-And: các lượt truy cập storefront tiếp theo nhận diện phiên bản mới và tải lại dữ liệu biến thể mới nhất từ cơ sở dữ liệu
+Then: hệ thống thực hiện gửi `DEL catalog:products` sau khi DB commit thành công
+And: các lượt truy cập storefront tiếp theo gặp cache miss và tải lại dữ liệu biến thể mới nhất từ cơ sở dữ liệu
 
 ### AC-24: Xử lý ngoại lệ kỹ thuật Redis khi làm mới cache
 Given: Nhân viên thực hiện thao tác thay đổi biến thể (tạo mới, xóa, hoặc đổi trạng thái) và Database Transaction đã commit thành công vào PostgreSQL
-When: hệ thống gọi cập nhật tăng `catalog_version` sang Redis nhưng Redis bị mất kết nối hoặc phản hồi lỗi
+When: hệ thống gửi `DEL catalog:products` nhưng Redis bị mất kết nối hoặc phản hồi lỗi
 Then: hệ thống ghi nhận log cảnh báo (warning log) về sự cố Redis
 And: cơ sở dữ liệu PostgreSQL giữ đúng thay đổi đã commit, tuyệt đối không bị rollback khi gặp lỗi Redis
 And: hệ thống vẫn trả về kết quả thành công cho Nhân viên trên portal quản trị kèm thông báo tương ứng với thao tác
-And: dữ liệu cache cũ trên storefront chỉ được làm mới ở lần truy cập sau khi hết khoảng thời gian TTL dự phòng còn lại tối đa 5 phút hoặc khi có lần tăng `catalog_version` thành công tiếp theo
+And: dữ liệu cache cũ trên storefront chỉ được làm mới ở lần truy cập sau khi hết khoảng thời gian TTL dự phòng còn lại tối đa 1 giờ hoặc khi có lần `DEL` thành công tiếp theo
 
 ### AC-25: Có phiếu CONFIRMED khóa toàn bộ biến thể của sản phẩm
 Given: A có biến thể size M thuộc phiếu CONFIRMED và biến thể size L chưa từng nhập; tồn kho cả hai đã về 0, các điều kiện tạo/xóa/đổi trạng thái khác đều hợp lệ
 When: Nhân viên lần lượt gửi request tạo cả lô gồm size mới, xóa biến thể size L, ngừng bán hoặc bán lại một biến thể
 Then: mọi request đều bị từ chối theo E7 sau kiểm tra lại dưới khóa sản phẩm, không có lô được tạo một phần
-And: toàn bộ variant, giá, trạng thái và stock giữ nguyên, không tăng catalog_version; nút ghi trên màn hình bị vô hiệu hóa
+And: toàn bộ variant, giá, trạng thái và stock giữ nguyên, không gửi `DEL catalog:products`; nút ghi trên màn hình bị vô hiệu hóa
 And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện chặn xóa do từng liên kết phiếu nhập vẫn áp dụng
 
 ## Dependencies
@@ -323,7 +323,7 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
 - **Internal Services:**
   - Module `inventory`: Service khởi tạo bản ghi tồn kho `stock` khi tạo biến thể; Service xóa bản ghi `stock` khi xóa biến thể; Service đọc số lượng tồn kho `stock_quantity`.
   - Module `ordering`: Service kiểm tra biến thể đã phát sinh trong chi tiết đơn hàng (`order_detail`) hay chưa khi thực hiện xóa biến thể.
-- **External Systems:** Redis (lưu trữ và quản lý số phiên bản cache `catalog_version` của danh mục sản phẩm).
+- **External Systems:** Redis (lưu trữ và xóa key `catalog:products`).
 
 ## Notes
 - Quy tắc ưu tiên UC-14-Q11 (developer chốt 23/11/2026): có phiếu `CONFIRMED` ở bất kỳ biến thể nào thì sản phẩm chỉ sửa Mô tả; không còn được tạo/xóa/đổi trạng thái biến thể, dù tồn kho bằng 0. Quy tắc này thay thế quyền chuyển INACTIVE cho biến thể đã nhập trong Q4 cũ. Kiểm tra qua Service inventory sau khóa cha; hợp đồng tuần tự hóa với xác nhận nhập kho theo Notes UC-14.
@@ -351,9 +351,9 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
   + CHẶN tạo lô biến thể có size chưa có giá khi sản phẩm cha đang `ACTIVE` (yêu cầu chuyển Ngừng bán trước ở UC-14). Sản phẩm `INACTIVE` được phép tạo size chưa có giá (`variant_sell_price = NULL`).
   + Áp dụng MỘT PostgreSQL transaction giữ khóa `SELECT ... FROM catalog.product WHERE product_key = :product_key FOR UPDATE` trước khi đọc trạng thái, đối chiếu size và ghi dữ liệu cho tới khi commit/rollback để kiểm soát tương tranh với UC-16 và các giao dịch tạo/sửa khác.
 - **Cơ chế invalidation cache Redis và phòng chống stale cache (đã chốt 23/11/2026, UC-15-Q7):**
-  + Tăng số phiên bản `catalog_version` trong Redis ngay sau khi Database Transaction hoàn tất `commit` thành công (áp dụng cho cả Tạo biến thể mới, Xóa biến thể, và Đổi trạng thái biến thể). Khi đó, các key cache storefront (danh mục, trang chủ) tự động hết hiệu lực và tải dữ liệu mới. Nếu DB transaction thất bại/rollback thì tuyệt đối không tăng version.
-  + Xử lý lỗi Redis: Nếu DB commit thành công nhưng Redis bị lỗi khi tăng `catalog_version`, hệ thống ghi log cảnh báo (log warning) và vẫn trả kết quả thành công cho Nhân viên; dữ liệu storefront sẽ tự làm mới sau khi hết TTL dự phòng (5 phút).
-  + Rủi ro dữ liệu cũ (stale cache) và bảo vệ nghiệp vụ: TTL 5 phút không đảm bảo ngăn chặn mua sai nếu khách hàng đang xem trang cũ chưa tải lại. Do đó, quy tắc nghiệp vụ của UC-15 yêu cầu các thao tác mua hàng (Thêm vào giỏ UC-18, Đặt hàng UC-19/UC-20) phải kiểm tra lại trạng thái biến thể (`variant_status = ACTIVE`) và số lượng tồn kho trực tiếp từ Database qua Service công khai (đã đồng bộ vào đặc tả của BR-002, README và UC-18/19/20 ngày 23/11/2026 theo phê duyệt tại Codex; không bao hàm xác nhận triển khai hay kiểm thử mã nguồn).
+  + Gửi `DEL catalog:products` tới Redis ngay sau khi Database Transaction hoàn tất `commit` thành công (áp dụng cho cả Tạo biến thể mới, Xóa biến thể, và Đổi trạng thái biến thể). Khi đó, lượt đọc danh sách tiếp theo gặp cache miss và tải dữ liệu mới. Nếu DB transaction thất bại/rollback thì tuyệt đối không gửi `DEL`.
+  + Xử lý lỗi Redis: Nếu DB commit thành công nhưng Redis bị lỗi khi gửi `DEL catalog:products`, hệ thống ghi log cảnh báo (log warning) và vẫn trả kết quả thành công cho Nhân viên; dữ liệu storefront sẽ tự làm mới sau khi hết TTL dự phòng (1 giờ).
+  + Rủi ro dữ liệu cũ (stale cache) và bảo vệ nghiệp vụ: TTL 1 giờ không đảm bảo ngăn chặn mua sai nếu khách hàng đang xem trang cũ chưa tải lại. Do đó, quy tắc nghiệp vụ của UC-15 yêu cầu các thao tác mua hàng (Thêm vào giỏ UC-18, Đặt hàng UC-19/UC-20) phải kiểm tra lại trạng thái biến thể (`variant_status = ACTIVE`) và số lượng tồn kho trực tiếp từ Database qua Service công khai (đã đồng bộ vào đặc tả của BR-002, README và UC-18/19/20 ngày 23/11/2026 theo phê duyệt tại Codex; không bao hàm xác nhận triển khai hay kiểm thử mã nguồn).
 
 ### Câu hỏi mở & Giả định `[GD]` đang chờ chốt
 - [GD] E4 và AC-17: cách xử lý ký tự ngoài `[A-Z0-9]` và dữ liệu kiểm SKU vượt 60 ký tự.
@@ -376,3 +376,4 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
 - v14 (2026-11-23): đồng bộ UC-14-Q11 theo quyết định developer tại Codex: chặn tạo/xóa/đổi trạng thái mọi biến thể sau phiếu CONFIRMED, kiểm tra dưới khóa cha, thêm E7/AC-25; sửa AC-11..13 và bỏ gợi ý ngừng bán không còn hợp lệ; giữ ready.
 - v15 (2026-11-23): thống nhất thứ tự khóa với UC-14/17: tạo lô lấy đủ Màu/Size KEY SHARE trước khóa cha, đọc tên mới sau chờ để sinh SKU; không giữ sản phẩm rồi chờ taxonomy. Xóa/đổi trạng thái không thêm tham chiếu nên giữ giao thức khóa cha hiện có.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v17 (2026-12-03): thay luồng làm mới cache biến thể bằng DEL catalog:products sau commit, TTL 1 giờ.

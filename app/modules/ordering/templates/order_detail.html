@@ -1,13 +1,14 @@
 {% extends "storefront.html" %}
 {% from "_storefront/icons.html" import icon %}
 {% from "_storefront/order_icons.html" import order_icon %}
+{% from "ordering/_order_totals.html" import order_totals %}
 
 {% block title %}Chi tiết đơn hàng · Sobie{% endblock %}
 
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205">
 {% endblock %}
 
 {% macro badge_class(status) -%}
@@ -23,6 +24,7 @@
 {% macro timeline_icon(step) -%}
 {%- if step.done -%}{{ order_icon('check') }}
 {%- elif step.current and step.code == 'SHIPPING' -%}{{ order_icon('truck') }}
+{%- elif step.current and step.code == 'DELIVERY_FAILED' -%}{{ order_icon('x') }}
 {%- elif step.current and step.code == 'DELIVERED' -%}{{ order_icon('check') }}
 {%- elif step.code == 'PENDING' -%}{{ order_icon('box') }}
 {%- elif step.code == 'CONFIRMED' -%}{{ order_icon('check') }}
@@ -32,7 +34,7 @@
 {%- endmacro %}
 
 {% block storefront_content %}
-<section class="profile-page">
+<section class="profile-page order-page">
   <div class="store-wrap">
     <nav class="profile-breadcrumb" aria-label="Đường dẫn">
       <ol>
@@ -43,9 +45,10 @@
     </nav>
 
     <div class="profile-layout">
-      {% include "identity/_partials/account_sidebar.html" %}
+      {% set account_current = "orders" %}
+      {% include "_storefront/account_sidebar.html" %}
 
-      <div class="profile-content orders-page">
+      <div class="profile-content orders-page" style="padding:0;max-width:none">
         <div class="order-detail-head">
           <div>
             <h1 class="order-detail-head__title">Chi tiết đơn hàng</h1>
@@ -74,6 +77,12 @@
           </span>
         </div>
 
+        {% if cancel_error %}
+        <p role="alert">{{ cancel_error }}</p>
+        {% elif cancel_success %}
+        <p role="status">Đã hủy đơn hàng.</p>
+        {% endif %}
+
         {% if not order.cancelled %}
         <section class="order-timeline-wrap" aria-label="Tiến trình đơn hàng">
           <h2 class="order-timeline-wrap__title">Tiến trình đơn hàng</h2>
@@ -93,32 +102,7 @@
         </section>
         {% endif %}
 
-        {% if order.show_qr %}
-        <section class="co-card order-qr">
-          <h2 class="co-card__title">
-            <span class="co-card__ico" aria-hidden="true">{{ order_icon('card') }}</span>
-            Thanh toán QR
-          </h2>
-          <div class="order-qr__grid">
-            <div class="order-qr__info">
-              <p><strong>Số tiền:</strong> {{ order.total_label }}</p>
-              <p><strong>Nội dung CK:</strong> <code>{{ order.transfer_content }}</code></p>
-              {% if order.bank_account_no %}
-              <p><strong>Số tài khoản:</strong> {{ order.bank_account_no }}</p>
-              {% endif %}
-              {% if order.bank_account_name %}
-              <p><strong>Chủ tài khoản:</strong> {{ order.bank_account_name }}</p>
-              {% endif %}
-              <p class="muted">Hạn thanh toán: {{ order.payment_deadline }}</p>
-            </div>
-            {% if order.vietqr_image_url %}
-            <figure class="order-qr__figure">
-              <img src="{{ order.vietqr_image_url }}" alt="Mã VietQR thanh toán đơn {{ order.order_code }}" width="280" height="280" loading="lazy">
-            </figure>
-            {% endif %}
-          </div>
-        </section>
-        {% endif %}
+        {% include "ordering/_payment_qr.html" %}
 
         <section class="co-card">
           <h2 class="co-card__title">Sản phẩm trong đơn</h2>
@@ -149,26 +133,7 @@
 
         <section class="co-card">
           <h2 class="co-card__title">Tổng quan đơn hàng</h2>
-          <ul class="co-totals">
-            <li>
-              <span class="muted">Tạm tính</span>
-              <span>{{ "{:,.0f}".format(order.subtotal).replace(",", ".") }}₫</span>
-            </li>
-            <li>
-              <span class="muted">Phí vận chuyển</span>
-              <span>{{ "{:,.0f}".format(order.shipping_fee).replace(",", ".") }}₫</span>
-            </li>
-            {% if order.discount_amount > 0 %}
-            <li class="co-totals__discount">
-              <span class="muted">Giảm giá</span>
-              <span>-{{ "{:,.0f}".format(order.discount_amount).replace(",", ".") }}₫</span>
-            </li>
-            {% endif %}
-            <li class="co-totals__grand">
-              <span>Tổng thanh toán</span>
-              <span>{{ order.total_label }}</span>
-            </li>
-          </ul>
+          {{ order_totals(order) }}
         </section>
 
         <div class="order-info-grid">
@@ -194,13 +159,43 @@
 
         <div class="order-actions">
           <a class="order-card__btn" href="{{ orders_url }}">‹ Quay lại danh sách đơn hàng</a>
+          {% if invoice_id %}
+          <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_invoice', order_code=order.order_code).path }}">Xem hóa đơn</a>
+          {% endif %}
+          {% if order.order_status == "PENDING" %}
+          <button class="co-btn co-btn--danger" type="button" data-open-order-cancel>Hủy đơn</button>
+          {% endif %}
         </div>
+
+        {% if order.order_status == "PENDING" %}
+        <dialog class="order-cancel-dialog" aria-labelledby="order-cancel-title" data-order-cancel>
+          <div class="co-card">
+            <h2 class="co-card__title" id="order-cancel-title">Hủy đơn hàng?</h2>
+            <p>Bạn muốn hủy đơn #{{ order.order_code }}?</p>
+            {% if order.payment_name == "QR" and order.order_payment_status == "PAID" %}
+            <p>Đơn đã được thanh toán. Vui lòng liên hệ cửa hàng để được hỗ trợ hoàn tiền.</p>
+            {% endif %}
+            <div class="order-actions">
+              <form method="dialog">
+                <button class="co-btn co-btn--ghost" type="submit" autofocus>Giữ đơn hàng</button>
+              </form>
+              <form method="post" action="{{ request.url_for('customer_cancel_order', order_code=order.order_code).path }}">
+                <button class="co-btn co-btn--danger" type="submit">Xác nhận hủy</button>
+              </form>
+            </div>
+          </div>
+        </dialog>
+        {% endif %}
       </div>
     </div>
   </div>
 </section>
 <script>
 (() => {
+  const cancelDialog = document.querySelector("[data-order-cancel]");
+  const cancelButton = document.querySelector("[data-open-order-cancel]");
+  cancelButton?.addEventListener("click", () => cancelDialog.showModal());
+
   const btn = document.querySelector("[data-copy]");
   if (!btn) return;
   btn.addEventListener("click", async () => {

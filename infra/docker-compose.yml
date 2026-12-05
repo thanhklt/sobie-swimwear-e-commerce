@@ -19,6 +19,7 @@ services:
       - postgresdb:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./postgres/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./postgres/inventory-support.sql:/docker-entrypoint-initdb.d/03-inventory-support.sql:ro
 
   redis:
     image: redis:7.4-alpine

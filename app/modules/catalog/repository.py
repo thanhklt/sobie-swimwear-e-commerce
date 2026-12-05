@@ -11,6 +11,7 @@
 Không truy vấn bảng của module khác.
 """
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
@@ -19,12 +20,14 @@ from sqlalchemy import (
     Integer, Uuid, and_, any_, bindparam, case, cast, delete, false, func, literal, or_, text, true, union_all,
     update,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import models
+from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME
+from app.modules.catalog.schemas import VariantSummary
 
 
 def _product_cards_query(condition: ColumnElement[bool]):
@@ -55,6 +58,14 @@ def _product_cards_query(condition: ColumnElement[bool]):
 
 
 _SIZE_ORDER = {"XXS": 1, "XS": 2, "S": 3, "M": 4, "L": 5, "XL": 6, "2XL": 7, "XXL": 7, "3XL": 8}
+
+
+def _variant_size_order():
+    name = models.Size.size_name
+    rank = case(_SIZE_ORDER, value=func.split_part(name, " ", 1), else_=9)
+    return rank, func.length(name), name, models.Variant.variant_id
+
+
 _TAXONOMIES = {
     "categories": (models.Category, models.Category.category_key, models.Category.category_name),
     "collections": (models.Collection, models.Collection.collection_key, models.Collection.collection_name),
@@ -72,7 +83,195 @@ _TAXONOMY_USAGE = {
 }
 
 
+def _normalized_taxonomy_name(name):
+    return func.lower(func.regexp_replace(func.trim(name), "[[:space:]]+", " ", "g"))
+
+
+def _inventory_variants_query():
+    variant = models.Variant
+    product = models.Product
+    size = models.Size
+    return (
+        select(
+            variant.variant_key, variant.variant_id, variant.variant_product_key,
+            product.product_name, product.product_category_key.label("category_key"), size.size_name,
+        )
+        .join(product, product.product_key == variant.variant_product_key)
+        .join(size, size.size_key == variant.variant_size_key)
+    )
+
+
 class CatalogRepository:
+    async def product_ids_for_variants(
+        self, db: AsyncSession, variant_keys: Iterable[UUID],
+    ) -> dict[UUID, str]:
+        keys = list(variant_keys)
+        if not keys:
+            return {}
+        query = (
+            select(models.Variant.variant_key, models.Product.product_id)
+            .join(models.Product, models.Product.product_key == models.Variant.variant_product_key)
+            .where(models.Variant.variant_key.in_(keys))
+        )
+        return dict((await db.exec(query)).all())
+
+    async def home_product_rows(
+        self,
+        db: AsyncSession,
+        limit: int,
+        *,
+        product_ids: list[str] | None = None,
+    ):
+        product = models.Product
+        variant = models.Variant
+        gallery = models.Gallery
+        variants = (
+            select(
+                func.min(variant.variant_sell_price).label("min_price"),
+                func.max(variant.variant_sell_price).label("max_price"),
+                func.array_agg(variant.variant_key).label("variant_keys"),
+            )
+            .where(
+                variant.variant_product_key == product.product_key,
+                variant.variant_status == "ACTIVE",
+                variant.variant_sell_price > 0,
+            )
+            .correlate(product)
+            .lateral("home_variants")
+        )
+        image = (
+            select(gallery.gallery_url)
+            .where(gallery.gallery_product_key == product.product_key, gallery.gallery_order_no == 1)
+            .correlate(product)
+            .scalar_subquery()
+        )
+        query = (
+            select(
+                product.product_key, product.product_id, product.product_name,
+                variants.c.min_price, variants.c.max_price, variants.c.variant_keys, image.label("image_url"),
+            )
+            .join(variants, true())
+            .where(product.product_status == "ACTIVE", variants.c.min_price.is_not(None))
+        )
+        if product_ids is None:
+            query = query.order_by(product.product_created_at.desc(), product.product_id)
+        elif not product_ids:
+            return []
+        else:
+            rank = {product_id: index for index, product_id in enumerate(product_ids)}
+            query = query.where(product.product_id.in_(product_ids)).order_by(case(rank, value=product.product_id))
+        return (await db.exec(query.limit(limit))).all()
+
+    async def storefront_product_rows(self, db: AsyncSession):
+        product, variant, gallery = models.Product, models.Variant, models.Gallery
+        sellable = and_(variant.variant_status == "ACTIVE", variant.variant_sell_price > 0)
+        size_order = _variant_size_order()
+        variants = (
+            select(
+                func.min(variant.variant_sell_price).filter(sellable).label("min_price"),
+                func.max(variant.variant_sell_price).filter(sellable).label("max_price"),
+                func.array_agg(aggregate_order_by(variant.variant_key, *size_order))
+                .filter(sellable).label("variant_keys"),
+                func.array_agg(aggregate_order_by(models.Size.size_name, *size_order))
+                .filter(sellable).label("variant_size_names"),
+                func.array_agg(variant.variant_size_key.distinct()).label("size_keys"),
+                func.array_agg(variant.variant_size_key.distinct()).filter(sellable).label("sellable_size_keys"),
+            )
+            .join(models.Size, models.Size.size_key == variant.variant_size_key)
+            .where(variant.variant_product_key == product.product_key)
+            .correlate(product)
+            .lateral("storefront_variants")
+        )
+        image = (
+            select(gallery.gallery_url)
+            .where(gallery.gallery_product_key == product.product_key, gallery.gallery_order_no == 1)
+            .correlate(product)
+            .scalar_subquery()
+        )
+        query = (
+            select(
+                product.product_key, product.product_id, product.product_name,
+                product.product_description, product.product_created_at,
+                product.product_category_key, models.Category.category_name,
+                product.product_gender_key, models.Gender.gender_name,
+                variants.c.min_price, variants.c.max_price, variants.c.variant_keys, variants.c.size_keys,
+                variants.c.sellable_size_keys, variants.c.variant_size_names, image.label("image"),
+            )
+            .join(models.Category, models.Category.category_key == product.product_category_key)
+            .join(models.Gender, models.Gender.gender_key == product.product_gender_key)
+            .join(variants, true())
+            .where(product.product_status == "ACTIVE", variants.c.min_price.is_not(None))
+        )
+        return (await db.exec(query)).all()
+
+    async def storefront_product_collections(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        collection = models.Collection
+        membership = models.ProductCollection
+        query = (
+            select(
+                membership.product_collection_product_key, collection.collection_key, collection.collection_name,
+            )
+            .join(collection, collection.collection_key == membership.product_collection_collection_key)
+            .where(membership.product_collection_product_key.in_(list(product_keys)))
+        )
+        by_product = defaultdict(list)
+        for product_key, key, name in await db.exec(query):
+            by_product[product_key].append({"key": key, "name": name})
+        return by_product
+
+    async def get_inventory_variants(
+        self, db: AsyncSession, variant_keys: list[UUID], *, lock: bool = False,
+    ) -> list[dict]:
+        if not variant_keys:
+            return []
+        product = models.Product
+        variant = models.Variant
+        variants = variant.variant_key.in_(variant_keys)
+        if lock:
+            parents = select(variant.variant_product_key).where(variants)
+            await db.exec(
+                select(product.product_key).where(product.product_key.in_(parents))
+                .order_by(product.product_key).with_for_update()
+            )
+            await db.exec(
+                select(variant.variant_key).where(variants).order_by(variant.variant_key).with_for_update()
+            )
+        rows = await db.exec(_inventory_variants_query().where(variants).order_by(variant.variant_key))
+        return [dict(row) for row in rows.mappings()]
+
+    async def list_inventory_variants(
+        self, db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
+        offset: int = 0, limit: int | None = 20,
+    ) -> tuple[list[dict], int]:
+        product = models.Product
+        variant = models.Variant
+        conditions = []
+        if term := q.strip():
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(product.product_name.ilike(f"%{escaped}%", escape="\\"))
+        if category_key is not None:
+            conditions.append(product.product_category_key == category_key)
+
+        count = (
+            select(func.count()).select_from(variant)
+            .join(product, product.product_key == variant.variant_product_key)
+            .where(*conditions)
+        )
+        page = (
+            _inventory_variants_query().where(*conditions)
+            .order_by(product.product_name, variant.variant_id).offset(offset).limit(limit)
+        )
+        total = (await db.exec(count)).one()
+        rows = await db.exec(page)
+        return [dict(row) for row in rows.mappings()], total
+
+    async def inventory_categories(self, db: AsyncSession) -> list[dict]:
+        category = models.Category
+        rows = await db.exec(
+            select(category.category_key, category.category_name).order_by(category.category_name, category.category_key)
+        )
+        return [dict(row) for row in rows.mappings()]
+
     async def find_product(self, db: AsyncSession, product_id: str):
         query = select(
             models.Product.product_key,
@@ -105,7 +304,6 @@ class CatalogRepository:
         return tuple(await db.exec(query))
 
     async def find_product_variants(self, db: AsyncSession, product_key: UUID):
-        size_rank = case(_SIZE_ORDER, value=func.split_part(models.Size.size_name, " ", 1), else_=9)
         query = select(
             models.Variant.variant_key,
             models.Variant.variant_status,
@@ -114,7 +312,7 @@ class CatalogRepository:
         ).join(
             models.Size, models.Size.size_key == models.Variant.variant_size_key,
         ).where(models.Variant.variant_product_key == product_key).order_by(
-            size_rank, func.length(models.Size.size_name), models.Size.size_name, models.Variant.variant_id,
+            *_variant_size_order(),
         )
         return (await db.exec(query)).all()
 
@@ -122,7 +320,7 @@ class CatalogRepository:
         query = select(models.Product.product_id, models.Product.product_name).join(
             models.Category, models.Category.category_key == models.Product.product_category_key,
         ).where(
-            models.Category.category_name == "Phụ kiện", models.Product.product_status == "ACTIVE",
+            models.Category.category_name == ACCESSORY_CATEGORY_NAME, models.Product.product_status == "ACTIVE",
         ).order_by(models.Product.product_id)
         return (await db.exec(query)).all()
 
@@ -211,6 +409,33 @@ class CatalogRepository:
         query = select(key_column, name_column).order_by(name_column, key_column)
         return [{"key": key, "name": name} for key, name in await db.exec(query)]
 
+    async def list_staff_collections(self, db: AsyncSession):
+        collection = models.Collection
+        query = select(
+            collection.collection_key, collection.collection_name,
+            collection.collection_banner_image_url, collection.collection_banner_description,
+        ).order_by(collection.collection_name, collection.collection_key)
+        return [
+            {"key": key, "name": name, "banner_image": image, "banner_description": description}
+            for key, name, image, description in await db.exec(query)
+        ]
+
+    async def collection_banner_is_referenced(self, db: AsyncSession, image_url: str) -> bool:
+        collection = models.Collection
+        query = select(collection.collection_key).where(collection.collection_banner_image_url == image_url)
+        return (await db.exec(query.limit(1))).first() is not None
+
+    async def find_taxonomies_by_names(self, db: AsyncSession, kind: str, names: list[str]):
+        _, key_column, name_column = _TAXONOMIES[kind]
+        query = (
+            select(key_column, name_column)
+            .where(_normalized_taxonomy_name(name_column).in_(
+                [_normalized_taxonomy_name(name) for name in names]
+            ))
+            .order_by(name_column, key_column)
+        )
+        return [{"key": key, "name": name} for key, name in await db.exec(query)]
+
     async def find_taxonomy_item(self, db: AsyncSession, kind: str, item_key: UUID, *, lock: bool = False):
         model, key_column, _ = _TAXONOMIES[kind]
         query = select(model).where(key_column == item_key)
@@ -222,7 +447,7 @@ class CatalogRepository:
         self, db: AsyncSession, kind: str, name: str, *, exclude_key: UUID | None = None,
     ) -> UUID | None:
         _, key_column, name_column = _TAXONOMIES[kind]
-        normalized_name = func.lower(func.regexp_replace(func.trim(name_column), "[[:space:]]+", " ", "g"))
+        normalized_name = _normalized_taxonomy_name(name_column)
         query = select(key_column).where(normalized_name == func.lower(name))
         if exclude_key is not None:
             query = query.where(key_column != exclude_key)
@@ -235,6 +460,24 @@ class CatalogRepository:
     async def insert_taxonomy(self, db: AsyncSession, kind: str, name: str) -> None:
         model, _, name_column = _TAXONOMIES[kind]
         db.add(model(**{name_column.key: name}))
+
+    async def insert_collection(
+        self, db: AsyncSession, name: str, image_url: str | None, description: str | None,
+    ) -> None:
+        db.add(models.Collection(
+            collection_name=name,
+            collection_banner_image_url=image_url,
+            collection_banner_description=description,
+        ))
+
+    async def update_collection(
+        self, db: AsyncSession, collection: models.Collection,
+        name: str, image_url: str | None, description: str | None,
+    ) -> None:
+        collection.collection_name = name
+        collection.collection_banner_image_url = image_url
+        collection.collection_banner_description = description
+        db.add(collection)
 
     async def update_taxonomy(self, db: AsyncSession, kind: str, item_key: UUID, name: str) -> None:
         model, key_column, name_column = _TAXONOMIES[kind]
@@ -323,6 +566,8 @@ class CatalogRepository:
                 query = query.where(models.Product.product_status == status)
         else:
             query = query.where(models.Product.product_status == "ACTIVE", prices.c.min_price.is_not(None))
+        if "product_ids" in filters:
+            query = query.where(models.Product.product_id.in_(filters["product_ids"]))
         if keyword := filters.get("q"):
             escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             pattern = func.unaccent(f"%{escaped}%")
@@ -333,6 +578,8 @@ class CatalogRepository:
             ))
         if category_key := filters.get("category_key"):
             query = query.where(models.Product.product_category_key == category_key)
+        if category_keys := filters.get("category_keys"):
+            query = query.where(models.Product.product_category_key.in_(category_keys))
         if exclude_category_key := filters.get("exclude_category_key"):
             query = query.where(models.Product.product_category_key != exclude_category_key)
         if name_patterns := filters.get("name_patterns"):
@@ -345,10 +592,10 @@ class CatalogRepository:
                 models.Variant.variant_size_key == size_key,
             ).correlate(models.Product).exists()
             query = query.where(has_size)
-        if collection_key := filters.get("collection_key"):
+        if collection_keys := filters.get("collection_keys"):
             has_collection = select(literal(1)).where(
                 models.ProductCollection.product_collection_product_key == models.Product.product_key,
-                models.ProductCollection.product_collection_collection_key == collection_key,
+                models.ProductCollection.product_collection_collection_key.in_(collection_keys),
             ).correlate(models.Product).exists()
             query = query.where(has_collection)
         normalized_name = func.lower(func.unaccent(models.Product.product_name))
@@ -435,6 +682,15 @@ class CatalogRepository:
                     return False
         return True
 
+    async def find_variant_keys_by_product_name(self, db: AsyncSession, q: str) -> list[UUID]:
+        product, variant = models.Product, models.Variant
+        query = (
+            select(variant.variant_key)
+            .join(product, variant.variant_product_key == product.product_key)
+            .where(product.product_name.icontains(q, autoescape=True))
+        )
+        return list((await db.exec(query)).all())
+
     async def find_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
         key_list = list(product_keys)
         if not key_list:
@@ -453,8 +709,80 @@ class CatalogRepository:
             models.Product.product_id,
             models.Product.product_name,
             image_url.label("gallery_url"),
+            models.Product.product_status,
         ).where(models.Product.product_key == any_(keys))
         return {row.product_key: row for row in await db.exec(query)}
+
+    async def find_product_variant_prices(
+        self, db: AsyncSession, product_keys: Iterable[UUID],
+    ) -> dict[UUID, list[dict[str, Any]]]:
+        key_list = list(product_keys)
+        if not key_list:
+            return {}
+        query = (
+            select(
+                models.Variant.variant_product_key,
+                models.Size.size_name,
+                models.Variant.variant_sell_price,
+            )
+            .join(models.Size, models.Size.size_key == models.Variant.variant_size_key)
+            .where(
+                models.Variant.variant_product_key.in_(key_list),
+                models.Variant.variant_status == "ACTIVE",
+                models.Variant.variant_sell_price.is_not(None),
+            )
+            .order_by(*_variant_size_order())
+        )
+        grouped: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+        for product_key, size_name, sell_price in await db.exec(query):
+            grouped[product_key].append({"size": size_name, "price": int(sell_price)})
+        return dict(grouped)
+
+    async def find_wishlist_variants(self, db: AsyncSession, product_keys: Iterable[UUID]):
+        query = select(
+            models.Variant.variant_product_key, models.Variant.variant_key, models.Variant.variant_sell_price,
+        ).where(
+            models.Variant.variant_product_key.in_(list(product_keys)),
+            models.Variant.variant_status == "ACTIVE",
+        )
+        return (await db.exec(query)).all()
+
+    async def get_variants(
+        self, db: AsyncSession, variant_keys: set[UUID]
+    ) -> dict[UUID, VariantSummary]:
+        statement = (
+            select(
+                models.Variant.variant_key,
+                models.Variant.variant_id,
+                models.Product.product_id,
+                models.Product.product_name,
+                models.Variant.variant_sell_price,
+            )
+            .select_from(models.Variant)
+            .join(models.Product, models.Variant.variant_product_key == models.Product.product_key)
+            .where(models.Variant.variant_key.in_(tuple(variant_keys)))
+        )
+        result = await db.exec(statement)
+        return {
+            variant_key: VariantSummary(
+                sku,
+                product_code,
+                product_name,
+                int(sell_price) if sell_price is not None else None,
+            )
+            for variant_key, sku, product_code, product_name, sell_price in result
+        }
+
+    async def get_product_thumbnails(
+        self, db: AsyncSession, product_codes: set[str]
+    ) -> dict[str, str]:
+        statement = (
+            select(models.Product.product_id, models.Gallery.gallery_url)
+            .select_from(models.Product)
+            .join(models.Gallery, models.Gallery.gallery_product_key == models.Product.product_key)
+            .where(models.Product.product_id.in_(product_codes), models.Gallery.gallery_order_no == 1)
+        )
+        return {code: url for code, url in await db.exec(statement)}
 
 
 
@@ -509,15 +837,33 @@ async def active_product_key(db, product_id: str):
 
 
 async def active_products_for_promotion(db):
-    result = await db.exec(
-        text("""
-            SELECT product_id, product_name
-            FROM catalog.product
-            WHERE product_status = 'ACTIVE'
-            ORDER BY product_name, product_id
-        """)
+    products_stmt = (
+        select(
+            models.Product.product_key,
+            models.Product.product_id,
+            models.Product.product_name,
+        )
+        .where(models.Product.product_status == "ACTIVE")
+        .order_by(models.Product.product_name, models.Product.product_id)
     )
-    return [dict(row) for row in result.mappings().all()]
+    rows = (await db.exec(products_stmt)).all()
+    if not rows:
+        return []
+    prices_by_key = await CatalogRepository().find_product_variant_prices(
+        db, [product_key for product_key, _, _ in rows],
+    )
+    items = []
+    for product_key, product_id, product_name in rows:
+        size_prices = prices_by_key.get(product_key, [])
+        prices = [item["price"] for item in size_prices]
+        items.append({
+            "product_id": product_id,
+            "product_name": product_name,
+            "min_price": min(prices, default=None),
+            "max_price": max(prices, default=None),
+            "size_prices": size_prices,
+        })
+    return items
 
 
 async def product_ids_by_keys(db, product_keys):

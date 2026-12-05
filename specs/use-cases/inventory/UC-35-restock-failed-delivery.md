@@ -23,7 +23,7 @@ Trang giả lập vận chuyển gửi yêu cầu cập nhật đơn sang "Giao 
 4. Service inventory cộng `order_detail_quantity` vào `inventory.stock.stock_quantity` của từng biến thể bằng phép cập nhật tăng tại Database, tránh ghi đè thay đổi tồn kho đồng thời. Giữ nguyên `stock_cost_price` hiện tại; không lấy giá vốn lúc bán để ghi lại giá vốn tồn kho.
 5. Trong cùng transaction, service ordering chuyển đơn từ `SHIPPING` sang `DELIVERY_FAILED` và thêm đúng một dòng vào `ordering.order_status_history`: trạng thái cũ `SHIPPING`, trạng thái mới `DELIVERY_FAILED`, nguồn `SHIPPING_SIMULATOR`, người thay đổi `NULL`, thời điểm UTC.
 6. Hệ thống commit transaction sau khi tất cả dòng hàng, trạng thái đơn và lịch sử được cập nhật thành công. Chỉ coi commit thành công khi đã nhận xác nhận từ Database; nếu mất kết nối và chưa xác định được kết quả, áp dụng E6.
-7. Sau khi xác nhận commit thành công, hệ thống tăng số phiên bản catalog để vô hiệu hóa cache dữ liệu công khai bị ảnh hưởng theo Constraints chung của BR-GIAIDOAN1. Nếu thao tác cache lỗi, áp dụng E5; lỗi này không đổi kết quả nghiệp vụ đã commit.
+7. Sau khi xác nhận commit thành công, nếu có biến thể chuyển tồn từ 0 lên dương, hệ thống gọi `catalog.facade.invalidate_product_list()` để `DEL catalog:products`. Nếu Redis lỗi, áp dụng E5.
 8. Hệ thống trả kết quả thành công cho UC-36; Trang giả lập làm mới danh sách và không còn hiển thị đơn này. Không cần thao tác nhận hàng hoàn của Nhân viên.
 
 ## Alternative Flows
@@ -36,9 +36,9 @@ Trang giả lập vận chuyển gửi yêu cầu cập nhật đơn sang "Giao 
 - **E2. Lỗi đã xác định transaction không commit:** lỗi khi cộng bất kỳ dòng tồn kho nào, cập nhật trạng thái hoặc ghi lịch sử → rollback toàn bộ transaction. Trường hợp commit bị Database từ chối và đã xác nhận transaction không commit cũng xử lý như vậy. Yêu cầu không để lại thay đổi dở dang; Trang giả lập nhận thông báo cập nhật thất bại và có thể gửi lại. Không áp dụng kết luận rollback cho lỗi mất kết nối có kết quả commit chưa xác định (E6).
 - **E3. Đơn không tồn tại:** báo không tìm thấy đơn; không thay đổi dữ liệu.
 - **E4. Thiếu dòng tồn kho của biến thể trong đơn:** không bỏ qua dòng hàng và không tự tạo tồn kho với giá vốn mặc định; xử lý như E2 để tránh cập nhật đơn thành công nhưng cộng thiếu hàng.
-- **E5. Lỗi tăng phiên bản catalog sau commit:** giữ nguyên kết quả thành công của đơn, tồn kho và lịch sử; tiếp tục bước 8. Hệ thống ghi nhận lỗi và thử lại riêng thao tác tăng phiên bản catalog, không chạy lại luồng cộng tồn. Nếu cache chưa được làm mới, dữ liệu công khai có thể còn cũ cho tới khi thử lại thành công hoặc key cũ hết TTL dự phòng 5 phút theo BR. Màn hình tồn kho và dashboard vẫn đọc Database. Tăng phiên bản nhiều lần do thử lại không được làm thay đổi dữ liệu nghiệp vụ.
+- **E5. Lỗi `DEL catalog:products` sau commit:** ghi log cảnh báo, giữ kết quả cập nhật đơn, tồn và lịch sử, tiếp tục bước 8. Key cũ hết hạn theo TTL còn lại (tối đa 1 giờ) hoặc lần xóa thành công tiếp theo. Tồn kho và dashboard đọc DB.
 - **E6. Chưa xác định kết quả commit:** không thông báo chắc chắn đã rollback và không tự chạy lại cộng tồn. Bỏ session bị lỗi; khi kết nối lại được, service ordering dùng session / transaction mới để khóa và đọc lại đơn từ Database chính, chờ transaction cũ kết thúc trước khi kết luận:
-  - Đơn ở `DELIVERY_FAILED`: xác nhận kết quả nghiệp vụ đã được lưu; không cộng tồn hoặc thêm lịch sử. Kết thúc transaction kiểm tra rồi tiếp tục bước 7 để bảo đảm làm mới cache, sau đó trả kết quả đã cập nhật cho UC-36.
+  - Đơn ở `DELIVERY_FAILED`: xác nhận nghiệp vụ đã lưu, không cộng tồn hoặc thêm lịch sử. Sau khi kết thúc transaction kiểm tra, tiếp tục bước 7 dựa vào thay đổi tồn của lần ghi đã được xác nhận rồi trả kết quả cho UC-36.
   - Đơn vẫn ở `SHIPPING` sau khi transaction cũ đã kết thúc: xác nhận lần cập nhật chưa được lưu; thông báo chưa cập nhật và cho phép gửi lại từ bước 2 với kiểm tra / khóa trạng thái như bình thường.
   - Đơn ở trạng thái khác: áp dụng E1; đơn không tồn tại thì áp dụng E3.
   - Chưa kết nối lại được hoặc chưa xác định được transaction cũ đã kết thúc: Trang giả lập hiển thị "Chưa xác định kết quả cập nhật; vui lòng tải lại trạng thái đơn". Không khẳng định đơn còn `SHIPPING`; lần tải lại / gửi lại sau đó phải đọc và kiểm tra trạng thái đã lưu, không cộng tồn vô điều kiện.
@@ -46,8 +46,8 @@ Trang giả lập vận chuyển gửi yêu cầu cập nhật đơn sang "Giao 
 ## Postconditions
 - Khi thành công: đơn ở `DELIVERY_FAILED`, mỗi biến thể tăng đúng số lượng đã đặt và chỉ có một dòng lịch sử cho lần chuyển trạng thái này.
 - Giá vốn hiện tại của từng biến thể, giá vốn chụp trong chi tiết đơn và trạng thái bán của sản phẩm / biến thể không bị thay đổi bởi UC-35; không tính giá trị hàng hoàn.
-- Cache dữ liệu công khai bị ảnh hưởng được làm mới theo số phiên bản catalog; nếu lỗi cache sau commit, áp dụng E5 với TTL dự phòng 5 phút. Màn hình tồn kho và dashboard đọc Database theo Constraints chung.
-- Khi yêu cầu bị từ chối hoặc transaction rollback: yêu cầu không làm thay đổi tồn kho, trạng thái đơn, lịch sử hay số phiên bản catalog.
+- Nếu lần cộng tồn đã commit làm biến thể chuyển từ 0 lên dương, hệ thống xóa key `catalog:products`. Lỗi Redis xử lý theo E5.
+- Khi yêu cầu bị từ chối hoặc transaction rollback: tồn kho, trạng thái đơn và lịch sử giữ nguyên, bỏ qua `DEL catalog:products`.
 - Khi kết quả commit chưa xác định: chưa kết luận thành công / rollback cho tới khi kiểm tra được kết quả đã lưu theo E6; mọi lần kiểm tra hoặc gửi lại đều không được cộng tồn hai lần.
 
 ## Acceptance Criteria
@@ -78,7 +78,7 @@ And: giá vốn hiện tại của cả hai biến thể không đổi
 Given: đơn D ở "Đang giao", có 2 dòng hàng; cập nhật tồn kho dòng đầu thành công trong transaction nhưng dòng thứ hai gặp lỗi
 When: Trang giả lập vận chuyển cập nhật đơn D sang "Giao không thành công"
 Then: đơn D vẫn ở "Đang giao", tồn kho và giá vốn của cả hai biến thể bằng trước yêu cầu
-And: không thêm lịch sử trạng thái, không tăng số phiên bản catalog
+And: không thêm lịch sử trạng thái, không gửi `DEL catalog:products`
 And: Trang giả lập nhận thông báo cập nhật thất bại và có thể gửi lại
 
 ### AC-5: Hai yêu cầu đồng thời chỉ cộng tồn một lần
@@ -115,11 +115,11 @@ When: Trang giả lập cập nhật D sang "Giao không thành công"
 Then: hệ thống báo cập nhật thất bại, D vẫn ở "Đang giao"
 And: không dòng nào được cộng tồn, không tự tạo dòng tồn kho và không thêm lịch sử
 
-### AC-11: Làm mới cache sau khi cộng tồn thành công
-Given: biến thể A của sản phẩm đang bán có tồn kho 0; danh sách sản phẩm công khai đã được cache theo phiên bản catalog hiện tại; đơn D ở "Đang giao" có A số lượng 2
-When: yêu cầu "Giao không thành công" của D commit thành công và thao tác tăng phiên bản catalog thành công
-Then: hệ thống tăng số phiên bản catalog theo Constraints chung
-And: lần đọc danh sách sau khi tăng phiên bản dùng phiên bản mới và phản ánh A còn hàng, không chờ TTL 5 phút của key cũ
+### AC-11: Xóa cache sau khi cộng tồn từ 0 lên dương
+Given: biến thể A tồn 0, đơn D đang giao có 2 sản phẩm A và `catalog:products` đang có dữ liệu
+When: yêu cầu "Giao không thành công" của D commit thành công
+Then: hệ thống gửi `DEL catalog:products` và lượt đọc tiếp theo tải tồn mới từ DB
+And: nếu mọi biến thể đã có tồn dương trước khi cộng, hệ thống bỏ qua `DEL`
 
 ### AC-12: Không ghi đè tồn kho khi hai đơn cùng hoàn một biến thể
 Given: hai đơn D1 và D2 đều ở "Đang giao", cùng có biến thể A lần lượt số lượng 2 và 3; A đang tồn 5
@@ -131,20 +131,18 @@ And: cả hai đơn ở `DELIVERY_FAILED`, mỗi đơn có đúng một dòng l�
 Given: đơn D ở "Đang giao"; cộng tồn và cập nhật trạng thái trong transaction đã thực hiện nhưng ghi lịch sử gặp lỗi
 When: hệ thống xử lý lỗi
 Then: toàn bộ transaction rollback; D vẫn ở "Đang giao", tồn kho và giá vốn bằng trước yêu cầu
-And: không thêm lịch sử, không tăng số phiên bản catalog và Trang giả lập nhận thông báo cập nhật thất bại
+And: không thêm lịch sử, không gửi `DEL catalog:products` và Trang giả lập nhận thông báo cập nhật thất bại
 
 ### AC-14: Lỗi cache sau commit không làm thất bại nghiệp vụ
-Given: đơn D có biến thể A số lượng 2 đang tồn 5; transaction đã commit D sang `DELIVERY_FAILED`, tồn kho A = 7 và đã ghi một dòng lịch sử; thao tác tăng phiên bản catalog gặp lỗi
-When: hệ thống xử lý lỗi cache
-Then: Trang giả lập vẫn nhận kết quả cập nhật thành công và D không còn trong danh sách đang giao
-And: hệ thống giữ nguyên tồn kho A = 7, giá vốn và dòng lịch sử đã lưu; ghi nhận lỗi để thử lại riêng thao tác tăng phiên bản
-And: khi thử lại cache thành công, danh sách công khai dùng phiên bản mới; nếu chưa thành công, key cũ hết hạn theo TTL dự phòng 5 phút
-And: thử lại cache, kể cả nhiều lần, không cộng thêm tồn hoặc thêm lịch sử trạng thái
+Given: đơn D có biến thể A số lượng 2 đang tồn 0, và transaction đã commit D sang `DELIVERY_FAILED`, tồn kho A = 2 và một dòng lịch sử
+When: hệ thống gửi `DEL catalog:products` và Redis lỗi
+Then: ghi log cảnh báo và trả kết quả cập nhật thành công cho trang giả lập
+And: tồn kho, giá vốn và lịch sử vẫn giữ kết quả đã commit. Danh sách cũ có thể còn đến khi key hết TTL (tối đa 1 giờ) hoặc lần xóa thành công tiếp theo
 
 ### AC-15: Mất kết nối lúc commit nhưng Database đã lưu thành công
 Given: đơn D ở `SHIPPING`, có A số lượng 2 đang tồn 5; Database đã commit D sang `DELIVERY_FAILED`, tồn kho A = 7 và một dòng lịch sử nhưng ứng dụng mất kết nối trước khi nhận xác nhận commit
 When: hệ thống kết nối lại bằng session mới và kiểm tra trạng thái theo E6 sau khi transaction cũ kết thúc
-Then: hệ thống xác nhận đơn đã cập nhật, thực hiện bước làm mới cache và trả kết quả đã cập nhật cho UC-36
+Then: hệ thống xác nhận đơn đã cập nhật, áp dụng điều kiện bước 7 và trả kết quả đã cập nhật cho UC-36
 And: không thực hiện lại cộng tồn hoặc ghi lịch sử; tồn kho A vẫn = 7 và chỉ có một dòng lịch sử chuyển trạng thái
 
 ### AC-16: Mất kết nối lúc commit và transaction không được lưu
@@ -184,8 +182,8 @@ And: D vẫn ở `DELIVERY_FAILED` và không còn trong danh sách đang giao; 
 - Cộng tồn, đổi trạng thái đơn và ghi lịch sử chạy trong cùng một Database Transaction; service inventory không commit riêng (xử lý giả định ngày 22/11/2026).
 - Sản phẩm hoặc biến thể ngừng bán vẫn được cộng lại tồn kho; không tự đổi trạng thái bán (xử lý giả định ngày 22/11/2026).
 - Lỗi đã xác định transaction không commit phải rollback toàn bộ và báo thất bại cho Trang giả lập; cho phép gửi lại khi đơn vẫn ở `SHIPPING`. Nếu kết quả commit chưa xác định, kiểm tra lại theo E6 trước khi kết luận (xử lý giả định ngày 22/11/2026, bổ sung cùng ngày).
-- Làm mới cache theo phiên bản catalog sau commit; không tăng phiên bản cho yêu cầu bị từ chối hoặc rollback (Constraints chung, bổ sung vào UC ngày 22/11/2026).
-- Lỗi cache sau commit không làm thất bại nghiệp vụ đã lưu; ghi nhận lỗi và thử lại riêng thao tác cache, với TTL dự phòng 5 phút theo BR. Không chạy lại cộng tồn để khắc phục lỗi cache (chốt theo yêu cầu xử lý ngày 22/11/2026).
+- Gửi `DEL catalog:products` sau commit theo điều kiện chuyển tồn ở bước 7. Bỏ qua `DEL` khi từ chối hoặc rollback.
+- Khi Redis lỗi sau commit, ghi log cảnh báo, trả kết quả đã lưu và dựa vào TTL còn lại. Không chạy lại transaction cộng tồn để xử lý lỗi Redis.
 - Mất kết nối lúc commit được xem là kết quả chưa xác định cho tới khi kiểm tra Database bằng session mới sau khi transaction cũ kết thúc; mất phản hồi sau commit không cho phép cộng tồn lần nữa (chốt theo yêu cầu xử lý ngày 22/11/2026).
 
 **Câu hỏi mở / Giả định [GD]**
@@ -196,3 +194,4 @@ And: D vẫn ở `DELIVERY_FAILED` và không còn trong danh sách đang giao; 
 - v2 (2026-11-15): theo data model v1 — bỏ đánh dấu đơn đã cộng tồn, chống cộng hai lần bằng trạng thái đơn
 - v3 (2026-11-22): xử lý ba giả định; hoàn thiện main / alternative flows, exceptions và AC; bổ sung chống yêu cầu đồng thời, rollback lịch sử, làm mới cache và tham chiếu data model v2.
 - v4 (2026-11-22): bổ sung E5 / E6 và AC-14 đến AC-18 cho lỗi cache sau commit, kết quả commit chưa xác định và mất phản hồi; điều chỉnh AC-11 và postconditions theo các nhánh lỗi.
+- v5 (2026-12-03): đổi AC-11, AC-14 sang DEL catalog:products sau commit nếu tồn chuyển từ 0 lên dương, với TTL 1 giờ.

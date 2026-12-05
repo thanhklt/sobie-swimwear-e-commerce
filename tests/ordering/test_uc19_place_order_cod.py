@@ -1,6 +1,7 @@
 """Kiểm tra các tiêu chí UC-19 ở tầng nghiệp vụ, với dữ liệu giả lập."""
 
 import asyncio
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -8,9 +9,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.config.settings import Config
 from app.modules.ordering import service as ordering_service
 from app.modules.promotion import service as promotion_service
+from app.modules.shopping import service as shopping_service
 
 
 _ACCOUNT_KEY = "customer-key"
@@ -28,7 +32,6 @@ _SHIPPING = {
 @pytest.fixture
 def checkout(monkeypatch):
     stock_service = ordering_service.inventory_service
-    shopping_service = ordering_service.shopping_service
     order_repository = ordering_service.repository
     promotion_repository = promotion_service.repository
     transaction_outcomes = []
@@ -60,6 +63,7 @@ def checkout(monkeypatch):
     monkeypatch.setattr(ordering_service, "STORE_SHIPPING_FEE", 12_000)
     monkeypatch.setattr(ordering_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service.repository, "lock_cart", AsyncMock(return_value="cart-key"))
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service, "remove_ordered_variants", AsyncMock())
@@ -69,7 +73,7 @@ def checkout(monkeypatch):
     deduct = AsyncMock()
     monkeypatch.setattr(stock_service, "deduct_stock", deduct)
 
-    order = {"order_key": "new-order-key", "order_code": "TESTORDR"}
+    order = {"order_key": "new-order-key", "order_code": "8XYZ2345"}
     create_order = AsyncMock(return_value=order)
     add_detail = AsyncMock()
     monkeypatch.setattr(order_repository, "payment_key_by_name", AsyncMock(return_value="cod-key"))
@@ -128,6 +132,7 @@ def checkout(monkeypatch):
 
     return SimpleNamespace(
         db=db,
+        session_factory=session_factory,
         variant=variant,
         place=place,
         preview=preview,
@@ -233,5 +238,225 @@ def test_uc19_ac2_total_uses_product_promotion_subtotal(checkout):
         quantity=1,
         unit_price=625_000,
         cost_price=200_000,
+        net_amount=450_000,
         product_promotion_key="product-promotion-key",
     )
+
+
+@pytest.fixture
+def checkout_browser(checkout, monkeypatch):
+    from app.main import app
+    from app.modules.identity.facade import Role
+    from app.security import session
+
+    actor = SimpleNamespace(account_key=_ACCOUNT_KEY, role=Role.CUSTOMER)
+    monkeypatch.setattr(session, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setitem(app.state._state, "shopping_session_factory", checkout.session_factory)
+    monkeypatch.setitem(
+        app.state._state, "identity",
+        SimpleNamespace(account=SimpleNamespace(get_account_details=AsyncMock(return_value=None))),
+    )
+    with TestClient(app, base_url="https://sobie.test", follow_redirects=False) as client:
+        client.cookies.set("storefront_session", "customer-session")
+        yield client
+
+
+@pytest.fixture
+def qr_enabled(monkeypatch):
+    monkeypatch.setattr(Config, "QR_PAYMENT_ENABLED", True)
+
+
+def _checkout_form(client, quote, method, recipient):
+    return client.post(
+        f"/api/v1/ordering/checkout/{method}",
+        headers={"Origin": "https://sobie.test"},
+        data=recipient | {
+            "voucher_code": quote["voucher_code"],
+            "quoted_subtotal": quote["subtotal"],
+            "quoted_discount": quote["discount_amount"],
+            "quoted_source": quote["selected_source"],
+        },
+    )
+
+
+# UC-19 AC-1 / Main 7: Trang xác nhận sau khi đặt COD
+def test_uc19_ac1_cod_redirects_to_order_placed(checkout_browser, monkeypatch):
+    code = "8XYZ2345"
+    placed = AsyncMock(return_value={"order_code": code})
+    lookup = AsyncMock(return_value={
+        "order_code": code,
+        "order_status": "PENDING",
+        "payment_label": "Thanh toán khi nhận hàng (COD)",
+        "total_label": "512.000₫",
+        "payment_name": "COD",
+        "subtotal": 500_000,
+        "shipping_fee": 12_000,
+        "product_discount": 0,
+        "discount_amount": 0,
+    })
+    monkeypatch.setattr(ordering_service, "place_cod_order", placed)
+    monkeypatch.setattr(ordering_service, "get_customer_order", lookup)
+
+    response = checkout_browser.post(
+        "/api/v1/ordering/checkout/cod",
+        headers={"Origin": "https://sobie.test"},
+        data=_SHIPPING,
+    )
+
+    detail_path = f"/api/v1/ordering/orders/{code}"
+    assert response.status_code == 303
+    assert response.headers["location"] == f"{detail_path}/placed"
+    assert response.headers["cache-control"] == "no-store"
+
+    confirmation = checkout_browser.get(response.headers["location"])
+
+    assert confirmation.status_code == 200
+    assert confirmation.headers["cache-control"] == "no-store"
+    assert "<h1>Đặt hàng thành công</h1>" in confirmation.text
+    assert f"Mã đơn hàng: <strong>{code}</strong>" in confirmation.text
+    assert "Thanh toán khi nhận hàng (COD)" in confirmation.text
+    assert "512.000₫" in confirmation.text
+    assert 'href="/">Tiếp tục mua sắm</a>' in confirmation.text
+    assert f'href="{detail_path}">Chi tiết đơn hàng</a>' in confirmation.text
+    placed.assert_awaited_once()
+    lookup.assert_awaited_once_with(placed.await_args.args[0], _ACCOUNT_KEY, code)
+
+
+# UC-20 AC-1 / Main 4: Mở chi tiết để khách xem VietQR
+def test_uc20_ac1_qr_redirects_to_order_detail(checkout_browser, monkeypatch, qr_enabled):
+    code = "8XYZ2345"
+    placed = AsyncMock(return_value={"order_code": code})
+    monkeypatch.setattr(ordering_service, "place_qr_order", placed)
+
+    response = checkout_browser.post(
+        "/api/v1/ordering/checkout/qr",
+        headers={"Origin": "https://sobie.test"},
+        data=_SHIPPING,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/api/v1/ordering/orders/{code}"
+    placed.assert_awaited_once()
+
+
+@pytest.mark.parametrize("method", ["cod", "qr"])
+@pytest.mark.parametrize("profile_complete", [True, False], ids=["saved-profile", "incomplete-profile"])
+def test_uc19_ac16_ac17_order_uses_final_recipient_fields(
+    checkout, checkout_browser, method, profile_complete, monkeypatch,
+):
+    monkeypatch.setattr(Config, "QR_PAYMENT_ENABLED", method == "qr")
+    saved = _SHIPPING | {"complete": profile_complete}
+    ordering_service.identity_service.account_checkout_profile.return_value = saved
+    quote = asyncio.run(checkout.preview())
+    recipient = _SHIPPING | {"name": "Người nhận đơn", "phone": "0901234567", "ward": "Phường khác"}
+
+    response = _checkout_form(checkout_browser, quote, method, recipient)
+
+    assert response.status_code == 303
+    expected_location = "/api/v1/ordering/orders/8XYZ2345"
+    if method == "cod":
+        expected_location += "/placed"
+    assert response.headers["location"] == expected_location
+    assert checkout.create_order.await_args.kwargs["shipping"] == recipient
+    assert ordering_service.repository.payment_key_by_name.await_args.args[-1] == method.upper()
+    assert saved["name"] == _SHIPPING["name"]
+    assert saved["phone"] == _SHIPPING["phone"]
+    assert saved["ward"] == _SHIPPING["ward"]
+
+
+def test_uc19_ac15_checkout_waits_for_customer_to_copy_profile(checkout_browser):
+    saved = _SHIPPING | {"complete": True}
+    ordering_service.identity_service.account_checkout_profile.return_value = saved
+
+    response = checkout_browser.get("/api/v1/ordering/checkout")
+
+    assert response.status_code == 200
+    assert "Sử dụng thông tin hồ sơ" in response.text
+    assert re.search(r'name="name"[^>]*form="place-form" value=""', response.text)
+
+
+def test_uc19_ac9_checkout_retains_recipient_and_payment_after_new_quote(checkout, checkout_browser, qr_enabled):
+    quote = asyncio.run(checkout.preview(voucher_code=checkout.voucher["code"]))
+    quote["subtotal"] += 50_000
+    recipient = _SHIPPING | {"name": "Người nhận khác"}
+
+    response = _checkout_form(checkout_browser, quote, "qr", recipient)
+
+    assert response.status_code == 409
+    assert "Người nhận khác" in response.text
+    assert 'name="pay_method" value="qr" checked' in response.text
+    assert f'name="voucher_code" id="place-voucher" value="{checkout.voucher["code"]}"' in response.text
+    checkout.create_order.assert_not_awaited()
+
+
+@pytest.mark.parametrize("method", ["cod", "qr"])
+def test_uc19_ac7_checkout_requires_complete_recipient(checkout, checkout_browser, method, monkeypatch):
+    monkeypatch.setattr(Config, "QR_PAYMENT_ENABLED", method == "qr")
+    quote = asyncio.run(checkout.preview())
+    recipient = _SHIPPING | {"name": "Địa chỉ đang nhập", "ward": ""}
+
+    response = _checkout_form(checkout_browser, quote, method, recipient)
+
+    assert response.status_code == 400
+    assert "Địa chỉ đang nhập" in response.text
+    checkout.create_order.assert_not_awaited()
+    checkout.deduct.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("quantity", "stock", "reason"), [(1, 0, "Hết hàng"), (2, 1, "Chỉ còn 1")])
+# UC-19 AC-5: Hết hàng lúc xác nhận
+def test_uc19_ac5_blocks_checkout_with_insufficient_stock(
+    checkout, checkout_browser, monkeypatch, quantity, stock, reason,
+):
+    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: quantity}))
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: stock}))
+    monkeypatch.setattr(ordering_service.inventory_service, "lock_stock_for_order", AsyncMock(return_value={_VARIANT_KEY: stock}))
+
+    response = checkout_browser.get("/api/v1/ordering/checkout")
+    assert response.status_code == 200
+    assert reason in response.text
+    assert 'form="place-form" class="co-btn co-btn--primary co-place" disabled' in response.text
+    assert "Quay lại giỏ hàng để sửa" in response.text
+
+    rejected = checkout_browser.post(
+        "/api/v1/ordering/checkout/cod", headers={"Origin": "https://sobie.test"}, data=_SHIPPING,
+    )
+    assert rejected.status_code == 409
+    assert "Đồ bơi (size M)" in rejected.text
+    checkout.create_order.assert_not_awaited()
+    checkout.deduct.assert_not_awaited()
+    assert checkout.transaction_outcomes == ["rollback"]
+
+
+# UC-20 AC-6: Hết hàng lúc xác nhận
+def test_uc20_ac6_blocks_qr_order_when_stock_runs_out(checkout, checkout_browser, monkeypatch, qr_enabled):
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 0}))
+    monkeypatch.setattr(ordering_service.inventory_service, "lock_stock_for_order", AsyncMock(return_value={_VARIANT_KEY: 0}))
+    response = checkout_browser.post(
+        "/api/v1/ordering/checkout/qr", headers={"Origin": "https://sobie.test"}, data=_SHIPPING,
+    )
+    assert response.status_code == 409
+    assert "Hết hàng" in response.text
+    assert 'form="place-form" class="co-btn co-btn--primary co-place" disabled' in response.text
+    checkout.create_order.assert_not_awaited()
+    checkout.deduct.assert_not_awaited()
+    assert checkout.transaction_outcomes == ["rollback"]
+
+
+@pytest.mark.parametrize("expired", [False, True])
+# UC-20 AC-4: Xem lại mã QR
+def test_uc20_ac4_placed_page_displays_pending_qr(checkout_browser, monkeypatch, expired, qr_enabled):
+    code = "8XYZ2345"
+    monkeypatch.setattr(ordering_service, "get_customer_order", AsyncMock(return_value={
+        "order_code": code, "order_status": "PENDING", "payment_name": "QR", "payment_label": "Chuyển khoản QR",
+        "subtotal": 500_000, "product_discount": 100_000, "shipping_fee": 12_000, "discount_amount": 0,
+        "total_label": "412.000₫", "show_qr": not expired, "payment_deadline": "05/12/2026 10:00",
+        "payment_note": "Đơn hàng đã hết hạn thanh toán." if expired else "",
+        "transfer_content": f"SOBIE{code}", "vietqr_image_url": "/static/example.png",
+    }))
+    response = checkout_browser.get(f"/api/v1/ordering/orders/{code}/placed")
+    assert response.status_code == 200
+    assert ("Hạn thanh toán: 05/12/2026 10:00" in response.text) is not expired
+    assert (f"Mã VietQR thanh toán đơn {code}" in response.text) is not expired
+    assert ("Đơn hàng đã hết hạn thanh toán." in response.text) is expired
+    assert "Giảm theo sản phẩm" in response.text

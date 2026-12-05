@@ -2,8 +2,10 @@
 
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from secrets import token_urlsafe
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, Response
@@ -25,18 +27,22 @@ from ._web import (
     GoogleServiceDep,
     RegistrationServiceDep,
 )
+from .auth import _login_page
 
-router = APIRouter()
+router = APIRouter(tags=["identity:registration"])
 logger = logging.getLogger(__package__)
 
 
 def _render_registration(
     request: Request, browser: str | None, result: RegistrationResult
 ) -> Response:
+    return_url = _valid_storefront_return_url(request, result.return_url) or _requested_return_url(request)
+    query = {"return_url": return_url} if return_url else {}
+    return_query = "?" + urlencode(query) if query else ""
     if result.location:
         response = _redirect(result.location)
     elif result.stage == "registered":
-        response = _redirect(request.url_for("storefront_login").path)
+        response = _redirect(request.url_for("storefront_login").path + return_query)
     elif result.stage == "signed_in":
         return_url = _valid_storefront_return_url(request, result.return_url)
         default_route = "checkout" if result.checkout else "root"
@@ -44,12 +50,17 @@ def _render_registration(
         _set_session_cookie(response, SessionPortal.STOREFRONT, result.session_token)
         response.delete_cookie(_BROWSER_COOKIE, secure=True, httponly=True, samesite="lax")
         return response
+    elif result.login:
+        response = _login_page(request, result=replace(result, return_url=return_url))
     else:
         browser = browser or token_urlsafe(32)
         response = templates.TemplateResponse(
             request,
             "identity/registration/register.html",
-            {"result": result},
+            {
+                "result": result, "return_query": return_query,
+                "restart_query": "?" + urlencode({"restart": "1", **query}),
+            },
             status_code=result.status,
             # A native form POST from a no-referrer page would send Origin: null.
             headers=_ORIGIN_FORM_HEADERS,
@@ -65,6 +76,7 @@ async def _run_registration(
     action: Callable[[str], Awaitable[RegistrationResult]],
     *,
     create_browser: bool = False,
+    login: bool = False,
 ) -> Response:
     if request.method == "POST" and not has_allowed_origin(request):
         return origin_rejected()
@@ -87,7 +99,7 @@ async def _run_registration(
         result = RegistrationResult(
             message="Dịch vụ xác minh tạm thời không khả dụng. Vui lòng thử lại.", status=503
         )
-    return _render_registration(request, browser, result)
+    return _render_registration(request, browser, replace(result, login=True) if login else result)
 
 
 @router.get("/register", response_class=HTMLResponse)
@@ -148,13 +160,14 @@ async def create_registration_password(
 @router.get("/register/google", response_class=HTMLResponse)
 # UC-01 1b.1; UC-02 1a, 1c, 1e — Khởi tạo luồng Google và giữ đích quay lại hợp lệ.
 async def start_google_registration(request: Request, google: GoogleServiceDep, login: str = "") -> Response:
-    return_url = _requested_return_url(request) if login == "1" else None
+    return_url = _requested_return_url(request)
     if return_url and request.state.auth_session is not None:
         return _redirect(return_url)
     return await _run_registration(
         request, _browser_cookie(request),
-        lambda browser: google.begin_google_registration(browser, return_url=return_url),
+        lambda browser: google.begin_google_registration(browser, return_url=return_url, login=login == "1"),
         create_browser=True,
+        login=login == "1",
     )
 
 
@@ -164,11 +177,7 @@ async def google_registration_callback(
     request: Request, google: GoogleServiceDep, state: str = "", code: str = "", error: str = ""
 ) -> Response:
     if any(len(request.query_params.getlist(name)) > 1 for name in ("state", "code", "error")):
-        return _render_registration(
-            request,
-            _browser_cookie(request),
-            RegistrationResult(message="Không thể xác thực Google. Vui lòng thử lại.", status=400),
-        )
+        state, code = "", ""
     return await _run_registration(
         request, _browser_cookie(request),
         lambda browser: google.complete_google_registration(

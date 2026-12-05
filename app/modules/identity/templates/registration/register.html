@@ -31,7 +31,7 @@
   {% endif %}
 
   {% if result.stage == "email" %}
-    <form class="identity-form" action="{{ request.url_for('request_registration_otp').path }}" method="post" data-otp-request>
+    <form class="identity-form" action="{{ request.url_for('request_registration_otp').path }}{{ return_query }}" method="post" data-otp-request>
       <div class="identity-field">
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="email" required maxlength="255"
@@ -45,13 +45,13 @@
     </form>
     <div class="identity-divider">hoặc</div>
     <a class="identity-button identity-button--secondary"
-     href="{{ request.url_for('start_google_registration').path }}?login=1">{{ google() }} Đăng nhập với Google</a>
+     href="{{ request.url_for('start_google_registration').path }}{{ return_query }}">{{ google() }} Đăng nhập với Google</a>
     <p class="identity-alternative">Đã có tài khoản?
-      <a href="{{ request.url_for('storefront_login').path }}">Đăng nhập</a>
+      <a href="{{ request.url_for('storefront_login').path }}{{ return_query }}">Đăng nhập</a>
     </p>
   {% elif result.stage == "otp" %}
     {% if not result.otp_locked %}
-      <form class="identity-form" action="{{ request.url_for('verify_registration_otp').path }}" method="post">
+      <form class="identity-form" action="{{ request.url_for('verify_registration_otp').path }}{{ return_query }}" method="post">
         <div class="identity-field">
           <label for="otp">Mã OTP</label>
           <input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
@@ -61,7 +61,7 @@
         <button class="identity-button" type="submit">Xác minh {{ icon("arrow") }}</button>
       </form>
     {% endif %}
-    <form class="identity-form" action="{{ request.url_for('resend_registration_otp').path }}" method="post" data-otp-request>
+    <form class="identity-form" action="{{ request.url_for('resend_registration_otp').path }}{{ return_query }}" method="post" data-otp-request>
       {% if result.resend_after > 0 %}
         <div role="timer" data-resend-after="{{ result.resend_after }}">
           <button class="identity-button identity-button--secondary" type="submit" disabled>Gửi lại mã sau <span>{{ "%02d:%02d" | format(result.resend_after // 60, result.resend_after % 60) }}</span></button>
@@ -71,13 +71,13 @@
       {% endif %}
     </form>
     <p class="identity-alternative">Đã có tài khoản?
-      <a href="{{ request.url_for('storefront_login').path }}">Đăng nhập</a>
+      <a href="{{ request.url_for('storefront_login').path }}{{ return_query }}">Đăng nhập</a>
       {% if not result.otp_locked %}
-        <a class="identity-restart" href="{{ request.url_for('registration_form').path }}?restart=1">Bắt đầu lại</a>
+        <a class="identity-restart" href="{{ request.url_for('registration_form').path }}{{ restart_query }}">Bắt đầu lại</a>
       {% endif %}
     </p>
   {% elif result.stage == "password" %}
-    <form class="identity-form" action="{{ request.url_for('create_registration_password').path }}" method="post">
+    <form class="identity-form" action="{{ request.url_for('create_registration_password').path }}{{ return_query }}" method="post">
       <div class="identity-field">
         <label for="password">Mật khẩu</label>
         <div class="identity-password">

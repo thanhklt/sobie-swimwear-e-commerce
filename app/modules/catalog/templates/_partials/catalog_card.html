@@ -1,4 +1,5 @@
 {% from "_storefront/icons.html" import icon %}
+{% from "catalog/_partials/quick_add.html" import quick_add %}
 
 <article class="home-card home-card--small">
   <div class="home-card__media">
@@ -10,6 +11,7 @@
             aria-pressed="false" aria-label="Thêm vào yêu thích">
       {{ icon("heart") }}
     </button>
+    {{ quick_add(product) }}
   </div>
   <div class="home-card__body">
     <h3>{{ product.name }}</h3>

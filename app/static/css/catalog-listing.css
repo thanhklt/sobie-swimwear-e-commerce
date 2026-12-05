@@ -35,12 +35,13 @@
 .filter-category{width:100%;transition:background-color .15s}
 .filter-category:hover,.filter-choice:hover{background:var(--surface-soft)}
 .filter-category:active{transform:none}
-.filter-category[aria-current]{font-weight:600}
+.filter-category[aria-current],.filter-category input:checked~span:last-child{font-weight:600}
 .filter-category>span:last-child,.filter-choice>span{min-width:0;overflow-wrap:anywhere}
 .filter-indicator{display:grid;place-items:center;width:20px;height:20px;flex:none;border:1px solid #a6afb5;border-radius:4px;background:white;color:white}
 .filter-indicator svg{width:16px;height:16px;visibility:hidden}
-.filter-category[aria-current] .filter-indicator{background:var(--brand-ink);border-color:var(--brand-ink)}
-.filter-category[aria-current] .filter-indicator svg{visibility:visible}
+.filter-category[aria-current] .filter-indicator,.filter-category input:checked+.filter-indicator{background:var(--brand-ink);border-color:var(--brand-ink)}
+.filter-category[aria-current] .filter-indicator svg,.filter-category input:checked+.filter-indicator svg{visibility:visible}
+.filter-category input:focus-visible+.filter-indicator{outline:2px solid var(--brand-ink);outline-offset:2px}
 .filter-choice input[type=radio]{appearance:auto;display:block;width:20px;height:20px;min-height:20px;max-width:none;flex:none;margin:0;padding:0;border-radius:50%;accent-color:var(--brand-ink);cursor:pointer}
 .filter-choice input:checked+span{font-weight:600}
 .filter-actions{display:flex;flex-direction:column;gap:12px;align-items:stretch;margin-top:24px}
@@ -74,3 +75,17 @@
 .price-range-slider input[type=range]:disabled::-webkit-slider-thumb{cursor:not-allowed}
 .price-range-slider input[type=range]:disabled::-moz-range-thumb{cursor:not-allowed}
 .price-range-labels{display:flex;justify-content:space-between;gap:12px;font-size:11px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .25rem .65rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+}
+.filter-chip-remove {
+  font-size: 1.25em;
+  text-decoration: none;
+}

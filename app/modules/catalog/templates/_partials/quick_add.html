@@ -1,0 +1,25 @@
+{% from "_storefront/icons.html" import icon %}
+
+{% macro quick_add(product) %}
+  {% if product.quick_add %}
+    <div class="quick-add" data-quick-add>
+      <button type="button" class="quick-add__toggle" data-quick-add-toggle
+              aria-label="Thêm nhanh vào giỏ hàng" aria-expanded="false">
+        {{ icon("plus") }}
+      </button>
+      <div class="quick-add__panel">
+        <p class="quick-add__title">Thêm nhanh vào giỏ hàng {{ icon("plus") }}</p>
+        <div class="quick-add__options">
+          {% for option in product.quick_add %}
+            <button type="button" class="quick-add__option{% if option.label is none %} quick-add__option--single{% endif %}"
+                    data-variant-key="{{ option.variant_key }}"{% if option.label is not none %} data-size="{{ option.label }}"{% endif %}
+                    {% if not option.in_stock %}data-sold-out aria-disabled="true" disabled{% endif %}>
+              {{ option.label if option.label is not none else "Thêm vào giỏ hàng" }}
+            </button>
+          {% endfor %}
+        </div>
+        <p class="quick-add__status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}

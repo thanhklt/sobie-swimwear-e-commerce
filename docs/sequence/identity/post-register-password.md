@@ -1,6 +1,6 @@
 # POST /api/v1/identity/register/password
 
-UC-01 Main 6–8, E6, E7.
+UC-01 Main 6–8, E1, E6, E7.
 
 ```mermaid
 sequenceDiagram
@@ -11,7 +11,8 @@ sequenceDiagram
     participant Shopping as Service shopping
     participant DB as PostgreSQL
     participant Redis as Trạng thái đăng ký (Redis)
-    Browser->>Route: Gửi mật khẩu và xác nhận kèm Origin
+    Browser->>Route: Gửi mật khẩu và xác nhận kèm Origin, return_url tùy chọn
+    Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: HTTP 403 trước khi xác thực phiên hoặc gọi dịch vụ
     end
@@ -28,7 +29,11 @@ sequenceDiagram
         alt Toàn bộ thao tác thành công
             Service->>DB: Commit
             Service->>Redis: Ghi thông báo thành công cho lượt hiện tại
-            Route-->>Browser: Chuyển đến /api/v1/identity/login
+            Route-->>Browser: Chuyển đến /api/v1/identity/login kèm return_url hợp lệ
+        else Email đã tồn tại hoặc trùng do đăng ký đồng thời
+            Service->>DB: Rollback nếu ghi xung đột khóa duy nhất email
+            Service->>Redis: Xóa lượt đã xác minh
+            Route-->>Browser: 409 Email đã được sử dụng
         else Lỗi cấp mã hoặc lưu dữ liệu
             Service->>DB: Rollback bộ đếm cùng các bản ghi mới
             Route-->>Browser: Thông báo đăng ký thất bại

@@ -4,6 +4,13 @@
 
 {% block title %}Sobie Swimwear{% endblock %}
 
+{% block head %}
+  {{ super() }}
+  {% if home.collections | length > 1 %}
+    <script src="{{ request.url_for('static_js', path='/home-carousel.js').path }}" defer></script>
+  {% endif %}
+{% endblock %}
+
 {% block storefront_content %}
   <section class="home-hero" aria-labelledby="home-title">
     <img class="home-hero__image" src="/static/images/home/hero.jpg" width="1942" height="809"
@@ -11,13 +18,13 @@
     <div class="store-wrap home-hero__content">
       <h1 id="home-title">Bơi theo<br>cách của bạn.</h1>
       <p>Đồ bơi cho hiệu suất, phong cách<br>và sự tự tin trong mọi chuyển động.</p>
-      <a class="store-button" href="#danh-muc">Khám phá sản phẩm {{ icon("arrow") }}</a>
+      <a class="store-button" href="{{ request.url_for('storefront_search').path }}">Khám phá sản phẩm {{ icon("arrow") }}</a>
     </div>
   </section>
 
   <ul class="home-benefits" aria-label="Giao hàng, thanh toán và tư vấn">
     <li>{{ icon("truck") }} <span>Giao hàng {{ store.shipping_fee | vnd }}</span></li>
-    <li>{{ icon("card") }} <span>Thanh toán COD / QR</span></li>
+    <li>{{ icon("card") }} <span>Thanh toán COD{% if qr_payment_enabled %} / QR{% endif %}</span></li>
     <li><a href="{{ store.zalo_url }}">{{ icon("chat") }} <span>Tư vấn Zalo</span></a></li>
   </ul>
 
@@ -38,11 +45,13 @@
       </nav>
     {% endif %}
 
+    {% if home_error %}<p class="home-error" role="alert">{{ home_error }}</p>{% endif %}
+
     {% if home.best_sellers %}
       <section class="home-products" aria-labelledby="ban-chay">
         <div class="home-products__heading">
           <h2 id="ban-chay">Bán chạy trong tuần</h2>
-          <a href="{{ request.url_for('storefront_search').path }}">Xem tất cả sản phẩm {{ icon("arrow") }}</a>
+          <a href="{{ request.url_for('storefront_search').path }}?{{ {'best_sellers': 'week'} | urlencode }}">Xem tất cả sản phẩm {{ icon("arrow") }}</a>
         </div>
         <div class="home-product-grid home-product-grid--best">
           {% set card_size = "large" %}
@@ -68,25 +77,47 @@
       </section>
     {% endif %}
 
-    {% if home.collection %}
-      <section id="bo-suu-tap" class="home-collection" aria-labelledby="collection-title">
-        <div class="home-collection__visual">
-          <img src="{{ home.collection.image_url }}" alt="{{ home.collection.image_alt }}"
-               width="1536" height="1024" loading="lazy">
+    {% if home.collections %}
+      {% set multiple = home.collections | length > 1 %}
+      <div id="bo-suu-tap"{% if multiple %} data-home-carousel role="region" aria-label="Khung trượt bộ sưu tập"{% endif %}>
+        <div class="home-carousel-track">
+        {% for banner in home.collections %}
+          <section class="home-collection" aria-labelledby="collection-title-{{ loop.index }}"
+                   {% if multiple %}data-carousel-slide{% endif %}{% if not loop.first %} hidden{% endif %}>
+            <div class="home-collection__visual">
+              <img src="{{ banner.image_url }}" alt="{{ banner.image_alt }}" width="1536" height="1024" loading="lazy">
+            </div>
+            <div class="home-collection__content">
+              <p class="home-collection__eyebrow">Bộ sưu tập</p>
+              <h2 id="collection-title-{{ loop.index }}">{{ banner.name }}</h2>
+              {% if banner.description %}<p>{{ banner.description }}</p>{% endif %}
+              <a class="store-button" href="{{ banner.url }}">Khám phá bộ sưu tập {{ icon("arrow") }}</a>
+            </div>
+          </section>
+        {% endfor %}
         </div>
-        <div class="home-collection__content">
-          <p class="home-collection__eyebrow">Bộ sưu tập</p>
-          <h2 id="collection-title">{{ home.collection.name }}</h2>
-          <p>{{ home.collection.description }}</p>
-          <a class="store-button" href="{{ home.collection.url }}">Khám phá bộ sưu tập {{ icon("arrow") }}</a>
-        </div>
-      </section>
+        {% if multiple %}
+          <div class="home-carousel-controls" data-carousel-controls hidden>
+            <button type="button" data-carousel-prev aria-label="Bộ sưu tập trước">←</button>
+            {% for banner in home.collections %}
+              <button type="button" class="home-carousel-dot" data-carousel-dot aria-label="Hiển thị bộ sưu tập {{ banner.name }}"
+                      {% if loop.first %}aria-current="true"{% endif %}></button>
+            {% endfor %}
+            <button type="button" data-carousel-next aria-label="Bộ sưu tập sau">→</button>
+            <span class="sr-only" data-carousel-status aria-live="polite"></span>
+          </div>
+        {% endif %}
+      </div>
     {% endif %}
 
-    {% if home.coupon %}
-      <aside class="home-coupon" aria-label="Mã giảm giá">
-        {{ icon("ticket") }}
-        <p><strong>{{ home.coupon.code }}</strong> · Giảm {{ home.coupon.discount_percent }}% cho đơn từ {{ home.coupon.minimum_order | vnd }}</p>
+    {% if home.coupons %}
+      <aside aria-label="Mã giảm giá">
+        {% for coupon in home.coupons %}
+          <div class="home-coupon">
+            {{ icon("ticket") }}
+            <p><strong>{{ coupon.code }}</strong> · Giảm {{ '{:f}'.format(coupon.discount_percent.normalize()).replace('.', ',') }}% cho đơn từ {{ coupon.minimum_order | vnd }}</p>
+          </div>
+        {% endfor %}
       </aside>
     {% endif %}
   </div>

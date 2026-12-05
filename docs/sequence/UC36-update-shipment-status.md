@@ -10,7 +10,9 @@ sequenceDiagram
     participant C as Catalog Service
     participant P as Ordering Repository
     participant DB as PostgreSQL
-    Demo->>R: POST /shipping/orders/{code}/status
+    participant Cache as catalog.facade
+    participant Redis
+    Demo->>R: POST /orders/{code}/status
     R->>R: Kiểm tra Origin và thao tác
     R->>S: update_simulator_status(code, action)
     S->>O: update_shipping_status(code, action)
@@ -18,11 +20,17 @@ sequenceDiagram
     P->>DB: SELECT ... FOR UPDATE
     alt Giao không thành công
         O->>I: Cộng lại tồn trong transaction
+        I-->>O: Có biến thể chuyển tồn từ 0 lên dương hay không
     else Giao thành công
         O->>C: Lấy thông tin biến thể chụp hóa đơn
         O->>P: Tạo snapshot hóa đơn; chỉ COD chuyển sang đã thanh toán
     end
     O->>P: Cập nhật trạng thái và ghi lịch sử
-    P->>DB: COMMIT
+    O->>DB: COMMIT
+    opt Giao không thành công và có biến thể chuyển tồn từ 0 lên dương
+        O->>Cache: invalidate_product_list()
+        Cache->>Redis: DEL catalog:products
+    end
+    Note over O,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
     R-->>Demo: Tải lại danh sách trạng thái
 ```

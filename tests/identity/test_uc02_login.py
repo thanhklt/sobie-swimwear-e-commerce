@@ -42,6 +42,8 @@ def test_uc02_ac1_ac2_ac3_password_login(world, role, portal, by_phone):
         assert overview.status_code == 200 and overview.headers["cache-control"] == "no-store"
         assert title in overview.text and f'href="{link}"' in overview.text
         assert overview.url.path == "/api/v1/identity/portal"
+        if role == "employee":
+            assert 'hx-get="/api/v1/reporting/staff/dashboard"' in overview.text
 
 
 @pytest.mark.parametrize("role,status,password,portal,identifier,code,message", [
@@ -187,7 +189,36 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
     """, cart)) == {capped["variant_key"]: capped["stock_quantity"], other["variant_key"]: 1}
     checkout = client.get(CHECKOUT)
     assert checkout.status_code == 200
-    checkout_items = [unescape(item) for item in re.findall(r"<li>([^<]*)</li>", checkout.text)]
+    checkout_items = {
+        (unescape(name), unescape(size), int(quantity))
+        for name, size, quantity in re.findall(
+            r'<p class="co-line__name">([^<]+)</p>\s*<p class="muted">Size ([^<]+) · SL (\d+)</p>',
+            checkout.text,
+        )
+    }
     for variant, quantity in ((capped, capped["stock_quantity"]), (other, 1)):
         size = "Một cỡ (OSFA)" if variant["size_name"] == "OSFA" else variant["size_name"]
-        assert f'{variant["product_name"]} · {size} × {quantity}' in checkout_items
+        assert (variant["product_name"], size, quantity) in checkout_items
+
+
+@pytest.mark.parametrize("target", [
+    "https://example.org", "//example.org", "/%2fexample.org", "/%255cexample.org",
+    "/\\example.org", "/api/v1/catalog/search?q=%250A", "/api/v1/catalog/../catalog/search", "/admin",
+])
+# UC-02 AC-24: Bỏ qua đích quay lại không an toàn hoặc ngoài phạm vi
+def test_uc02_ac24_storefront_login_ignores_invalid_return_url(monkeypatch, target):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.modules.identity.facade import AuthenticatedSession, Role
+
+    actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
+    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
+    with TestClient(app, base_url="https://sobie.test", follow_redirects=False) as client:
+        client.cookies.set("storefront_session", "customer")
+        response = client.get(LOGIN, params={"return_url": target})
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"

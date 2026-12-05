@@ -34,6 +34,7 @@ sequenceDiagram
     Repo-->>Service: Sản phẩm và size hoặc lỗi 404
     Service->>Service: Dừng với 503 khi chưa tích hợp khởi tạo tồn kho
     Service->>Service: Rollback transaction
+    Note over Service: Bỏ qua DEL khi rollback. Khi có nhánh ghi thành công, DEL catalog:products sau commit.
     Service-->>Route: CatalogError, không ghi dữ liệu
     Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập khi form còn truy cập được
 ```

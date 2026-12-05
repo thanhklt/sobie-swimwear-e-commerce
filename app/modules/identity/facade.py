@@ -3,7 +3,8 @@
 from starlette.requests import Request
 
 from .repository import AccountRepository
-from .schemas import AuthenticatedSession, Role, SessionPortal
+from .schemas import AccountFormError, AuthenticatedSession, Role, SessionPortal
+from .service import _rules
 
 __all__ = (
     "AuthenticatedSession",
@@ -12,7 +13,7 @@ __all__ = (
     "account_checkout_profile",
     "account_email",
     "authenticate_session",
-    "customer_account_sidebar",
+    "load_account_summary",
 )
 
 
@@ -20,6 +21,25 @@ async def authenticate_session(
     request: Request, token: str, portal: SessionPortal
 ) -> AuthenticatedSession | None:
     return await request.app.state.identity.sessions.authenticate_session(token, portal)
+
+
+async def load_account_summary(request: Request) -> dict | None:
+    actor = getattr(request.state, "auth_session", None)
+    if actor is None or actor.role != Role.CUSTOMER:
+        return None
+
+    account = await request.app.state.identity.account.get_account_details(
+        actor.account_key, customers_only=True,
+    )
+    if account is not None:
+        display_name = (account["name"] or "").strip() or (account["email"] or "").split("@", 1)[0] or "Tài khoản"
+        request.state.account_summary = {
+            "display_name": display_name,
+            "initials": "".join(word[0].upper() for word in display_name.split()[-2:]),
+            "code": account.get("code", ""),
+            "has_password": account.get("has_password", False),
+        }
+    return account
 
 
 async def account_email(db, account_key) -> str:
@@ -33,18 +53,20 @@ async def account_checkout_profile(db, account_key) -> dict | None:
     if row is None:
         return None
     account, _role = row
+    fields = _rules.profile_values(account)
+    try:
+        _rules.validate_profile(fields, Role.CUSTOMER, include_email=False, require_complete=True)
+    except AccountFormError:
+        complete = False
+    else:
+        complete = True
     return {
-        "name": (account.account_name or "").strip(),
-        "phone": (account.account_phone_number or "").strip(),
-        "house_number": (account.account_house_number or "").strip(),
-        "ward": (account.account_ward or "").strip(),
-        "city": (account.account_city or "").strip(),
-        "email": account.account_email,
+        "name": fields["name"],
+        "phone": fields["phone_number"],
+        "house_number": fields["house_number"],
+        "ward": fields["ward"],
+        "city": fields["city"],
+        "email": fields["email"],
+        "date_of_birth": fields["date_of_birth"],
+        "complete": complete,
     }
-
-
-async def customer_account_sidebar(request: Request, account_key) -> dict | None:
-    """Đọc hồ sơ khách để render sidebar tài khoản dùng chung trên storefront."""
-    return await request.app.state.identity.account.get_account_details(
-        account_key, customers_only=True
-    )

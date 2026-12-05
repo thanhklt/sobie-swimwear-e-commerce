@@ -2,7 +2,7 @@
 
 Menu Sản phẩm và Bộ sưu tập tải lựa chọn trong lần mở đầu tiên trên mỗi trang. Catalog chỉ đưa vào menu những danh mục và bộ sưu tập có sản phẩm Đang bán.
 
-Trường `url` của nhóm `danh-muc` dẫn đến `/api/v1/catalog/categories/{category_key}/products`. Trường `url` của nhóm `bo-suu-tap` dẫn đến `/api/v1/catalog/collections/{collection_key}/products`.
+Trường `url` của nhóm `danh-muc` dẫn đến `/api/v1/catalog/search?category=<tên>`. Với nhóm `bo-suu-tap`, URL dùng `collection=<tên>`. Tên được mã hóa trước khi đưa vào JSON.
 
 ```mermaid
 sequenceDiagram
@@ -11,14 +11,21 @@ sequenceDiagram
     participant Service as Catalog service
     participant Repo as Catalog repository
     participant DB as PostgreSQL
+    participant Redis
     Browser->>Route: GET /api/v1/catalog/navigation
     Route->>Service: get_navigation_groups()
-    Service->>Repo: list_navigation_groups()
-    Repo->>DB: Đọc nhóm có sản phẩm ACTIVE
-    DB-->>Repo: Mã, tên và loại nhóm
+    Service->>Redis: GET catalog:taxa
+    opt Thiếu key, payload hỏng hoặc GET lỗi
+        Service->>Repo: Đọc phân loại, banner và nhóm có sản phẩm ACTIVE
+        Repo->>DB: SELECT dữ liệu phân loại và nhóm
+        Repo-->>Service: Dữ liệu vừa đọc
+        Service->>Redis: SET catalog:taxa EX 3600
+    end
+    Note over Service,Redis: GET/SET lỗi ghi log cảnh báo. Dùng dữ liệu vừa đọc từ DB sau cache miss.
     Service-->>Route: CatalogGroup
+    Route->>Route: Tạo URL tìm kiếm với tên đã mã hóa
     Route-->>Browser: 200 JSON gồm danh mục, bộ sưu tập và đường dẫn
     Browser->>Browser: Hiển thị nhóm trong menu đang mở
 ```
 
-[Trang danh mục](get-category-products.md) · [Trang bộ sưu tập](get-collection-products.md)
+[Trang tìm kiếm](get-search.md)

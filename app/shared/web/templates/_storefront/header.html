@@ -1,4 +1,9 @@
 {% from "_storefront/icons.html" import icon %}
+{% set header_counts = request.state.header_counts | default({}) %}
+{% set wishlist_count = header_counts.get('wishlist_count', 0) %}
+{% set cart_count = header_counts.get('cart_count', 0) %}
+{% set signed_in = request.state.auth_session and request.state.auth_session.role.value == "customer" %}
+{% set display_name = (request.state.account_summary | default({})).get('display_name', 'Tài khoản') %}
 
 {% macro catalog_menu(id, kind, label, image_name, image_alt) %}
   <div class="store-mega-menu" id="{{ id }}" data-menu-kind="{{ kind }}"
@@ -28,8 +33,9 @@
       <a href="{{ request.url_for('root').path }}"{% if active_nav == "home" %} aria-current="page"{% endif %}>Trang chủ</a>
       <button type="button" class="store-nav__trigger" id="product-trigger" aria-expanded="false" aria-controls="product-menu"{% if active_nav == "products" %} aria-current="page"{% endif %}>Sản phẩm</button>
       <button type="button" class="store-nav__trigger" id="collection-trigger" aria-expanded="false" aria-controls="collection-menu"{% if active_nav == "collections" %} aria-current="page"{% endif %}>Bộ sưu tập</button>
-      <button type="button" class="store-nav__trigger" id="accessory-trigger" aria-expanded="false" aria-controls="accessory-menu"{% if active_nav == "accessories" %} aria-current="page"{% endif %}>Phụ kiện</button>
-      <a href="#">Bảng size</a>
+      <button type="button" class="store-nav__trigger" id="accessory-trigger" aria-expanded="false" aria-controls="accessory-menu"{% if active_nav == "accessories" %} aria-current="page"{% endif %}>{{ accessory_category_name }}</button>
+      {% set size_guide_path = request.url_for('storefront_size_guide').path %}
+      <a href="{{ size_guide_path }}" hx-get="{{ size_guide_path }}" hx-target="#main-content" hx-push-url="true">Bảng size</a>
       {% set about_path = request.url_for('storefront_about').path %}
       <a href="{{ about_path }}" hx-get="{{ about_path }}" hx-target="#main-content" hx-push-url="true">Giới thiệu</a>
     </nav>
@@ -39,9 +45,13 @@
     </form>
     <div class="store-header__actions">
       <details class="store-account">
-        <summary class="store-icon-link{% if active_nav == 'account' %} store-icon-link--active{% endif %}" aria-label="Tài khoản">{{ icon("user") }}</summary>
+        <summary class="store-icon-link{% if active_nav == 'account' %} store-icon-link--active{% endif %}" aria-label="Tài khoản">
+          {{ icon("user") }}
+          {% if signed_in %}<span class="store-account__name" title="{{ display_name }}">{{ display_name }}</span>{% endif %}
+        </summary>
         <div class="store-account__panel">
-          {% if request.state.auth_session and request.state.auth_session.role.value == "customer" %}
+          {% if signed_in %}
+            <p class="store-account__greeting">Xin chào, {{ display_name }}</p>
             <a href="{{ request.url_for('customer_profile').path }}"{% if active_nav == 'account' %} aria-current="page"{% endif %}>Tài khoản</a>
             {% include "identity/_partials/logout.html" %}
           {% else %}
@@ -52,11 +62,11 @@
       </details>
       <button type="button" class="store-icon-link store-wish-link" id="wishlist-drawer-open" aria-label="Danh sách yêu thích" aria-controls="wishlist-drawer" aria-expanded="false">
         {{ icon("heart") }}
-        <output class="store-cart-count" id="wishlist-count" aria-label="Số sản phẩm yêu thích"{% if wishlist_count is not defined or not wishlist_count %} hidden{% endif %}>{{ wishlist_count if wishlist_count is defined else 0 }}</output>
+        <output class="store-cart-count" id="wishlist-count" aria-label="Số sản phẩm yêu thích"{% if not wishlist_count %} hidden{% endif %}>{{ wishlist_count }}</output>
       </button>
       <button type="button" class="store-icon-link store-cart-link" id="cart-drawer-open" aria-label="Giỏ hàng" aria-controls="cart-drawer" aria-expanded="false">
         {{ icon("bag") }}
-        <output class="store-cart-count" id="cart-count" aria-label="Số lượng trong giỏ hàng"{% if cart_count is not defined or not cart_count %} hidden{% endif %}>{{ cart_count if cart_count is defined else 0 }}</output>
+        <output class="store-cart-count" id="cart-count" aria-label="Số lượng trong giỏ hàng"{% if not cart_count %} hidden{% endif %}>{{ cart_count }}</output>
       </button>
     </div>
   </div>
@@ -67,12 +77,12 @@
       <div>
         <ul class="store-mega-menu__groups" aria-label="Nhóm phụ kiện">
           {% for group in accessory_groups %}
-            <li><a href="{{ request.url_for('storefront_accessories').path }}?group={{ group.slug }}">{{ group.name }}</a></li>
+            <li><a href="{{ request.url_for('storefront_search').path }}?{{ {'category': accessory_category_name, 'group': group.slug} | urlencode }}">{{ group.name }}</a></li>
           {% endfor %}
         </ul>
-        <a class="store-mega-menu__all" href="{{ request.url_for('storefront_accessories').path }}">Xem tất cả phụ kiện {{ icon("arrow") }}</a>
+        <a class="store-mega-menu__all" href="{{ request.url_for('storefront_search').path }}?{{ {'category': accessory_category_name} | urlencode }}">Xem tất cả phụ kiện {{ icon("arrow") }}</a>
       </div>
-      <a class="store-mega-menu__photo" href="{{ request.url_for('storefront_accessories').path }}?group=chan-vit" aria-label="Xem chân vịt">
+      <a class="store-mega-menu__photo" href="{{ request.url_for('storefront_search').path }}?{{ {'category': accessory_category_name, 'group': 'chan-vit'} | urlencode }}" aria-label="Xem chân vịt">
         <img src="{{ accessory_menu_image }}" alt="Chân vịt SOBIE Blue CoreFins" width="260" height="260" loading="lazy" referrerpolicy="no-referrer">
       </a>
     </div>

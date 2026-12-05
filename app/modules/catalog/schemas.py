@@ -2,24 +2,31 @@
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from fastapi import UploadFile
 from fastapi.exceptions import RequestValidationError
 from pydantic import (
     BaseModel, BeforeValidator, Field, StringConstraints, ValidationError, field_validator, model_validator,
 )
 from pydantic_core import PydanticCustomError
 
-from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS
-
+from app.shared.web.query import StorefrontPageNumber
 
 CatalogGroupKind = Literal["danh-muc", "bo-suu-tap"]
 
 
 class ProductDetailParams(BaseModel):
     product_id: str = Field(pattern=r"^SP-[0-9]{4}$")
+
+
+class QuickAddOption(BaseModel):
+    variant_key: UUID
+    label: str | None
+    in_stock: bool
 
 
 @dataclass(frozen=True)
@@ -29,10 +36,13 @@ class HomeProductCard:
     image_url: str
     price: int
     sale_price: int | None
-    discount_percent: int | None
+    discount_percent: Decimal | None
     colors: tuple[str, ...]
     out_of_stock: bool
     detail_url: str
+    quick_add: tuple[QuickAddOption, ...] = ()
+    max_price: int | None = None
+    max_sale_price: int | None = None
 
 
 @dataclass(frozen=True)
@@ -41,7 +51,6 @@ class HomeCategoryTile:
     image_url: str
     image_alt: str
     url: str
-    gender_name: str | None = None
 
     @property
     def name(self) -> str:
@@ -51,7 +60,7 @@ class HomeCategoryTile:
 @dataclass(frozen=True)
 class HomeCollectionBanner:
     name: str
-    description: str
+    description: str | None
     image_url: str
     image_alt: str
     url: str
@@ -60,31 +69,31 @@ class HomeCollectionBanner:
 @dataclass(frozen=True)
 class HomeCoupon:
     code: str
-    discount_percent: int
+    discount_percent: Decimal
     minimum_order: int
 
 
 @dataclass(frozen=True)
 class HomePage:
-    best_sellers: tuple[HomeProductCard, ...]
-    new_arrivals: tuple[HomeProductCard, ...]
-    categories: tuple[HomeCategoryTile, ...]
-    collection: HomeCollectionBanner | None
-    coupon: HomeCoupon | None
+    best_sellers: tuple[HomeProductCard, ...] = ()
+    new_arrivals: tuple[HomeProductCard, ...] = ()
+    categories: tuple[HomeCategoryTile, ...] = ()
+    collections: tuple[HomeCollectionBanner, ...] = ()
+    coupons: tuple[HomeCoupon, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class VariantSummary:
+    sku: str
+    product_code: str
+    product_name: str
+    sell_price: int | None
 
 
 @dataclass(frozen=True)
 class ProductLink:
     product_id: str
     name: str
-
-
-@dataclass(frozen=True)
-class CatalogProductCard:
-    product_id: str
-    name: str
-    image_url: str | None
-    minimum_price: int | None
 
 
 @dataclass(frozen=True)
@@ -100,6 +109,7 @@ class ProductVariant:
     size: str
     price: int | None
     stock: int
+    sale_price: int | None = None
 
 
 class SizeGuide(BaseModel):
@@ -136,13 +146,16 @@ class ProductDetail:
     minimum_price: int | None
     maximum_price: int | None
     accessories: tuple[ProductLink, ...]
-    related: tuple[CatalogProductCard, ...]
+    related: tuple[HomeProductCard, ...]
     size_guide: SizeGuide | None
     accessory_editorial: AccessoryEditorial | None
+    minimum_sale_price: int | None = None
+    maximum_sale_price: int | None = None
+    discount_percent: Decimal | None = None
 
 
 TaxonomyKind = Literal["categories", "collections", "genders", "sizes"]
-InfoPageSlug = Literal["about", "policy", "faq"]
+InfoPageSlug = Literal["about", "policy", "faq", "size-guide"]
 ProductStatus = Literal["ACTIVE", "INACTIVE"]
 ProductSort = Literal["newest", "price_asc", "price_desc", "name_asc", "name_desc"]
 MAX_PRICE = 999_999_999_999
@@ -204,19 +217,17 @@ _gallery_order = Annotated[int, Field(ge=1, le=MAX_GALLERY_ORDER), BeforeValidat
 _stripped = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
-class CategoryProductsParams(BaseModel):
-    category_key: UUID
-
-
-class CollectionProductsParams(BaseModel):
-    collection_key: UUID
-
-
-class CollectionProductListQuery(BaseModel):
-    gender_key: _optional_uuid = None
-    size_key: _optional_uuid = None
-    sort: ProductSort = "newest"
-    page: _page_number = 1
+class SearchQuery(BaseModel):
+    q: str = ""
+    category: list[str] = Field(default_factory=list)
+    collection: list[str] = Field(default_factory=list)
+    group: str = ""
+    gender: str = ""
+    size: str = ""
+    exclude_accessories: bool = False
+    best_sellers: Literal["week"] | None = None
+    sort: Annotated[ProductSort | None, BeforeValidator(_blank_to_none)] = None
+    page: StorefrontPageNumber = 1
     min_price: _price_range_bound = None
     max_price: _price_range_bound = None
 
@@ -228,22 +239,6 @@ class CollectionProductListQuery(BaseModel):
                 {"field": "min_price"},
             )
         return self
-
-
-class ProductListQuery(CollectionProductListQuery):
-    collection_key: _optional_uuid = None
-
-
-AccessoryGroupSlug = Literal[*ACCESSORY_GROUPS]
-
-
-class AccessoryListQuery(ProductListQuery):
-    group: Annotated[AccessoryGroupSlug | None, BeforeValidator(_blank_to_none)] = None
-
-
-class SearchQuery(ProductListQuery):
-    q: str = ""
-    exclude_accessories: bool = False
 
     @field_validator("q")
     @classmethod
@@ -306,6 +301,12 @@ class TaxonomyNameForm(BaseModel):
     @classmethod
     def normalize_name(cls, value: object) -> object:
         return " ".join(value.split()) if isinstance(value, str) else value
+
+
+class CollectionForm(TaxonomyNameForm):
+    banner_image: UploadFile | None = None
+    banner_description: Annotated[str | None, Field(max_length=300), BeforeValidator(_blank_to_none)] = None
+    remove_banner: bool = False
 
 
 class ConfirmForm(BaseModel):

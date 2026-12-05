@@ -1,0 +1,44 @@
+{% macro guide_content(guide, label) %}
+  <div class="size-guide__heading">
+    {{ caller() }}
+    <span>{{ guide.tag }}</span>
+  </div>
+  <p>{{ guide.intro }}</p>
+  {% with table_label="Bảng kích cỡ " ~ label %}
+    {% include "catalog/_partials/size-guide-table.html" %}
+  {% endwith %}
+  <p><strong>Mẹo</strong> {{ guide.tip }}</p>
+  <p><strong>Cách đo</strong> {{ guide.measure }}</p>
+{% endmacro %}
+
+{% set tabs = [('nu', 'Nữ'), ('nam', 'Nam'), ('tre-em', 'Trẻ em'), ('phu-kien', 'Phụ kiện')] %}
+<div class="size-guide" id="size-guide-content">
+  <p>Số đo dưới đây là bảng tham khảo chung của SOBIE. Mỗi sản phẩm có thể có ghi chú riêng ở trang chi tiết. Nếu số đo của bạn nằm giữa hai size hoặc chưa chắc chắn, hãy nhắn SOBIE qua <a href="{{ store.zalo_url }}">Zalo</a> để được tư vấn.</p>
+
+  <div class="size-guide__tabs" role="tablist" aria-label="Nhóm bảng size" hidden>
+    {% for id, label in tabs %}
+      <button type="button" id="size-guide-tab-{{ id }}" role="tab" aria-controls="size-guide-{{ id }}"
+              aria-selected="false" tabindex="-1">{{ label }}</button>
+    {% endfor %}
+  </div>
+  {% for guide in page.apparel_guides %}
+    {% set id, label = tabs[loop.index0] %}
+    <section id="size-guide-{{ id }}" aria-labelledby="size-guide-heading-{{ id }}">
+      {% call guide_content(guide, label) %}
+        <h2 id="size-guide-heading-{{ id }}">{{ label }}</h2>
+      {% endcall %}
+    </section>
+  {% endfor %}
+  <section id="size-guide-phu-kien" aria-labelledby="size-guide-heading-phu-kien">
+    <h2 id="size-guide-heading-phu-kien">Phụ kiện</h2>
+    {% for guide in page.accessory_guides %}
+      <div class="size-guide__accessory">
+        {% call guide_content(guide, guide.title) %}
+          <h3>{{ guide.title }}</h3>
+        {% endcall %}
+      </div>
+    {% endfor %}
+    <p>Kính bơi, mặt nạ &amp; ống thở, túi khô và balo chống nước dùng một cỡ, không có bảng size.</p>
+  </section>
+</div>
+<script src="{{ request.url_for('static_js', path='/size-guide.js').path }}"></script>

@@ -50,7 +50,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 8. Sau khi sản phẩm đã thỏa mãn đủ điều kiện mở bán, Nhân viên bấm "Chuyển sang Đang bán".
 9. Trong MỘT Database Transaction XUYÊN SUỐT từ trước kiểm tra đến commit:
    - Khóa dòng sản phẩm cha (`SELECT * FROM catalog.product WHERE product_key = ... FOR UPDATE`) để giữ độc quyền kiểm tra và ghi, chống race condition.
-   - Gọi Service công khai `inventory` trong cùng transaction kiểm tra phiếu nhập `CONFIRMED` của mọi biến thể: nếu đã có thì từ chối đổi trạng thái theo E10, không ghi DB hoặc tăng cache version.
+   - Gọi Service công khai `inventory` trong cùng transaction kiểm tra phiếu nhập `CONFIRMED` của mọi biến thể: nếu đã có thì từ chối đổi trạng thái theo E10, không ghi DB hoặc gửi `DEL`.
    - Kiểm tra điều kiện mở bán (xem Exception E3):
      + Sản phẩm phải có ít nhất một biến thể tồn tại trong sản phẩm (UC-15).
      + Mọi size của sản phẩm đều đã được đặt giá bán > 0 (UC-16).
@@ -60,9 +60,9 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
    - Nếu thỏa mãn: cập nhật trạng thái sản phẩm sang `ACTIVE` (Đang bán) trong bảng `catalog.product`, cập nhật `product_updated_at = now()`.
    - Commit Database Transaction.
 10. Sau khi Database Transaction commit thành công:
-    - **Nhánh thông thường:** Hệ thống gọi Redis tăng số phiên bản catalog (`catalog_version`) để làm mới cache công khai. Ở request tiếp theo, sản phẩm chỉ đủ điều kiện xuất hiện trong danh sách storefront nếu có ít nhất một biến thể `ACTIVE` giá > 0; nếu mọi biến thể đều `INACTIVE`, sản phẩm vẫn mở bán thành công nhưng bị ẩn khỏi danh sách và URL chi tiết xử lý theo UC-12 Alternative Flow 2c. Khách hàng đã mở sẵn trang cần tải lại để thấy dữ liệu mới.
-    - **Nhánh lỗi Redis sau commit:** Nếu Redis bị lỗi kết nối hoặc timeout khi tăng `catalog_version`, hệ thống ghi log cảnh báo (warning log), KHÔNG rollback Database Transaction đã commit, và vẫn hiển thị thông báo thành công cho Nhân viên (Exception E9). Lưu ý về độ trễ: độ trễ tối đa theo TTL dự phòng (5 phút) hoặc lần tăng version thành công tiếp theo chỉ áp dụng cho các dữ liệu thực sự đọc từ cache công khai (Hàng mới và Bộ sưu tập UC-09, danh sách danh mục UC-10, chi tiết sản phẩm UC-12); các truy vấn trực tiếp Database không qua cache (tìm kiếm UC-11, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19/20) luôn đọc trạng thái mới nhất từ Database ngay sau khi commit.
-    - Lưu ý: Nếu Database Transaction bị rollback (ở bước 9), hệ thống tuyệt đối không gọi Redis tăng `catalog_version`.
+    - **Nhánh thông thường:** Hệ thống gửi `DEL catalog:products catalog:taxa` tới Redis để làm mới cache công khai. Ở request tiếp theo, sản phẩm chỉ đủ điều kiện xuất hiện trong danh sách storefront nếu có ít nhất một biến thể `ACTIVE` giá > 0; nếu mọi biến thể đều `INACTIVE`, sản phẩm vẫn mở bán thành công nhưng bị ẩn khỏi danh sách và URL chi tiết xử lý theo UC-12 Alternative Flow 2c. Khách hàng đã mở sẵn trang cần tải lại để thấy dữ liệu mới.
+    - **Nhánh lỗi Redis sau commit:** Xử lý theo E9. Tìm kiếm và Khám phá thêm có thể dùng danh sách cũ đến hết TTL 1 giờ hoặc lần `DEL` thành công tiếp theo. Chi tiết, yêu thích, giỏ hàng, checkout và bước lọc khối Bán chạy đọc trạng thái hiện hành trực tiếp từ DB.
+    - Lưu ý: Nếu Database Transaction bị rollback (ở bước 9), hệ thống tuyệt đối không gửi `DEL catalog:products`.
 11. **Quy tắc bất biến khi sản phẩm ở trạng thái Đang bán (`ACTIVE`):**
     - Các điều kiện mở bán (ít nhất 1 ảnh trong gallery, ít nhất 1 biến thể tồn tại, mọi size có giá bán > 0) là bất biến trong suốt thời gian sản phẩm ở trạng thái `ACTIVE`.
     - Hệ thống chặn mọi thao tác làm mất điều kiện này (xóa ảnh cuối cùng, xóa biến thể cuối cùng, hoặc thêm size mới chưa có giá) và yêu cầu chuyển sản phẩm sang Ngừng bán (`INACTIVE`) trước; hệ thống tuyệt đối không tự động chuyển trạng thái ngầm.
@@ -88,8 +88,8 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
        - Cập nhật thông tin trong bảng `catalog.product` với tên đã trim (giữ nguyên định dạng hoa/thường nhập) và ghi nhận `product_updated_at = now()`.
        - Đồng bộ lại các liên kết bộ sưu tập trong bảng `catalog.product_collection`.
     4. Sau khi Database Transaction commit thành công:
-       - Hệ thống gọi Redis tăng số phiên bản catalog (`catalog_version`) để làm mới cache storefront ở request tiếp theo.
-       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB, cache storefront làm mới sau tối đa TTL 5 phút hoặc lần tăng version thành công tiếp theo (Exception E9).
+       - Hệ thống gửi `DEL catalog:products` tới Redis để làm mới cache storefront ở request tiếp theo.
+       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB, cache storefront làm mới sau tối đa TTL 1 giờ hoặc lần `DEL` thành công tiếp theo (Exception E9).
        - Hệ thống hiển thị thông báo "Cập nhật sản phẩm thành công".
 
 - **2b. Ngừng bán sản phẩm:**
@@ -97,17 +97,17 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Xử lý:
     1. Trong Database Transaction: khóa dòng sản phẩm (`SELECT ... FOR UPDATE`), kiểm tra phiếu `CONFIRMED` qua Service công khai `inventory`; nếu có thì từ chối theo E10. Nếu chưa có, cập nhật trạng thái sản phẩm sang `INACTIVE` (Ngừng bán) trong bảng `catalog.product`, cập nhật `product_updated_at = now()`.
     2. Sau khi Database Transaction commit thành công:
-       - Hệ thống gọi Redis tăng số phiên bản catalog (`catalog_version`) để làm mới cache công khai ở request tiếp theo.
-       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB, vẫn thông báo thành công cho Nhân viên (Exception E9); độ trễ tối đa TTL 5 phút chỉ áp dụng cho các dữ liệu đọc từ cache công khai.
+       - Hệ thống gửi `DEL catalog:products catalog:taxa` tới Redis để làm mới cache công khai ở request tiếp theo.
+       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB, vẫn thông báo thành công cho Nhân viên (Exception E9); độ trễ tối đa TTL 1 giờ chỉ áp dụng cho các dữ liệu đọc từ cache công khai.
     3. Tác động trạng thái Ngừng bán trên hệ thống và storefront:
-       - **Đối với dữ liệu đọc trực tiếp từ Database (không qua cache Redis công khai):** Request mới ngay lập tức nhận diện trạng thái `INACTIVE` từ Database bất kể Redis tăng version thành công hay lỗi:
-         + Kết quả tìm kiếm (UC-11, không cache) không còn trả về sản phẩm.
+       - **Đối với dữ liệu đọc trực tiếp từ Database (không qua cache Redis công khai):** Request mới ngay lập tức nhận diện trạng thái `INACTIVE` từ Database kể cả khi Redis báo lỗi xóa key:
+         + Trang chi tiết (UC-12) báo không tìm thấy sản phẩm.
          + Danh sách yêu thích của khách hàng đã đăng nhập (UC-38, không cache) lập tức hiển thị nhãn "Ngừng bán" và vô hiệu hóa nút xem chi tiết.
          + Khối Top 5 bán chạy trên trang chủ khi render (UC-09, BR-002) luôn lọc theo trạng thái sản phẩm hiện hành từ Database nên sản phẩm tự động biến mất ngay mà không cần chờ tác vụ định kỳ 10 phút của reporting.
          + Mọi thao tác mua hàng (thêm vào giỏ UC-18, đặt hàng COD UC-19, đặt hàng QR UC-20) luôn đọc trạng thái trực tiếp từ Database và lập tức từ chối khi sản phẩm cha ở trạng thái `INACTIVE`.
-       - **Đối với dữ liệu đọc từ cache công khai (UC-09 Hàng mới và Bộ sưu tập, UC-10 danh mục, UC-12 chi tiết sản phẩm):**
-         + Khi Redis tăng version thành công: cache được làm mới ở request tiếp theo (sản phẩm không còn trong danh mục; truy cập chi tiết báo "Không tìm thấy sản phẩm" UC-12 E1).
-         + Khi Redis lỗi sau commit: chỉ các dữ liệu cache công khai này mới có thể trễ tối đa theo TTL dự phòng còn lại (tối đa 5 phút) hoặc cho đến lần tăng version thành công tiếp theo.
+       - **Đối với danh sách đọc từ cache công khai (UC-09 Khám phá thêm, UC-10/11 tìm kiếm):**
+         + Khi Redis thực hiện `DEL` thành công: lượt tải danh sách tiếp theo đọc DB và loại sản phẩm khỏi kết quả.
+         + Khi Redis lỗi sau commit: chỉ các dữ liệu cache công khai này mới có thể trễ tối đa theo TTL dự phòng còn lại (tối đa 1 giờ) hoặc cho đến lần `DEL` thành công tiếp theo.
        - **Lưu ý về client đang mở sẵn:** Khách hàng đang mở sẵn màn hình trên trình duyệt cần tải lại trang (reload) để thấy trạng thái mới; cơ chế hết hạn cache TTL không tự động làm thay đổi giao diện trình duyệt đã nạp sẵn DOM.
     4. Hệ thống hiển thị thông báo "Đã chuyển sản phẩm sang trạng thái Ngừng bán".
 
@@ -130,8 +130,8 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
          + Xóa bản ghi sản phẩm trong bảng `catalog.product`.
        - Nếu xảy ra bất kỳ lỗi hệ thống nào trong quá trình gọi Service hoặc xóa dữ liệu: toàn bộ Database Transaction bị rollback, dữ liệu sản phẩm và các module liên quan được bảo toàn nguyên vẹn (chuyển sang Exception E6).
     3. Sau khi Database Transaction commit thành công:
-       - Tăng số phiên bản catalog (`catalog_version`) ở Redis để làm mới cache ở request tiếp theo.
-       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB (Exception E9), cache storefront làm mới sau tối đa TTL 5 phút.
+       - Gửi `DEL catalog:products` ở Redis để làm mới cache ở request tiếp theo.
+       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB (Exception E9), cache storefront làm mới sau tối đa TTL 1 giờ.
        - Hệ thống cập nhật lại danh sách và thông báo "Xóa sản phẩm thành công".
 
 - **2d. Quản lý bộ ảnh (gallery):**
@@ -147,8 +147,8 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
        - Ảnh có `gallery_order_no = 1` mặc định là ảnh đại diện (thumbnail) của sản phẩm trên storefront và quản trị.
        - Cập nhật các bản ghi trong bảng `catalog.gallery`.
     5. Sau khi Database Transaction commit thành công:
-       - Tăng số phiên bản catalog (`catalog_version`) ở Redis để làm mới cache ở request tiếp theo.
-       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB (Exception E9), cache storefront làm mới sau tối đa TTL 5 phút.
+       - Gửi `DEL catalog:products` ở Redis để làm mới cache ở request tiếp theo.
+       - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB (Exception E9), cache storefront làm mới sau tối đa TTL 1 giờ.
        - Hệ thống thông báo "Cập nhật bộ ảnh thành công".
 
 - **8a. Chuyển Đang bán khi chưa đủ điều kiện:** xem Exception E3.
@@ -158,7 +158,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 - **E10. Sản phẩm đã nhập kho chỉ được sửa Mô tả:**
   - Điều kiện: Service `inventory` xác nhận có ít nhất một dòng phiếu nhập `CONFIRMED` liên quan bất kỳ biến thể nào của sản phẩm, không phụ thuộc tồn kho hiện tại hay trạng thái sản phẩm/biến thể.
   - Chặn đổi tên, danh mục, giới tính, bộ sưu tập, gallery, trạng thái sản phẩm, giá, thêm/xóa/đổi trạng thái biến thể và đổi tên taxonomy liên quan (UC-15/16/17). Xóa sản phẩm vẫn bị chặn theo E2.
-  - Server kiểm tra lại trong transaction; yêu cầu chứa cả Mô tả và thay đổi bị cấm bị từ chối toàn bộ, không lưu riêng Mô tả, không tăng `catalog_version`; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Tồn kho về 0 không mở khóa.
+  - Server kiểm tra lại trong transaction; yêu cầu chứa cả Mô tả và thay đổi bị cấm bị từ chối toàn bộ, không lưu riêng Mô tả, không gửi `DEL catalog:products`; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Tồn kho về 0 không mở khóa.
 
 - **E1. Thiếu trường bắt buộc, sai định dạng hoặc tên sản phẩm bị trùng:**
   - Thiếu tên sản phẩm hoặc tên chỉ chứa khoảng trắng: hệ thống từ chối lưu và báo "Tên sản phẩm là bắt buộc".
@@ -198,20 +198,20 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Điều kiện: Sản phẩm đang ở trạng thái `ACTIVE` (Đang bán), nhân viên thao tác xóa biến thể cuối cùng của sản phẩm (UC-15) hoặc thêm size mới chưa có giá bán (UC-15, UC-16).
   - Xử lý: Hệ thống từ chối thực hiện thao tác, giữ nguyên trạng thái và dữ liệu trong Database, hiển thị thông báo: "Sản phẩm đang Đang bán, không thể thực hiện thao tác làm mất điều kiện mở bán. Vui lòng chuyển sản phẩm sang Ngừng bán trước".
 
-- **E9. Lỗi cập nhật Redis cache version sau khi Database Transaction đã commit:**
-  - Điều kiện: Thao tác cập nhật sản phẩm (đổi thông tin, đổi trạng thái Đang bán/Ngừng bán, xóa sản phẩm, sửa gallery) đã commit Database Transaction thành công nhưng lệnh tăng `catalog_version` ở Redis bị lỗi kết nối hoặc timeout.
+- **E9. Lỗi xóa key Redis sau khi Database Transaction đã commit:**
+  - Điều kiện: Thao tác cập nhật sản phẩm (đổi thông tin, đổi trạng thái Đang bán/Ngừng bán, xóa sản phẩm, sửa gallery) đã commit Database Transaction thành công nhưng lệnh `DEL catalog:products` ở Redis bị lỗi kết nối hoặc timeout.
   - Xử lý:
     + Hệ thống ghi log cảnh báo mức warning kèm chi tiết lỗi Redis để đội ngũ kỹ thuật theo dõi.
     + Tuyệt đối KHÔNG rollback Database Transaction đã commit (Database là nguồn sự thật duy nhất).
     + Vẫn trả về thông báo thành công cho Nhân viên bình thường.
-    + Giới hạn độ trễ: Chỉ các dữ liệu thực sự đọc từ cache công khai (Hàng mới và Bộ sưu tập UC-09, danh mục UC-10, chi tiết sản phẩm UC-12) mới có thể phản ánh trễ tối đa trong thời gian TTL dự phòng còn lại (tối đa 5 phút) hoặc cho đến lần tăng version thành công tiếp theo. Các nghiệp vụ và truy vấn đọc trực tiếp Database (tìm kiếm UC-11, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19/20, khối bán chạy UC-09) luôn thấy dữ liệu và trạng thái mới nhất ngay sau khi SQL commit.
+    + Giới hạn độ trễ: Chỉ các dữ liệu thực sự đọc từ cache công khai (Khám phá thêm UC-09 và danh sách UC-10/11) mới có thể phản ánh trễ tối đa trong thời gian TTL dự phòng còn lại (tối đa 1 giờ) hoặc cho đến lần `DEL` thành công tiếp theo. Các nghiệp vụ và truy vấn đọc trực tiếp Database (chi tiết UC-12, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19/20, khối bán chạy UC-09) luôn thấy dữ liệu và trạng thái mới nhất ngay sau khi SQL commit.
 
 ## Postconditions
 - Sản phẩm được tạo, cập nhật, đổi trạng thái hoặc xóa đúng theo thao tác.
 - Mã sản phẩm tự nhiên `SP-xxxx` được cấp duy nhất, không thể sửa đổi trong suốt vòng đời sản phẩm.
-- Khi sản phẩm thay đổi thông tin, đổi trạng thái hoặc bị xóa, số phiên bản catalog (`catalog_version`) ở Redis được tăng lên CHỈ SAU KHI Database Transaction đã commit thành công.
-- Nếu Redis bị lỗi khi tăng `catalog_version` sau khi DB đã commit: hệ thống ghi log cảnh báo mức warning, không rollback DB; độ trễ tối đa TTL 5 phút chỉ áp dụng cho dữ liệu đọc từ cache công khai, các truy vấn trực tiếp Database luôn thấy trạng thái mới nhất ngay sau khi commit.
-- Nếu Database Transaction bị rollback: hệ thống tuyệt đối không gọi Redis tăng `catalog_version`.
+- Sau khi DB commit thay đổi sản phẩm hoặc gallery, hệ thống gửi `DEL catalog:products`. Nếu thay đổi ảnh hưởng nhóm điều hướng (đổi danh mục/bộ sưu tập của sản phẩm ACTIVE, đổi trạng thái hoặc xóa), hệ thống xóa thêm `catalog:taxa`.
+- Nếu Redis bị lỗi khi gửi `DEL catalog:products` sau khi DB đã commit: hệ thống ghi log cảnh báo mức warning, không rollback DB; độ trễ tối đa TTL 1 giờ chỉ áp dụng cho dữ liệu đọc từ cache công khai, các truy vấn trực tiếp Database luôn thấy trạng thái mới nhất ngay sau khi commit.
+- Nếu Database Transaction bị rollback: hệ thống tuyệt đối không gửi `DEL catalog:products`.
 - Màn hình quản trị sản phẩm luôn truy vấn trực tiếp Database với `Cache-Control: no-store`.
 
 ## Acceptance Criteria
@@ -250,19 +250,19 @@ Given: sản phẩm A có mã `SP-0001` đã tồn tại
 When: Nhân viên đổi tên thành "Bikini Liền Thân Cao Cấp", sửa mô tả, đổi danh mục sang "Đồ Bơi Liền Thân" và bấm lưu
 Then: thông tin mới được cập nhật thành công sau khi Database Transaction commit
 And: mã sản phẩm `SP-0001` được giữ nguyên không đổi
-And: cache version ở Redis được tăng lên sau khi commit DB thành công
+And: key `catalog:products` được xóa khỏi Redis sau khi commit DB thành công
 
 ### AC-6: Chuyển Đang bán thành công
 Given: sản phẩm A có ít nhất 1 ảnh gallery, ít nhất 1 biến thể `ACTIVE` có giá bán > 0 và mọi size của A đều đã có giá bán > 0 (kể cả khi tồn kho = 0); Redis hoạt động bình thường
 When: Nhân viên bấm chuyển A sang Đang bán
 Then: hệ thống thực hiện trong một Database Transaction xuyên suốt: khóa dòng sản phẩm A FOR UPDATE, kiểm tra đủ điều kiện và cập nhật A sang trạng thái `ACTIVE`
-And: cache version ở Redis được tăng lên sau khi commit DB thành công
+And: key `catalog:products` được xóa khỏi Redis sau khi commit DB thành công
 And: sản phẩm A đủ điều kiện xuất hiện trong danh sách storefront ở request tiếp theo (theo bộ lọc và giới hạn của từng khối/danh sách); khi hết tồn kho vẫn hiển thị nhãn "Hết hàng"
 
 ### AC-6b: Mở bán thành công khi mọi biến thể đều Ngừng bán
 Given: sản phẩm B có ảnh gallery, ít nhất 1 biến thể tồn tại, mọi size có giá bán > 0 nhưng mọi biến thể đều `INACTIVE`; Redis hoạt động bình thường
 When: Nhân viên chuyển sản phẩm B sang Đang bán
-Then: hệ thống kiểm tra điều kiện dưới khóa dòng sản phẩm trong cùng transaction và commit `product_status = ACTIVE` thành công, sau đó tăng `catalog_version`
+Then: hệ thống kiểm tra điều kiện dưới khóa dòng sản phẩm trong cùng transaction và commit `product_status = ACTIVE` thành công, sau đó gửi `DEL catalog:products`
 And: B bị loại khỏi danh sách trang chủ, danh mục và tìm kiếm trước khi tính tổng số hoặc giới hạn hiển thị vì không có biến thể `ACTIVE` có giá hợp lệ
 And: truy cập URL chi tiết B trả HTTP 200 với tên, mô tả và gallery, không hiển thị giá bán, vô hiệu hóa size/số lượng/thêm giỏ và báo "Sản phẩm tạm ngừng kinh doanh" theo UC-12
 
@@ -288,7 +288,7 @@ And: sản phẩm A vẫn ở trạng thái Ngừng bán
 Given: sản phẩm A đang ở trạng thái Đang bán (`ACTIVE`)
 When: Nhân viên chuyển A sang Ngừng bán (`INACTIVE`)
 Then: trong cùng một transaction: dòng sản phẩm A được khóa FOR UPDATE, cập nhật sang trạng thái `INACTIVE` và commit thành công
-And: sau khi commit DB, hệ thống gọi Redis tăng `catalog_version` thành công
+And: sau khi commit DB, hệ thống gửi `DEL catalog:products` thành công
 And: ở request tiếp theo trên storefront, sản phẩm A không còn xuất hiện ở trang chủ, trang danh mục, kết quả tìm kiếm và không mở được trang chi tiết (khách hàng đã mở sẵn trang cần tải lại trang)
 And: sản phẩm A bị loại khỏi khối Top 5 bán chạy trên trang chủ ở request tiếp theo mà không cần chờ tác vụ định kỳ 10 phút
 
@@ -296,39 +296,39 @@ And: sản phẩm A bị loại khỏi khối Top 5 bán chạy trên trang ch�
 Given: sản phẩm A đã có ít nhất một biến thể xuất hiện trong đơn hàng
 When: Nhân viên bấm xóa sản phẩm A
 Then: hệ thống từ chối xóa và hiển thị thông báo "Sản phẩm đã phát sinh giao dịch (đơn hàng hoặc phiếu nhập), không thể xóa"
-And: hệ thống tuyệt đối không gọi Redis tăng `catalog_version` khi transaction bị rollback
+And: hệ thống tuyệt đối không gửi `DEL catalog:products` khi transaction bị rollback
 
 ### AC-12: Chặn xóa sản phẩm đã có trong phiếu nhập
 Given: sản phẩm A chưa có đơn hàng nào nhưng đã có biến thể nằm trong phiếu nhập (kể cả phiếu nhập nháp)
 When: Nhân viên bấm xóa sản phẩm A
 Then: hệ thống từ chối xóa và hiển thị thông báo "Sản phẩm đã phát sinh giao dịch (đơn hàng hoặc phiếu nhập), không thể xóa"
-And: hệ thống tuyệt đối không gọi Redis tăng `catalog_version` khi transaction bị rollback
+And: hệ thống tuyệt đối không gửi `DEL catalog:products` khi transaction bị rollback
 
 ### AC-13: Chặn xóa sản phẩm đã từng gắn khuyến mãi theo sản phẩm
 Given: sản phẩm A đã từng gắn vào một chương trình khuyến mãi theo sản phẩm (kể cả đã kết thúc)
 When: Nhân viên bấm xóa sản phẩm A
 Then: hệ thống từ chối xóa và báo lỗi "Sản phẩm đã gắn vào chương trình khuyến mãi, không thể xóa. Vui lòng chuyển sang Ngừng bán"
-And: hệ thống tuyệt đối không gọi Redis tăng `catalog_version` khi transaction bị rollback
+And: hệ thống tuyệt đối không gửi `DEL catalog:products` khi transaction bị rollback
 
 ### AC-14: Chặn xóa sản phẩm còn tồn kho > 0
 Given: sản phẩm A chưa có đơn hàng hay phiếu nhập nhưng có biến thể có tồn kho > 0
 When: Nhân viên bấm xóa sản phẩm A
 Then: hệ thống từ chối xóa và báo lỗi "Sản phẩm vẫn còn hàng trong kho, không thể xóa"
-And: hệ thống tuyệt đối không gọi Redis tăng `catalog_version` khi transaction bị rollback
+And: hệ thống tuyệt đối không gửi `DEL catalog:products` khi transaction bị rollback
 
 ### AC-15: Toàn vẹn Transaction khi xóa sản phẩm thất bại giữa chừng
 Given: sản phẩm B đủ điều kiện xóa nhưng xảy ra lỗi hệ thống khi gọi Service xóa `stock` ở module inventory
 When: Nhân viên thực hiện xóa sản phẩm B
 Then: toàn bộ Database Transaction bị rollback
 And: bản ghi sản phẩm B, biến thể và các dữ liệu liên kết được bảo toàn nguyên vẹn
-And: hệ thống tuyệt đối không gọi Redis tăng `catalog_version` khi transaction bị rollback
+And: hệ thống tuyệt đối không gửi `DEL catalog:products` khi transaction bị rollback
 And: hệ thống hiển thị thông báo lỗi và yêu cầu thử lại sau
 
 ### AC-16: Xóa sản phẩm hợp lệ
 Given: sản phẩm B chưa từng có trong đơn hàng hoặc phiếu nhập nào, chưa từng gắn khuyến mãi và tồn kho mọi biến thể = 0
 When: Nhân viên xác nhận xóa sản phẩm B
 Then: trong cùng một transaction, hệ thống xóa bản ghi sản phẩm B cùng các dữ liệu con liên kết (biến thể, gallery, liên kết bộ sưu tập, wishlist_item, stock)
-And: sau khi commit DB thành công, cache version ở Redis được tăng lên
+And: sau khi commit DB thành công, key `catalog:products` được xóa khỏi Redis
 And: sản phẩm B biến mất hoàn toàn khỏi danh sách quản trị
 
 ### AC-17: Quản lý gallery và ảnh đại diện
@@ -336,7 +336,7 @@ Given: sản phẩm A có 3 ảnh với thứ tự hiển thị 1, 2, 3
 When: Nhân viên đổi ảnh vị trí số 2 lên vị trí số 1 và lưu
 Then: ảnh mới ở vị trí số 1 trở thành ảnh đại diện của sản phẩm A
 And: các ảnh còn lại được tự động chuẩn hóa thứ tự liên tục 2, 3
-And: cache version ở Redis được cập nhật sau khi commit DB
+And: key `catalog:products` được xóa khỏi Redis sau khi commit DB
 
 ### AC-18: Chặn xóa ảnh cuối cùng khi sản phẩm đang Đang bán
 Given: sản phẩm A đang ở trạng thái `ACTIVE` (Đang bán) và chỉ còn đúng 1 ảnh trong gallery
@@ -385,16 +385,16 @@ Then: hệ thống lưu cập nhật thành công, không báo lỗi trùng tên
 And: Khi hai nhân viên đồng thời sửa sản phẩm A thành "Bikini Sport" và sản phẩm B thành "  bikini sport  " trong hai transaction song song
 Then: đúng một sản phẩm được cập nhật tên thành công, sản phẩm còn lại bị từ chối với thông báo lỗi E1 "Tên sản phẩm đã tồn tại"
 
-### AC-26: Xử lý lỗi Redis cache version sau khi commit DB thành công
-Given: sản phẩm A đang `ACTIVE`, chưa có phiếu CONFIRMED, có biến thể `ACTIVE` giá hợp lệ; fixture cache Hàng mới/Bộ sưu tập UC-09, danh mục UC-10, chi tiết UC-12 và top 15 reporting đều chứa A; cache còn TTL không quá 5 phút và Redis vẫn đọc được
-When: Nhân viên Ngừng bán A, Database Transaction đã commit `product_status = INACTIVE` vào PostgreSQL, nhưng lệnh tăng `catalog_version` ở Redis bị timeout hoặc lỗi kết nối
+### AC-26: Xử lý lỗi xóa key Redis sau khi commit DB thành công
+Given: sản phẩm A đang `ACTIVE`, chưa có phiếu CONFIRMED, có biến thể `ACTIVE` giá hợp lệ; fixture cache danh sách `catalog:products` và top 15 reporting đều chứa A; cache còn TTL không quá 1 giờ và Redis vẫn đọc được
+When: Nhân viên Ngừng bán A, Database Transaction đã commit `product_status = INACTIVE` vào PostgreSQL, nhưng lệnh `DEL catalog:products` ở Redis bị timeout hoặc lỗi kết nối
 Then: hệ thống ghi nhận log cảnh báo (warning log) kèm chi tiết lỗi Redis
 And: toàn bộ thay đổi dữ liệu trong PostgreSQL được giữ nguyên, tuyệt đối KHÔNG rollback Database Transaction đã commit
 And: hệ thống vẫn trả về thông báo thao tác thành công cho Nhân viên
-And: các truy vấn đọc trực tiếp Database (tìm kiếm UC-11, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19/20, lọc khối bán chạy UC-09) lập tức thấy trạng thái mới nhất từ Database
-And: chỉ các dữ liệu đọc từ cache công khai (Hàng mới và Bộ sưu tập UC-09, danh mục UC-10, chi tiết sản phẩm UC-12) chấp nhận có thể cũ (stale cache) tối đa trong thời gian TTL dự phòng còn lại (tối đa 5 phút) hoặc cho đến lần tăng `catalog_version` thành công tiếp theo
-And: với thao tác Ngừng bán A, request trang chủ ngay sau commit có thể còn thấy A trong Hàng mới và Bộ sưu tập từ cache cũ, nhưng khối Bán chạy phải loại A ngay qua kiểm tra trạng thái DB hiện hành, dù cache top 15 của reporting vẫn chứa A
-And: khi cache cũ hết TTL hoặc phiên bản được tăng thành công, request mới cho Hàng mới và Bộ sưu tập không còn trả A; TTL không tự thay DOM đã mở trên trình duyệt
+And: các truy vấn đọc trực tiếp Database (chi tiết UC-12, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19/20, lọc khối bán chạy UC-09) lập tức thấy trạng thái mới nhất từ Database
+And: chỉ các dữ liệu đọc từ cache công khai (Khám phá thêm UC-09 và danh sách UC-10/11) chấp nhận có thể cũ (stale cache) tối đa trong thời gian TTL dự phòng còn lại (tối đa 1 giờ) hoặc cho đến lần `DEL` thành công tiếp theo
+And: với thao tác Ngừng bán A, request trang chủ ngay sau commit có thể còn thấy A trong Khám phá thêm từ cache cũ, nhưng khối Bán chạy loại A qua kiểm tra trạng thái DB hiện hành, dù cache top 15 của reporting vẫn chứa A
+And: khi cache cũ hết TTL hoặc key được xóa thành công, request mới cho Khám phá thêm không còn trả A; TTL không tự thay DOM đã mở trên trình duyệt
 
 ### AC-27: Sản phẩm đã nhập kho vẫn được sửa Mô tả
 Given: sản phẩm A có biến thể thuộc phiếu nhập `CONFIRMED`, tên/giá/trạng thái/gallery và liên kết taxonomy đã được lưu
@@ -406,7 +406,7 @@ And: mọi dữ liệu còn lại giữ nguyên; sau commit làm mới cache the
 Given: A có một phiếu nhập `CONFIRMED`; thực hiện mỗi tình huống độc lập với tồn kho còn hàng hoặc đã về 0
 When: Nhân viên lần lượt gửi yêu cầu đổi tên/danh mục/giới tính/bộ sưu tập, thêm/xóa/đổi thứ tự ảnh, chuyển ACTIVE/INACTIVE, xóa A hoặc sửa đồng thời Mô tả và tên
 Then: tất cả thao tác đều bị từ chối; xóa theo E2, các thay đổi khác theo E10
-And: toàn bộ DB giữ nguyên, kể cả Mô tả trong request hỗn hợp; không tăng `catalog_version`
+And: toàn bộ DB giữ nguyên, kể cả Mô tả trong request hỗn hợp; không gửi `DEL catalog:products`
 And: chặn cả request gửi trực tiếp và form đã mở trước khi phiếu chuyển sang CONFIRMED
 
 ### AC-29: Phiếu nháp/hủy chưa khóa sửa, phiếu xác nhận khóa toàn sản phẩm
@@ -420,7 +420,7 @@ Given: A chưa có phiếu CONFIRMED, form sửa tên đã mở; transaction xá
 When: thực hiện độc lập hai thứ tự cấp khóa: xác nhận nhập giữ khóa trước, hoặc sửa tên giữ khóa trước
 Then: nếu xác nhận nhập commit trước, request sửa tên chờ khóa rồi đọc lại CONFIRMED và bị từ chối theo E10, tên giữ nguyên
 And: nếu sửa tên commit trước, thay đổi hợp lệ được giữ; xác nhận nhập sau đó thành công thì mọi request sửa ngoài Mô tả tiếp theo bị khóa
-And: không có thay đổi bị cấm nào commit dựa trên kết quả kiểm tra trước xác nhận nhập; nhánh từ chối không tăng catalog_version
+And: không có thay đổi bị cấm nào commit dựa trên kết quả kiểm tra trước xác nhận nhập; nhánh từ chối không gửi `DEL catalog:products`
 
 ### AC-31: Đổi liên kết phân loại không đảo thứ tự khóa với đổi tên taxonomy
 Given: A chưa có phiếu CONFIRMED; Nhân viên đổi danh mục A sang C đồng thời người khác đổi tên danh mục C; các giá trị mới hợp lệ và không trùng tên
@@ -457,9 +457,9 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - Service inventory kiểm tra CONFIRMED từ Catalog chỉ đọc trạng thái đã commit, không khóa dòng phiếu nhập sau khi Catalog đã khóa sản phẩm. Khóa sản phẩm chung với UC-34 ngăn một lần xác nhận mới chen vào giữa kiểm tra và ghi; không đảo sang thứ tự sản phẩm → phiếu nhập.
 - Giao thức khóa/kiểm tra này dùng isolation `READ COMMITTED`: truy vấn CONFIRMED phải chạy sau khi đã được cấp khóa sản phẩm, không tái sử dụng dữ liệu form, kết quả tải trước hoặc snapshot transaction cũ. Câu lệnh mới sau chờ khóa phải thấy lần xác nhận đã commit.
 - **Quy tắc Cache (BR-GIAIDOAN1):** 
-  - Khi sản phẩm thay đổi thông tin, đổi trạng thái hoặc bị xóa, hệ thống tăng số phiên bản catalog (`catalog_version`) ở Redis để toàn bộ cache Redis công khai (trang chủ, danh mục, chi tiết) tự động được làm mới ở request tiếp theo. Việc tăng cache version chỉ được thực hiện sau khi Database Transaction đã commit thành công (không gọi Redis trong SQL transaction).
-  - Nếu Database Transaction bị rollback: tuyệt đối không gọi Redis tăng `catalog_version`.
-  - Nếu Database Transaction commit thành công nhưng Redis bị lỗi/timeout: hệ thống ghi log warning, không rollback DB, vẫn thông báo thành công cho Nhân viên; độ trễ tối đa TTL 5 phút chỉ áp dụng cho dữ liệu thực sự đọc từ cache công khai (Hàng mới, Bộ sưu tập, danh mục, chi tiết). Các truy vấn trực tiếp Database không cache (tìm kiếm, wishlist, giỏ hàng, đặt hàng, lọc khối bán chạy) luôn nhận trạng thái mới nhất từ DB. Cache TTL không tự động làm mới giao diện trình duyệt của khách hàng nếu khách hàng không tải lại trang.
+  - Thay đổi sản phẩm hoặc gallery: xóa `catalog:products` sau commit. Khi thay đổi ảnh hưởng nhóm điều hướng, xóa thêm `catalog:taxa`.
+  - Nếu Database Transaction bị rollback: tuyệt đối không gửi `DEL catalog:products`.
+  - Nếu Database Transaction commit thành công nhưng Redis bị lỗi/timeout: hệ thống ghi log warning, không rollback DB, vẫn thông báo thành công cho Nhân viên; độ trễ tối đa TTL 1 giờ chỉ áp dụng cho dữ liệu thực sự đọc từ cache công khai (Khám phá thêm và danh sách tìm kiếm). Các truy vấn trực tiếp Database không cache (chi tiết, wishlist, giỏ hàng, đặt hàng, lọc khối bán chạy) luôn nhận trạng thái mới nhất từ DB. Cache TTL không tự động làm mới giao diện trình duyệt của khách hàng nếu khách hàng không tải lại trang.
   - Màn hình quản trị sản phẩm tuyệt đối không cache, luôn đọc Database trực tiếp với `Cache-Control: no-store`.
 - **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp các bảng của `ordering`, `inventory`, `promotion` hay `shopping`. Việc kiểm tra ràng buộc giao dịch hoặc dọn dữ liệu liên quan được thực hiện qua Service công khai của các module đó.
 - **Toàn vẹn Transaction & Đồng bộ chống cạnh tranh (AGENTS.md):** 
@@ -481,7 +481,7 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - Chặn xóa ảnh cuối cùng trong bộ ảnh (gallery) nếu sản phẩm đang ở trạng thái `ACTIVE` (Đang bán) để bảo đảm điều kiện mở bán; không tự động chuyển trạng thái ngầm (đã chốt 22/11/2026, UC-14-Q7).
 - Điều kiện mở bán (ít nhất 1 ảnh, ít nhất 1 biến thể tồn tại, mọi size có giá bán > 0) là bất biến trong suốt thời gian sản phẩm ở trạng thái ACTIVE. Hệ thống chặn mọi thao tác làm mất điều kiện mở bán (chặn xóa ảnh cuối cùng, chặn xóa biến thể cuối cùng, chặn thêm biến thể có size mới chưa có giá bán khi sản phẩm đang ACTIVE), yêu cầu nhân viên chuyển sang Ngừng bán trước; hệ thống tuyệt đối không tự động chuyển trạng thái ngầm. Dùng chung cơ chế khóa dòng sản phẩm cha `catalog.product FOR UPDATE` giữa UC-14, UC-15, UC-16 khi ghi để chống race condition (đã chốt 23/11/2026, UC-14-Q8).
 - Bảo đảm tính duy nhất nguyên tử của tên sản phẩm lúc ghi trong cùng một Database Transaction (phân biệt tạo mới và sửa giữ nguyên tên chính nó; 2 request gửi đồng thời thì đúng một request thành công và một request báo lỗi E1) (đã chốt 23/11/2026, UC-14-Q9).
-- Xử lý lỗi Redis sau khi Database Transaction đã commit: Database commit thành công trước rồi mới gọi Redis tăng `catalog_version`. Nếu Redis bị timeout hoặc lỗi kết nối: ghi log warning, không rollback Database Transaction, vẫn trả thông báo thành công cho Nhân viên; độ trễ tối đa theo TTL dự phòng (5 phút) hoặc lần tăng version thành công tiếp theo chỉ áp dụng cho dữ liệu đọc từ cache công khai (Hàng mới và Bộ sưu tập UC-09, UC-10, UC-12). Các luồng đọc trực tiếp Database không cache (tìm kiếm UC-11, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19/20, lọc khối bán chạy UC-09) luôn thấy trạng thái mới nhất ngay sau khi DB commit. Nếu Database Transaction bị rollback thì tuyệt đối không gọi Redis tăng `catalog_version`. Cache TTL không tự động làm mới giao diện trình duyệt của khách hàng nếu khách hàng không tải lại trang (đã chốt 23/11/2026, UC-14-Q10).
+- Sau khi DB commit, gửi `DEL` key theo quy tắc cache. Redis lỗi thì ghi log cảnh báo và báo thành công. Dữ liệu cũ tồn tại tối đa đến hết TTL 1 giờ hoặc lần xóa thành công tiếp theo. Khi DB rollback, bỏ qua `DEL` (dev đổi 03/12/2026).
 
 ### Giả định [GD]
 - Không còn câu hỏi mở. UC-14-Q11 đã chốt: chỉ sửa Mô tả sau phiếu CONFIRMED; bao gồm khóa giá/trạng thái/biến thể và taxonomy liên quan (23/11/2026).
@@ -502,3 +502,4 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - v13 (2026-11-23): developer chốt UC-14-Q11: sau phiếu CONFIRMED chỉ sửa Mô tả; khóa trường khác, gallery, trạng thái, giá và biến thể; thêm E10, AC-27..30 và hợp đồng tuần tự hóa với xác nhận nhập; đồng bộ fixture/điều kiện cũ, khôi phục ready.
 - v14 (2026-11-23): xử lý rà soát logic theo yêu cầu developer: taxonomy KEY SHARE trước khóa sản phẩm khi tạo/đặt tham chiếu, thêm AC-31; đồng bộ khóa phiếu/sản phẩm/biến thể với UC-34 và kiểm tra CONFIRMED sau chờ ở READ COMMITTED, không khóa phiếu ngược từ Catalog.
 - v15 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v16 (2026-12-03): xóa catalog:products sau commit, xóa thêm catalog:taxa khi đổi nhóm điều hướng. Cập nhật AC và lỗi Redis theo TTL 1 giờ.

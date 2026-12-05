@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from app.modules.shipping import service
 from app.security.origin import has_allowed_origin
 
-router = APIRouter(tags=["public-shipping"])
+router = APIRouter(tags=["shipping:public"])
 templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 _NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"}
 
@@ -32,7 +32,6 @@ def _wants_json(request: Request) -> bool:
 
 
 @router.get("/", response_class=HTMLResponse, name="shipping_simulator")
-@router.get("/shipping/", response_class=HTMLResponse, name="shipping_simulator_legacy")
 async def shipping_simulator(
     request: Request,
     error: str | None = None,
@@ -55,7 +54,6 @@ async def shipping_simulator(
 
 
 @router.post("/orders/{order_code}/status", name="shipping_update_status")
-@router.post("/shipping/orders/{order_code}/status", name="shipping_update_status_legacy")
 async def shipping_update_status(order_code: str, request: Request, db=Depends(_db)):
     if not _same_origin(request):
         if _wants_json(request):

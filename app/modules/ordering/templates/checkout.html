@@ -5,21 +5,34 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205">
 {% endblock %}
 
 {% block storefront_content %}
+{% set profile = quote.profile or {} %}
+{% set receiver_fields = [
+  ("name", "Tên người nhận", 255, "text"),
+  ("phone", "Số điện thoại nhận hàng", 20, "tel"),
+  ("house_number", "Số nhà, tên đường", 255, "text"),
+  ("ward", "Phường/xã", 100, "text"),
+  ("city", "Tỉnh/thành phố", 255, "text")
+] %}
 <section class="co-page rise">
   <header class="co-head">
     <a class="co-back" href="{{ request.url_for('root').path }}" aria-label="Quay lại">‹</a>
     <h1>Thanh toán</h1>
   </header>
 
-  <p id="cart-merge-status" class="order-flash" role="status" hidden style="margin-bottom:1rem"></p>
-
   {% if flash_error %}
   <div class="banner err" style="width:100%;max-width:none;margin:0 0 1rem;padding:.85rem 1rem;border-radius:12px;background:#fdecea;color:var(--store-red)">
     {{ flash_error }}
+  </div>
+  {% endif %}
+
+  {% if quote.has_blocked_lines %}
+  <div class="co-card co-empty" role="alert">
+    <p>Giỏ hàng có sản phẩm không thể đặt.</p>
+    <button type="button" class="co-btn co-btn--ghost" id="checkout-edit-cart">Quay lại giỏ hàng để sửa</button>
   </div>
   {% endif %}
 
@@ -38,26 +51,48 @@
           <span class="co-card__ico" aria-hidden="true">{{ order_icon('pin') }}</span>
           Địa chỉ giao hàng
         </h2>
-        {% if quote.profile_ready %}
-        <div class="co-addr">
-          <div class="co-addr__body">
-            <p class="co-addr__name">
-              {{ quote.profile.name }}
-              <span class="co-addr__phone">{{ quote.profile.phone }}</span>
-            </p>
-            <p class="co-addr__line">
-              {{ quote.profile.house_number }}, {{ quote.profile.ward }}, {{ quote.profile.city }}
-            </p>
-          </div>
-          <a class="co-btn co-btn--ghost" href="{{ request.url_for('customer_profile').path }}?edit=1">Thay đổi</a>
+        <div class="co-receiver-fields">
+          {% for field, label, limit, kind in receiver_fields %}
+          <label>
+            {{ label }}
+            <input type="{{ kind }}" name="{{ field }}" maxlength="{{ limit }}" required
+              form="place-form" value="{{ shipping.get(field, '') }}"
+              {% if field == "phone" %}pattern="\+?[0-9]{8,15}"{% endif %}>
+          </label>
+          {% endfor %}
         </div>
-        {% else %}
-        <p class="muted" style="margin:0 0 1rem">Chưa đủ địa chỉ giao hàng trên hồ sơ.</p>
-        <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_profile').path }}?edit=1">Cập nhật hồ sơ</a>
-        {% endif %}
+        <button id="checkout-use-profile" type="button" class="co-btn co-btn--ghost" hidden>
+          Sử dụng thông tin hồ sơ
+        </button>
       </section>
+      <dialog class="co-card co-profile-dialog" id="checkout-profile-dialog" aria-labelledby="checkout-profile-title">
+        <h2 class="co-card__title" id="checkout-profile-title">Bổ sung hồ sơ tài khoản</h2>
+        <form method="post" action="{{ request.url_for('save_customer_profile').path }}?checkout=1" id="checkout-profile-form">
+          <div class="co-receiver-fields">
+            {% for field, label, limit, kind, value in [
+              ("name", "Họ và tên", 255, "text", profile.get("name")),
+              ("date_of_birth", "Ngày sinh", 10, "date", profile.get("date_of_birth")),
+              ("phone_number", "Số điện thoại", 20, "tel", profile.get("phone")),
+              ("house_number", "Số nhà, tên đường", 255, "text", profile.get("house_number")),
+              ("ward", "Phường/xã", 100, "text", profile.get("ward")),
+              ("city", "Tỉnh/thành phố", 255, "text", profile.get("city"))
+            ] %}
+            <label>
+              {{ label }}
+              <input name="{{ field }}" type="{{ kind }}" maxlength="{{ limit }}"
+                value="{{ value or '' }}" required aria-describedby="checkout-profile-error"
+                {% if field == "phone_number" %}pattern="\+?[0-9]{8,15}"{% endif %}>
+            </label>
+            {% endfor %}
+          </div>
+          <p id="checkout-profile-error" class="banner err" role="alert" hidden></p>
+          <div class="co-profile-actions">
+            <button type="button" class="co-btn co-btn--ghost" id="checkout-close-profile">Tiếp tục nhập tay</button>
+            <button type="submit" class="co-btn co-btn--primary">Lưu hồ sơ</button>
+          </div>
+        </form>
+      </dialog>
 
-      {% if quote.profile_ready %}
       <section class="co-card">
         <h2 class="co-card__title">
           <span class="co-card__ico" aria-hidden="true">{{ order_icon('truck') }}</span>
@@ -79,28 +114,29 @@
           Phương thức thanh toán
         </h2>
         <form method="post" id="place-form" class="co-pay-form"
-              action="{{ request.url_for('checkout_cod').path }}">
+              action="{{ request.url_for('checkout_qr' if qr_payment_enabled and payment_method == 'qr' else 'checkout_cod').path }}">
           <input type="hidden" name="voucher_code" id="place-voucher" value="{{ quote.voucher_code }}">
           <input type="hidden" name="quoted_subtotal" value="{{ quote.subtotal }}">
           <input type="hidden" name="quoted_discount" value="{{ quote.discount_amount }}">
           <input type="hidden" name="quoted_source" value="{{ quote.selected_source }}">
           <label class="co-option">
-            <input type="radio" name="pay_method" value="cod" checked>
+            <input type="radio" name="pay_method" value="cod"{% if not qr_payment_enabled or payment_method == "cod" %} checked{% endif %}>
             <span class="co-option__body">
               <strong>Thanh toán khi nhận hàng (COD)</strong>
               <span class="muted">Thanh toán bằng tiền mặt khi nhận hàng</span>
             </span>
           </label>
+          {% if qr_payment_enabled %}
           <label class="co-option">
-            <input type="radio" name="pay_method" value="qr">
+            <input type="radio" name="pay_method" value="qr"{% if payment_method == "qr" %} checked{% endif %}>
             <span class="co-option__body">
               <strong>Thanh toán online</strong>
               <span class="muted">Chuyển khoản QR / ví điện tử</span>
             </span>
           </label>
+          {% endif %}
         </form>
       </section>
-      {% endif %}
     </div>
 
     <aside class="co-card co-summary">
@@ -125,11 +161,14 @@
           <div class="co-line__price">
             {% if not item.sellable %}
               <span class="muted">Ngừng bán</span>
+            {% elif not item.in_stock %}
+              <span class="muted">Hết hàng</span>
             {% else %}
               {% if item.product_promotion_key %}
                 <s class="muted">{{ (item.original_unit_price * item.quantity) | vnd }}</s><br>
               {% endif %}
               {{ item.line_total | vnd }}
+              {% if item.quantity > item.available %}<br><strong class="muted">Chỉ còn {{ item.available }}</strong>{% endif %}
             {% endif %}
           </div>
         </article>
@@ -143,38 +182,35 @@
                  value="{{ quote.voucher_code }}" placeholder="Nhập mã voucher" autocomplete="off">
           <button type="submit" class="co-btn co-btn--ghost">Áp dụng</button>
         </div>
-        {% if quote.discount_notice %}
-        <p class="co-voucher__notice" role="status">{{ quote.discount_notice }}</p>
-        {% elif quote.discount_amount > 0 %}
-        <p class="co-voucher__notice" role="status">{{ quote.discount_label }}</p>
-        {% endif %}
+        <p class="co-voucher__notice" id="checkout-voucher-notice" role="status"
+          {% if not quote.discount_notice and quote.discount_amount <= 0 %}hidden{% endif %}>
+          {{ quote.discount_notice or (quote.discount_label if quote.discount_amount > 0 else "") }}
+        </p>
       </form>
 
       <ul class="co-totals">
         <li>
           <span class="muted">Tạm tính</span>
-          <span>{{ quote.subtotal | vnd }}</span>
+          <span id="checkout-subtotal">{{ quote.original_subtotal | vnd }}</span>
         </li>
-        {% if quote.discount_amount > 0 %}
-        <li>
+        <li id="checkout-product-discount-row"{% if quote.product_discount <= 0 %} hidden{% endif %}>
+          <span class="muted">Giảm theo sản phẩm</span>
+          <span id="checkout-product-discount">-{{ quote.product_discount | vnd }}</span>
+        </li>
+        <li id="checkout-discount-row"{% if quote.discount_amount <= 0 %} hidden{% endif %}>
           <span class="muted">Giảm giá</span>
-          <span>-{{ quote.discount_amount | vnd }}</span>
+          <span id="checkout-discount">-{{ quote.discount_amount | vnd }}</span>
         </li>
-        {% endif %}
         <li>
           <span class="muted">Phí vận chuyển</span>
           <span>{{ quote.shipping_fee | vnd }}</span>
         </li>
         <li class="co-totals__grand">
           <span>Tổng thanh toán</span>
-          <span>{{ quote.total_price | vnd }}</span>
+          <span id="checkout-total">{{ quote.total_price | vnd }}</span>
         </li>
       </ul>
-      {% if quote.profile_ready %}
-      <button type="submit" form="place-form" class="co-btn co-btn--primary co-place">Đặt hàng</button>
-      {% else %}
-      <a class="co-btn co-btn--primary co-place" href="{{ request.url_for('customer_profile').path }}?edit=1">Cập nhật địa chỉ để đặt hàng</a>
-      {% endif %}
+      <button type="submit" form="place-form" class="co-btn co-btn--primary co-place"{% if quote.has_blocked_lines %} disabled{% endif %}>Đặt hàng</button>
     </aside>
   </div>
   {% endif %}
@@ -186,68 +222,152 @@
   const voucherInput = document.getElementById("checkout-voucher");
   const voucherForm = document.getElementById("checkout-voucher-form");
   const placeVoucher = document.getElementById("place-voucher");
+  document.getElementById("checkout-edit-cart")?.addEventListener("click", () => {
+    window.dispatchEvent(new Event("sobie:open-cart"));
+  });
+  const checkoutUrl = {{ request.url_for('checkout').path | tojson }};
+
   if (form) {
+    const placeButton = document.querySelector('[type="submit"][form="place-form"]');
+    const quotedLines = {{ quote.lines | tojson }};
+    const lineState = ({variant_key, quantity, sellable, available}) => [variant_key, quantity, sellable, available];
+    {% if qr_payment_enabled %}
     const cod = {{ request.url_for('checkout_cod').path | tojson }};
     const qr = {{ request.url_for('checkout_qr').path | tojson }};
+    {% endif %}
+    const useProfile = document.getElementById("checkout-use-profile");
+    const profileDialog = document.getElementById("checkout-profile-dialog");
+    const profileForm = document.getElementById("checkout-profile-form");
+    const profileError = document.getElementById("checkout-profile-error");
+    const profileSave = profileForm.querySelector('[type="submit"]');
+    let savedShipping = {{
+      ({"name": profile.get("name"), "phone": profile.get("phone"),
+        "house_number": profile.get("house_number"), "ward": profile.get("ward"),
+        "city": profile.get("city")} if quote.profile_ready else none) | tojson
+    }};
+
+    function fillShipping(shipping) {
+      for (const [name, value] of Object.entries(shipping)) {
+        const field = form.elements.namedItem(name);
+        if (field) field.value = value;
+      }
+    }
+
+    useProfile.hidden = false;
+    useProfile.addEventListener("click", () => {
+      if (savedShipping) fillShipping(savedShipping);
+      else profileDialog.showModal();
+    });
+    document.getElementById("checkout-close-profile").addEventListener("click", () => profileDialog.close());
+    profileForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      profileSave.disabled = true;
+      profileError.hidden = true;
+      profileForm.querySelectorAll('[aria-invalid="true"]').forEach((field) => {
+        field.removeAttribute("aria-invalid");
+      });
+      try {
+        const response = await fetch(profileForm.action, {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          body: new URLSearchParams(new FormData(profileForm)),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          const field = profileForm.elements.namedItem(data.field);
+          if (field) {
+            field.setAttribute("aria-invalid", "true");
+            field.focus();
+          }
+          throw new Error(data.message || "Không thể lưu hồ sơ. Vui lòng thử lại.");
+        }
+        savedShipping = data;
+        if (profileDialog.open) {
+          fillShipping(savedShipping);
+          profileDialog.close();
+        }
+      } catch (error) {
+        profileError.textContent = error instanceof SyntaxError
+          ? "Không thể lưu hồ sơ. Vui lòng kiểm tra phiên đăng nhập." : error.message;
+        profileError.hidden = false;
+      } finally {
+        profileSave.disabled = false;
+      }
+    });
+
+    const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+    let applyingVoucher = false;
+    let cartChanged = false;
+    window.addEventListener("sobie:cart-changed", () => {
+      cartChanged = true;
+      placeButton.disabled = true;
+    });
+    window.addEventListener("sobie:cart-closed", () => {
+      if (!cartChanged) return;
+      const url = new URL(checkoutUrl, location.origin);
+      if (placeVoucher.value) url.searchParams.set("voucher", placeVoucher.value);
+      location.replace(url);
+    });
+    voucherForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (applyingVoucher) return;
+      applyingVoucher = true;
+      const notice = document.getElementById("checkout-voucher-notice");
+      const submittedCode = voucherInput.value.trim();
+      try {
+        const response = await fetch({{ request.url_for('ordering_discount_preview').path | tojson }}, {
+          method: "POST",
+          body: new URLSearchParams({ voucher_code: submittedCode }),
+        });
+        if (!response.ok) throw new Error("Không thể kiểm tra voucher.");
+        const quote = await response.json();
+        if (JSON.stringify(quotedLines.map(lineState)) !== JSON.stringify(quote.items.map(lineState))) {
+          const url = new URL(checkoutUrl, location.origin);
+          if (submittedCode) url.searchParams.set("voucher", submittedCode);
+          location.replace(url);
+          return;
+        }
+        placeVoucher.value = quote.voucher_code;
+        form.elements.quoted_subtotal.value = quote.subtotal;
+        form.elements.quoted_discount.value = quote.discount_amount;
+        form.elements.quoted_source.value = quote.selected_source;
+        document.getElementById("checkout-subtotal").textContent = currency.format(quote.original_subtotal);
+        document.getElementById("checkout-product-discount").textContent = "-" + currency.format(quote.product_discount);
+        document.getElementById("checkout-product-discount-row").hidden = quote.product_discount <= 0;
+        document.getElementById("checkout-discount").textContent = "-" + currency.format(quote.discount_amount);
+        document.getElementById("checkout-discount-row").hidden = quote.discount_amount <= 0;
+        document.getElementById("checkout-total").textContent = currency.format(quote.total_price);
+        notice.textContent = quote.discount_notice || (quote.discount_amount > 0 ? quote.discount_label : "");
+        notice.hidden = !notice.textContent;
+        try { localStorage.setItem("sobie.voucher", quote.voucher_code); } catch {}
+      } catch {
+        notice.textContent = "Không thể kiểm tra voucher. Vui lòng thử lại.";
+        notice.hidden = false;
+      } finally {
+        applyingVoucher = false;
+      }
+    });
+
     form.addEventListener("submit", (event) => {
-      if (placeVoucher && voucherInput && voucherForm && placeVoucher.value !== voucherInput.value.trim()) {
+      if (placeButton.disabled || window.SobieCart?.readGuestCart().length) {
         event.preventDefault();
-        voucherForm.requestSubmit();
         return;
       }
-      const method = (form.querySelector('input[name="pay_method"]:checked') || {}).value || "cod";
+      if (applyingVoucher || placeVoucher.value !== voucherInput.value.trim()) {
+        event.preventDefault();
+        if (!applyingVoucher) voucherForm.requestSubmit();
+        return;
+      }
+      {% if qr_payment_enabled %}
+      const method = form.querySelector('input[name="pay_method"]:checked').value;
       form.action = method === "qr" ? qr : cod;
+      {% endif %}
+      placeButton.disabled = true;
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) placeButton.disabled = {{ quote.has_blocked_lines | tojson }};
     });
   }
-  if (voucherInput) {
-    voucherForm?.addEventListener("submit", () => {
-      try { localStorage.setItem("sobie.voucher", voucherInput.value.trim()); } catch {}
-    });
-  }
-
-  const key = "sobie.guest-cart";
-  const status = document.getElementById("cart-merge-status");
-  const mergeUrl = {{ request.url_for('cart_merge').path | tojson }};
-  if (!status) return;
-
-  async function merge() {
-    const raw = localStorage.getItem(key);
-    if (!raw) return;
-    const snapshot = JSON.parse(raw);
-    if (!Array.isArray(snapshot.items) || !snapshot.items.length) {
-      localStorage.removeItem(key);
-      return;
-    }
-    status.hidden = false;
-    status.textContent = "Đang gộp giỏ hàng…";
-    let submitted = raw;
-    if (!snapshot.merge_key) {
-      snapshot.merge_key = crypto.randomUUID();
-      submitted = JSON.stringify(snapshot);
-      localStorage.setItem(key, submitted);
-    }
-    const body = new URLSearchParams({merge_key: snapshot.merge_key});
-    for (const {variant_key, quantity} of snapshot.items) {
-      body.append("variant_key", variant_key);
-      body.append("quantity", quantity);
-    }
-    const response = await fetch(mergeUrl, {method: "POST", body, credentials: "same-origin"});
-    if (response.status === 401) { location.reload(); return; }
-    if (!response.ok) throw new Error("merge failed");
-    if (localStorage.getItem(key) === submitted) localStorage.removeItem(key);
-    location.reload();
-  }
-
-  async function run() {
-    try {
-      if (navigator.locks) await navigator.locks.request(key, merge);
-      else await merge();
-    } catch {
-      status.hidden = false;
-      status.textContent = "Chưa thể cập nhật giỏ hàng.";
-    }
-  }
-  run();
 })();
 </script>
 {% endblock %}

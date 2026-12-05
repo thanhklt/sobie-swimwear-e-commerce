@@ -20,11 +20,12 @@ from ._web import (
     _redirect,
     _requested_return_url,
     _set_session_cookie,
+    _valid_storefront_return_url,
     RegistrationServiceDep,
     SessionServiceDep,
 )
 
-router = APIRouter()
+router = APIRouter(tags=["identity:auth"])
 logger = logging.getLogger(__package__)
 
 
@@ -50,7 +51,12 @@ def _login_page(request: Request, *, registered: bool = False, result: Registrat
     portal = request.state.auth_portal == SessionPortal.PORTAL
     template = "identity/auth/portal_login.html" if portal else "identity/auth/login.html"
     submit_route = "portal_password_login" if portal else "storefront_password_login"
-    return_url = None if portal else _requested_return_url(request)
+    return_url = None
+    if not portal:
+        return_url = (
+            _valid_storefront_return_url(request, result.return_url)
+            if result.login else _requested_return_url(request)
+        )
     query = {"return_url": return_url} if return_url else {}
     form_action = request.url_for(submit_route).path
     if query:
@@ -58,6 +64,7 @@ def _login_page(request: Request, *, registered: bool = False, result: Registrat
     return templates.TemplateResponse(request, template, {
         "registered": registered, "result": result, "identifier": identifier,
         "portal": portal, "form_action": form_action,
+        "return_query": "?" + urlencode(query) if query else "",
         "google_query": urlencode({"login": "1", **query}),
         "password_changed": request.query_params.get("password_changed") == "1",
         "self_locked": request.query_params.get("locked") == "1",

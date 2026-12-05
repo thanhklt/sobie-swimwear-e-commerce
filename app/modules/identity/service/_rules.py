@@ -4,6 +4,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from unicodedata import normalize
+from zoneinfo import ZoneInfo
 
 from email_validator import EmailNotValidError, validate_email
 
@@ -65,7 +66,8 @@ def _parse_birth_date(value: str) -> date:
 
 
 def validate_profile(
-    fields: dict[str, str], role: Role, *, creating: bool = False, include_email: bool = True
+    fields: dict[str, str], role: Role, *, creating: bool = False, include_email: bool = True,
+    require_complete: bool = False,
 ) -> dict:
     values = {}
     for field, (label, limit) in PROFILE_FIELDS.items():
@@ -76,6 +78,8 @@ def validate_profile(
             raise AccountFormError(field, f"{label} không hợp lệ")
         if field == "name" and not value:
             raise AccountFormError(field, "Vui lòng nhập họ tên")
+        if require_complete and not value:
+            raise AccountFormError(field, f"Vui lòng nhập {label.lower()}")
         if field == "email":
             try:
                 value = normalize_email(value)
@@ -90,7 +94,7 @@ def validate_profile(
                     value = _parse_birth_date(value)
                 except ValueError as exc:
                     raise AccountFormError(field, "Ngày sinh không hợp lệ") from exc
-                if value > utc_now().date():
+                if not date(1900, 1, 1) <= value <= utc_now().astimezone(ZoneInfo(VIETNAM_TIMEZONE)).date():
                     raise AccountFormError(field, "Ngày sinh không hợp lệ")
             elif role != Role.CUSTOMER:
                 raise AccountFormError(field, "Vui lòng nhập ngày sinh")

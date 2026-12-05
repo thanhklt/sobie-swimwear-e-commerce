@@ -1,6 +1,6 @@
 # C09 — GET /api/v1/catalog/staff/products/{product_key}/edit
 
-Sản phẩm đã có biến thể chỉ sửa được mô tả trong phạm vi demo. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Sản phẩm có biến thể trên phiếu nhập đã xác nhận chỉ sửa được mô tả. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -26,6 +26,8 @@ sequenceDiagram
     Repo->>DB: SELECT theo product_key và tải các lựa chọn của form
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
+    participant Inventory as Inventory service
+    Service->>Inventory: Kiểm tra phiếu CONFIRMED theo các biến thể trong cùng session
     alt Sản phẩm tồn tại
         Service-->>Route: Context của form
         Route-->>Client: HTML 200, staff/edit.html

@@ -10,13 +10,14 @@
 Khách vãng lai, Khách hàng
 
 ## Trigger
-Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, hoặc mở trang giỏ hàng.
+Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, thêm nhanh từ thẻ sản phẩm, hoặc mở trang giỏ hàng.
 
 ## Preconditions
 - Biến thể theo size tồn tại trong hệ thống.
 
 ## Main Flow
 1. Khách chọn size và số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
+   - **1a. Thêm nhanh từ thẻ sản phẩm:** Khách rê chuột hoặc đưa tiêu điểm bàn phím vào thẻ để hiện khung. Trên thiết bị không có hover, khách chạm nút "+" để mở hoặc đóng khung và chạm ra ngoài để đóng. Khách bấm một nút để thêm 1 sản phẩm của biến thể đó, áp dụng bước 2 và luồng 2a cho khách vãng lai. Khi thành công, hệ thống cập nhật số trên biểu tượng giỏ, mở ngăn giỏ và báo "Đã thêm size …" hoặc "Đã thêm vào giỏ hàng" với thẻ một biến thể.
 2. Hệ thống gọi Service công khai của `catalog` để kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và biến thể có `variant_status = ACTIVE`, rồi gọi Service công khai của `inventory` để lấy tồn kho khả dụng hiện hành; không dùng trạng thái/tồn kho từ cache storefront làm căn cứ. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7; nếu số lượng mới (kể cả cộng dồn với dòng đã có) vượt tồn kho thì áp dụng E1. Chỉ khi hợp lệ mới thêm hoặc cập nhật dòng vào giỏ.
 3. Khách mở trang giỏ hàng.
 4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
@@ -124,6 +125,42 @@ When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 1
 Then: Service catalog đọc trạng thái hiện hành của cả sản phẩm và biến thể; hệ thống từ chối thêm theo E7 do sản phẩm cha INACTIVE
 And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và khách nhận thông báo dòng không còn được bán
 
+### AC-15: Số trên biểu tượng giỏ hàng đúng ở mọi trang
+Given: Khách hàng đang đăng nhập; giỏ tài khoản có "size M" số lượng 2 và "size L" số lượng 1, đều còn bán
+When: Khách hàng mở trang chủ, trang danh mục, trang tìm kiếm, trang chi tiết sản phẩm, trang thông tin, trang hồ sơ, trang đơn hàng hoặc trang 404
+Then: biểu tượng giỏ hàng ở thanh điều hướng hiển thị 3 ngay khi trang tải xong, không cần mở giỏ
+And: dòng ngừng bán hoặc hết hàng trong giỏ không được tính vào con số này
+
+### AC-16: Khách vãng lai chuyển trang
+Given: giỏ trình duyệt (`localStorage`) của Khách vãng lai có tổng số lượng 2
+When: Khách vãng lai chuyển sang một trang storefront khác
+Then: biểu tượng giỏ hàng hiển thị 2 ngay khi trang tải xong
+
+### AC-17: Quay lại trang trước bằng nút Back
+Given: người dùng đang ở trang danh mục với giỏ có tổng số lượng 1, mở trang chi tiết và thêm 1 sản phẩm vào giỏ
+When: người dùng bấm Back của trình duyệt để quay về trang danh mục
+Then: biểu tượng giỏ hàng trên trang danh mục hiển thị 2, kể cả khi trình duyệt khôi phục trang từ bộ nhớ đệm (bfcache)
+
+### AC-18: Khung thêm nhanh hiển thị size theo thứ tự và khóa size hết hàng
+Given: thẻ có nhiều biến thể ACTIVE có giá > 0 và ít nhất một biến thể còn hàng
+When: khách mở khung thêm nhanh trên thẻ
+Then: các nút size hiển thị theo thứ tự trang chi tiết và nút của size hết hàng bị khóa, có đường gạch chéo
+
+### AC-19: Một biến thể bán được hiển thị một nút thêm vào giỏ hàng
+Given: thẻ có duy nhất một biến thể ACTIVE có giá > 0 và còn hàng, bất kể tên size là OSFA hay size khác
+When: khách mở khung thêm nhanh trên thẻ
+Then: khung có một nút "Thêm vào giỏ hàng" chiếm cả hàng và không ghi tên size
+
+### AC-20: Thẻ hết hàng không hiển thị khung thêm nhanh
+Given: mọi biến thể ACTIVE có giá > 0 của sản phẩm đều hết hàng
+When: khách xem thẻ sản phẩm
+Then: thẻ không có khung thêm nhanh hoặc nút "+" mở khung
+
+### AC-21: Thẻ yêu thích và thẻ sản phẩm liên quan dùng chung khung thêm nhanh
+Given: một sản phẩm đang bán, còn hàng, xuất hiện trong danh sách yêu thích và khối sản phẩm liên quan
+When: khách xem hai trang
+Then: thẻ trên hai trang có cùng khung thêm nhanh và cùng tùy chọn biến thể
+
 ## Dependencies
 - **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
 - **Downstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR
@@ -140,6 +177,7 @@ And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và
 - Kiểm tra đồng thời sản phẩm cha ACTIVE, biến thể ACTIVE và tồn kho hiện hành từ DB qua Service công khai trước khi thêm giỏ; dữ liệu storefront cũ không cho phép bỏ qua kiểm tra, kể cả giỏ khách vãng lai (UC-15-Q7; bổ sung điều kiện sản phẩm cha theo yêu cầu xử lý rà soát vòng 3 tại Codex 23/11/2026).
 - Giỏ của Khách hàng đã đăng nhập lưu trong DB; mỗi Khách hàng có 1 giỏ, mỗi biến thể chỉ có 1 dòng trong giỏ (theo ERD).
 - Giỏ của khách vãng lai lưu ở `localStorage` của trình duyệt (đã chốt 20/11/2026, data model v2, Q23d).
+- Biểu tượng giỏ hàng ở thanh điều hướng hiển thị đúng tổng số lượng của các dòng còn bán trên mọi trang storefront ngay khi tải trang: Khách hàng lấy từ giỏ tài khoản (server render), Khách vãng lai lấy từ `localStorage`; khi trình duyệt khôi phục trang bằng nút Back thì cập nhật lại (developer chốt 03/12/2026).
 - Giỏ không lưu giá; luôn hiển thị giá hiện tại, không giữ giá lúc thêm (đã chốt 20/11/2026, data model v2, Q26).
 - Mỗi Khách hàng có đúng 1 giỏ trong DB, tạo cùng lúc tạo tài khoản Khách hàng (UC-01, UC-06). Trang giỏ luôn có giỏ để đọc / ghi, không tạo giỏ khi thêm sản phẩm lần đầu (đã chốt 21/11/2026, Q39).
 
@@ -164,3 +202,6 @@ And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và
 - v13 (2026-11-23): merge main, giữ xử lý gộp giỏ chống cộng lặp cùng kiểm tra DB hiện hành từ Catalog; E7 và AC-12..14 giữ các ca dữ liệu storefront cũ.
 - v14 (2026-11-23): sửa AC liên UC theo quy tắc chỉ sửa Mô tả sau CONFIRMED: trạng thái INACTIVE trong fixture được đặt trước xác nhận nhập; thao tác ngừng bán sau CONFIRMED bị từ chối, đặt hàng chờ khóa rồi đọc lại ACTIVE và tiếp tục khi đủ điều kiện. Không đổi luồng nghiệp vụ hoặc các giả định khác.
 - v15 (2026-11-29): đồng bộ lựa chọn biến thể và nội dung dòng giỏ theo size với UC-12.
+- v16 (2026-12-03): developer chốt số trên biểu tượng giỏ hàng phải đúng ở mọi trang storefront, cho cả Khách vãng lai và khi bấm Back; bổ sung AC-15, AC-16, AC-17.
+- v17 (2026-12-03): thêm luồng 1a và AC-18–21 cho khung thêm nhanh từ thẻ sản phẩm (E-Q1–E-Q6).
+- v18 (2026-12-04): thêm `POST /api/v1/shopping/cart/guest-view` để ngăn giỏ vãng lai hiển thị giá hiện hành. Cả hai loại giỏ hiển thị nhãn "Hết hàng" và loại các dòng này khỏi tạm tính (AC-7).

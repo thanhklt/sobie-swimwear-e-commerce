@@ -1,13 +1,15 @@
 {% extends "storefront.html" %}
 {% from "_storefront/icons.html" import icon %}
 {% from "_storefront/order_icons.html" import order_icon %}
+{% from "_storefront/pagination.html" import pagination %}
 
 {% block title %}Đơn hàng của tôi · Sobie{% endblock %}
 
 {% block head %}
   {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205b">
 {% endblock %}
 
 {% macro badge_class(status) -%}
@@ -31,7 +33,7 @@
 {%- endmacro %}
 
 {% block storefront_content %}
-<section class="profile-page">
+<section class="profile-page order-page">
   <div class="store-wrap">
     <nav class="profile-breadcrumb" aria-label="Đường dẫn">
       <ol>
@@ -51,63 +53,48 @@
     {% endif %}
 
     <div class="profile-layout">
-      {% include "identity/_partials/account_sidebar.html" %}
+      {% set account_current = "orders" %}
+      {% include "_storefront/account_sidebar.html" %}
 
-      <div class="profile-content orders-page">
+      <div class="profile-content orders-page" style="padding:0;max-width:none">
+        {% set orders_url = request.url_for('customer_orders').path %}
         <nav class="orders-tabs" aria-label="Lọc trạng thái">
-          <a href="{{ request.url_for('customer_orders').path }}" class="{% if status_filter == 'all' %}is-active{% endif %}">
+          <a href="{{ orders_url }}{% if order_filters %}?{{ order_filters | urlencode }}{% endif %}"
+             class="{% if status_filter == 'all' %}is-active{% endif %}">
             Tất cả <span class="count">{{ total_count }}</span>
           </a>
           {% for code, label in status_labels.items() %}
-          <a href="{{ request.url_for('customer_orders').path }}?status={{ code }}"
+          <a href="{{ orders_url }}?{{ (order_filters + [('status', code)]) | urlencode }}"
              class="{% if status_filter == code %}is-active{% endif %}">
             {{ label }} <span class="count">{{ counts.get(code, 0) }}</span>
           </a>
           {% endfor %}
         </nav>
 
-        <div class="orders-toolbar">
+        <form method="get" action="{{ orders_url }}" class="orders-toolbar">
+          {% set status_params = [('status', status_filter)] if status_filter != 'all' else [] %}
+          {% if status_params %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
           <label class="orders-search">
             <span class="orders-search__icon" aria-hidden="true">{{ icon("search") }}</span>
-            <input id="orders-search" type="search" placeholder="Tìm theo mã đơn, tên sản phẩm..." autocomplete="off">
+            <input type="search" name="q" value="{{ q }}" aria-label="Tìm theo mã đơn, tên sản phẩm"
+                   placeholder="Tìm theo mã đơn, tên sản phẩm..." autocomplete="off">
           </label>
-          <div class="orders-period" id="orders-period">
-            <button type="button" class="orders-period__btn" id="orders-period-btn" aria-expanded="false" aria-haspopup="listbox">
-              <span class="orders-period__icon" aria-hidden="true">{{ icon("calendar") }}</span>
-              <span class="orders-period__label" id="orders-period-label">Tất cả thời gian</span>
-              <span class="orders-period__chevron" aria-hidden="true">{{ icon("chevron") }}</span>
-            </button>
-            <ul class="orders-period__menu" id="orders-period-menu" role="listbox" hidden>
-              <li role="option" data-days="" class="is-selected" aria-selected="true">
-                <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar") }}</span>
-                <span>Tất cả thời gian</span>
-                <span class="orders-period__check">{{ icon("check") }}</span>
-              </li>
-              <li role="option" data-days="7">
-                <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar") }}</span>
-                <span>7 ngày gần đây</span>
-                <span class="orders-period__check">{{ icon("check") }}</span>
-              </li>
-              <li role="option" data-days="30">
-                <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar") }}</span>
-                <span>30 ngày gần đây</span>
-                <span class="orders-period__check">{{ icon("check") }}</span>
-              </li>
-              <li role="option" data-days="90">
-                <span class="orders-period__opt-ico" aria-hidden="true">{{ icon("calendar") }}</span>
-                <span>90 ngày gần đây</span>
-                <span class="orders-period__check">{{ icon("check") }}</span>
-              </li>
-            </ul>
-          </div>
-        </div>
+          <label class="orders-period">
+            <span class="orders-period__icon" aria-hidden="true">{{ icon("calendar") }}</span>
+            <select name="days" class="orders-period__btn" aria-label="Lọc theo thời gian">
+              <option value="">Tất cả thời gian</option>
+              {% for period in (7, 30, 90) %}
+              <option value="{{ period }}"{% if days == period %} selected{% endif %}>{{ period }} ngày gần đây</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="co-btn co-btn--primary">Áp dụng</button>
+        </form>
 
         {% if orders %}
-        <div class="order-list" id="order-list">
+        <div class="order-list">
           {% for order in orders %}
-          <article class="order-card"
-                   data-search="{{ order.search_text }}"
-                   data-created="{{ order.created_iso }}">
+          <article class="order-card">
             <div class="order-card__id">
               <p class="order-card__code">#{{ order.order_code }}</p>
               <p class="order-card__date">Đặt lúc: {{ order.created_label }}</p>
@@ -132,6 +119,10 @@
                 {{ order.status_label }}
               </span>
             </div>
+            <div class="order-card__payment">
+              <p class="order-card__count">{{ 'Chuyển khoản QR' if order.payment_name == 'QR' else 'COD' }}</p>
+              <p class="order-card__names">{{ order.payment_status_label }}</p>
+            </div>
             <div class="order-card__total">{{ order.total_label }}</div>
             <div class="order-card__action">
               <a class="order-card__btn" href="{{ request.url_for('customer_order_detail', order_code=order.order_code).path }}">Xem chi tiết ›</a>
@@ -139,86 +130,21 @@
           </article>
           {% endfor %}
         </div>
-        <p class="orders-filter-empty muted" id="orders-filter-empty" hidden>Không tìm thấy đơn hàng phù hợp.</p>
+        {{ pagination(orders_url, order_filters + status_params, page, pages) }}
         {% else %}
         <div class="co-empty co-card">
-          <p>Chưa có đơn hàng.</p>
+          {% if order_filters %}
+          <p>Không tìm thấy đơn hàng phù hợp.</p>
+          {% elif status_filter == 'all' %}
+          <p>Bạn chưa có đơn hàng nào</p>
           <a class="co-btn co-btn--primary" href="{{ request.url_for('root').path }}">Mua sắm ngay</a>
+          {% else %}
+          <p>Không có đơn hàng ở trạng thái này.</p>
+          {% endif %}
         </div>
         {% endif %}
       </div>
     </div>
   </div>
 </section>
-<script>
-(() => {
-  const list = document.getElementById("order-list");
-  if (!list) return;
-  const cards = [...list.querySelectorAll(".order-card")];
-  const search = document.getElementById("orders-search");
-  const empty = document.getElementById("orders-filter-empty");
-  const period = document.getElementById("orders-period");
-  const periodBtn = document.getElementById("orders-period-btn");
-  const periodMenu = document.getElementById("orders-period-menu");
-  const periodLabel = document.getElementById("orders-period-label");
-  let days = "";
-
-  function apply() {
-    const q = (search?.value || "").trim().toLowerCase();
-    const now = new Date();
-    let visible = 0;
-    for (const card of cards) {
-      const text = card.dataset.search || "";
-      const created = card.dataset.created || "";
-      let ok = !q || text.includes(q);
-      if (ok && days) {
-        const start = new Date(now);
-        start.setDate(start.getDate() - Number(days));
-        const createdDate = created ? new Date(created + "T00:00:00") : null;
-        ok = createdDate && createdDate >= start;
-      }
-      card.hidden = !ok;
-      if (ok) visible += 1;
-    }
-    if (empty) empty.hidden = visible > 0;
-  }
-
-  search?.addEventListener("input", apply);
-
-  periodBtn?.addEventListener("click", () => {
-    const open = periodMenu?.hasAttribute("hidden");
-    if (open) {
-      periodMenu.removeAttribute("hidden");
-      period?.classList.add("is-open");
-      periodBtn.setAttribute("aria-expanded", "true");
-    } else {
-      periodMenu.setAttribute("hidden", "");
-      period?.classList.remove("is-open");
-      periodBtn.setAttribute("aria-expanded", "false");
-    }
-  });
-
-  periodMenu?.addEventListener("click", (e) => {
-    const opt = e.target.closest("[role='option']");
-    if (!opt) return;
-    days = opt.dataset.days || "";
-    for (const item of periodMenu.querySelectorAll("[role='option']")) {
-      item.classList.toggle("is-selected", item === opt);
-      item.setAttribute("aria-selected", item === opt ? "true" : "false");
-    }
-    if (periodLabel) periodLabel.textContent = opt.querySelector("span:nth-child(2)")?.textContent || "Tất cả thời gian";
-    periodMenu.setAttribute("hidden", "");
-    period?.classList.remove("is-open");
-    periodBtn?.setAttribute("aria-expanded", "false");
-    apply();
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!period || period.contains(e.target)) return;
-    periodMenu?.setAttribute("hidden", "");
-    period.classList.remove("is-open");
-    periodBtn?.setAttribute("aria-expanded", "false");
-  });
-})();
-</script>
 {% endblock %}

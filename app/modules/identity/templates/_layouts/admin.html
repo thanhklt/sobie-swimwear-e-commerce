@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_storefront/icons.html" import icon %}
+{% block head %}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin.css').path }}">
+{% endblock %}
+{% block content %}
+<a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
+<div class="portal-shell admin-shell" hx-history="false">
+  <aside class="portal-sidebar">
+    <div class="sidebar-brand">
+      <a class="brand" href="{{ request.url_for('root').path }}" aria-label="Sobie — Trang chủ">SOBIE<span>SWIMWEAR</span></a>
+    </div>
+    <details class="portal-menu" open>
+      <summary>{{ icon('user') }} Điều hướng quản lý</summary>
+      <nav aria-label="Quản trị">
+        <a href="{{ request.url_for('admin_accounts').path }}" {% if '/accounts' in request.url.path %}aria-current="page"{% endif %}>{{ icon('user') }} Tài khoản</a>
+        <button class="admin-role-placeholder" type="button" disabled>{{ icon('lock') }}<span>Vai trò<small>Chưa triển khai</small></span></button>
+        <a href="{{ request.url_for('portal_password_form').path }}" {% if request.url.path.endswith('/password') %}aria-current="page"{% endif %}>{{ icon('lock') }} Đổi mật khẩu</a>
+      </nav>
+    </details>
+    <div class="admin-identity">{{ icon('user') }}<span>Admin</span></div>
+  </aside>
+  <div class="portal-main">
+    <header class="portal-topbar">
+      <nav class="breadcrumbs" aria-label="Đường dẫn">
+        <a href="{{ request.url_for('portal_home').path }}">Quản trị</a><span aria-hidden="true">/</span><span>{{ title | default('Đổi mật khẩu' if request.url.path.endswith('/password') else 'Tổng quan Admin' if request.url.path.endswith('/portal') else 'Quản lý tài khoản') }}</span>
+      </nav>
+      <div class="admin-header-actions">
+        {% with logout_button_class='button-secondary' %}{% include "identity/_partials/logout.html" %}{% endwith %}
+      </div>
+    </header>
+    <div class="portal-workspace" id="page-content">
+      {% block account_content %}{% endblock %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -2,13 +2,15 @@
 
 Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
+Breadcrumb danh mục mở [trang tìm kiếm](get-search.md) với `category` là tên danh mục đã mã hóa.
+
 Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Thứ tự ưu tiên là có chung ít nhất một bộ sưu tập với sản phẩm đang xem, cùng giới tính và cùng danh mục, rồi cùng giới tính ở danh mục khác. Mỗi mức chỉ bổ sung số lượng còn thiếu và sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể ACTIVE có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
 
-Trang đồ bơi hiển thị bảng size và hướng dẫn phù hợp với dòng sản phẩm. Toàn bộ đồ bơi nữ dùng bố cục bảng thông số đã duyệt, gồm số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
+Trang đồ bơi chọn bảng size theo giới tính từ `app/modules/catalog/_hard_code_value.py`, cùng nguồn với [trang Bảng size](get-size-guide.md). Toàn bộ đồ bơi nữ dùng bảng số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
 Đồ bơi nam có bảng số đo tham khảo Watersport Nam và hướng dẫn đo ngực, eo, chiều cao. Nguồn bảng là [SOBIE](https://sobie.vn/products/ao-boi-nam-black). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
-Đồ bơi trẻ em dùng bảng chiều cao và cân nặng, phân biệt [Kid](https://sobie.vn/products/ao-boi-be-trai-sobie-tay-dai-kin-dao-sea-zale-1), [Baby](https://sobie.vn/products/ao-boi-be-trai-sobie-tay-dai-kin-dao-sea-zale), [Teen](https://sobie.vn/products/ao-boi-be-trai-sobie-tay-ngan-kin-dao-chong-nang-sibling-alan) và [Wetsuit Kid](https://sobie.vn/products/wetsuit-be-gai-sobie-lien-than-tay-dai-giu-nhiet-mau-hong-warmy-pink). Nhận diện Baby theo nhãn size có tuổi, Teen theo tên hoặc size 3XL/4XL, sau đó dùng nhóm giới tính và danh mục Catalog. Bố cục, màu và cách mở bảng giữ chung với mẫu đã duyệt.
+Đồ bơi trẻ em dùng một bảng chiều cao và cân nặng. Các nhãn có tuổi như S (2Y) được tra riêng với S. Unisex dùng bảng Nữ.
 
 Quy đổi nhãn XXL về 2XL khi tra bảng, vẫn hiển thị đúng nhãn biến thể. Size chưa có số đo công bố xuất hiện trong bảng với lời nhắc liên hệ tư vấn. Tình trạng hết hàng hoặc chưa có giá không làm mất hướng dẫn size.
 
@@ -21,41 +23,91 @@ Khi người dùng cuộn qua phần chọn mua, trang hiện khung mua hàng n�
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
+    participant ShoppingFacade as shopping.facade
+    participant ShoppingRepo as shopping.repository
     participant Route as Catalog router
     participant Service as Catalog service
+    participant SizeData as _hard_code_value.py
     participant Repo as Catalog repository
+    participant InventoryFacade as inventory.facade
+    participant Promotion as promotion.facade
     participant Inventory as Inventory service
     participant Stock as Inventory repository
-    participant Shopping as Shopping service
+    participant Shopping as shopping.service
     participant DB as PostgreSQL
+    participant Redis
+    participant Error as Handler 404
     participant Render as Jinja
     Browser->>Route: GET /products/{product_id}
+    Route->>ShoppingFacade: load_header_counts(request)
+    Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
+    opt Phiên Khách hàng, Accept có text/html và không phải HTMX
+        ShoppingFacade->>Shopping: get_header_counts(account_key)
+        Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
+        ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
+        Shopping-->>ShoppingFacade: cart_count và wishlist_count
+    end
+    break Mã sản phẩm sai định dạng
+        Route->>Error: request_validation_error gọi render_not_found_page
+        Error-->>Browser: 404 theo định dạng request
+    end
     Route->>Service: get_product_detail(product_id)
     Service->>Repo: find_product(product_id)
     Repo->>DB: Đọc sản phẩm ACTIVE
     alt Sản phẩm không tồn tại hoặc INACTIVE
         Service-->>Route: Không có sản phẩm
-        Route-->>Browser: 404 HTML
+        Route->>Error: render_not_found_page với tiêu đề và thông báo sản phẩm
+        alt Request HTML đầy đủ
+            Error->>ShoppingFacade: load_header_counts(request), dùng lại số đã nạp
+            Error->>Render: storefront_not_found.html
+            Error-->>Browser: 404 trang storefront
+        else Request HTMX
+            Error->>Render: _storefront/not_found_fragment.html
+            Error-->>Browser: 404 mảnh HTML
+        else Request không chấp nhận HTML
+            Error-->>Browser: 404 JSON
+        end
     else Sản phẩm ACTIVE
         Service->>Repo: Đọc ảnh, biến thể và danh sách phụ kiện nếu cần
         Repo->>DB: Đọc bảng Catalog
-        Service->>Inventory: get_stock(variant_keys)
+        Service->>InventoryFacade: get_stock(variant_keys)
+        InventoryFacade->>Inventory: get_stock(variant_keys)
         Inventory->>Stock: find_stock_quantities(variant_keys)
         Stock->>DB: Đọc tồn kho
+        opt Có biến thể ACTIVE giá dương
+            Service->>Promotion: product_promotions_for_products(product_key)
+            Service->>Service: Tính giá giảm từng size và khoảng giá bằng ROUND_HALF_UP, kể cả size ACTIVE đã hết hàng
+        end
         Service->>Repo: list_related_products(product_key, category_key, gender_key)
         Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể ACTIVE có giá
         Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và danh mục, rồi cùng giới tính ở danh mục khác
         DB-->>Repo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
         Repo-->>Service: Các dòng dữ liệu cho thẻ đề xuất
-        Service->>Service: Chuẩn bị nội dung bảng size và bảo quản theo dòng sản phẩm
+        opt Có sản phẩm liên quan
+            Service->>Redis: GET catalog:products
+            Note over Service,Redis: Thiếu key, thiếu variants hoặc Redis lỗi thì dựng lại như GET tìm kiếm
+            Service->>Service: Dựng thẻ đề xuất từ cùng dữ liệu giá, giảm giá, tồn và biến thể của danh sách
+        end
+        Service->>SizeData: Đọc bảng size theo giới tính hoặc hướng dẫn phụ kiện
+        SizeData-->>Service: Số đo và ghi chú
+        Service->>Service: Ghép nhãn size biến thể và chuẩn bị nội dung bảo quản
         Service-->>Route: ProductDetail
         opt Có phiên Khách hàng
-            Route->>Shopping: get_cart_count(account_key)
-            Route->>Shopping: is_product_liked(account_key, product_key)
-            Shopping-->>Route: Trạng thái đã thích
+            Route->>ShoppingFacade: is_product_liked(account_key, product_key)
+            ShoppingFacade->>Shopping: is_product_liked(account_key, product_key)
+            Shopping-->>ShoppingFacade: Trạng thái đã thích
+            ShoppingFacade-->>Route: Trạng thái đã thích
         end
-        Route->>Render: catalog/product_detail.html với liked, wishlistUrl và loginUrl
+        Route->>Render: catalog/product_detail.html với giá gốc, giá giảm, discountPercent và trạng thái yêu thích
+        Note over Render: Thông tin thanh toán chỉ giới thiệu VietQR khi QR_PAYMENT_ENABLED bật.
+        Note over Render: Breadcrumb dùng đường dẫn tương đối; thẻ đề xuất dùng product_card.html
         Route-->>Browser: 200 HTML
+        opt Khách chọn size
+            Browser->>Browser: Cập nhật giá bán, giá gốc gạch ngang và nhãn giảm
+        end
+        opt HTMX thay main-content
+            Browser->>Browser: Gỡ listener và observer, bỏ lớp tạo khoảng trống cho thanh mua hàng
+        end
         opt Khách vãng lai bấm nút tim
             Browser->>Browser: Mở đăng nhập storefront với return_url trỏ về trang sản phẩm
         end
@@ -63,3 +115,5 @@ sequenceDiagram
 ```
 
 [Thêm vào giỏ hàng](../shopping/post-cart-items.md) · [Thả tim](../shopping/put-wishlist-item.md) · [Bỏ tim](../shopping/delete-wishlist-item.md)
+
+Thẻ sản phẩm dùng giá nhỏ nhất và lớn nhất của biến thể hợp lệ, cùng khoảng giá sau giảm nếu có khuyến mãi. Chỉ hiện “Từ” khi các giá đang hiển thị khác nhau.

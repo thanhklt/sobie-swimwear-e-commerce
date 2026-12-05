@@ -1,0 +1,95 @@
+.invoice-page {
+  box-sizing: border-box;
+  max-width: 58rem;
+  margin: 1.75rem auto 3rem;
+  padding-inline: 1rem;
+}
+
+.invoice-back {
+  display: inline-block;
+  margin-bottom: 1rem;
+}
+
+.invoice {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #dce2e9;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #182338;
+}
+
+.invoice-header,
+.invoice-summary div,
+.invoice-search,
+.invoice-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.invoice-header,
+.invoice-summary div {
+  justify-content: space-between;
+}
+
+.invoice-header p {
+  margin: 0 0 0.5rem;
+}
+
+.invoice h1 {
+  margin: 0 0 0.5rem;
+}
+
+.invoice h2 {
+  font-size: 1rem;
+  margin-top: 1.5rem;
+}
+
+.invoice-summary div {
+  padding-block: 0.25rem;
+}
+
+.invoice-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.invoice-table-scroll {
+  overflow-x: auto;
+}
+
+.invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.invoice-table th,
+.invoice-table td {
+  padding: 0.75rem;
+  border-bottom: 1px solid #dce2e9;
+  text-align: left;
+}
+
+.invoice-table small {
+  display: block;
+}
+
+.invoice-totals {
+  max-width: 26rem;
+  margin: 1rem 0 0 auto;
+}
+
+.invoice-grand-total {
+  border-top: 1px solid #dce2e9;
+  font-weight: 700;
+}
+
+.invoice-search {
+  align-items: center;
+  margin-block: 1rem;
+}
+
+.invoice-pagination {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}

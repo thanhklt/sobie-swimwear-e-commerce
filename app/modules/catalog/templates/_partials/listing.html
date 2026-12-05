@@ -1,17 +1,14 @@
 {% extends "storefront.html" %}
+{% from "_storefront/pagination.html" import pagination %}
 
-{% block title %}{{ title }} · Sobie Swimwear{% endblock %}
-
-{% block head %}
-  {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
-  <script src="{{ request.url_for('static_js', path='/catalog-filters.js').path }}" defer></script>
-{% endblock %}
+{% block title %}{{ title }}{% endblock %}
 
 {% block storefront_content %}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
+  <script src="{{ request.url_for('static_js', path='/catalog-filters.js').path }}" defer></script>
   <section class="store-wrap product-group catalog-listing" aria-labelledby="listing-title">
     <nav class="product-group__breadcrumb" aria-label="Đường dẫn">
-      <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {% if breadcrumb_parent %}{{ breadcrumb_parent }} / {% endif %}{{ title }}
+      <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {{ title }}
     </nav>
     <div class="catalog-listing-layout">
       {% include "catalog/_partials/filter-sidebar.html" %}
@@ -24,6 +21,9 @@
           <div class="listing-sort">
             <label for="listing-sort">Sắp xếp theo</label>
             <select id="listing-sort" name="sort" form="catalog-filter-form">
+              {% if filters.best_sellers %}
+                <option value="" {% if not filters.sort %}selected{% endif %}>Hạng trong tuần</option>
+              {% endif %}
               {% for value, label in [('newest', 'Mới nhất'), ('price_asc', 'Giá tăng dần'), ('price_desc', 'Giá giảm dần'), ('name_asc', 'Tên A–Z'), ('name_desc', 'Tên Z–A')] %}
                 <option value="{{ value }}" {% if filters.sort == value %}selected{% endif %}>{{ label }}</option>
               {% endfor %}
@@ -33,27 +33,15 @@
         </div>
         {% if items %}
           <div class="home-product-grid home-product-grid--new">
-            {% for product in items %}{% include "catalog/_partials/catalog_card.html" %}{% endfor %}
+            {% set card_size = "small" %}
+            {% for product in items %}{% include "catalog/_partials/product_card.html" %}{% endfor %}
           </div>
         {% else %}
           <div class="catalog-empty">
             <h2>Không có sản phẩm phù hợp</h2>
-            <p>Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc.</p>
           </div>
         {% endif %}
-        {% if pages > 1 %}
-          <nav class="catalog-pagination" aria-label="Phân trang">
-            {% if page > 1 %}<a href="{{ request.url.include_query_params(page=page - 1) }}">← Trước</a>{% endif %}
-            {% for number in range([1, page - 2] | max, [pages, page + 2] | min + 1) %}
-              {% if number == page %}
-                <span aria-current="page">{{ number }}</span>
-              {% else %}
-                <a href="{{ request.url.include_query_params(page=number) }}" aria-label="Trang {{ number }}">{{ number }}</a>
-              {% endif %}
-            {% endfor %}
-            {% if page < pages %}<a href="{{ request.url.include_query_params(page=page + 1) }}">Sau →</a>{% endif %}
-          </nav>
-        {% endif %}
+        {{ pagination(search_path, pagination_filters, page, pages) }}
       </div>
     </div>
   </section>

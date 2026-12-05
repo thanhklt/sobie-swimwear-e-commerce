@@ -22,7 +22,7 @@
   <a class="identity-button identity-button--secondary"
      href="{{ request.url_for('start_google_registration').path }}?{{ google_query }}">{{ google() }} Đăng nhập với Google</a>
   <p class="identity-alternative">Chưa có tài khoản?
-    <a href="{{ request.url_for('registration_form').path }}">Đăng ký</a>
+    <a href="{{ request.url_for('registration_form').path }}{{ return_query }}">Đăng ký</a>
   </p>
 
   {{ password_toggles() }}

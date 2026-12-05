@@ -5,20 +5,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}?v=20261205">
   <script defer src="{{ request.url_for('static_js', path='/storefront-menu.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/guest-cart.js').path }}"></script>
   <script defer src="{{ request.url_for('static_js', path='/cart-drawer.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/quick-add.js').path }}"></script>
   <script defer src="{{ request.url_for('static_js', path='/wishlist-drawer.js').path }}"></script>
 {% endblock %}
 
 {% block content %}
   {% include "_storefront/header.html" %}
+  <div class="store-wrap">
+    <p id="cart-merge-status" class="cart-drawer__voucher-msg" role="status" hidden></p>
+  </div>
   <div id="main-content" hx-history="false">
     {% block storefront_content %}{% endblock %}
   </div>
   {% include "_storefront/footer.html" %}
 
   <div class="cart-drawer-root" data-cart-url="{{ request.url_for('cart_get').path }}"
+       data-merge-url="{{ request.url_for('cart_merge').path }}"
+       data-guest-view-url="{{ request.url_for('cart_guest_view').path }}"
+       data-cart-add-url="{{ request.url_for('cart_add').path }}"
        data-set-qty-url="{{ request.url_for('cart_set_qty').path }}"
        data-remove-url="{{ request.url_for('cart_remove').path }}"
        data-checkout-url="{{ request.url_for('checkout').path }}"
@@ -46,6 +54,10 @@
         <div class="cart-drawer__subtotal">
           <span>Tạm tính</span>
           <strong id="cart-drawer-subtotal">0₫</strong>
+        </div>
+        <div class="cart-drawer__subtotal" id="cart-drawer-product-discount-row" hidden>
+          <span>Giảm theo sản phẩm</span>
+          <strong id="cart-drawer-product-discount">0₫</strong>
         </div>
         <div class="cart-drawer__subtotal" id="cart-drawer-discount-row" hidden>
           <span>Giảm giá</span>

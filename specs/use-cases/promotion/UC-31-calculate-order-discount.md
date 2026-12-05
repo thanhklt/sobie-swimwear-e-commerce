@@ -122,6 +122,8 @@ And: nguồn mức giảm không phải X
 - **External Systems:** không có
 
 ## Notes
+- Khách vãng lai có thể xem trước mức giảm và nhập voucher trong ngăn giỏ. Khách đăng nhập hoặc tạo tài khoản khi chuyển sang checkout để đặt hàng.
+- Báo giá ngăn giỏ và checkout chỉ tính tạm tính từ các dòng còn bán và còn hàng. Ưu đãi cấp đơn tính trên tạm tính đó.
 - Theo BR: hệ thống tự chọn mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher; khuyến mãi theo sản phẩm được tính cùng mức giảm được chọn đó.
 - Kiểm tra và trừ lượt khuyến mãi/voucher chạy trong cùng transaction với tạo đơn và trừ tồn kho (AGENTS.md, mục Toàn vẹn Transaction).
 - Tiền tính bằng số nguyên VND, làm tròn `ROUND_HALF_UP`.
@@ -134,6 +136,7 @@ And: nguồn mức giảm không phải X
 - Mỗi đơn áp tối đa một khuyến mãi theo hóa đơn hoặc voucher; khuyến mãi theo sản phẩm ghi theo từng dòng đơn (theo ERD).
 - Khuyến mãi theo hóa đơn và voucher chỉ hợp lệ khi tạm tính ≥ giá trị đơn tối thiểu và còn lượt (số lượng đã dùng < số lượng được áp dụng); voucher không giới hạn số lần mỗi khách (đã chốt 15/11/2026, theo ERD).
 - Khuyến mãi đã tạo không được sửa, chỉ có thể ngừng (đã chốt 15/11/2026). Vì vậy mỗi dòng đơn chỉ lưu đơn giá gốc theo size (`order_detail_unit_price`) và khuyến mãi theo sản phẩm đã áp (`order_detail_product_promotion_id`); đơn giá sau giảm = đơn giá gốc × (100% − phần trăm của khuyến mãi đó), làm tròn `ROUND_HALF_UP`, luôn ổn định sau khi đặt (theo data model v1).
+- Giai đoạn 1 chỉ tính mức giảm cho Khách hàng ở ngăn giỏ và checkout. Công cụ tính thử cho Nhân viên làm ở giai đoạn 2 (đã chốt 05/12/2026)
 
 **Giả định [GD]**
 - Có nhiều khuyến mãi theo hóa đơn đủ điều kiện thì lấy mức giảm lớn nhất.
@@ -147,3 +150,4 @@ And: nguồn mức giảm không phải X
 - v5 (2026-11-20): đồng bộ BR-GIAIDOAN1 — bỏ "Bị từ chối"; hủy đơn gồm cả Nhân viên hủy
 - v6 (2026-11-23): xác nhận hoàn lượt khuyến mãi theo hóa đơn khi hủy đơn theo data model v2; bỏ quy tắc này khỏi mục giả định
 - v7 (2026-11-24): làm rõ E5/AC-10 khi chỉ đổi nguồn giảm (số tiền không đổi); bổ sung ca ORDER vào AC-11; chốt yêu cầu xác nhận lại khi đổi nguồn
+- v8 (2026-12-05): chốt phạm vi tính mức giảm giai đoạn 1 và chuyển công cụ tính thử cho Nhân viên sang giai đoạn 2.

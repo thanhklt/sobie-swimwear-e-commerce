@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.modules.catalog import service as catalog_service
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import service as shopping_service
 from app.utils import discounted_price, percent_of
@@ -35,7 +36,7 @@ def test_uc28_ac1_product_price_uses_active_product_promotion(monkeypatch):
     async def promotion(_db, product_id):
         assert product_id == "product-key"
         return {"discount_percentage": Decimal("10"), "promotion_id": "KM-0001"}
-    monkeypatch.setattr(promotion_service.catalog_service, "active_product_key", product_key)
+    monkeypatch.setattr(catalog_service, "active_product_key", product_key)
     monkeypatch.setattr(promotion_service.repository, "product_promotion_for_product", promotion)
     assert asyncio.run(promotion_service.product_price(object(), "SP-0001", 300_000)) == (270_000, "KM-0001")
 
@@ -112,6 +113,10 @@ def product_promotion_cart(monkeypatch):
         assert set(keys) == {variant_key}
         return {variant_key: variant}
 
+    async def stock(_db, keys):
+        assert set(keys) == {variant_key}
+        return {variant_key: 2}
+
     async def product_promotions(_db, keys):
         assert set(keys) == {product_key}
         return {product_key: {
@@ -122,6 +127,7 @@ def product_promotion_cart(monkeypatch):
 
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", cart_quantities)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", stock)
     monkeypatch.setattr(promotion_service.repository, "product_promotions_for_products", product_promotions)
     return account_key, promotion_key
 
@@ -221,7 +227,7 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     )
     monkeypatch.setattr(ordering_service, "get_cart_variants", AsyncMock(return_value={"variant-key": variant}))
     monkeypatch.setattr(
-        ordering_service.shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
+        shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
     )
     inventory = ordering_service.inventory_service
     monkeypatch.setattr(inventory, "lock_stock_for_order", AsyncMock(return_value={"variant-key": 1}))
@@ -381,8 +387,6 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
     assert "đã tạo thì không thể sửa" in response.text
     assert "Số lượt tối đa" in response.text
     assert "Sửa chương trình" not in response.text
-    assert "Thử tính ưu đãi cho đơn hàng" in response.text
-    assert "/admin/promotions/quote-preview" in response.text
     assert "label[hidden],[hidden]{display:none!important}" in response.text
     assert "control.disabled=!show" in response.text
 
@@ -459,4 +463,350 @@ def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
         app.dependency_overrides.pop(promotion_router._db, None)
     assert response.status_code == 200
     assert "HE2026" in response.text
-    assert "300.000 đ" in response.text
+    assert "300.000₫" in response.text
+
+
+# UC-28 AC-6: Sản phẩm đã thuộc khuyến mãi khác chưa kết thúc thì báo lỗi, không lưu
+def test_uc28_ac6_product_already_in_active_promotion_is_rejected(monkeypatch):
+    @asynccontextmanager
+    async def fake_tx(_db):
+        yield
+
+    monkeypatch.setattr(promotion_service, "transaction", fake_tx)
+    monkeypatch.setattr(promotion_service.repository, "acquire_promotion_lock", AsyncMock())
+    monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value="prod-key"))
+    monkeypatch.setattr(promotion_service.repository, "product_has_active_promotion", AsyncMock(return_value=True))
+    create_repo = AsyncMock()
+    monkeypatch.setattr(promotion_service.repository, "create_promotion", create_repo)
+
+    with pytest.raises(promotion_service.PromotionValidationError) as exc_info:
+        asyncio.run(
+            promotion_service.create_promotion(
+                object(),
+                {"promotion_type": "PRODUCT", "discount_percentage": "10", "product_id": "SP-0001"},
+            )
+        )
+    assert exc_info.value.field == "product_id"
+    assert "SP-0001" in str(exc_info.value)
+    create_repo.assert_not_awaited()
+
+
+# UC-29 AC-4 / UC-30 AC-5: Dữ liệu không hợp lệ báo lỗi tại từng trường tương ứng, không lưu
+def test_uc29_ac4_uc30_ac5_validate_returns_all_field_errors():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.modules.promotion import router as promotion_router
+
+    async def fake_db():
+        yield object()
+
+    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._db] = fake_db
+    try:
+        response = TestClient(app).post(
+            "/admin/promotions/validate",
+            headers={"Origin": "http://testserver"},
+            data={
+                "promotion_type": "CODE",
+                "discount_percentage": "0",
+                "threshold_price": "-100",
+                "quantity": "0",
+                "code": "   ",
+                "start_date": "2026-11-25",
+                "end_date": "2026-11-20",
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._db, None)
+
+    assert response.status_code == 422
+    errors = response.json()["errors"]
+    assert set(errors) == {"discount_percentage", "threshold_price", "quantity", "end_date", "code"}
+
+
+# UC-29 AC-9 / UC-30 AC-9: Lọc danh sách theo khoảng thời gian giao nhau (kể cả giao một phần)
+def test_uc29_ac9_uc30_ac9_date_range_intersection_filter(monkeypatch):
+    from datetime import date
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.modules.promotion import router as promotion_router
+
+    def _row(pid: str, code: str, s_day: int, s_month: int, e_day: int, e_month: int):
+        return {
+            "promotion_id": pid,
+            "promotion_type": "CODE",
+            "code": code,
+            "product_id": None,
+            "discount_percentage": Decimal("10"),
+            "threshold_price": 100_000,
+            "used_amount": 0,
+            "quantity": 10,
+            "is_exhausted": False,
+            "start_date": datetime(2026, s_month, s_day, tzinfo=promotion_service.LOCAL_TZ),
+            "end_date": datetime(2026, e_month, e_day, tzinfo=promotion_service.LOCAL_TZ),
+            "status": "Đang hiệu lực",
+        }
+
+    sample_rows = [
+        _row("KM-0001", "A1", 1, 11, 10, 11),
+        _row("KM-0002", "B2", 20, 11, 30, 11),
+        _row("KM-0003", "C3", 5, 12, 31, 12),
+    ]
+    filtered = promotion_service.filter_promotions_by_date(sample_rows, date(2026, 11, 5), date(2026, 11, 25))
+    assert [r["code"] for r in filtered] == ["A1", "B2"]
+
+    async def rows(_db, *_args):
+        return sample_rows
+
+    async def fake_db():
+        yield object()
+
+    monkeypatch.setattr(promotion_service, "list_promotions", rows)
+    monkeypatch.setattr(promotion_service, "list_selectable_products", AsyncMock(return_value=[]))
+    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._db] = fake_db
+    try:
+        res = TestClient(app).get("/admin/promotions?kind=CODE&date_from=2026-11-05&date_to=2026-11-25")
+    finally:
+        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._db, None)
+
+    assert res.status_code == 200
+    assert "A1" in res.text and "B2" in res.text
+    assert "C3" not in res.text
+
+
+# UC-30 AC-1 & AC-4 [GD]: Lưu voucher đúng hoa/thường và chặn trùng mã không phân biệt hoa thường
+def test_uc30_ac1_ac4_voucher_code_keeps_case_and_rejects_case_insensitive_duplicate(monkeypatch):
+    @asynccontextmanager
+    async def fake_tx(_db):
+        yield
+
+    db = object()
+    monkeypatch.setattr(promotion_service, "transaction", fake_tx)
+    monkeypatch.setattr(promotion_service.repository, "acquire_promotion_lock", AsyncMock())
+    code_exists = AsyncMock(return_value=False)
+    monkeypatch.setattr(promotion_service.repository, "code_promotion_exists", code_exists)
+    create_repo = AsyncMock(side_effect=lambda _db, data: {
+        "promotion_id": "KM-0005", "promotion_used_amount": 0, **data,
+    })
+    monkeypatch.setattr(promotion_service.repository, "create_promotion", create_repo)
+
+    form = {
+        "promotion_type": "CODE",
+        "discount_percentage": "10",
+        "threshold_price": "300000",
+        "quantity": "100",
+        "code": "Summer10",
+        "start_date": "2026-11-01",
+        "end_date": "2026-11-30",
+    }
+    saved = asyncio.run(promotion_service.create_promotion(db, form))
+    assert saved["code"] == "Summer10"
+    assert saved["promotion_used_amount"] == 0
+    code_exists.assert_awaited_once_with(db, "Summer10")
+
+    code_exists.side_effect = lambda _db, code: code.lower() == saved["code"].lower()
+    duplicate = {**form, "code": "SUMMER10"}
+    with pytest.raises(promotion_service.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
+        asyncio.run(promotion_service.validate_promotion(db, duplicate))
+    assert exc_info.value.field == "code"
+    code_exists.assert_awaited_with(db, "SUMMER10")
+
+    with pytest.raises(promotion_service.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
+        asyncio.run(promotion_service.create_promotion(db, duplicate))
+    assert exc_info.value.field == "code"
+    create_repo.assert_awaited_once()
+
+
+# UC-31 3a: Không nhập voucher (hoặc chỉ nhập khoảng trắng) và không có khuyến mãi hóa đơn -> mức giảm = 0
+def test_uc31_3a_whitespace_voucher_treated_as_empty(monkeypatch):
+    monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", AsyncMock(return_value=[]))
+    find_code = AsyncMock()
+    monkeypatch.setattr(promotion_service.repository, "find_code_promotion", find_code)
+
+    quote = asyncio.run(promotion_service.quote_order_discount(object(), 200_000, voucher_code="   "))
+    assert quote["selected_discount"] == 0
+    assert quote["voucher_error"] is False
+    assert quote["notice"] is None
+    find_code.assert_not_awaited()
+
+
+# UC-31 AC-3, AC-6, AC-7, AC-8: Báo lỗi voucher theo từng tình huống và chọn khuyến mãi hóa đơn khi lợi hơn
+def test_uc31_ac3_ac6_ac7_ac8_voucher_notices_and_order_beats_voucher(monkeypatch):
+    now = datetime(2026, 11, 20, 12, tzinfo=UTC)
+    monkeypatch.setattr(
+        promotion_service.repository,
+        "find_eligible_order_promotions",
+        AsyncMock(return_value=[{"promotion_key": "ok", "promotion_id": "KM-0009", "discount_percentage": Decimal("20")}]),
+    )
+
+    cases = [
+        ({"promotion_status": "DISABLED"}, "Voucher không hợp lệ.", True),
+        (
+            {
+                "promotion_status": "ENABLED",
+                "promotion_start_date": now + timedelta(days=1),
+                "promotion_end_date": now + timedelta(days=5),
+                "promotion_used_amount": 0,
+                "promotion_quantity": 5,
+                "threshold_price": 0,
+                "discount_percentage": Decimal("10"),
+            },
+            "Voucher chưa đến thời gian hiệu lực.",
+            True,
+        ),
+        (
+            {
+                "promotion_status": "ENABLED",
+                "promotion_start_date": now - timedelta(days=5),
+                "promotion_end_date": now,
+                "promotion_used_amount": 0,
+                "promotion_quantity": 5,
+                "threshold_price": 0,
+                "discount_percentage": Decimal("10"),
+            },
+            "Voucher đã hết hạn.",
+            True,
+        ),
+        (
+            {
+                "promotion_status": "ENABLED",
+                "promotion_start_date": now - timedelta(days=5),
+                "promotion_end_date": now + timedelta(days=5),
+                "promotion_used_amount": 5,
+                "promotion_quantity": 5,
+                "threshold_price": 0,
+                "discount_percentage": Decimal("10"),
+            },
+            "Voucher đã hết lượt sử dụng.",
+            True,
+        ),
+        (
+            {
+                "promotion_status": "ENABLED",
+                "promotion_start_date": now - timedelta(days=5),
+                "promotion_end_date": now + timedelta(days=5),
+                "promotion_used_amount": 0,
+                "promotion_quantity": 5,
+                "threshold_price": 500_000,
+                "discount_percentage": Decimal("10"),
+            },
+            "Đơn hàng cần đạt tối thiểu 500.000đ để dùng voucher.",
+            True,
+        ),
+        (
+            {
+                "promotion_key": "vk",
+                "promotion_id": "KM-0010",
+                "code": "SMALL10",
+                "promotion_status": "ENABLED",
+                "promotion_start_date": now - timedelta(days=5),
+                "promotion_end_date": now + timedelta(days=5),
+                "promotion_used_amount": 0,
+                "promotion_quantity": 5,
+                "threshold_price": 100_000,
+                "discount_percentage": Decimal("10"),
+            },
+            "Khuyến mãi theo hóa đơn giảm nhiều hơn; voucher không được áp dụng.",
+            False,
+        ),
+    ]
+    for voucher_row, expected_notice, expected_error in cases:
+        monkeypatch.setattr(promotion_service.repository, "find_code_promotion", AsyncMock(return_value=voucher_row))
+        quote = asyncio.run(promotion_service.quote_order_discount(object(), 300_000, voucher_code="TEST", now=now))
+        assert quote["notice"] == expected_notice
+        assert quote["voucher_error"] is expected_error
+        assert quote["selected_source"] == "ORDER"
+
+
+# UC-28 AC-1 / AC-10: Khuyến mãi theo sản phẩm hiển thị giá gốc và giá sau giảm làm tròn ROUND_HALF_UP
+def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.modules.catalog import facade as catalog_facade
+    from app.modules.catalog import service as catalog_service
+    from app.modules.promotion import router as promotion_router
+
+    prod_key = uuid4()
+
+    @asynccontextmanager
+    async def fake_tx(_db):
+        yield
+
+    async def repo_rows(_db, *_args):
+        return [{
+            "promotion_id": "KM-0003",
+            "promotion_type": "PRODUCT",
+            "promotion_status": "ENABLED",
+            "promotion_quantity": None,
+            "promotion_used_amount": 0,
+            "promotion_start_date": None,
+            "promotion_end_date": None,
+            "promotion_home_order_no": None,
+            "discount_percentage": Decimal("15"),
+            "product_key": prod_key,
+            "code": None,
+            "threshold_price": None,
+        }]
+
+    async def fake_db():
+        yield object()
+
+    monkeypatch.setattr(promotion_service, "transaction", fake_tx)
+    monkeypatch.setattr(promotion_service.repository, "list_promotions", repo_rows)
+    monkeypatch.setattr(
+        catalog_facade,
+        "get_products_by_keys",
+        AsyncMock(return_value={prod_key: SimpleNamespace(product_id="SP-0002", product_name="Bikini Hoa Nhí")}),
+    )
+    monkeypatch.setattr(
+        catalog_facade,
+        "get_product_variant_prices",
+        AsyncMock(return_value={prod_key: [{"size": "S", "price": 199_999}, {"size": "M", "price": 300_000}]}),
+    )
+    monkeypatch.setattr(
+        catalog_service,
+        "active_products_for_promotion",
+        AsyncMock(return_value=[{
+            "product_id": "SP-0002",
+            "product_name": "Bikini Hoa Nhí",
+            "min_price": 199_999,
+            "max_price": 300_000,
+            "size_prices": [{"size": "S", "price": 199_999}, {"size": "M", "price": 300_000}],
+        }]),
+    )
+    monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value=prod_key))
+    monkeypatch.setattr(promotion_service.repository, "product_has_active_promotion", AsyncMock(return_value=False))
+
+    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._db] = fake_db
+    try:
+        client = TestClient(app)
+        res_page = client.get("/admin/promotions")
+        res_val = client.post(
+            "/admin/promotions/validate",
+            headers={"Origin": "http://testserver"},
+            data={"promotion_type": "PRODUCT", "product_id": "SP-0002", "discount_percentage": "15"},
+        )
+    finally:
+        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._db, None)
+
+    assert res_page.status_code == 200
+    assert "Giá gốc" in res_page.text
+    assert "Giá sau giảm" in res_page.text
+    assert "199.999₫" in res_page.text
+    assert "169.999₫" in res_page.text
+    assert "255.000₫" in res_page.text
+
+    assert res_val.status_code == 200
+    summary = res_val.json()["price_summary"]
+    assert summary["has_prices"] is True
+    assert summary["original_range"] == "199.999đ – 300.000đ"
+    assert summary["discounted_range"] == "169.999đ – 255.000đ"
+    assert summary["sizes"] == [
+        {"size": "S", "original": "199.999đ", "discounted": "169.999đ"},
+        {"size": "M", "original": "300.000đ", "discounted": "255.000đ"},
+    ]

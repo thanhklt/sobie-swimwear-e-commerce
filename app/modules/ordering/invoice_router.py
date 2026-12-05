@@ -165,7 +165,7 @@ async def employee_invoice_pdf(
         return HTMLResponse(_NOT_FOUND[1], status_code=404, headers=_NO_STORE)
     try:
         payload = invoice_pdf.build_invoice_pdf(invoice)
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         return HTMLResponse("Không xuất được PDF hóa đơn.", status_code=500, headers=_NO_STORE)
     filename = f"{invoice['invoice_id']}.pdf"
     return Response(

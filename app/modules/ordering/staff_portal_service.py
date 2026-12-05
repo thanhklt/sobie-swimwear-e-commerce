@@ -380,6 +380,8 @@ async def list_staff_orders(
             amount_max_exclusive=amount_max_exclusive,
             payment_method=method, payment_status=pay_status,
         )
+        page_count = max(1, (total + STAFF_PAGE_SIZE - 1) // STAFF_PAGE_SIZE) if total else 1
+        page_no = min(page_no, page_count)
         rows = await repository.list_staff_orders(
             db, status=status, created_from=created_from, created_to=created_to, q=keyword,
             amount_min=amount_min, amount_max=amount_max,
@@ -422,7 +424,6 @@ async def list_staff_orders(
         "amount_from": "" if use_amounts[0] is None else str(use_amounts[0]),
         "amount_to": "" if use_amounts[1] is None else str(use_amounts[1]),
     }
-    page_count = max(1, (total + STAFF_PAGE_SIZE - 1) // STAFF_PAGE_SIZE) if total else 1
     pager_items = []
     for num in _pager_pages(page_no, page_count):
         if num is None:
@@ -611,6 +612,8 @@ async def list_staff_invoices(
             amount_min=amount_min, amount_max=amount_max,
             amount_max_exclusive=amount_max_exclusive,
         )
+        page_count = max(1, (total + page_size - 1) // page_size) if total else 1
+        page_no = min(page_no, page_count)
         rows = await repository.list_staff_invoices(
             db, q=keyword, payment=payment_filter,
             issued_from=issued_from, issued_to=issued_to,
@@ -646,7 +649,6 @@ async def list_staff_invoices(
         "amount_to": "" if use_amounts[1] is None else str(use_amounts[1]),
         "sort": sort_key,
     }
-    page_count = max(1, (total + page_size - 1) // page_size) if total else 1
     selected_code = (selected or "").strip().upper() or None
     if selected_code and not any(item["order_code"] == selected_code for item in invoices):
         selected_code = None

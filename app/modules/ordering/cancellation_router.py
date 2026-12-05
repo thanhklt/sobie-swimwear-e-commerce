@@ -11,6 +11,7 @@ from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering import cancellation_service as service
 from app.modules.ordering import staff_portal_service as portal
+from app.modules.ordering.cancellation_service import CUSTOMER_CANCELLATION_MESSAGES
 from app.modules.ordering.schemas import OrderCodeParams, StaffOrdersQuery
 from app.security.origin import has_allowed_origin
 from app.security.session import require_roles
@@ -144,6 +145,19 @@ async def employee_orders(
     )
 
 
+def _staff_detail_flash(request: Request) -> tuple[str | None, str | None]:
+    notice = _notice_text(request)
+    if request.query_params.get("cancelled") == "1":
+        notice = notice or NOTICE_MESSAGES["cancelled"]
+    error = _error_text(request)
+    cancel_code = (request.query_params.get("cancel_error") or "").strip()
+    if cancel_code and not error:
+        error = CUSTOMER_CANCELLATION_MESSAGES.get(cancel_code) or ERROR_MESSAGES.get(
+            cancel_code, "Hủy đơn không thành công. Vui lòng thử lại.",
+        )
+    return notice, error
+
+
 async def _employee_detail(
     request: Request, code: str, *, reason: str = "", reason_error: str | None = None,
 ):
@@ -151,20 +165,19 @@ async def _employee_detail(
     order = await portal.get_staff_order(session_factory, code)
     if order is None:
         return render_not_found_page(request, *_ORDER_NOT_FOUND)
+    notice, error = _staff_detail_flash(request)
     return templates.TemplateResponse(
         request,
         "ordering/staff/detail.html",
         {
             "order": order,
             "active_nav": "orders",
-            "notice": _notice_text(request),
-            "error": _error_text(request),
+            "notice": notice,
+            "error": error,
             "error_field": request.query_params.get("field") or "",
-            "cancelled": request.query_params.get("cancelled") == "1",
-            "cancel_error": request.query_params.get("cancel_error"),
             "reason": reason or request.query_params.get("reason", ""),
             "reason_error": reason_error or (
-                _error_text(request) if request.query_params.get("field") == "reason" else None
+                error if request.query_params.get("field") == "reason" else None
             ),
         },
         status_code=422 if reason_error else 200,
@@ -220,6 +233,8 @@ async def employee_confirm_order(
         if "Chưa xử lý" in message or "không còn" in message.lower():
             code = "not_pending"
         return _order_redirect(request, "employee_order_detail", params.order_code, {"error": code})
+    except RuntimeError:
+        return _order_redirect(request, "employee_order_detail", params.order_code, {"error": "confirm_failed"})
     return _order_redirect(request, "employee_order_detail", params.order_code, {"notice": "confirmed"})
 
 
@@ -245,7 +260,7 @@ async def employee_cancel_order(
         return _order_redirect(
             request, "employee_order_detail", params.order_code, {"cancel_error": exc.code},
         )
-    return _order_redirect(request, "employee_order_detail", params.order_code, {"cancelled": "1"})
+    return _order_redirect(request, "employee_order_detail", params.order_code, {"notice": "cancelled"})
 
 
 for route in (

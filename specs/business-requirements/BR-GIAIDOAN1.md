@@ -43,6 +43,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Trang Outlet, sổ nhiều địa chỉ
 - Quên mật khẩu — làm ở giai đoạn 2. Giai đoạn 1 trang đăng nhập storefront vẫn có nút "Quên mật khẩu" cho Khách hàng, nhưng bấm vào không có hành động nào (đã chốt 21/11/2026)
 - Đánh giá sản phẩm (review) — làm ở giai đoạn 2
+- Công cụ tính thử ưu đãi đơn hàng cho Nhân viên trên portal quản lý khuyến mãi — làm ở giai đoạn 2 (đã chốt 05/12/2026)
 - Blog, trang cộng đồng, góp ý, thanh thông báo chạy
 - Tạo vai trò mới hoặc cấu hình quyền
 - Đổi/trả hàng theo yêu cầu khách, hoàn tiền trong hệ thống. Khách đã chuyển khoản rồi mới hủy đơn thì tự liên hệ cửa hàng; hệ thống không xử lý
@@ -516,3 +517,4 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 - v45 (2026-12-03): BR-002 chốt tối đa 4 sản phẩm bán chạy để tránh vỡ bố cục và mở banner bộ sưu tập. Bổ sung voucher trang chủ do Nhân viên chọn, đồng bộ C-Q6 và UC-30.
 - v46 (2026-12-03): dev đổi cache catalog sang DEL sau commit, TTL 1 giờ và lọc trên danh sách cache vì các trang danh sách đã gộp vào trang tìm kiếm.
 - v47 (2026-12-03): dev đưa thêm nhanh vào giỏ từ thẻ sản phẩm vào phạm vi trang bán hàng (E-Q1, UC-18 1a).
+- v48 (2026-12-05): đưa công cụ tính thử ưu đãi đơn hàng cho Nhân viên ra khỏi phạm vi giai đoạn 1 và chuyển sang giai đoạn 2.

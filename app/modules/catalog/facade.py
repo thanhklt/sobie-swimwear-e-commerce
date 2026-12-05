@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from .service import CatalogService, WishlistProduct
 
 __all__ = (
-    "get_cart_variants", "get_product_key", "get_products_by_keys", "get_wishlist_products",
+    "get_cart_variants", "get_product_key", "get_products_by_keys", "get_product_variant_prices",
+    "get_wishlist_products", "active_products_for_promotion", "active_product_key",
     "product_ids_for_variants", "quick_add_options", "invalidate_product_list", "invalidate_home_vouchers",
     "get_inventory_variants", "list_inventory_variants", "inventory_categories", "bump_catalog_version",
     "get_variants", "get_product_thumbnails", "find_variant_keys_by_product_name",
@@ -47,6 +48,22 @@ async def get_product_key(db: AsyncSession, product_id: str, *, include_inactive
 
 async def get_products_by_keys(db: AsyncSession, product_keys: Iterable[UUID]):
     return await _get_catalog_service().get_products_by_keys(db, product_keys)
+
+
+async def get_product_variant_prices(db: AsyncSession, product_keys: Iterable[UUID]):
+    return await _get_catalog_service().get_product_variant_prices(db, product_keys)
+
+
+async def active_products_for_promotion(db: AsyncSession):
+    from . import service
+
+    return await service.active_products_for_promotion(db)
+
+
+async def active_product_key(db: AsyncSession, product_id: str):
+    from . import service
+
+    return await service.active_product_key(db, product_id)
 
 
 async def get_wishlist_products(db: AsyncSession, product_keys: Iterable[UUID]) -> "dict[UUID, WishlistProduct]":

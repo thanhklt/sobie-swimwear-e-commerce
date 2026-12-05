@@ -5,37 +5,40 @@ sequenceDiagram
     actor NV as Nhân viên
     participant R as Route Promotion
     participant S as Promotion Service
-    participant C as Catalog Service
+    participant CF as Catalog Facade
     participant P as Promotion Repository
     participant DB as PostgreSQL
-    participant Cache as catalog.facade
-    participant Redis
     NV->>R: POST /admin/promotions/validate
-    R->>S: validate_promotion(PRODUCT)
-    S->>C: Kiểm tra sản phẩm đang bán
-    C->>DB: Đọc catalog.product
-    DB-->>C: product_key hoặc không tìm thấy
-    S->>P: Kiểm tra sản phẩm chưa có promotion đang bật
-    P->>DB: Đọc promotion.product_promotion
+    R->>R: Kiểm tra phiên Nhân viên, Origin và giải mã UTF-8
+    R->>S: validate_promotion(db, PRODUCT)
+    S->>S: Chuẩn hóa trường và gom lỗi theo từng trường (PromotionCreate)
+    opt Mã sản phẩm hợp lệ cú pháp
+        S->>CF: active_product_key(db, product_id)
+        CF->>DB: Đọc catalog.product (ACTIVE)
+        DB-->>CF: product_key hoặc None
+        S->>P: product_has_active_promotion(db, product_key)
+        P->>DB: Đọc promotion.product_promotion (ENABLED)
+        S->>CF: get_product_variant_prices(db, [product_key])
+        CF->>DB: Đọc giá bán theo size đang ACTIVE
+        S->>S: Tính giá sau giảm ROUND_HALF_UP theo từng size
+    end
     alt Thiếu, sai hoặc sản phẩm đang khuyến mãi
-        R-->>NV: Hiện lỗi tại trường sản phẩm
+        R-->>NV: HTTP 422 JSON errors theo từng trường
     else Hợp lệ
-        R-->>NV: Hiện popup tóm tắt
+        R-->>NV: HTTP 200 valid + price_summary (giá gốc và giá sau giảm) — hiện popup xác nhận
         alt Nhân viên hủy
-            NV->>NV: Giữ form, không lưu
+            NV->>NV: Giữ nguyên dữ liệu form, không lưu
         else Nhân viên xác nhận
             NV->>R: POST /admin/promotions/create
-            R->>S: create_promotion(PRODUCT)
-            S->>DB: Mở transaction, khóa cấp mã
-            S->>C: Kiểm tra lại sản phẩm và khuyến mãi
-            S->>P: Tạo promotion + product_promotion
-            P->>DB: INSERT trong cùng transaction
-            S->>DB: COMMIT
-            S->>Cache: invalidate_product_list()
-            Cache->>Redis: DEL catalog:products
-            S-->>R: KM-xxxx
-            R-->>NV: Chuyển về danh sách
+            R->>S: create_promotion(db, PRODUCT)
+            S->>P: acquire_promotion_lock(db) trong transaction
+            S->>CF: Kiểm tra lại sản phẩm đang bán
+            S->>P: Kiểm tra lại sản phẩm chưa có khuyến mãi đang bật
+            S->>P: create_promotion(db, data)
+            P->>DB: INSERT promotion + product_promotion trong cùng transaction
+            S->>CF: invalidate_product_list() sau commit
+            DB-->>R: KM-xxxx
+            R-->>NV: HTTP 303 /admin/promotions
         end
     end
-    Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
 ```

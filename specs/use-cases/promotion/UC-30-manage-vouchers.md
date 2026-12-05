@@ -136,6 +136,7 @@ And: yêu cầu đặt thứ tự cho khuyến mãi loại khác bị từ chố
 - Khi tạo voucher, hệ thống hiển thị popup xác nhận; chỉ lưu khi Nhân viên bấm xác nhận (đã chốt 15/11/2026).
 - Danh sách voucher lọc được theo khoảng thời gian để Nhân viên tra cứu (đã chốt 15/11/2026).
 - Lọc theo khoảng thời gian: hiển thị voucher có thời gian hiệu lực giao với khoảng đã chọn, kể cả giao một phần (đã chốt 15/11/2026).
+- Mã voucher lưu đúng như Nhân viên nhập (giữ nguyên hoa/thường); chỉ kiểm tra trùng và tra cứu là không phân biệt hoa thường (đã chốt 05/12/2026)
 
 **Giả định [GD]**
 - Mã voucher không phân biệt hoa thường (được ràng buộc bởi unique index trên `lower(code_promotion_code)`).
@@ -151,3 +152,4 @@ And: yêu cầu đặt thứ tự cho khuyến mãi loại khác bị từ chố
 - v8 (2026-11-24): chốt mốc hết hiệu lực = hết ngày kết thúc theo `Asia/Ho_Chi_Minh` (7a, Quyết định đã chốt); thêm AC-11 nghiệm thu ngay trước và đúng tại mốc
 - v9 (2026-12-03): thêm thứ tự trang chủ lúc tạo và thao tác đặt hoặc gỡ sau khi tạo. Làm rõ AC-6 và thêm AC-12.
 - v10 (2026-12-03): DEL catalog:home_vouchers sau commit, quy định TTL theo mốc hiệu lực và voucher hết lượt.
+- v11 (2026-12-05): chốt lưu mã đúng hoa/thường như Nhân viên nhập, kiểm tra trùng và tra cứu không phân biệt hoa thường.

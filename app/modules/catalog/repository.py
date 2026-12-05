@@ -713,6 +713,31 @@ class CatalogRepository:
         ).where(models.Product.product_key == any_(keys))
         return {row.product_key: row for row in await db.exec(query)}
 
+    async def find_product_variant_prices(
+        self, db: AsyncSession, product_keys: Iterable[UUID],
+    ) -> dict[UUID, list[dict[str, Any]]]:
+        key_list = list(product_keys)
+        if not key_list:
+            return {}
+        query = (
+            select(
+                models.Variant.variant_product_key,
+                models.Size.size_name,
+                models.Variant.variant_sell_price,
+            )
+            .join(models.Size, models.Size.size_key == models.Variant.variant_size_key)
+            .where(
+                models.Variant.variant_product_key.in_(key_list),
+                models.Variant.variant_status == "ACTIVE",
+                models.Variant.variant_sell_price.is_not(None),
+            )
+            .order_by(*_variant_size_order())
+        )
+        grouped: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+        for product_key, size_name, sell_price in await db.exec(query):
+            grouped[product_key].append({"size": size_name, "price": int(sell_price)})
+        return dict(grouped)
+
     async def find_wishlist_variants(self, db: AsyncSession, product_keys: Iterable[UUID]):
         query = select(
             models.Variant.variant_product_key, models.Variant.variant_key, models.Variant.variant_sell_price,
@@ -805,15 +830,33 @@ async def active_product_key(db, product_id: str):
 
 
 async def active_products_for_promotion(db):
-    result = await db.exec(
-        text("""
-            SELECT product_id, product_name
-            FROM catalog.product
-            WHERE product_status = 'ACTIVE'
-            ORDER BY product_name, product_id
-        """)
+    products_stmt = (
+        select(
+            models.Product.product_key,
+            models.Product.product_id,
+            models.Product.product_name,
+        )
+        .where(models.Product.product_status == "ACTIVE")
+        .order_by(models.Product.product_name, models.Product.product_id)
     )
-    return [dict(row) for row in result.mappings().all()]
+    rows = (await db.exec(products_stmt)).all()
+    if not rows:
+        return []
+    prices_by_key = await CatalogRepository().find_product_variant_prices(
+        db, [product_key for product_key, _, _ in rows],
+    )
+    items = []
+    for product_key, product_id, product_name in rows:
+        size_prices = prices_by_key.get(product_key, [])
+        prices = [item["price"] for item in size_prices]
+        items.append({
+            "product_id": product_id,
+            "product_name": product_name,
+            "min_price": min(prices, default=None),
+            "max_price": max(prices, default=None),
+            "size_prices": size_prices,
+        })
+    return items
 
 
 async def product_ids_by_keys(db, product_keys):

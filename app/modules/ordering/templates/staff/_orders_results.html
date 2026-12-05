@@ -33,10 +33,10 @@
           <td>
             <a
               class="code code-link"
-              href="{{ request.url_for('staff_order_detail', code=order.order_code).path }}"
+              href="{{ request.url_for('employee_order_detail', order_code=order.order_code).path }}"
               data-open-order-detail
               data-order-code="{{ order.order_code }}"
-              data-detail-url="{{ request.url_for('staff_order_detail', code=order.order_code).path }}"
+              data-detail-url="{{ request.url_for('employee_order_detail', order_code=order.order_code).path }}"
             >#{{ order.order_code }}</a>
           </td>
           <td class="cell-date">{{ order.created_label }}</td>
@@ -56,7 +56,7 @@
           <td class="col-actions cell-actions">
             <div class="row-actions">
               {% if order.can_confirm %}
-              <form method="post" action="{{ request.url_for('staff_confirm_order', code=order.order_code).path }}">
+              <form method="post" action="{{ request.url_for('employee_confirm_order', order_code=order.order_code).path }}">
                 <button class="btn-confirm" type="submit">Xác nhận</button>
               </form>
               {% else %}
@@ -67,7 +67,7 @@
                 class="btn-cancel"
                 type="button"
                 data-open-list-cancel
-                data-cancel-action="{{ request.url_for('staff_cancel_order', code=order.order_code).path }}"
+                data-cancel-action="{{ request.url_for('employee_cancel_order', order_code=order.order_code).path }}"
                 data-paid-qr="{% if order.paid_qr %}1{% else %}0{% endif %}"
               >Hủy</button>
               {% else %}
@@ -95,8 +95,8 @@
         {% else %}
         <a
           class="pager-page"
-          href="{{ request.url_for('staff_orders').path }}{% if item.query %}?{{ item.query }}{% endif %}"
-          hx-get="{{ request.url_for('staff_orders').path }}{% if item.query %}?{{ item.query }}{% endif %}"
+          href="{{ request.url_for('employee_orders').path }}{% if item.query %}?{{ item.query }}{% endif %}"
+          hx-get="{{ request.url_for('employee_orders').path }}{% if item.query %}?{{ item.query }}{% endif %}"
           hx-target="#staff-order-results"
           hx-swap="innerHTML"
           hx-push-url="true"

@@ -34,9 +34,9 @@
               <dt>Hóa đơn</dt>
               <dd>
                 {% if order.can_view_invoice and order.invoice_id %}
-                <a href="{{ request.url_for('staff_view_invoice', code=order.order_code).path }}?from=order">{{ order.invoice_id }}</a>
+                <a href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">{{ order.invoice_id }}</a>
                 {% elif order.can_view_invoice %}
-                <a href="{{ request.url_for('staff_view_invoice', code=order.order_code).path }}?from=order">Xem hóa đơn</a>
+                <a href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">Xem hóa đơn</a>
                 {% else %}
                 Chưa có
                 {% endif %}
@@ -60,10 +60,10 @@
         <section class="order-detail-card">
           <h3>Tổng quan</h3>
           <dl class="order-detail-facts">
-            <div><dt>Tiền hàng</dt><dd>{{ order.subtotal | vnd }}</dd></div>
-            <div><dt>Giảm giá</dt><dd>{% if order.discount_amount %}{{ order.discount_amount | vnd }}{% else %}—{% endif %}</dd></div>
-            <div><dt>Phí vận chuyển</dt><dd>{{ order.shipping_fee | vnd }}</dd></div>
-            <div class="order-detail-total"><dt>Tổng thanh toán</dt><dd>{{ order.total | vnd }}</dd></div>
+            <div><dt>Tiền hàng</dt><dd>{{ order.subtotal | vnd_admin }}</dd></div>
+            <div><dt>Giảm giá</dt><dd>{% if order.discount_amount %}{{ order.discount_amount | vnd_admin }}{% else %}—{% endif %}</dd></div>
+            <div><dt>Phí vận chuyển</dt><dd>{{ order.shipping_fee | vnd_admin }}</dd></div>
+            <div class="order-detail-total"><dt>Tổng thanh toán</dt><dd>{{ order.total | vnd_admin }}</dd></div>
           </dl>
         </section>
 
@@ -116,10 +116,10 @@
                   </div>
                 </td>
                 <td>{{ line.variant_label }}</td>
-                <td class="num">{{ line.unit_price | vnd }}</td>
-                <td class="num">{% if line.line_discount %}{{ line.line_discount | vnd }}{% else %}—{% endif %}</td>
+                <td class="num">{{ line.unit_price | vnd_admin }}</td>
+                <td class="num">{% if line.line_discount %}{{ line.line_discount | vnd_admin }}{% else %}—{% endif %}</td>
                 <td class="num col-qty">{{ line.quantity }}</td>
-                <td class="num">{{ line.line_total | vnd }}</td>
+                <td class="num">{{ line.line_total | vnd_admin }}</td>
               </tr>
               {% else %}
               <tr><td colspan="7" class="empty">Không có dòng hàng</td></tr>

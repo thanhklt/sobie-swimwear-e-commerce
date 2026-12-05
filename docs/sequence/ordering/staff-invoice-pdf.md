@@ -1,29 +1,25 @@
 # Xuất PDF hóa đơn nhân viên
 
-`GET /api/v1/ordering/staff/orders/{code}/invoice.pdf`
+`GET /admin/orders/{order_code}/invoice.pdf`
+
+UC-27 xuất PDF. Cache: `Cache-Control: no-store`.
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as ordering.staff_router
-    participant S as ordering.service
+    participant R as ordering.invoice_router
+    participant S as ordering.staff_portal_service
     participant PDF as ordering.invoice_pdf
-    participant P as ordering.repository
-    participant DB as PostgreSQL
-    NV->>R: GET /orders/{code}/invoice.pdf
-    R->>R: EMPLOYEE
-    R->>S: get_staff_invoice(code)
-    S->>P: get_invoice_by_order_code
-    P->>DB: SELECT invoice + order
+    NV->>R: GET /admin/orders/{code}/invoice.pdf
+    R->>R: EMPLOYEE; validate OrderCodeParams
+    R->>S: get_staff_invoice(session_factory, code)
     alt Không có hóa đơn
-        DB-->>P: empty
-        R-->>NV: 404
-    else Có hóa đơn
-        DB-->>P: snapshot
-        P-->>S: invoice
-        S-->>R: dữ liệu chỉ đọc từ snapshot
+        S-->>R: LookupError
+        R-->>NV: 404 HTML
+    else Có snapshot
+        S-->>R: invoice dict
         R->>PDF: build_invoice_pdf(invoice)
-        PDF-->>R: bytes PDF A4
-        R-->>NV: application/pdf attachment HD-….pdf
+        PDF-->>R: bytes
+        R-->>NV: application/pdf attachment
     end
 ```

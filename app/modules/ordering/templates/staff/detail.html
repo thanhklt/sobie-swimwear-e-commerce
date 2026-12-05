@@ -1,7 +1,11 @@
-{% extends "ordering/staff/layout.html" %}
-{% block page_title %}Chi tiết đơn #{{ order.order_code }}{% endblock %}
-{% block staff %}
-{% set orders_url = request.url_for('staff_orders').path %}
+{% extends "ordering/employee_layout.html" %}
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}">
+{% endblock %}
+{% block title %}Chi tiết đơn #{{ order.order_code }} · Sobie{% endblock %}
+{% block employee_content %}
+{% set orders_url = request.url_for('employee_orders').path %}
 <nav class="breadcrumb invoice-detail-breadcrumb" aria-label="Đường dẫn">
   <a class="invoice-back" href="{{ orders_url }}" aria-label="Quay lại danh sách đơn hàng">←</a>
   <a href="{{ orders_url }}">Quản lý đơn hàng</a>
@@ -32,7 +36,7 @@
           <dt>Hóa đơn</dt>
           <dd>
             {% if order.can_view_invoice %}
-            <a href="{{ request.url_for('staff_view_invoice', code=order.order_code).path }}?from=order">{{ order.invoice_id or "Xem hóa đơn" }}</a>
+            <a href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">{{ order.invoice_id or "Xem hóa đơn" }}</a>
             {% else %}
             Chưa có
             {% endif %}
@@ -82,9 +86,9 @@
                 </div>
               </td>
               <td>{{ line.variant_label }}</td>
-              <td class="num">{{ line.unit_price | vnd }}</td>
+              <td class="num">{{ line.unit_price | vnd_admin }}</td>
               <td class="num">{{ line.quantity }}</td>
-              <td class="num">{{ line.line_total | vnd }}</td>
+              <td class="num">{{ line.line_total | vnd_admin }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -97,10 +101,10 @@
     <section class="panel">
       <h2>Tóm tắt thanh toán</h2>
       <dl class="totals">
-        <div><dt>Tạm tính</dt><dd>{{ order.subtotal | vnd }}</dd></div>
-        <div><dt>Mức giảm</dt><dd>{{ order.discount_amount | vnd }}</dd></div>
-        <div><dt>Phí vận chuyển</dt><dd>{{ order.shipping_fee | vnd }}</dd></div>
-        <div class="totals-grand"><dt>Tổng thanh toán</dt><dd>{{ order.total | vnd }}</dd></div>
+        <div><dt>Tạm tính</dt><dd>{{ order.subtotal | vnd_admin }}</dd></div>
+        <div><dt>Mức giảm</dt><dd>{{ order.discount_amount | vnd_admin }}</dd></div>
+        <div><dt>Phí vận chuyển</dt><dd>{{ order.shipping_fee | vnd_admin }}</dd></div>
+        <div class="totals-grand"><dt>Tổng thanh toán</dt><dd>{{ order.total | vnd_admin }}</dd></div>
       </dl>
     </section>
 
@@ -134,7 +138,7 @@
     <button class="button-danger" type="button" data-open-cancel>Hủy đơn</button>
     {% endif %}
     {% if order.can_confirm %}
-    <form method="post" action="{{ request.url_for('staff_confirm_order', code=order.order_code).path }}">
+    <form method="post" action="{{ request.url_for('employee_confirm_order', order_code=order.order_code).path }}">
       <button type="submit">Xác nhận</button>
     </form>
     {% endif %}
@@ -144,14 +148,14 @@
     </form>
     {% endif %}
     {% if order.can_view_invoice %}
-    <a class="button-ghost" href="{{ request.url_for('staff_view_invoice', code=order.order_code).path }}?from=order">Xem hóa đơn</a>
+    <a class="button-ghost" href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">Xem hóa đơn</a>
     {% endif %}
   </div>
 </div>
 
 {% if order.can_cancel %}
 <dialog id="cancel-dialog" {% if error_field == 'reason' %}data-open="1"{% endif %}>
-  <form method="post" action="{{ request.url_for('staff_cancel_order', code=order.order_code).path }}">
+  <form method="post" action="{{ request.url_for('employee_cancel_order', order_code=order.order_code).path }}">
     <h2>Hủy đơn</h2>
     {% if order.paid_qr %}
     <p class="alert">Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống.</p>

@@ -1,4 +1,4 @@
-{% set orders_url = request.url_for('staff_orders').path %}
+{% set invoices_url = request.url_for('staff_invoices').path %}
 {% if htmx %}
 {% endif %}
 {% if error %}
@@ -26,12 +26,12 @@
         </thead>
         <tbody>
           {% for invoice in invoices %}
-          {% set row_query = (base_query ~ '&' if base_query else 'view=invoices&') ~ 'page=' ~ page ~ '&selected=' ~ invoice.order_code %}
+          {% set row_query = (base_query ~ '&' if base_query else '') ~ 'page=' ~ page ~ '&selected=' ~ invoice.order_code %}
           <tr
             class="invoice-row{% if selected == invoice.order_code %} is-selected{% endif %}"
             data-order-code="{{ invoice.order_code }}"
             tabindex="0"
-            hx-get="{{ orders_url }}?{{ row_query }}"
+            hx-get="{{ invoices_url }}?{{ row_query }}"
             hx-target="#staff-invoice-results"
             hx-swap="innerHTML"
             hx-push-url="true"
@@ -52,8 +52,8 @@
     <nav class="invoice-pager" aria-label="Phân trang hóa đơn">
       {% if prev_query is not none %}
       <a class="pager-btn"
-         href="{{ orders_url }}?{{ prev_query }}"
-         hx-get="{{ orders_url }}?{{ prev_query }}"
+         href="{{ invoices_url }}?{{ prev_query }}"
+         hx-get="{{ invoices_url }}?{{ prev_query }}"
          hx-target="#staff-invoice-results"
          hx-swap="innerHTML"
          hx-push-url="true"
@@ -69,8 +69,8 @@
         <span class="pager-btn is-active" aria-current="page">{{ item.page }}</span>
         {% else %}
         <a class="pager-btn"
-           href="{{ orders_url }}?{{ item.query }}"
-           hx-get="{{ orders_url }}?{{ item.query }}"
+           href="{{ invoices_url }}?{{ item.query }}"
+           hx-get="{{ invoices_url }}?{{ item.query }}"
            hx-target="#staff-invoice-results"
            hx-swap="innerHTML"
            hx-push-url="true">{{ item.page }}</a>
@@ -79,8 +79,8 @@
 
       {% if next_query is not none %}
       <a class="pager-btn"
-         href="{{ orders_url }}?{{ next_query }}"
-         hx-get="{{ orders_url }}?{{ next_query }}"
+         href="{{ invoices_url }}?{{ next_query }}"
+         hx-get="{{ invoices_url }}?{{ next_query }}"
          hx-target="#staff-invoice-results"
          hx-swap="innerHTML"
          hx-push-url="true"
@@ -103,7 +103,7 @@
       <div class="invoice-detail-actions">
         <a
           class="button invoice-btn-pdf"
-          href="{{ request.url_for('staff_invoice_pdf', code=inv.order_code).path }}"
+          href="{{ request.url_for('employee_invoice_pdf', order_code=inv.order_code).path }}"
           data-pdf-download
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -120,85 +120,8 @@
       </div>
     </div>
 
-    <div class="invoice-meta-grid">
-      <div>
-        <dt>Mã đơn</dt>
-        <dd>#{{ inv.order_code }}</dd>
-      </div>
-      <div>
-        <dt>Ngày xuất</dt>
-        <dd>{{ inv.issued_display or inv.issued_label }}</dd>
-      </div>
-      <div>
-        <dt>Khách hàng</dt>
-        <dd>{{ inv.customer_name or "—" }}</dd>
-      </div>
-      <div>
-        <dt>Thanh toán</dt>
-        <dd>{{ inv.payment_label or "—" }}</dd>
-      </div>
-      <div>
-        <dt>Người nhận</dt>
-        <dd>{{ inv.recipient_name or inv.customer_name or "—" }}</dd>
-      </div>
-      <div>
-        <dt>Email</dt>
-        <dd class="invoice-email">{{ inv.email or "—" }}</dd>
-      </div>
-    </div>
-
-    <div class="table-wrap invoice-lines-wrap">
-      <table class="invoice-lines-table">
-        <thead>
-          <tr>
-            <th class="col-product">Sản phẩm</th>
-            <th class="col-qty">SL</th>
-            <th class="num col-money">Đơn giá gốc</th>
-            <th class="num col-money">Giảm giá</th>
-            <th class="num col-money">Thành tiền</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in inv.lines %}
-          <tr>
-            <td class="col-product">
-              <span class="invoice-product-name">{{ item.name }}</span>
-              {% if item.variant_label %}
-              <span class="invoice-variant muted">{{ item.variant_label }}</span>
-              {% endif %}
-            </td>
-            <td class="col-qty">{{ item.quantity }}</td>
-            <td class="num col-money">{{ item.unit_price | vnd }}</td>
-            <td class="num col-money">{% if item.line_discount %}{{ item.line_discount | vnd }}{% else %}—{% endif %}</td>
-            <td class="num col-money">{{ item.line_total | vnd }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="5" class="empty">Không có dòng hàng</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-
-    <div class="invoice-pay-summary">
-      <div class="invoice-pay-row">
-        <span>Tạm tính</span>
-        <span class="money">{{ inv.subtotal | vnd }}</span>
-      </div>
-      <div class="invoice-pay-row">
-        <span>Giảm giá</span>
-        {% set disc = (inv.discount_total if inv.discount_total is defined else (inv.product_discount|default(0) + inv.order_discount|default(0)))|int %}
-        {% if disc < 0 %}{% set disc = -disc %}{% endif %}
-        <span class="money">{% if disc > 0 %}−{{ disc | vnd }}{% else %}{{ 0 | vnd }}{% endif %}</span>
-      </div>
-      <div class="invoice-pay-row">
-        <span>Phí vận chuyển</span>
-        <span class="money">{{ inv.shipping_fee | vnd }}</span>
-      </div>
-      <div class="invoice-pay-total">
-        <span>Tổng thanh toán</span>
-        <strong>{{ inv.total | vnd }}</strong>
-      </div>
-    </div>
+    {% include "ordering/staff/_invoice_meta_grid.html" %}
+    {% include "ordering/staff/_invoice_lines_totals.html" %}
     {% else %}
     <div class="invoice-detail-head">
       <div>

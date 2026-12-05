@@ -1,7 +1,12 @@
-{% extends "ordering/staff/layout.html" %}
-{% block page_title %}Quản lý đơn hàng{% endblock %}
-{% block staff %}
-{% set orders_url = request.url_for('staff_orders').path %}
+{% extends "ordering/employee_layout.html" %}
+{% set active_nav = 'orders' %}
+{% block title %}Quản lý đơn hàng · Sobie{% endblock %}
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=orders-filters-1">
+{% endblock %}
+{% block employee_content %}
+{% set orders_url = request.url_for('employee_orders').path %}
 <div class="staff-orders-page">
 <nav class="breadcrumb" aria-label="Đường dẫn">
   <span>Bán hàng</span>

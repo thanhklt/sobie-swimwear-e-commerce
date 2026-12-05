@@ -1,0 +1,27 @@
+{# Biến bắt buộc: inv #}
+<div class="invoice-meta-grid">
+  <div>
+    <dt>Mã đơn</dt>
+    <dd>#{{ inv.order_code }}</dd>
+  </div>
+  <div>
+    <dt>Ngày xuất</dt>
+    <dd>{{ inv.issued_display or inv.issued_label }}</dd>
+  </div>
+  <div>
+    <dt>Khách hàng</dt>
+    <dd>{{ inv.customer_name or "—" }}</dd>
+  </div>
+  <div>
+    <dt>Thanh toán</dt>
+    <dd>{{ inv.payment_label or "—" }}</dd>
+  </div>
+  <div>
+    <dt>Người nhận</dt>
+    <dd>{{ inv.recipient_name or inv.customer_name or "—" }}</dd>
+  </div>
+  <div>
+    <dt>Email</dt>
+    <dd class="invoice-email">{{ inv.email or "—" }}</dd>
+  </div>
+</div>

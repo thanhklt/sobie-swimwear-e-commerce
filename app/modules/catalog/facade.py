@@ -23,6 +23,7 @@ __all__ = (
     "product_ids_for_variants", "quick_add_options", "invalidate_product_list", "invalidate_home_vouchers",
     "get_inventory_variants", "list_inventory_variants", "inventory_categories", "bump_catalog_version",
     "get_variants", "get_product_thumbnails", "find_variant_keys_by_product_name",
+    "invoice_variant_details",
 )
 
 
@@ -120,3 +121,9 @@ async def get_variants(db: AsyncSession, variant_keys: set[UUID]) -> dict[UUID, 
 
 async def get_product_thumbnails(db: AsyncSession, product_codes: set[str]) -> dict[str, str]:
     return await _get_catalog_service().get_product_thumbnails(db, product_codes)
+
+
+async def invoice_variant_details(db: AsyncSession, variant_keys):
+    from . import service
+
+    return await service.invoice_variant_details(db, variant_keys)

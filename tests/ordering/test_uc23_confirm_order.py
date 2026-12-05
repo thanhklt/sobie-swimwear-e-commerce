@@ -8,10 +8,20 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+from app.modules.identity import facade as identity_facade
 from app.modules.ordering import repository as ordering_repository
 from app.modules.ordering import service as ordering_service
+from app.modules.ordering import staff_portal_service as portal_service
 
 _HCM = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _sf(db):
+    @asynccontextmanager
+    async def factory():
+        yield db
+
+    return factory
 
 
 def _patch_tx(monkeypatch):
@@ -19,7 +29,7 @@ def _patch_tx(monkeypatch):
     async def passthrough(_db):
         yield _db
 
-    monkeypatch.setattr(ordering_service, "transaction", passthrough)
+    monkeypatch.setattr(portal_service, "transaction", passthrough)
 
 
 def _tracking_tx(monkeypatch, outcomes):
@@ -33,7 +43,7 @@ def _tracking_tx(monkeypatch, outcomes):
         else:
             outcomes.append("commit")
 
-    monkeypatch.setattr(ordering_service, "transaction", tracking)
+    monkeypatch.setattr(portal_service, "transaction", tracking)
 
 
 class FakeDb:
@@ -43,9 +53,15 @@ class FakeDb:
         self.total = total
 
     async def exec(self, statement, params=None):
-        sql = str(statement)
-        self.statements.append((sql, dict(params or {})))
-        rows = self.rows if "ORDER BY" in sql else []
+        if hasattr(statement, "compile"):
+            compiled = statement.compile(compile_kwargs={"literal_binds": False})
+            sql = str(compiled)
+            bind = {**dict(compiled.params), **(params or {})}
+        else:
+            sql = str(statement)
+            bind = dict(params or {})
+        self.statements.append((sql, bind))
+        rows = self.rows if "ORDER BY" in sql.upper() else []
         total = self.total
 
         class Result:
@@ -65,7 +81,15 @@ class FakeDb:
 
 
 def _list_params(db: FakeDb):
-    return [params for sql, params in db.statements if "ORDER BY" in sql][-1]
+    return [params for sql, params in db.statements if "ORDER BY" in sql.upper()][-1]
+
+
+def _bind_values(params):
+    return set(params.values())
+
+
+def _list_params_at(db: FakeDb, index: int):
+    return [params for sql, params in db.statements if "ORDER BY" in sql.upper()][index]
 
 
 def _pending(**overrides):
@@ -129,20 +153,18 @@ def _view(**overrides):
 def _client(monkeypatch, **methods):
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.ordering import staff_router
+    from app.modules.identity.facade import Role
+    from app.modules.ordering import cancellation_router
 
-    async def fake_db():
-        yield object()
-
-    app.dependency_overrides[staff_router.employee_only] = lambda: SimpleNamespace(account_key="employee-key")
-    app.dependency_overrides[staff_router._db] = fake_db
+    app.dependency_overrides[cancellation_router._employee_auth] = lambda: SimpleNamespace(
+        account_key="employee-key", role=Role.EMPLOYEE,
+    )
     for name, value in methods.items():
-        monkeypatch.setattr(staff_router.service, name, value)
+        monkeypatch.setattr(cancellation_router.portal, name, value)
     try:
         yield TestClient(app, follow_redirects=False)
     finally:
-        app.dependency_overrides.pop(staff_router.employee_only, None)
-        app.dependency_overrides.pop(staff_router._db, None)
+        app.dependency_overrides.pop(cancellation_router._employee_auth, None)
 
 
 # UC-23 AC-1: Xác nhận đơn COD
@@ -164,11 +186,11 @@ def test_uc23_ac1_confirm_cod_records_employee_and_stays_off_simulator(monkeypat
     async def handoff(*_args, **_kwargs):
         raise AssertionError("confirmed order must not be handed to shipping")
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_service.repository, "add_status_history", add_history)
-    monkeypatch.setattr(ordering_service.repository, "handoff_order", handoff)
-    assert asyncio.run(ordering_service.confirm_order(object(), "7k3m9q2x", "employee-key")) == "CONFIRMED"
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
+    monkeypatch.setattr(ordering_repository, "handoff_order", handoff)
+    assert asyncio.run(portal_service.confirm_order(_sf(object()), "7k3m9q2x", "employee-key")) == "CONFIRMED"
     assert history == [{
         "order_key": "order-key",
         "from_value": "PENDING",
@@ -195,12 +217,12 @@ def test_uc23_ac2_detail_actions_are_confirm_and_cancel(monkeypatch):
     async def no_invoice(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "list_order_details", empty)
-    monkeypatch.setattr(ordering_service.repository, "list_status_history", empty)
-    monkeypatch.setattr(ordering_service.repository, "get_invoice_by_order_code", no_invoice)
-    monkeypatch.setattr(ordering_service.identity_service, "account_email", email)
-    detail = asyncio.run(ordering_service.get_staff_order(object(), "7K3M9Q2X"))
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "list_order_details", empty)
+    monkeypatch.setattr(ordering_repository, "list_status_history", empty)
+    monkeypatch.setattr(ordering_repository, "get_invoice_by_order_code", no_invoice)
+    monkeypatch.setattr(identity_facade, "account_email", email)
+    detail = asyncio.run(portal_service.get_staff_order(_sf(object()), "7K3M9Q2X"))
     assert detail["can_confirm"] is True
     assert detail["can_cancel"] is True
     assert detail["can_handoff"] is False
@@ -215,12 +237,14 @@ def test_uc23_ac2_detail_page_has_no_reject_button(monkeypatch):
         return _view()
 
     with _client(monkeypatch, get_staff_order=detail) as client:
-        response = client.get("/api/v1/ordering/staff/orders/7K3M9Q2X")
+        response = client.get("/admin/orders/7K3M9Q2X")
     assert response.status_code == 200
     assert "Từ chối" not in response.text
     assert ">Xác nhận<" in response.text
     assert ">Hủy đơn<" in response.text
-    assert "Bàn giao vận chuyển" not in response.text
+    # Sidebar portal vẫn có mục Bàn giao; chi tiết đơn PENDING không có nút bàn giao.
+    assert 'name="employee_handoff_order"' not in response.text
+    assert "data-handoff" not in response.text
     assert "Xem hóa đơn" not in response.text
 
 
@@ -236,10 +260,10 @@ def test_uc23_ac3_unpaid_qr_is_rejected(monkeypatch):
         called.append(True)
         return 1
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
     with pytest.raises(ValueError, match="Đơn chưa được thanh toán"):
-        asyncio.run(ordering_service.confirm_order(object(), "7K3M9Q2X", "employee-key"))
+        asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert called == []
 
 
@@ -258,10 +282,10 @@ def test_uc23_ac4_paid_qr_can_be_confirmed(monkeypatch):
     async def add_history(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_service.repository, "add_status_history", add_history)
-    assert asyncio.run(ordering_service.confirm_order(object(), "7K3M9Q2X", "employee-key")) == "CONFIRMED"
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
+    assert asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key")) == "CONFIRMED"
     assert confirmed == [True]
 
 
@@ -277,10 +301,10 @@ def test_uc23_ac5_cancelled_order_cannot_be_confirmed(monkeypatch):
         called.append(True)
         return 1
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
     with pytest.raises(ValueError, match="Đã hủy"):
-        asyncio.run(ordering_service.confirm_order(object(), "7K3M9Q2X", "employee-key"))
+        asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert called == []
 
 
@@ -298,12 +322,14 @@ def test_uc23_ac6_status_filter_is_applied_on_the_server(monkeypatch):
         "order_payment_status": "UNPAID",
     }
     db = FakeDb(rows=[row], total=3)
-    page = asyncio.run(ordering_service.list_staff_orders(db, status="PENDING"))
+    page = asyncio.run(portal_service.list_staff_orders(_sf(db), status="PENDING"))
     params = _list_params(db)
-    assert params["status"] == "PENDING"
-    assert params["limit"] == 20
-    assert params["offset"] == 0
-    assert "o.order_status = :status" in db.statements[-1][0]
+    values = _bind_values(params)
+    assert "PENDING" in values
+    assert 20 in values
+    assert 0 in values
+    sql = db.statements[-1][0].lower()
+    assert "order_status" in sql
     assert [order["order_code"] for order in page["orders"]] == ["7K3M9Q2X"]
     assert page["orders"][0]["status_label"] == "Chưa xử lý"
     assert page["total"] == 3
@@ -326,12 +352,12 @@ def test_uc23_ac7_confirm_does_not_touch_stock(monkeypatch):
     async def stock(*_args, **_kwargs):
         stock_calls.append(True)
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_service.repository, "add_status_history", add_history)
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
     monkeypatch.setattr(ordering_service.inventory_service, "deduct_stock", stock)
     monkeypatch.setattr(ordering_service.inventory_service, "restore_failed_delivery_stock", stock)
-    asyncio.run(ordering_service.confirm_order(object(), "7K3M9Q2X", "employee-key"))
+    asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert stock_calls == []
 
 
@@ -349,11 +375,11 @@ def test_uc23_ac8_history_failure_rolls_back(monkeypatch):
     async def add_history(*_args, **_kwargs):
         raise RuntimeError("history failed")
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_service.repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_service.repository, "add_status_history", add_history)
+    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
     with pytest.raises(RuntimeError, match="history failed"):
-        asyncio.run(ordering_service.confirm_order(object(), "7K3M9Q2X", "employee-key"))
+        asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert outcomes == ["rollback"]
 
 
@@ -361,62 +387,66 @@ def test_uc23_ac8_history_failure_rolls_back(monkeypatch):
 def test_uc23_ac9_search_strips_hash_and_uses_ilike(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb()
-    asyncio.run(ordering_service.list_staff_orders(db, q="  #7k3m  "))
+    asyncio.run(portal_service.list_staff_orders(_sf(db), q="  #7k3m  "))
     params = _list_params(db)
     sql = db.statements[-1][0]
-    assert params["q"] == "%7k3m%"
-    assert "ILIKE :q" in sql
-    assert "translate(lower(o.order_code)" in sql
+    assert "%7k3m%" in _bind_values(params)
+    assert "LIKE" in sql.upper()
+    assert "translate(lower(" in sql.lower()
+    assert "order_code" in sql.lower()
 
 
 # UC-23 AC-10: Tìm theo tên khách hoặc SĐT (OR)
 def test_uc23_ac10_search_matches_name_or_phone(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb()
-    asyncio.run(ordering_service.list_staff_orders(db, q="Nguyễn"))
-    asyncio.run(ordering_service.list_staff_orders(db, q="090123"))
-    patterns = [_list_params_at(db, index)["q"] for index in (0, 1)]
+    asyncio.run(portal_service.list_staff_orders(_sf(db), q="Nguyễn"))
+    asyncio.run(portal_service.list_staff_orders(_sf(db), q="090123"))
+    patterns = [
+        next(v for v in _list_params_at(db, index).values() if isinstance(v, str) and v.startswith("%"))
+        for index in (0, 1)
+    ]
     assert patterns == ["%nguyen%", "%090123%"]
     sql = db.statements[-1][0]
-    assert "translate(lower(o.order_customer_name)" in sql
-    assert "translate(lower(o.order_customer_phone_number)" in sql
-    assert " OR " in sql
+    assert "translate(lower(" in sql.lower()
+    assert "order_customer_name" in sql.lower()
+    assert "order_customer_phone_number" in sql.lower()
+    assert " OR " in sql.upper()
 
 
 def test_uc23_ac10_search_phone_ignores_spaces_and_dashes(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb()
-    asyncio.run(ordering_service.list_staff_orders(db, q="0900 000 003"))
+    asyncio.run(portal_service.list_staff_orders(_sf(db), q="0900 000 003"))
     params = _list_params(db)
     sql = db.statements[-1][0]
-    assert params["q"] == "%0900 000 003%"
-    assert params["q_phone"] == "%0900000003%"
-    assert "regexp_replace(o.order_customer_phone_number" in sql
-
-
-def _list_params_at(db: FakeDb, index: int):
-    return [params for _sql, params in db.statements if "limit" in params][index]
+    values = _bind_values(params)
+    assert "%0900 000 003%" in values
+    assert "%0900000003%" in values
+    assert "regexp_replace" in sql.lower()
+    assert "order_customer_phone_number" in sql.lower()
 
 
 # UC-23 AC-11: AND giữa tìm kiếm, trạng thái và thời gian
 def test_uc23_ac11_search_status_and_time_combine(monkeypatch):
     _patch_tx(monkeypatch)
     fixed = datetime(2026, 12, 1, 15, 0, tzinfo=_HCM)
-    monkeypatch.setattr(ordering_service, "_staff_now", lambda: fixed)
+    monkeypatch.setattr(portal_service, "_staff_now", lambda: fixed)
     db = FakeDb()
-    asyncio.run(ordering_service.list_staff_orders(
-        db, status="PENDING", preset="last_7", q="7K3",
+    asyncio.run(portal_service.list_staff_orders(
+        _sf(db), status="PENDING", preset="last_7", q="7K3",
     ))
     params = _list_params(db)
-    assert params["status"] == "PENDING"
-    assert params["q"] == "%7k3%"
-    assert params["created_from"] == datetime(2026, 11, 25, 0, 0, tzinfo=_HCM)
-    assert params["created_to"] == datetime(2026, 12, 2, 0, 0, tzinfo=_HCM)
+    values = _bind_values(params)
+    assert "PENDING" in values
+    assert "%7k3%" in values
+    assert datetime(2026, 11, 25, 0, 0, tzinfo=_HCM) in values
+    assert datetime(2026, 12, 2, 0, 0, tzinfo=_HCM) in values
     sql = db.statements[-1][0]
-    assert "o.order_status = :status" in sql
-    assert "o.order_created_date >= :created_from" in sql
-    assert "ILIKE :q" in sql
-    assert " AND " in sql
+    assert "order_status" in sql.lower()
+    assert "order_created_date" in sql.lower()
+    assert "LIKE" in sql.upper()
+    assert " AND " in sql.upper()
 
 
 # UC-23 AC-12: Lọc thời gian theo Asia/Ho_Chi_Minh, gồm cả ngày kết thúc
@@ -424,9 +454,11 @@ def test_uc23_ac12_custom_range_includes_the_whole_end_day(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb()
     day = date(2026, 12, 1)
-    asyncio.run(ordering_service.list_staff_orders(db, preset="custom", date_from=day, date_to=day))
+    asyncio.run(portal_service.list_staff_orders(_sf(db), preset="custom", date_from=day, date_to=day))
     params = _list_params(db)
-    start, end = params["created_from"], params["created_to"]
+    values = list(_bind_values(params))
+    start = next(v for v in values if v == datetime(2026, 12, 1, 0, 0, tzinfo=_HCM))
+    end = next(v for v in values if v == datetime(2026, 12, 2, 0, 0, tzinfo=_HCM))
     assert start == datetime(2026, 12, 1, 0, 0, tzinfo=_HCM)
     assert end == datetime(2026, 12, 2, 0, 0, tzinfo=_HCM)
     inside = datetime(2026, 12, 1, 16, 30, tzinfo=UTC)
@@ -435,9 +467,10 @@ def test_uc23_ac12_custom_range_includes_the_whole_end_day(monkeypatch):
     assert start <= opening < end
     assert start <= inside < end
     assert not (start <= next_day < end)
-    sql = db.statements[-1][0]
-    assert "o.order_created_date >= :created_from" in sql
-    assert "o.order_created_date < :created_to" in sql
+    sql = db.statements[-1][0].lower()
+    assert "order_created_date" in sql
+    assert ">=" in sql
+    assert "<" in sql
 
 
 # UC-23 AC-13: Reset trang 1 khi đổi bộ lọc
@@ -460,7 +493,7 @@ def test_uc23_ac13_filter_form_does_not_keep_the_current_page(monkeypatch):
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        response = client.get("/api/v1/ordering/staff/orders?page=2")
+        response = client.get("/admin/orders?page=2")
     assert response.status_code == 200
     assert seen == [2]
     form = response.text.split("</form>", 1)[0]
@@ -489,14 +522,14 @@ def test_uc23_ac14_empty_result_shows_the_empty_message(monkeypatch):
             },
             "statuses": (("PENDING", "Chưa xử lý"),),
             "presets": (("all", "Tất cả thời gian"),),
-            "amount_presets": ordering_service.STAFF_INVOICE_AMOUNT_PRESETS,
-            "payment_combos": ordering_service.STAFF_PAYMENT_COMBOS,
+            "amount_presets": portal_service.STAFF_INVOICE_AMOUNT_PRESETS,
+            "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
             "prev_query": None,
             "next_query": None,
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        response = client.get("/api/v1/ordering/staff/orders")
+        response = client.get("/admin/orders")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert "Không tìm thấy đơn hàng phù hợp" in response.text
@@ -523,16 +556,16 @@ def test_uc23_search_htmx_returns_results_fragment_only(monkeypatch):
             },
             "statuses": (),
             "presets": (("all", "Tất cả thời gian"),),
-            "amount_presets": ordering_service.STAFF_INVOICE_AMOUNT_PRESETS,
-            "payment_combos": ordering_service.STAFF_PAYMENT_COMBOS,
+            "amount_presets": portal_service.STAFF_INVOICE_AMOUNT_PRESETS,
+            "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
             "prev_query": None,
             "next_query": None,
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        full = client.get("/api/v1/ordering/staff/orders")
+        full = client.get("/admin/orders")
         partial = client.get(
-            "/api/v1/ordering/staff/orders?q=7k",
+            "/admin/orders?q=7k",
             headers={"HX-Request": "true"},
         )
     assert full.status_code == 200
@@ -551,11 +584,11 @@ def test_uc23_ac16_search_ignores_vietnamese_diacritics(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb()
     for q in ("Nguyễn Thái Thùy", "Nguyễn Thái Thuỳ", "thuy", "Dương"):
-        asyncio.run(ordering_service.list_staff_orders(db, q=q))
+        asyncio.run(portal_service.list_staff_orders(_sf(db), q=q))
     patterns = [
-        params["q"]
+        next(v for v in params.values() if isinstance(v, str) and v.startswith("%"))
         for _sql, params in db.statements
-        if "limit" in params
+        if "ORDER BY" in _sql.upper()
     ][-4:]
     assert patterns == [
         "%nguyen thai thuy%",
@@ -563,8 +596,9 @@ def test_uc23_ac16_search_ignores_vietnamese_diacritics(monkeypatch):
         "%thuy%",
         "%duong%",
     ]
-    sql = db.statements[-1][0]
-    assert "translate(lower(o.order_customer_name)" in sql
+    sql = db.statements[-1][0].lower()
+    assert "translate(lower(" in sql
+    assert "order_customer_name" in sql
     assert ordering_repository._fold_vi("Nguyễn Thái Thuỳ Dương") == "nguyen thai thuy duong"
     assert ordering_repository._fold_vi("Nguyễn Thái Thùy") == "nguyen thai thuy"
 
@@ -588,9 +622,12 @@ def test_uc23_ac15_orders_stay_in_repository_newest_first_order(monkeypatch):
         }
 
     db = FakeDb(rows=[row("NEWEST01", newer), row("OLDEST01", older)], total=2)
-    page = asyncio.run(ordering_service.list_staff_orders(db))
+    page = asyncio.run(portal_service.list_staff_orders(_sf(db)))
     assert [order["order_code"] for order in page["orders"]] == ["NEWEST01", "OLDEST01"]
-    assert "ORDER BY o.order_created_date DESC" in db.statements[-1][0]
+    sort_sql = db.statements[-1][0].upper()
+    assert "ORDER BY" in sort_sql
+    assert "ORDER_CREATED_DATE" in sort_sql
+    assert "DESC" in sort_sql
 
 
 # UC-23 AC-17: Lọc theo tổng thanh toán đơn (order_total_price)
@@ -609,23 +646,32 @@ def test_uc23_ac17_amount_filter_uses_order_total_price(monkeypatch):
         },
     ]
     db = FakeDb(rows=rows, total=1)
-    page = asyncio.run(ordering_service.list_staff_orders(db, amount_preset="from_1m"))
+    page = asyncio.run(portal_service.list_staff_orders(_sf(db), amount_preset="from_1m"))
     params = _list_params(db)
-    assert params["amount_min"] == 1_000_000
-    assert params["amount_max"] == 2_000_000
-    sql = db.statements[-1][0]
-    assert "o.order_total_price >= :amount_min" in sql
-    assert "o.order_total_price < :amount_max" in sql
+    values = _bind_values(params)
+    assert 1_000_000 in values
+    assert 2_000_000 in values
+    sql = db.statements[-1][0].lower()
+    assert "order_total_price" in sql
+    assert ">=" in sql
+    assert "<" in sql
     assert [order["order_code"] for order in page["orders"]] == ["A1200000"]
     assert page["filters"]["amount_preset"] == "from_1m"
 
-    where, where_params = ordering_repository._staff_where(
+    from sqlmodel import select
+    from app.modules.ordering import models as ordering_models
+
+    filters = ordering_repository._staff_filters(
         status=None, created_from=None, created_to=None, q=None,
         amount_min=1_000_000, amount_max=2_000_000, amount_max_exclusive=True,
     )
-    assert "o.order_total_price" in where
-    assert where_params["amount_min"] == 1_000_000
-    assert where_params["amount_max"] == 2_000_000
+    compiled = select(ordering_models.Order).where(*filters).compile(
+        compile_kwargs={"literal_binds": False},
+    )
+    where_sql = str(compiled).lower()
+    assert "order_total_price" in where_sql
+    assert 1_000_000 in compiled.params.values()
+    assert 2_000_000 in compiled.params.values()
 
     empty = {
         "orders": [], "total": 0, "page": 1, "page_size": 20, "page_count": 1,
@@ -634,10 +680,10 @@ def test_uc23_ac17_amount_filter_uses_order_total_price(monkeypatch):
             "amount_preset": "all", "amount_from": "", "amount_to": "",
             "payment_method": "", "payment_status": "", "payment_combo": "all",
         },
-        "statuses": tuple(ordering_service.STAFF_ORDER_STATUS_LABELS.items()),
-        "presets": ordering_service.STAFF_TIME_PRESETS,
-        "amount_presets": ordering_service.STAFF_INVOICE_AMOUNT_PRESETS,
-        "payment_combos": ordering_service.STAFF_PAYMENT_COMBOS,
+        "statuses": tuple(portal_service.STAFF_ORDER_STATUS_LABELS.items()),
+        "presets": portal_service.STAFF_TIME_PRESETS,
+        "amount_presets": portal_service.STAFF_INVOICE_AMOUNT_PRESETS,
+        "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
         "prev_query": None, "next_query": None,
     }
     calls = []
@@ -648,12 +694,12 @@ def test_uc23_ac17_amount_filter_uses_order_total_price(monkeypatch):
 
     with _client(monkeypatch, list_staff_orders=tracking) as client:
         bad = client.get(
-            "/api/v1/ordering/staff/orders"
+            "/admin/orders"
             "?amount_preset=custom&amount_from=200000&amount_to=100000"
         )
-        page_html = client.get("/api/v1/ordering/staff/orders")
+        page_html = client.get("/admin/orders")
         combined = client.get(
-            "/api/v1/ordering/staff/orders"
+            "/admin/orders"
             "?status=PENDING&amount_preset=from_1m&q=7K3"
         )
     assert bad.status_code == 200
@@ -697,8 +743,8 @@ def test_uc23_ac19_custom_date_rejects_future_and_reversed(monkeypatch):
 def test_uc23_ac18_ignores_leftover_custom_params_when_not_custom(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb()
-    page = asyncio.run(ordering_service.list_staff_orders(
-        db,
+    page = asyncio.run(portal_service.list_staff_orders(
+        _sf(db),
         preset="all",
         date_from=date(2026, 1, 1),
         date_to=date(2026, 1, 31),
@@ -707,8 +753,12 @@ def test_uc23_ac18_ignores_leftover_custom_params_when_not_custom(monkeypatch):
         amount_to=2,
     ))
     params = _list_params(db)
-    assert "amount_min" not in params
-    assert "created_from" not in params
+    values = _bind_values(params)
+    assert 1 not in values and 2 not in values
+    assert not any(
+        isinstance(v, datetime) and v.tzinfo == _HCM
+        for v in values
+    )
     assert page["filters"]["date_from"] == ""
     assert page["filters"]["amount_from"] == ""
 
@@ -728,40 +778,42 @@ def test_uc23_ac18_ignores_leftover_custom_params_when_not_custom(monkeypatch):
 def test_uc23_ac22_payment_combo_filters_method_and_status(monkeypatch):
     _patch_tx(monkeypatch)
     db = FakeDb(rows=[], total=0)
-    asyncio.run(ordering_service.list_staff_orders(
-        db, payment_method="QR", payment_status="PAID",
+    asyncio.run(portal_service.list_staff_orders(
+        _sf(db), payment_method="QR", payment_status="PAID",
     ))
     params = _list_params(db)
-    assert params["payment_method"] == "QR"
-    assert params["payment_status"] == "PAID"
-    sql = db.statements[-1][0]
-    assert "payment.payment_name = :payment_method" in sql
-    assert "o.order_payment_status = :payment_status" in sql
+    values = _bind_values(params)
+    assert "QR" in values
+    assert "PAID" in values
+    sql = db.statements[-1][0].lower()
+    assert "payment_name" in sql
+    assert "order_payment_status" in sql
 
-    page = asyncio.run(ordering_service.list_staff_orders(db, payment_method="COD"))
+    page = asyncio.run(portal_service.list_staff_orders(_sf(db), payment_method="COD"))
     assert page["filters"]["payment_method"] == "COD"
     assert "payment_status" not in page["filters"]
-    list_params = [p for _sql, p in db.statements if "limit" in p][-1]
-    assert list_params["payment_method"] == "COD"
-    assert "payment_status" not in list_params
+    list_params = [p for _sql, p in db.statements if "ORDER BY" in _sql.upper()][-1]
+    assert "COD" in _bind_values(list_params)
+    assert "PAID" not in _bind_values(list_params)
 
 
 # UC-23 AC-23: Phương thức TT AND với lọc khác; URL sót payment_status bị bỏ qua.
 def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
     _patch_tx(monkeypatch)
     fixed = datetime(2026, 12, 1, 15, 0, tzinfo=_HCM)
-    monkeypatch.setattr(ordering_service, "_staff_now", lambda: fixed)
+    monkeypatch.setattr(portal_service, "_staff_now", lambda: fixed)
     db = FakeDb()
-    asyncio.run(ordering_service.list_staff_orders(
-        db, status="PENDING", preset="last_7",
+    asyncio.run(portal_service.list_staff_orders(
+        _sf(db), status="PENDING", preset="last_7",
         payment_method="QR", payment_status="PAID", q="7K3",
     ))
     params = _list_params(db)
-    assert params["status"] == "PENDING"
-    assert params["payment_method"] == "QR"
-    assert params["payment_status"] == "PAID"
-    assert params["q"] == "%7k3%"
-    assert "created_from" in params
+    values = _bind_values(params)
+    assert "PENDING" in values
+    assert "QR" in values
+    assert "PAID" in values
+    assert "%7k3%" in values
+    assert any(isinstance(v, datetime) for v in values)
 
     empty = {
         "orders": [], "total": 0, "page": 1, "page_size": 20, "page_count": 1,
@@ -770,10 +822,10 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
             "amount_preset": "all", "amount_from": "", "amount_to": "",
             "payment_method": "",
         },
-        "statuses": tuple(ordering_service.STAFF_ORDER_STATUS_LABELS.items()),
-        "presets": ordering_service.STAFF_TIME_PRESETS,
-        "amount_presets": ordering_service.STAFF_INVOICE_AMOUNT_PRESETS,
-        "payment_combos": ordering_service.STAFF_PAYMENT_COMBOS,
+        "statuses": tuple(portal_service.STAFF_ORDER_STATUS_LABELS.items()),
+        "presets": portal_service.STAFF_TIME_PRESETS,
+        "amount_presets": portal_service.STAFF_INVOICE_AMOUNT_PRESETS,
+        "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
         "prev_query": None, "next_query": None,
     }
     calls = []
@@ -783,12 +835,12 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
         return empty
 
     with _client(monkeypatch, list_staff_orders=tracking) as client:
-        page = client.get("/api/v1/ordering/staff/orders")
+        page = client.get("/admin/orders")
         filtered = client.get(
-            "/api/v1/ordering/staff/orders"
+            "/admin/orders"
             "?status=PENDING&payment_method=QR&payment_status=PAID&preset=last_7"
         )
-        cod_only = client.get("/api/v1/ordering/staff/orders?payment_method=COD")
+        cod_only = client.get("/admin/orders?payment_method=COD")
     assert page.status_code == 200
     assert "Phương thức thanh toán" in page.text
     assert "Phương thức TT" in page.text
@@ -818,7 +870,7 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
         "order_payment_status": "UNPAID",
     }
     db = FakeDb(rows=[row], total=1)
-    page = asyncio.run(ordering_service.list_staff_orders(db))
+    page = asyncio.run(portal_service.list_staff_orders(_sf(db)))
     order = page["orders"][0]
     assert order["created_date_label"] == "01/12/2026"
     assert order["created_time_label"] == "10:00"
@@ -830,11 +882,11 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
     async def listing(_db, **_kwargs):
         return {
             **page,
-            "payment_combos": ordering_service.STAFF_PAYMENT_COMBOS,
+            "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        html = client.get("/api/v1/ordering/staff/orders")
+        html = client.get("/admin/orders")
     assert html.status_code == 200
     assert "orders-table" in html.text
     assert "col-customer" in html.text

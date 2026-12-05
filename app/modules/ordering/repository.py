@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, Uuid, any_, bindparam, cast, func, literal, text
+from sqlalchemy import Numeric, String, Uuid, any_, bindparam, cast, func, literal, or_, text, update
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -470,10 +470,10 @@ async def list_status_history(db, order_key):
 # Bỏ dấu tiếng Việt (UC-23 AC-16); không dùng extension unaccent để chạy được trên volume cũ.
 _VI_ACCENTS = "áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ"
 _VI_PLAIN = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd"
-_SQL_FOLD = (
-    "translate(lower({col}), "
-    f"'{_VI_ACCENTS}', '{_VI_PLAIN}')"
-)
+
+
+def _fold_col(column):
+    return func.translate(func.lower(column), literal(_VI_ACCENTS), literal(_VI_PLAIN))
 
 
 def _fold_vi(value: str) -> str:
@@ -510,55 +510,51 @@ def _phone_digits_pattern(raw: str | None) -> str | None:
     return f"%{escaped}%"
 
 
-def _staff_where(
+def _staff_filters(
     *, status: str | None, created_from, created_to, q: str | None,
     amount_min: int | None = None, amount_max: int | None = None,
     amount_max_exclusive: bool = False,
     payment_method: str | None = None, payment_status: str | None = None,
-) -> tuple[str, dict[str, Any]]:
-    clauses: list[str] = []
-    params: dict[str, Any] = {}
+) -> list[Any]:
+    o, payment = models.Order, models.Payment
+    filters: list[Any] = []
     if status:
-        clauses.append("o.order_status = :status")
-        params["status"] = status
+        filters.append(o.order_status == status)
     if payment_method:
-        clauses.append("payment.payment_name = :payment_method")
-        params["payment_method"] = payment_method
+        filters.append(payment.payment_name == payment_method)
     if payment_status:
-        clauses.append("o.order_payment_status = :payment_status")
-        params["payment_status"] = payment_status
+        filters.append(o.order_payment_status == payment_status)
     if created_from is not None:
-        clauses.append("o.order_created_date >= :created_from")
-        params["created_from"] = created_from
+        filters.append(o.order_created_date >= created_from)
     if created_to is not None:
-        clauses.append("o.order_created_date < :created_to")
-        params["created_to"] = created_to
+        filters.append(o.order_created_date < created_to)
     if amount_min is not None:
-        clauses.append("o.order_total_price >= :amount_min")
-        params["amount_min"] = amount_min
+        filters.append(o.order_total_price >= amount_min)
     if amount_max is not None:
-        op = "<" if amount_max_exclusive else "<="
-        clauses.append(f"o.order_total_price {op} :amount_max")
-        params["amount_max"] = amount_max
+        if amount_max_exclusive:
+            filters.append(o.order_total_price < amount_max)
+        else:
+            filters.append(o.order_total_price <= amount_max)
     pattern = _ilike_pattern(q)
     phone_pattern = _phone_digits_pattern(q)
     if pattern:
-        code = _SQL_FOLD.format(col="o.order_code")
-        name = _SQL_FOLD.format(col="o.order_customer_name")
-        phone = _SQL_FOLD.format(col="o.order_customer_phone_number")
-        phone_digits = "regexp_replace(o.order_customer_phone_number, '[^0-9]', '', 'g')"
         search_parts = [
-            f"{code} ILIKE :q ESCAPE '\\'",
-            f"{name} ILIKE :q ESCAPE '\\'",
-            f"{phone} ILIKE :q ESCAPE '\\'",
+            _fold_col(o.order_code).ilike(pattern, escape="\\"),
+            _fold_col(o.order_customer_name).ilike(pattern, escape="\\"),
+            _fold_col(o.order_customer_phone_number).ilike(pattern, escape="\\"),
         ]
-        params["q"] = pattern
         if phone_pattern:
-            search_parts.append(f"{phone_digits} ILIKE :q_phone ESCAPE '\\'")
-            params["q_phone"] = phone_pattern
-        clauses.append("(" + " OR ".join(search_parts) + ")")
-    where = "WHERE " + " AND ".join(clauses) if clauses else ""
-    return where, params
+            phone_digits = func.regexp_replace(
+                o.order_customer_phone_number, "[^0-9]", "", "g",
+            )
+            search_parts.append(phone_digits.ilike(phone_pattern, escape="\\"))
+        filters.append(or_(*search_parts))
+    return filters
+
+
+def _staff_orders_join():
+    o, payment = models.Order, models.Payment
+    return o, payment, payment.payment_key == o.order_payment_key
 
 
 async def count_staff_orders(
@@ -567,19 +563,20 @@ async def count_staff_orders(
     amount_max_exclusive: bool = False,
     payment_method: str | None = None, payment_status: str | None = None,
 ) -> int:
-    where, params = _staff_where(
+    o, payment, join_on = _staff_orders_join()
+    filters = _staff_filters(
         status=status, created_from=created_from, created_to=created_to, q=q,
         amount_min=amount_min, amount_max=amount_max,
         amount_max_exclusive=amount_max_exclusive,
         payment_method=payment_method, payment_status=payment_status,
     )
-    result = await db.exec(text(f'''
-        SELECT COUNT(*) AS cnt
-        FROM ordering."order" AS o
-        JOIN ordering.payment AS payment ON payment.payment_key = o.order_payment_key
-        {where}
-    '''), params=params)
-    row = result.first()
+    statement = (
+        select(func.count())
+        .select_from(o)
+        .join(payment, join_on)
+        .where(*filters)
+    )
+    row = (await db.exec(statement)).first()
     return int(row[0]) if row else 0
 
 
@@ -590,53 +587,55 @@ async def list_staff_orders(
     payment_method: str | None = None, payment_status: str | None = None,
     limit: int = 20, offset: int = 0,
 ):
-    where, params = _staff_where(
+    o, payment, join_on = _staff_orders_join()
+    filters = _staff_filters(
         status=status, created_from=created_from, created_to=created_to, q=q,
         amount_min=amount_min, amount_max=amount_max,
         amount_max_exclusive=amount_max_exclusive,
         payment_method=payment_method, payment_status=payment_status,
     )
-    params["limit"] = limit
-    params["offset"] = offset
-    result = await db.exec(text(f'''
-        SELECT o.order_code, o.order_status, o.order_payment_status, o.order_total_price,
-               o.order_created_date, o.order_customer_name, o.order_customer_phone_number,
-               payment.payment_name
-        FROM ordering."order" AS o
-        JOIN ordering.payment AS payment ON payment.payment_key = o.order_payment_key
-        {where}
-        ORDER BY o.order_created_date DESC, o.order_code DESC
-        LIMIT :limit OFFSET :offset
-    '''), params=params)
-    return [dict(row) for row in result.mappings().all()]
-
-
-_ORDER_BY_CODE_SQL = '''
-    SELECT o.order_key, o.order_code, o.order_status, o.order_payment_status,
-           o.order_shipping_fee, o.order_total_price, o.order_discount_amount,
-           o.order_customer_name, o.order_customer_phone_number,
-           o.order_customer_house_number, o.order_customer_ward, o.order_customer_city,
-           o.order_account_key, o.order_order_promotion_key, o.order_code_promotion_key,
-           o.order_created_date, payment.payment_name
-    FROM ordering."order" AS o
-    JOIN ordering.payment AS payment ON payment.payment_key = o.order_payment_key
-    WHERE o.order_code = :order_code
-'''
+    statement = (
+        select(
+            o.order_code, o.order_status, o.order_payment_status, o.order_total_price,
+            o.order_created_date, o.order_customer_name, o.order_customer_phone_number,
+            payment.payment_name,
+        )
+        .join(payment, join_on)
+        .where(*filters)
+        .order_by(o.order_created_date.desc(), o.order_code.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [dict(row) for row in (await db.exec(statement)).mappings().all()]
 
 
 async def get_order_by_code(db, order_code: str, *, for_update: bool = False):
-    sql = _ORDER_BY_CODE_SQL + (" FOR UPDATE OF o" if for_update else "")
-    result = await db.exec(text(sql), params={"order_code": order_code})
-    row = result.mappings().one_or_none()
+    o, payment, join_on = _staff_orders_join()
+    statement = (
+        select(
+            o.order_key, o.order_code, o.order_status, o.order_payment_status,
+            o.order_shipping_fee, o.order_total_price, o.order_discount_amount,
+            o.order_customer_name, o.order_customer_phone_number,
+            o.order_customer_house_number, o.order_customer_ward, o.order_customer_city,
+            o.order_account_key, o.order_order_promotion_key, o.order_code_promotion_key,
+            o.order_created_date, payment.payment_name,
+        )
+        .join(payment, join_on)
+        .where(o.order_code == order_code)
+    )
+    if for_update:
+        statement = statement.with_for_update(of=o)
+    row = (await db.exec(statement)).mappings().one_or_none()
     return dict(row) if row else None
 
 
 async def confirm_order(db, order_key) -> int:
-    result = await db.exec(text('''
-        UPDATE ordering."order"
-        SET order_status = 'CONFIRMED', order_updated_date = now()
-        WHERE order_key = :order_key AND order_status = 'PENDING'
-    '''), params={"order_key": order_key})
+    o = models.Order
+    result = await db.exec(
+        update(o)
+        .where(o.order_key == order_key, o.order_status == "PENDING")
+        .values(order_status="CONFIRMED", order_updated_date=func.now()),
+    )
     return int(result.rowcount or 0)
 
 
@@ -650,28 +649,39 @@ async def cancel_order(db, order_key, from_status: str) -> int:
 
 
 async def get_invoice_by_order_code(db, order_code: str):
-    result = await db.exec(text('''
-        SELECT invoice.invoice_id, invoice.invoice_created_date, invoice.invoice_snapshot_json,
-               o.order_code
-        FROM ordering.invoice AS invoice
-        JOIN ordering."order" AS o ON o.order_key = invoice.invoice_order_key
-        WHERE o.order_code = :order_code
-    '''), params={"order_code": order_code})
-    row = result.mappings().one_or_none()
+    invoice, o = models.Invoice, models.Order
+    statement = (
+        select(
+            invoice.invoice_id, invoice.invoice_created_date, invoice.invoice_snapshot_json,
+            o.order_code,
+        )
+        .join(o, o.order_key == invoice.invoice_order_key)
+        .where(o.order_code == order_code)
+    )
+    row = (await db.exec(statement)).mappings().one_or_none()
     return dict(row) if row else None
 
 
 # UC-27 1a: tổng thanh toán đã lưu trong snapshot (total_payment; seed cũ total_price).
-_INVOICE_TOTAL_SQL = """
-COALESCE(
-    NULLIF(invoice.invoice_snapshot_json->>'total_payment', '')::numeric,
-    NULLIF(invoice.invoice_snapshot_json->>'total_price', '')::numeric,
-    0
-)
-"""
+def _invoice_total_expr():
+    snap = models.Invoice.invoice_snapshot_json
+    numeric = Numeric(12, 0)
+    return func.coalesce(
+        cast(func.nullif(snap["total_payment"].astext, ""), numeric),
+        cast(func.nullif(snap["total_price"].astext, ""), numeric),
+        0,
+    )
 
 
-def _staff_invoice_where(
+def _staff_invoice_join():
+    invoice, o, payment = models.Invoice, models.Order, models.Payment
+    return invoice, o, payment, (
+        o.order_key == invoice.invoice_order_key,
+        payment.payment_key == o.order_payment_key,
+    )
+
+
+def _staff_invoice_filters(
     *,
     q: str | None = None,
     payment: str | None = None,
@@ -680,47 +690,44 @@ def _staff_invoice_where(
     amount_min: int | None = None,
     amount_max: int | None = None,
     amount_max_exclusive: bool = False,
-):
-    clauses: list[str] = []
-    params: dict[str, Any] = {}
+) -> list[Any]:
+    invoice, o, payment_model, _ = _staff_invoice_join()
+    filters: list[Any] = []
     if payment:
-        clauses.append("payment.payment_name = :payment")
-        params["payment"] = payment
+        filters.append(payment_model.payment_name == payment)
     if issued_from is not None:
-        clauses.append("invoice.invoice_created_date >= :issued_from")
-        params["issued_from"] = issued_from
+        filters.append(invoice.invoice_created_date >= issued_from)
     if issued_to is not None:
-        clauses.append("invoice.invoice_created_date < :issued_to")
-        params["issued_to"] = issued_to
+        filters.append(invoice.invoice_created_date < issued_to)
+    total = _invoice_total_expr()
     if amount_min is not None:
-        clauses.append(f"({_INVOICE_TOTAL_SQL}) >= :amount_min")
-        params["amount_min"] = amount_min
+        filters.append(total >= amount_min)
     if amount_max is not None:
-        op = "<" if amount_max_exclusive else "<="
-        clauses.append(f"({_INVOICE_TOTAL_SQL}) {op} :amount_max")
-        params["amount_max"] = amount_max
+        if amount_max_exclusive:
+            filters.append(total < amount_max)
+        else:
+            filters.append(total <= amount_max)
     pattern = _ilike_pattern(q)
     if pattern:
-        invoice_id = _SQL_FOLD.format(col="invoice.invoice_id")
-        code = _SQL_FOLD.format(col="o.order_code")
-        name = _SQL_FOLD.format(col="o.order_customer_name")
-        phone = _SQL_FOLD.format(col="o.order_customer_phone_number")
-        clauses.append(
-            f"({invoice_id} ILIKE :q ESCAPE '\\'"
-            f" OR {code} ILIKE :q ESCAPE '\\'"
-            f" OR {name} ILIKE :q ESCAPE '\\'"
-            f" OR {phone} ILIKE :q ESCAPE '\\')"
-        )
-        params["q"] = pattern
-    where = "WHERE " + " AND ".join(clauses) if clauses else ""
-    return where, params
+        filters.append(or_(
+            _fold_col(invoice.invoice_id).ilike(pattern, escape="\\"),
+            _fold_col(o.order_code).ilike(pattern, escape="\\"),
+            _fold_col(o.order_customer_name).ilike(pattern, escape="\\"),
+            _fold_col(o.order_customer_phone_number).ilike(pattern, escape="\\"),
+        ))
+    return filters
 
 
-_INVOICE_FROM = '''
-        FROM ordering.invoice AS invoice
-        JOIN ordering."order" AS o ON o.order_key = invoice.invoice_order_key
-        JOIN ordering.payment AS payment ON payment.payment_key = o.order_payment_key
-'''
+def _staff_invoice_order_by(sort: str):
+    invoice = models.Invoice
+    total = _invoice_total_expr()
+    options = {
+        "issued_desc": (invoice.invoice_created_date.desc(), invoice.invoice_id.desc()),
+        "issued_asc": (invoice.invoice_created_date.asc(), invoice.invoice_id.asc()),
+        "total_asc": (total.asc().nulls_last(), invoice.invoice_created_date.desc()),
+        "total_desc": (total.desc().nulls_last(), invoice.invoice_created_date.desc()),
+    }
+    return options.get(sort) or options["issued_desc"]
 
 
 async def count_staff_invoices(
@@ -729,26 +736,21 @@ async def count_staff_invoices(
     amount_min: int | None = None, amount_max: int | None = None,
     amount_max_exclusive: bool = False,
 ) -> int:
-    where, params = _staff_invoice_where(
+    invoice, o, payment_model, (order_join, payment_join) = _staff_invoice_join()
+    filters = _staff_invoice_filters(
         q=q, payment=payment, issued_from=issued_from, issued_to=issued_to,
         amount_min=amount_min, amount_max=amount_max,
         amount_max_exclusive=amount_max_exclusive,
     )
-    result = await db.exec(text(f'''
-        SELECT count(*)
-        {_INVOICE_FROM}
-        {where}
-    '''), params=params)
-    row = result.first()
+    statement = (
+        select(func.count())
+        .select_from(invoice)
+        .join(o, order_join)
+        .join(payment_model, payment_join)
+        .where(*filters)
+    )
+    row = (await db.exec(statement)).first()
     return int(row[0]) if row else 0
-
-
-_INVOICE_SORT_SQL = {
-    "issued_desc": "invoice.invoice_created_date DESC, invoice.invoice_id DESC",
-    "issued_asc": "invoice.invoice_created_date ASC, invoice.invoice_id ASC",
-    "total_asc": f"({_INVOICE_TOTAL_SQL}) ASC NULLS LAST, invoice.invoice_created_date DESC",
-    "total_desc": f"({_INVOICE_TOTAL_SQL}) DESC NULLS LAST, invoice.invoice_created_date DESC",
-}
 
 
 async def list_staff_invoices(
@@ -759,22 +761,24 @@ async def list_staff_invoices(
     sort: str = "issued_desc",
     limit: int = 20, offset: int = 0,
 ):
-    where, params = _staff_invoice_where(
+    invoice, o, payment_model, (order_join, payment_join) = _staff_invoice_join()
+    filters = _staff_invoice_filters(
         q=q, payment=payment, issued_from=issued_from, issued_to=issued_to,
         amount_min=amount_min, amount_max=amount_max,
         amount_max_exclusive=amount_max_exclusive,
     )
-    params["limit"] = limit
-    params["offset"] = offset
-    order_by = _INVOICE_SORT_SQL.get(sort) or _INVOICE_SORT_SQL["issued_desc"]
-    result = await db.exec(text(f'''
-        SELECT invoice.invoice_id, invoice.invoice_created_date,
-               o.order_code, o.order_customer_name, o.order_customer_phone_number,
-               ({_INVOICE_TOTAL_SQL}) AS invoice_total,
-               payment.payment_name
-        {_INVOICE_FROM}
-        {where}
-        ORDER BY {order_by}
-        LIMIT :limit OFFSET :offset
-    '''), params=params)
-    return [dict(row) for row in result.mappings().all()]
+    total_expr = _invoice_total_expr().label("invoice_total")
+    statement = (
+        select(
+            invoice.invoice_id, invoice.invoice_created_date,
+            o.order_code, o.order_customer_name, o.order_customer_phone_number,
+            total_expr, payment_model.payment_name,
+        )
+        .join(o, order_join)
+        .join(payment_model, payment_join)
+        .where(*filters)
+        .order_by(*_staff_invoice_order_by(sort))
+        .limit(limit)
+        .offset(offset)
+    )
+    return [dict(row) for row in (await db.exec(statement)).mappings().all()]

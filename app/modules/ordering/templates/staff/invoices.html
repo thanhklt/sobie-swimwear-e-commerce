@@ -1,8 +1,13 @@
-{% extends "ordering/staff/layout.html" %}
-{% block page_title %}Quản lý hóa đơn{% endblock %}
-{% block staff %}
-{% set orders_url = request.url_for('staff_orders').path %}
-{% set invoices_url = orders_url ~ '?view=invoices' %}
+{% extends "ordering/employee_layout.html" %}
+{% set active_nav = 'invoices' %}
+{% block title %}Quản lý hóa đơn · Sobie{% endblock %}
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=invoices-ui-4">
+{% endblock %}
+{% block employee_content %}
+{% set invoices_url = request.url_for('staff_invoices').path %}
+{% set orders_url = request.url_for('employee_orders').path %}
 <section class="staff-invoices-page" data-staff-invoices>
 <nav class="breadcrumb" aria-label="Đường dẫn">
   <span>Bán hàng</span>
@@ -20,16 +25,15 @@
   id="staff-invoice-filters"
   class="invoice-filters filters"
   method="get"
-  action="{{ orders_url }}"
+  action="{{ invoices_url }}"
   data-staff-filters
   data-invoice-filters
-  hx-get="{{ orders_url }}"
+  hx-get="{{ invoices_url }}"
   hx-target="#staff-invoice-results"
   hx-swap="innerHTML"
   hx-push-url="true"
   hx-trigger="submit, change from:[data-auto-submit], input changed delay:300ms from:#staff-invoice-q"
 >
-  <input type="hidden" name="view" value="invoices">
   <input type="hidden" name="selected" value="{{ selected }}" data-selected-input>
   <div class="filters-primary invoice-filters-primary">
     <label class="search invoice-search">

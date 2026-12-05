@@ -17,3 +17,15 @@ async def home_vouchers(db, now: datetime):
 
 async def consume_promotion(db, promotion_key):
     return await service.consume_promotion(db, promotion_key)
+
+
+async def product_promotion_discount(db, promotion_key):
+    return await service.product_promotion_discount(db, promotion_key)
+
+
+async def refund_promotion(db, promotion_key) -> None:
+    await service.refund_promotion(db, promotion_key)
+
+
+async def confirm_order_discount(db, *args, **kwargs):
+    return await service.confirm_order_discount(db, *args, **kwargs)

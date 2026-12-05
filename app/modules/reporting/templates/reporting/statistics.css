@@ -286,6 +286,12 @@
 
 #thong-ke .empty-state { padding: 18px 0; color: var(--muted); font-size: 13px; }
 
+/* Bảng Top 10 cần khoảng 590px (8 cột số); dưới 1440px ô nửa lưới hẹp hơn nên hàng thứ hai chiếm trọn chiều ngang. */
+@media (min-width: 1151px) and (max-width: 1439px) {
+  .stat-card[aria-labelledby="top10-title"],
+  .stat-card[aria-labelledby="quarter-chart-title"] { grid-column: 1 / -1; }
+}
+
 @media (max-width: 1150px) {
   .stats-grid { grid-template-columns: 1fr; }
 }

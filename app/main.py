@@ -15,6 +15,7 @@ from app.config.settings import Config
 from app.database.engine import engine, session_factory
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
+from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
 from app.modules.catalog.router import router as catalog_router
 from app.modules.catalog.service import CatalogService
@@ -31,6 +32,7 @@ from app.modules.promotion.router import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
 from app.modules.reporting.router import router as reporting_router
 from app.modules.shipping.router import router as shipping_router
+from app.modules.identity import facade as identity_facade
 from app.modules.shopping import facade as shopping_facade
 from app.modules.shopping.router import router as shopping_router
 from app.redis.engine import close_redis, get_redis
@@ -103,6 +105,7 @@ templates.env.globals.update(
     accessory_category_name=ACCESSORY_CATEGORY_NAME,
     accessory_groups=tuple(ACCESSORY_GROUPS.values()),
     accessory_menu_image=ACCESSORY_MENU_IMAGE,
+    home_category_tiles=HOME_CATEGORY_TILES,
 )
 
 app.mount("/static/css", StaticFiles(directory=app_dir / "static" / "css"), name="static_css")
@@ -123,7 +126,7 @@ app.include_router(reporting_router)
 register_error_handlers(app)
 
 
-@app.get("/", tags=["catalog:storefront"], dependencies=[Depends(shopping_facade.load_header_counts)])
+@app.get("/", tags=["catalog:storefront"], dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 async def root(request: Request, catalog: CatalogServiceDep):
     if "text/html" in request.headers.get("accept", ""):
         return await storefront_home(request, catalog)

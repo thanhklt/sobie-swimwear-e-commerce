@@ -13,7 +13,8 @@ sequenceDiagram
     participant Redis as Trạng thái đăng ký (Redis)
     participant Notification as notification
     participant Mail as Dịch vụ email
-    Browser->>Route: Gửi email kèm Origin
+    Browser->>Route: Gửi email kèm Origin và return_url tùy chọn
+    Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: HTTP 403 trước khi xác thực phiên hoặc gọi dịch vụ
     end
@@ -47,4 +48,5 @@ sequenceDiagram
         end
     end
     Route-->>Browser: Biểu mẫu tương ứng, đếm ngược và khóa nút gửi lại nếu còn thời gian chờ OTP
+    Note over Browser,Route: Biểu mẫu giữ đích quay lại đã lọc
 ```

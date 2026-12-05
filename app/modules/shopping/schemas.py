@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt
 
+from app.shared.web.query import StorefrontPageNumber
+
 
 class AddCartItem(BaseModel):
     variant_key: UUID
@@ -21,4 +23,4 @@ class GuestCartViewBody(BaseModel):
 
 
 class WishlistPageQuery(BaseModel):
-    page: str = "1"
+    page: StorefrontPageNumber = 1

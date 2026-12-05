@@ -2,6 +2,8 @@
 
 Nội dung được render bằng template Jinja. [Trang Bảng size](get-size-guide.md) đọc bảng số đo dùng chung với trang chi tiết. Trang đầy đủ và mảnh HTML đều có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
 
+Chính sách và FAQ chỉ giới thiệu thanh toán QR khi `QR_PAYMENT_ENABLED` bật, ở cả trang đầy đủ và mảnh HTML. Footer của trang đầy đủ cũng dùng cờ này.
+
 ```mermaid
 sequenceDiagram
     actor Client as Trình duyệt
@@ -19,6 +21,7 @@ sequenceDiagram
     alt Khớp /api/v1/about, /api/v1/policy, /api/v1/faq hoặc /api/v1/size-guide
         Router->>Route: Gọi endpoint theo URL
         Route->>ShoppingFacade: load_header_counts(request)
+    Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
         opt Phiên Khách hàng, Accept có text/html và không phải HTMX
             ShoppingFacade->>Shopping: get_header_counts(account_key)
             Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
@@ -32,6 +35,11 @@ sequenceDiagram
             Template-->>Route: Mảnh HTML
             Route-->>Client: 200, mảnh HTML
             Client->>Client: Thay nội dung #main-content và cập nhật URL
+            alt Liên kết Đổi trả ở footer
+                Client->>Client: Giữ #doi-tra trong lịch sử và cuộn đến mục Đổi trả
+            else Liên kết HTMX khác ở footer
+                Client->>Client: Cuộn lên đầu trang
+            end
         else Truy cập trực tiếp
             Route->>Template: Render catalog/info_page.html
             Template-->>Route: Trang HTML đầy đủ

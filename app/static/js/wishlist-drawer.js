@@ -87,17 +87,15 @@
   async function loadWishlist() {
     body.innerHTML = "<p class='cart-drawer__empty'>Đang tải…</p>";
     if (!isCustomer) {
-      body.innerHTML =
-        "<p class='cart-drawer__empty'><a href='" +
-        root.dataset.loginUrl +
-        "'>Đăng nhập</a> để xem danh sách yêu thích.</p>";
+      body.innerHTML = "<p class='cart-drawer__empty'><a>Đăng nhập</a> để xem danh sách yêu thích.</p>";
+      body.querySelector("a").href = window.SobieCart.loginUrl(root.dataset.loginUrl);
       setBadge(0);
       return;
     }
     try {
       const data = await getWishlist();
       if (!data) {
-        location.assign(root.dataset.loginUrl);
+        location.assign(window.SobieCart.loginUrl(root.dataset.loginUrl));
         return;
       }
       render(data);
@@ -165,7 +163,7 @@
     pendingProducts.add(productId);
     try {
       if (!likedProductIds && !(await getWishlist())) {
-        location.assign(root.dataset.loginUrl);
+        location.assign(window.SobieCart.loginUrl(root.dataset.loginUrl));
         return;
       }
       const res = await fetch(root.dataset.wishlistBase + "/" + encodeURIComponent(productId), {
@@ -173,10 +171,13 @@
         credentials: "same-origin",
       });
       if (res.status === 401) {
-        location.assign(root.dataset.loginUrl);
+        location.assign(window.SobieCart.loginUrl(root.dataset.loginUrl));
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        window.alert(res.status === 404 ? "Không tìm thấy sản phẩm" : "Không thể cập nhật yêu thích. Vui lòng thử lại.");
+        return;
+      }
       const data = await res.json();
       wishlistRevision += 1;
       if (data.liked) likedProductIds.add(productId);
@@ -185,7 +186,7 @@
       if (typeof data.wishlist_count === "number") setBadge(data.wishlist_count);
       if (drawer.classList.contains("is-open")) loadWishlist();
     } catch {
-      /* keep previous state */
+      window.alert("Không thể cập nhật yêu thích. Vui lòng thử lại.");
     } finally {
       pendingProducts.delete(productId);
     }
@@ -264,7 +265,7 @@
     if (!btn) return;
     e.preventDefault();
     if (!isCustomer) {
-      location.assign(root.dataset.loginUrl);
+      location.assign(window.SobieCart.loginUrl(root.dataset.loginUrl));
       return;
     }
     const productId = btn.dataset.productId;

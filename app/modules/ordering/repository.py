@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, cast, func, literal, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import String, Uuid, any_, bindparam, cast, func, literal, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -347,57 +347,83 @@ async def add_status_history(db, *, order_key, to_value, source, changed_by, fro
     })
 
 
-async def list_orders_for_account(
-    db, account_key, *, status: str | None = None, statuses=None, limit: int = 50, offset: int = 0
+def _customer_order_filters(
+    account_key, *, q: str, matching_variant_keys: list[UUID], created_since: datetime | None,
 ):
-    params: dict[str, Any] = {"account_key": account_key, "limit": limit, "offset": offset}
-    status_clause = ""
-    if statuses:
-        placeholders = []
-        for idx, value in enumerate(statuses):
-            key = f"status_{idx}"
-            placeholders.append(f":{key}")
-            params[key] = value
-        status_clause = f"AND order_status IN ({', '.join(placeholders)})"
-    elif status:
-        status_clause = "AND order_status = :status"
-        params["status"] = status
-    result = await db.exec(text(f'''
-        SELECT order_code, order_status, order_payment_status, order_total_price,
-               order_created_date, order_shipping_fee, order_discount_amount
-        FROM ordering."order"
-        WHERE order_account_key = :account_key {status_clause}
-        ORDER BY order_created_date DESC
-        LIMIT :limit OFFSET :offset
-    '''), params=params)
-    return [dict(row) for row in result.mappings().all()]
+    order, detail = models.Order, models.OrderDetail
+    filters = [order.order_account_key == account_key]
+    if created_since is not None:
+        filters.append(order.order_created_date >= created_since)
+    if q:
+        match = order.order_code.icontains(q, autoescape=True)
+        if matching_variant_keys:
+            keys = bindparam("matching_variant_keys", matching_variant_keys, type_=ARRAY(Uuid))
+            matching_detail = (
+                select(detail.order_detail_key)
+                .where(
+                    detail.order_detail_order_key == order.order_key,
+                    detail.order_detail_variant_key == any_(keys),
+                )
+                .correlate(order)
+                .exists()
+            )
+            match = match | matching_detail
+        filters.append(match)
+    return filters
 
 
-async def order_line_summaries_for_account(db, account_key) -> dict[str, list[tuple[Any, int]]]:
-    """Map order_code -> [(variant_key, quantity), ...] for list UI."""
-    result = await db.exec(text('''
-        SELECT o.order_code, d.order_detail_variant_key, d.order_detail_quantity
-        FROM ordering."order" o
-        JOIN ordering.order_detail d ON d.order_detail_order_key = o.order_key
-        WHERE o.order_account_key = :account_key
-        ORDER BY o.order_created_date DESC, d.order_detail_key
-    '''), params={"account_key": account_key})
-    grouped: dict[str, list[tuple[Any, int]]] = {}
-    for row in result.mappings().all():
-        grouped.setdefault(row["order_code"], []).append(
-            (row["order_detail_variant_key"], int(row["order_detail_quantity"]))
+async def list_orders_for_account(
+    db, account_key, *, statuses=None, limit: int, offset: int,
+    q: str, matching_variant_keys: list[UUID], created_since: datetime | None,
+):
+    order, payment = models.Order, models.Payment
+    query = (
+        select(
+            order.order_code, order.order_status, order.order_payment_status, order.order_total_price,
+            order.order_created_date, order.order_shipping_fee, order.order_discount_amount, payment.payment_name,
         )
+        .join(payment, payment.payment_key == order.order_payment_key)
+        .where(*_customer_order_filters(
+            account_key, q=q, matching_variant_keys=matching_variant_keys, created_since=created_since,
+        ))
+        .order_by(order.order_created_date.desc(), order.order_code)
+        .limit(limit)
+        .offset(offset)
+    )
+    if statuses:
+        query = query.where(order.order_status.in_(statuses))
+    return [dict(row) for row in (await db.exec(query)).mappings()]
+
+
+async def order_line_summaries_for_account(db, account_key, order_codes) -> dict[str, list[tuple[Any, int]]]:
+    """Map order_code -> [(variant_key, quantity), ...] for list UI."""
+    if not order_codes:
+        return {}
+    order, detail = models.Order, models.OrderDetail
+    query = (
+        select(order.order_code, detail.order_detail_variant_key, detail.order_detail_quantity)
+        .join(detail, detail.order_detail_order_key == order.order_key)
+        .where(order.order_account_key == account_key, order.order_code.in_(order_codes))
+        .order_by(detail.order_detail_key)
+    )
+    grouped: dict[str, list[tuple[Any, int]]] = {}
+    for code, variant_key, quantity in await db.exec(query):
+        grouped.setdefault(code, []).append((variant_key, quantity))
     return grouped
 
 
-async def count_orders_for_account(db, account_key) -> dict[str, int]:
-    result = await db.exec(text('''
-        SELECT order_status, COUNT(*) AS cnt
-        FROM ordering."order"
-        WHERE order_account_key = :account_key
-        GROUP BY order_status
-    '''), params={"account_key": account_key})
-    return {row.order_status: int(row.cnt) for row in result}
+async def count_orders_for_account(
+    db, account_key, *, q: str, matching_variant_keys: list[UUID], created_since: datetime | None,
+) -> dict[str, int]:
+    order = models.Order
+    query = (
+        select(order.order_status, func.count())
+        .where(*_customer_order_filters(
+            account_key, q=q, matching_variant_keys=matching_variant_keys, created_since=created_since,
+        ))
+        .group_by(order.order_status)
+    )
+    return dict((await db.exec(query)).all())
 
 
 async def get_order_for_account(db, account_key, order_code: str):

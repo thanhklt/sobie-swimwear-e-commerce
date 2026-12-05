@@ -26,6 +26,7 @@ sequenceDiagram
     participant Redis
     Client->>Route: GET /api/v1/catalog/search (category và collection có thể lặp)
     Route->>ShoppingFacade: load_header_counts(request)
+    Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
     opt Phiên Khách hàng, Accept có text/html và không phải HTMX
         ShoppingFacade->>Shopping: get_header_counts(account_key)
         Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
@@ -34,7 +35,7 @@ sequenceDiagram
     end
     Note over Route: Cắt khoảng trắng hai đầu q rồi lấy tối đa 100 ký tự đầu
     break Tham số truy vấn không hợp lệ
-        Route-->>Client: HTML 400
+        Route-->>Client: HTML 400 nếu bộ lọc khác không hợp lệ
     end
     Route->>Service: search_products(SearchQuery)
     alt Có best_sellers=week
@@ -82,4 +83,11 @@ sequenceDiagram
     Service-->>Route: Kết quả, bộ lọc, miền thanh giá và tham số phân trang
     Note over Route: Render quick_add.html trên thẻ còn hàng có tùy chọn
     Route-->>Client: HTML 200, search.html
+    Note over Client,Route: page không hợp lệ về 1; xóa bộ lọc giữ q và exclude_accessories; chip phụ kiện bỏ riêng tiêu chí này
+    opt Khách mở danh mục từ footer qua HTMX
+        Client->>Client: Chèn nội dung danh sách cùng CSS và JS bộ lọc vào main-content
+        Client->>Client: Cập nhật URL giữ query và cuộn đầu trang
+    end
 ```
+
+Thẻ sản phẩm dùng giá nhỏ nhất và lớn nhất của biến thể hợp lệ, cùng khoảng giá sau giảm nếu có khuyến mãi. Chỉ hiện “Từ” khi các giá đang hiển thị khác nhau.

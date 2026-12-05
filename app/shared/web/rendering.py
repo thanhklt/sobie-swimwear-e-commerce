@@ -9,12 +9,14 @@ from datetime import timedelta, timezone
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader
 
+from app.config.settings import Config
 from app.config.store import STORE_HOTLINE, STORE_SHIPPING_FEE, STORE_ZALO_URL
 
 _APP_DIR = Path(__file__).resolve().parents[2]
 _modules: dict[str, FileSystemLoader] = {}
 
 templates = Jinja2Templates(
+    context_processors=[lambda _request: {"qr_payment_enabled": Config.QR_PAYMENT_ENABLED}],
     env=Environment(
         autoescape=True,
         loader=ChoiceLoader([

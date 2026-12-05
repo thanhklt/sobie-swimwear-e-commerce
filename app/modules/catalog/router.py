@@ -18,6 +18,7 @@ from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME
 from app.modules.catalog.schemas import ProductDetailParams
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import Role
+from app.modules.identity import facade as identity_facade
 from app.modules.shopping import facade as shopping_facade
 from app.shared.web.rendering import templates
 
@@ -69,7 +70,7 @@ async def storefront_navigation(request: Request, catalog: CatalogServiceDep) ->
 
 @router.get(
     "/products/{product_id}", response_class=HTMLResponse,
-    dependencies=[Depends(shopping_facade.load_header_counts)],
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
 )
 # UC-12 Xem chi tiết sản phẩm — Main 1–2; 2a, 2b, 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
 async def storefront_product_detail(
@@ -96,11 +97,17 @@ async def storefront_product_detail(
         "images": product.images,
         "variants": [
             {"key": str(variant.key), "label": variant.size,
-             "price": variant.price, "stockQuantity": variant.stock}
+             "price": variant.price, "salePrice": variant.sale_price, "stockQuantity": variant.stock}
             for variant in product.variants
         ],
         "minimumPrice": product.minimum_price,
         "maximumPrice": product.maximum_price,
+        "minimumSalePrice": product.minimum_sale_price,
+        "maximumSalePrice": product.maximum_sale_price,
+        "discountPercent": (
+            format(product.discount_percent.normalize(), "f").replace(".", ",")
+            if product.discount_percent is not None else None
+        ),
         "isCustomer": is_customer,
         "cartUrl": request.url_for("cart_add").path,
         "liked": liked,
@@ -149,7 +156,7 @@ storefront_router = APIRouter(prefix="/api/v1/catalog", route_class=CatalogStore
 
 
 @storefront_router.get(
-    "/search", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)],
+    "/search", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
 )
 # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc theo tên hoặc hạng tuần, sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
 # UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục, bộ sưu tập và nhóm phụ kiện qua query (specs/use-cases/catalog/UC-10-browse-category.md)
@@ -175,25 +182,25 @@ async def _render_info_page(
     )
 
 
-@router.get("/api/v1/about", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)])
+@router.get("/api/v1/about", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_about(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "about")
 
 
-@router.get("/api/v1/policy", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)])
+@router.get("/api/v1/policy", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_policy(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "policy")
 
 
-@router.get("/api/v1/faq", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)])
+@router.get("/api/v1/faq", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 1–6; 1a; 6a (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_faq(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "faq")
 
 
-@router.get("/api/v1/size-guide", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts)])
+@router.get("/api/v1/size-guide", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
 # UC-13 Xem trang giới thiệu, chính sách, FAQ, bảng size — trang Bảng size (specs/use-cases/catalog/UC-13-view-info-pages.md)
 async def storefront_size_guide(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _render_info_page(request, catalog, "size-guide")

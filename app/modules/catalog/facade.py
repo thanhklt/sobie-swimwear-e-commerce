@@ -21,7 +21,7 @@ __all__ = (
     "get_cart_variants", "get_product_key", "get_products_by_keys", "get_wishlist_products",
     "product_ids_for_variants", "quick_add_options", "invalidate_product_list", "invalidate_home_vouchers",
     "get_inventory_variants", "list_inventory_variants", "inventory_categories", "bump_catalog_version",
-    "get_variants", "get_product_thumbnails",
+    "get_variants", "get_product_thumbnails", "find_variant_keys_by_product_name",
 )
 
 
@@ -35,6 +35,10 @@ def _get_catalog_service() -> "CatalogService":
 
 async def get_cart_variants(db: AsyncSession, variant_keys: Iterable[UUID]):
     return await _get_catalog_service().get_cart_variants(db, variant_keys)
+
+
+async def find_variant_keys_by_product_name(db: AsyncSession, q: str) -> list[UUID]:
+    return await _get_catalog_service().find_variant_keys_by_product_name(db, q)
 
 
 async def get_product_key(db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:

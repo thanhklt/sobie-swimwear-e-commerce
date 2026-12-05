@@ -30,4 +30,5 @@ sequenceDiagram
     end
     Service-->>Route: Commit
     Route-->>Browser: 200 liked=false
+    Note over Browser,Route: Khi cập nhật thất bại, trình duyệt báo lỗi và giữ trạng thái trước đó.
 ```

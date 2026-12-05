@@ -6,6 +6,8 @@ from dataclasses import replace
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.exc import IntegrityError
+
 from app.database.transaction import transaction
 from app.modules.shopping.facade import initialize_customer_shopping
 
@@ -144,9 +146,15 @@ class EmailRegistrationService:
                 if not exists:
                     await create_customer(self.accounts, db, email=grant.email, password=password)
         except Exception as exc:
-            logger.warning("Email registration rolled back (%s)", type(exc).__name__)
-            await _write_flow(store, key, pending.encode(), grant)
-            return _flow_problem("password", _REGISTRATION_FAILED, email=grant.email, status=500)
+            constraint = (
+                getattr(getattr(exc.orig, "__cause__", None), "constraint_name", None)
+                if isinstance(exc, IntegrityError) else None
+            )
+            if constraint != "account_account_email_key":
+                logger.warning("Email registration rolled back (%s)", type(exc).__name__)
+                await _write_flow(store, key, pending.encode(), grant)
+                return _flow_problem("password", _REGISTRATION_FAILED, email=grant.email, status=500)
+            exists = True
 
         if exists:
             await _write_flow(store, key, pending.encode(), None)

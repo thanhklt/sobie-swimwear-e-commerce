@@ -14,6 +14,8 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from app.shared.web.query import StorefrontPageNumber
+
 CatalogGroupKind = Literal["danh-muc", "bo-suu-tap"]
 
 
@@ -39,6 +41,8 @@ class HomeProductCard:
     out_of_stock: bool
     detail_url: str
     quick_add: tuple[QuickAddOption, ...] = ()
+    max_price: int | None = None
+    max_sale_price: int | None = None
 
 
 @dataclass(frozen=True)
@@ -93,15 +97,6 @@ class ProductLink:
 
 
 @dataclass(frozen=True)
-class CatalogProductCard:
-    product_id: str
-    name: str
-    image_url: str | None
-    minimum_price: int | None
-    quick_add: tuple[QuickAddOption, ...] = ()
-
-
-@dataclass(frozen=True)
 class CatalogGroup:
     key: UUID
     name: str
@@ -114,6 +109,7 @@ class ProductVariant:
     size: str
     price: int | None
     stock: int
+    sale_price: int | None = None
 
 
 class SizeGuide(BaseModel):
@@ -150,9 +146,12 @@ class ProductDetail:
     minimum_price: int | None
     maximum_price: int | None
     accessories: tuple[ProductLink, ...]
-    related: tuple[CatalogProductCard, ...]
+    related: tuple[HomeProductCard, ...]
     size_guide: SizeGuide | None
     accessory_editorial: AccessoryEditorial | None
+    minimum_sale_price: int | None = None
+    maximum_sale_price: int | None = None
+    discount_percent: Decimal | None = None
 
 
 TaxonomyKind = Literal["categories", "collections", "genders", "sizes"]
@@ -228,7 +227,7 @@ class SearchQuery(BaseModel):
     exclude_accessories: bool = False
     best_sellers: Literal["week"] | None = None
     sort: Annotated[ProductSort | None, BeforeValidator(_blank_to_none)] = None
-    page: _page_number = 1
+    page: StorefrontPageNumber = 1
     min_price: _price_range_bound = None
     max_price: _price_range_bound = None
 

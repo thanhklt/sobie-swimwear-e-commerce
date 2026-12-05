@@ -1,3 +1,4 @@
+import asyncio
 import re
 from contextlib import asynccontextmanager
 from threading import Thread
@@ -74,9 +75,9 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
     monkeypatch.setattr(app.state.identity.account, "update_profile", AsyncMock(
         side_effect=AccountFormError("name", "Tên không hợp lệ"),
     ))
-    monkeypatch.setattr(ordering_service, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True}))
+    monkeypatch.setattr(ordering_service, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True, "lines": [], "has_blocked_lines": False}))
     monkeypatch.setattr(ordering_service, "list_customer_orders", AsyncMock(return_value={
-        "orders": [], "counts": {}, "total_count": 0,
+        "orders": [], "counts": {}, "total_count": 0, "page": 1, "pages": 1,
     }))
     monkeypatch.setattr(ordering_service, "get_customer_order", AsyncMock(return_value=None))
 
@@ -130,6 +131,28 @@ def storefront_origin(storefront_app):
         assert not thread.is_alive(), "Uvicorn did not stop the Playwright test server."
 
 
+# UC-18 AC-15: Số trên biểu tượng giỏ hàng đúng ở mọi trang
+def test_uc18_ac15_cart_badge_excludes_sold_out_and_discontinued_lines(monkeypatch):
+    @asynccontextmanager
+    async def session_factory():
+        yield object()
+
+    medium, large, sold_out, discontinued = (uuid4() for _ in range(4))
+    quantities = {medium: 2, large: 1, sold_out: 4, discontinued: 5}
+    variants = {
+        key: SimpleNamespace(sellable=key != discontinued)
+        for key in quantities
+    }
+    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
+    monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={
+        medium: 2, large: 1, sold_out: 0, discontinued: 10,
+    }))
+    monkeypatch.setattr(shopping_service.repository, "count_wishlist_items", AsyncMock(return_value=0))
+
+    assert asyncio.run(shopping_service.get_header_counts(session_factory, uuid4()))["cart_count"] == 3
+
+
 @pytest.fixture
 def storefront_page(browser_type_launch_args):
     with sync_playwright() as playwright:
@@ -147,7 +170,7 @@ def storefront_page(browser_type_launch_args):
 
 def _set_guest_quantity(page, quantity):
     page.evaluate("""quantity => localStorage.setItem('sobie.guest-cart', JSON.stringify({
-        items: [{variant_key: 'guest-variant', quantity}],
+        items: [{variant_key: '00000000-0000-0000-0000-000000000001', quantity}],
     }))""", quantity)
 
 
@@ -179,3 +202,33 @@ def test_uc18_ac17_guest_cart_badge_after_back(storefront_origin, storefront_pag
     _set_guest_quantity(page, 3)
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
     expect(page.locator("#cart-count")).to_have_text("3")
+
+
+# UC-18 AC-6: Gộp giỏ khi đăng nhập
+def test_uc18_ac6_guest_cart_merges_on_storefront_landing(storefront_origin, storefront_page, monkeypatch):
+    actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
+    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setattr(shopping_service, "get_header_counts", AsyncMock(return_value={
+        "cart_count": 0, "wishlist_count": 0,
+    }))
+    page = storefront_page
+    page.goto(storefront_origin + ABOUT)
+    _set_guest_quantity(page, 2)
+    page.context.add_cookies([{"name": "storefront_session", "value": "customer", "url": storefront_origin}])
+    requests = []
+
+    def merge(route):
+        requests.append(route.request.post_data)
+        route.fulfill(json={"items": [{"status": "limited", "quantity": 1}]})
+
+    page.route("**/api/v1/shopping/cart/merge", merge)
+    page.route("**/api/v1/shopping/cart", lambda route: route.fulfill(json={"cart_count": 1, "items": []}))
+    page.goto(storefront_origin + CATEGORY)
+    expect(page.locator("#cart-merge-status")).to_have_text("Một số sản phẩm đã được điều chỉnh theo tồn kho.")
+    expect(page.locator("#cart-count")).to_have_text("1")
+    assert page.evaluate("localStorage.getItem('sobie.guest-cart')") is None
+    assert len(requests) == 1
+    assert "merge_key=" in requests[0] and "quantity=2" in requests[0]
+    page.goto(storefront_origin + ABOUT)
+    assert len(requests) == 1

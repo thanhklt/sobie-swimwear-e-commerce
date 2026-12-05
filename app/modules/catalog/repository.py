@@ -128,6 +128,7 @@ class CatalogRepository:
         variants = (
             select(
                 func.min(variant.variant_sell_price).label("min_price"),
+                func.max(variant.variant_sell_price).label("max_price"),
                 func.array_agg(variant.variant_key).label("variant_keys"),
             )
             .where(
@@ -147,7 +148,7 @@ class CatalogRepository:
         query = (
             select(
                 product.product_key, product.product_id, product.product_name,
-                variants.c.min_price, variants.c.variant_keys, image.label("image_url"),
+                variants.c.min_price, variants.c.max_price, variants.c.variant_keys, image.label("image_url"),
             )
             .join(variants, true())
             .where(product.product_status == "ACTIVE", variants.c.min_price.is_not(None))
@@ -168,6 +169,7 @@ class CatalogRepository:
         variants = (
             select(
                 func.min(variant.variant_sell_price).filter(sellable).label("min_price"),
+                func.max(variant.variant_sell_price).filter(sellable).label("max_price"),
                 func.array_agg(aggregate_order_by(variant.variant_key, *size_order))
                 .filter(sellable).label("variant_keys"),
                 func.array_agg(aggregate_order_by(models.Size.size_name, *size_order))
@@ -192,7 +194,7 @@ class CatalogRepository:
                 product.product_description, product.product_created_at,
                 product.product_category_key, models.Category.category_name,
                 product.product_gender_key, models.Gender.gender_name,
-                variants.c.min_price, variants.c.variant_keys, variants.c.size_keys,
+                variants.c.min_price, variants.c.max_price, variants.c.variant_keys, variants.c.size_keys,
                 variants.c.sellable_size_keys, variants.c.variant_size_names, image.label("image"),
             )
             .join(models.Category, models.Category.category_key == product.product_category_key)
@@ -679,6 +681,15 @@ class CatalogRepository:
                 if (await db.exec(query)).one_or_none() is None:
                     return False
         return True
+
+    async def find_variant_keys_by_product_name(self, db: AsyncSession, q: str) -> list[UUID]:
+        product, variant = models.Product, models.Variant
+        query = (
+            select(variant.variant_key)
+            .join(product, variant.variant_product_key == product.product_key)
+            .where(product.product_name.icontains(q, autoescape=True))
+        )
+        return list((await db.exec(query)).all())
 
     async def find_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
         key_list = list(product_keys)

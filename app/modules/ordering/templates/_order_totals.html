@@ -1,0 +1,28 @@
+{% macro order_totals(order) %}
+  <ul class="co-totals">
+    <li>
+      <span class="muted">Tạm tính</span>
+      <span>{{ order.subtotal | vnd }}</span>
+    </li>
+    {% if order.product_discount > 0 %}
+    <li class="co-totals__discount">
+      <span class="muted">Giảm theo sản phẩm</span>
+      <span>-{{ order.product_discount | vnd }}</span>
+    </li>
+    {% endif %}
+    <li>
+      <span class="muted">Phí vận chuyển</span>
+      <span>{{ order.shipping_fee | vnd }}</span>
+    </li>
+    {% if order.discount_amount > 0 %}
+    <li class="co-totals__discount">
+      <span class="muted">Giảm giá</span>
+      <span>-{{ order.discount_amount | vnd }}</span>
+    </li>
+    {% endif %}
+    <li class="co-totals__grand">
+      <span>Tổng thanh toán</span>
+      <span>{{ order.total_label }}</span>
+    </li>
+  </ul>
+{% endmacro %}

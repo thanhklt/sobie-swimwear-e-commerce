@@ -18,6 +18,7 @@ sequenceDiagram
   participant Redis
 
   Browser->>Router: GET /account/wishlist?page=
+  Note over Router: Trang thiếu hoặc không hợp lệ về 1; trang vượt giới hạn về trang cuối
   Router->>Header: load_header_counts(request)
   opt Phiên Khách hàng, Accept có text/html và không phải HTMX
     Header->>Service: get_header_counts(account_key)

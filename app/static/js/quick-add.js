@@ -5,7 +5,8 @@
   if (!cartRoot?.dataset.cartAddUrl) return;
 
   const isCustomer = cartRoot.dataset.isCustomer === "1";
-  const { readGuestCart, guestQuantity, setCount: setCartCount, storeGuestQuantity } = window.SobieCart;
+  const { readGuestCart, guestQuantity, setCount: setCartCount, storeGuestQuantity,
+    canAddGuestLine, guestCartFullMessage } = window.SobieCart;
 
   function setBusy(card, busy) {
     card.setAttribute("aria-busy", String(busy));
@@ -18,7 +19,12 @@
   async function addToCart(card, button) {
     const key = button.dataset.variantKey;
     const status = card.querySelector(".quick-add__status");
-    const previous = isCustomer ? 0 : guestQuantity(readGuestCart(), key);
+    const items = isCustomer ? [] : readGuestCart();
+    if (!isCustomer && !canAddGuestLine(items, key)) {
+      status.textContent = guestCartFullMessage;
+      return;
+    }
+    const previous = guestQuantity(items, key);
     const successMessage = button.dataset.size ? "Đã thêm size " + button.dataset.size : "Đã thêm vào giỏ hàng";
     let message = successMessage;
     let added = false;

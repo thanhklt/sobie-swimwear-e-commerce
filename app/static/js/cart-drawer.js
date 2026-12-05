@@ -9,6 +9,8 @@
   const body = document.getElementById("cart-drawer-body");
   const foot = document.getElementById("cart-drawer-foot");
   const subtotalEl = document.getElementById("cart-drawer-subtotal");
+  const productDiscountRow = document.getElementById("cart-drawer-product-discount-row");
+  const productDiscountEl = document.getElementById("cart-drawer-product-discount");
   const discountRow = document.getElementById("cart-drawer-discount-row");
   const discountEl = document.getElementById("cart-drawer-discount");
   const voucherForm = document.getElementById("cart-drawer-voucher");
@@ -21,13 +23,14 @@
   const formatPrice = (n) => money.format(n) + "₫";
   const isCustomer = root.dataset.isCustomer === "1";
   const {
-    readGuestCart, guestQuantity, totalQuantity, setCount: setBadge,
+    readGuestCart, guestQuantity, totalQuantity, setCount: setBadge, loginUrl,
     storeGuestQuantity, setGuestQuantity, removeGuestItems,
   } = window.SobieCart;
   const voucherKey = "sobie.voucher";
   let cartRequest = 0;
   let voucherRequest = 0;
   let updatingCart = false;
+  let guestView;
 
   function readVoucher() {
     try {
@@ -77,10 +80,15 @@
     openBtn.setAttribute("aria-expanded", "false");
     if (backdrop) backdrop.hidden = true;
     document.body.classList.remove("cart-drawer-open");
+    window.dispatchEvent(new Event("sobie:cart-closed"));
   }
 
   function updateGuestBadge() {
-    setBadge(totalQuantity());
+    const items = readGuestCart();
+    const count = guestView?.snapshot === JSON.stringify(items)
+      ? guestView.count
+      : totalQuantity(items);
+    setBadge(count);
   }
 
   function postCart(url, data) {
@@ -109,7 +117,7 @@
         ? await postCart(root.dataset.guestViewUrl, { items })
         : await fetch(root.dataset.cartUrl, { credentials: "same-origin" });
       if (isCustomer && res.status === 401) {
-        location.assign(root.dataset.loginUrl);
+        location.assign(loginUrl(root.dataset.loginUrl));
         return;
       }
       if (!res.ok) throw new Error("cart");
@@ -117,7 +125,9 @@
       if (request !== cartRequest) return;
       if (items) {
         const known = new Set(data.items.map(item => item.variant_key));
+        if (JSON.stringify(items) !== JSON.stringify(readGuestCart())) return loadCart();
         removeGuestItems(items.map(item => item.variant_key).filter(key => !known.has(key)));
+        guestView = {snapshot: JSON.stringify(readGuestCart()), count: data.cart_count};
       }
       renderCart(data);
     } catch {
@@ -170,28 +180,38 @@
         originalPrice.textContent = formatPrice(item.original_unit_price);
         meta.append(" ", originalPrice);
       }
-      if (item.sellable === false || item.in_stock === false) {
+      if (item.sellable === false || item.in_stock === false || item.quantity > item.available) {
         const status = document.createElement("span");
-        status.textContent = item.sellable === false ? " · Ngừng bán" : " · Hết hàng";
+        if (item.sellable === false) status.textContent = " · Ngừng bán";
+        else if (item.in_stock === false) status.textContent = " · Hết hàng";
+        else status.textContent = " · Chỉ còn " + item.available;
         meta.appendChild(status);
       }
       li.querySelector("[data-qty]").textContent = String(item.quantity);
       li.querySelector("[data-line]").textContent = formatPrice(item.line_total);
-      li.querySelector("[data-act='dec']").addEventListener("click", () =>
-        updateQty(item, -1)
-      );
-      li.querySelector("[data-act='inc']").addEventListener("click", () =>
-        updateQty(item, 1)
-      );
+      if (item.sellable === false) {
+        li.querySelector("[data-act='dec']").remove();
+        li.querySelector("[data-act='inc']").remove();
+      } else {
+        li.querySelector("[data-act='dec']").addEventListener("click", () => updateQty(item, -1));
+        li.querySelector("[data-act='inc']").addEventListener("click", () => updateQty(item, 1));
+      }
       li.querySelector("[data-act='remove']").addEventListener("click", () =>
         removeItem(item.variant_key)
       );
       list.appendChild(li);
     }
     body.replaceChildren(list);
-    subtotalEl.textContent = formatPrice(data.subtotal || 0);
+    renderSubtotal(data);
     foot.hidden = false;
     syncCheckoutLink(readVoucher());
+  }
+
+  function renderSubtotal(data) {
+    subtotalEl.textContent = formatPrice(data.original_subtotal ?? data.subtotal ?? 0);
+    const productDiscount = data.product_discount || 0;
+    productDiscountRow.hidden = productDiscount <= 0;
+    productDiscountEl.textContent = "-" + formatPrice(productDiscount);
   }
 
   async function applyVoucher(code, { silentEmpty } = {}) {
@@ -220,7 +240,7 @@
         body: bodyForm,
       });
       if (isCustomer && res.status === 401) {
-        location.assign(root.dataset.loginUrl);
+        location.assign(loginUrl(root.dataset.loginUrl));
         return;
       }
       if (!res.ok) throw new Error("discount");
@@ -233,7 +253,7 @@
       return;
     }
     if (request !== voucherRequest) return;
-    subtotalEl.textContent = formatPrice(data.subtotal || 0);
+    renderSubtotal(data);
     const amount = Number(data.discount_amount) || 0;
     if (discountRow && discountEl) {
       if (amount > 0) {
@@ -268,7 +288,7 @@
     try {
       const res = await postUpdate();
       if (res?.status === 401 && isCustomer) {
-        location.assign(root.dataset.loginUrl);
+        location.assign(loginUrl(root.dataset.loginUrl));
         return;
       }
       if (res && !res.ok) error = (await res.json()).message || fallback;
@@ -284,6 +304,8 @@
       message.setAttribute("role", "alert");
       message.textContent = error;
       body.prepend(message);
+    } else if (isCustomer) {
+      window.dispatchEvent(new Event("sobie:cart-changed"));
     }
   }
 
@@ -332,12 +354,7 @@
   window.addEventListener("sobie:open-cart", openDrawer);
   if (!isCustomer) updateGuestBadge();
 
-  window.addEventListener("pageshow", async (event) => {
-    if (!event.persisted) return;
-    if (!isCustomer) {
-      updateGuestBadge();
-      return;
-    }
+  async function refreshCustomerBadge() {
     try {
       const response = await fetch(root.dataset.cartUrl, { credentials: "same-origin" });
       if (!response.ok) return;
@@ -346,5 +363,17 @@
     } catch {
       /* keep previous count */
     }
+  }
+
+  window.addEventListener("sobie:cart-merged", () => {
+    if (drawer.classList.contains("is-open")) loadCart();
+    else refreshCustomerBadge();
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    if (drawer.classList.contains("is-open")) loadCart();
+    else if (isCustomer) refreshCustomerBadge();
+    else updateGuestBadge();
   });
 })();

@@ -24,7 +24,7 @@
 
   <ul class="home-benefits" aria-label="Giao hàng, thanh toán và tư vấn">
     <li>{{ icon("truck") }} <span>Giao hàng {{ store.shipping_fee | vnd }}</span></li>
-    <li>{{ icon("card") }} <span>Thanh toán COD / QR</span></li>
+    <li>{{ icon("card") }} <span>Thanh toán COD{% if qr_payment_enabled %} / QR{% endif %}</span></li>
     <li><a href="{{ store.zalo_url }}">{{ icon("chat") }} <span>Tư vấn Zalo</span></a></li>
   </ul>
 

@@ -34,7 +34,6 @@ from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import (
     AccessoryEditorial,
     CatalogGroup,
-    CatalogProductCard,
     HomePage,
     ProductDetail,
     ProductLink,
@@ -199,6 +198,9 @@ class CatalogService:
     async def get_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         return await self._repository.find_cart_variants(db, variant_keys)
 
+    async def find_variant_keys_by_product_name(self, db: AsyncSession, q: str) -> list[UUID]:
+        return await self._repository.find_variant_keys_by_product_name(db, q)
+
     async def get_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
         return await self._repository.find_products_by_keys(db, product_keys)
 
@@ -287,8 +289,7 @@ class CatalogService:
             return HomePage(
                 best_sellers=tuple(cards[row.product_key] for row in best_rows),
                 new_arrivals=tuple(
-                    _home_card(row.product_id, row.product_name, row.image, row.min_price,
-                               row.discount_percent, row.out_of_stock, _card_quick_add(row))
+                    _listing_card(row)
                     for row in new_rows
                 ),
                 categories=HOME_CATEGORY_TILES,
@@ -332,7 +333,7 @@ class CatalogService:
         for row in rows:
             percent, in_stock = availability[row.product_key]
             cards[row.product_key] = _home_card(
-                row.product_id, row.product_name, row.image_url, int(row.min_price),
+                row.product_id, row.product_name, row.image_url, int(row.min_price), int(row.max_price),
                 percent, not in_stock, options.get(row.product_id, ()),
             )
         return cards
@@ -368,7 +369,7 @@ class CatalogService:
             products.append(cache.Product(
                 product_key=row.product_key, product_id=row.product_id, product_name=row.product_name,
                 product_description=row.product_description, product_created_at=row.product_created_at,
-                image=row.image, min_price=int(row.min_price),
+                image=row.image, min_price=int(row.min_price), max_price=int(row.max_price),
                 category=cache.Taxon(key=row.product_category_key, name=row.category_name),
                 gender=cache.Taxon(key=row.product_gender_key, name=row.gender_name),
                 collections=collections.get(row.product_key, []),
@@ -406,6 +407,8 @@ class CatalogService:
     # UC-12 Xem chi tiết sản phẩm — Main 2; 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
     # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
     async def get_product_detail(self, product_id: str) -> ProductDetail | None:
+        from app.modules.promotion import facade as promotion
+
         async with self._open_session() as db:
             product = await self._repository.find_product(db, product_id)
             if product is None:
@@ -413,18 +416,27 @@ class CatalogService:
             images = await self._repository.find_product_images(db, product.product_key)
             rows = await self._repository.find_product_variants(db, product.product_key)
             stock = await inventory.get_stock(db, [row.variant_key for row in rows])
-            variants = tuple(
-                ProductVariant(
+            has_price = any(row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0 for row in rows)
+            discounts = await promotion.product_promotions_for_products(db, [product.product_key]) if has_price else {}
+            discount = discounts.get(product.product_key)
+            percent = Decimal(discount["discount_percentage"]) if discount else None
+            variants = []
+            for row in rows:
+                price = (
+                    int(row.variant_sell_price)
+                    if row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0
+                    else None
+                )
+                variants.append(ProductVariant(
                     key=row.variant_key,
                     size=row.size_name,
-                    price=int(row.variant_sell_price)
-                    if row.variant_status == "ACTIVE" and row.variant_sell_price
-                    else None,
+                    price=price,
                     stock=stock.get(row.variant_key, 0),
-                )
-                for row in rows
-            )
+                    sale_price=discounted_price(price, percent) if price is not None and percent is not None else None,
+                ))
+            variants = tuple(variants)
             prices = [variant.price for variant in variants if variant.price is not None]
+            sale_prices = [variant.sale_price for variant in variants if variant.sale_price is not None]
             accessories = ()
             traits = ()
             accessory_editorial = None
@@ -450,7 +462,9 @@ class CatalogService:
             related = await self._repository.list_related_products(
                 db, product.product_key, category_key=product.category_key, gender_key=product.product_gender_key,
             )
-            options = await self.quick_add_options((row.product_id for row in related), db=db)
+            related_ids = {row.product_id for row in related}
+            listed = await self._storefront_products(db) if related_ids else ()
+            cards = {row.product_id: _listing_card(row) for row in listed if row.product_id in related_ids}
             return ProductDetail(
                 key=product.product_key,
                 product_id=product.product_id,
@@ -464,8 +478,11 @@ class CatalogService:
                 variants=variants,
                 minimum_price=min(prices, default=None),
                 maximum_price=max(prices, default=None),
+                minimum_sale_price=min(sale_prices, default=None),
+                maximum_sale_price=max(sale_prices, default=None),
+                discount_percent=percent if sale_prices else None,
                 accessories=accessories,
-                related=_product_cards(related, options),
+                related=tuple(cards[row.product_id] for row in related if row.product_id in cards),
                 size_guide=size_guide,
                 accessory_editorial=accessory_editorial,
             )
@@ -565,8 +582,7 @@ class CatalogService:
             else:
                 products = await self._storefront_products(db)
                 items = [
-                    _home_card(row.product_id, row.product_name, row.image, row.min_price,
-                               row.discount_percent, row.out_of_stock, _card_quick_add(row))
+                    _listing_card(row)
                     for row in _filter_products(products, product_filters)
                 ]
 
@@ -939,18 +955,27 @@ class CatalogService:
         await cache.invalidate(cache.PRODUCTS)
 
 
-def _home_card(product_id, name, image, price, percent, out_of_stock, quick_add) -> schemas.HomeProductCard:
+def _home_card(product_id, name, image, price, max_price, percent, out_of_stock, quick_add) -> schemas.HomeProductCard:
     return schemas.HomeProductCard(
         product_id=product_id,
         name=name,
         image_url=image or "/static/images/products/placeholder.svg",
         price=price,
+        max_price=max_price,
+        max_sale_price=discounted_price(max_price, percent) if percent is not None else None,
         sale_price=discounted_price(price, percent) if percent is not None else None,
         discount_percent=percent,
         colors=(),
         out_of_stock=out_of_stock,
         detail_url=f"/products/{product_id}",
         quick_add=() if out_of_stock else quick_add,
+    )
+
+
+def _listing_card(row: cache.Product) -> schemas.HomeProductCard:
+    return _home_card(
+        row.product_id, row.product_name, row.image, row.min_price, row.max_price,
+        row.discount_percent, row.out_of_stock, _card_quick_add(row),
     )
 
 
@@ -1162,19 +1187,6 @@ def _apparel_size_guide(gender: str, variants: tuple[ProductVariant, ...]) -> Si
         (available.get(normalize(size), size), *measurements) for size, *measurements in guide.rows
     )
     return guide.model_copy(update={"rows": missing + reference})
-
-
-def _product_cards(rows, options: dict[str, tuple[schemas.QuickAddOption, ...]]) -> tuple[CatalogProductCard, ...]:
-    return tuple(
-        CatalogProductCard(
-            product_id=row.product_id,
-            name=row.product_name,
-            image_url=row.gallery_url,
-            minimum_price=int(row.minimum_price) if row.minimum_price is not None else None,
-            quick_add=options.get(row.product_id, ()),
-        )
-        for row in rows
-    )
 
 
 async def invoice_variant_details(db, variant_keys):

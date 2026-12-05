@@ -26,6 +26,7 @@ sequenceDiagram
     Browser->>Main: GET /
     alt Accept chứa text/html
         Main->>ShoppingFacade: load_header_counts(request)
+    Note over Main: Dependency identity.facade nạp tên Khách hàng để render header storefront
         opt Phiên Khách hàng, Accept có text/html và không phải HTMX
             ShoppingFacade->>Shopping: get_header_counts(account_key)
             Shopping->>ShoppingRepo: Đọc số lượng dòng giỏ và đếm mục yêu thích
@@ -72,6 +73,7 @@ sequenceDiagram
             Note over Router: Giữ khung trang và truyền home_error
         end
         Router->>Render: home.html + home + home_error + request
+        Note over Render: Trang chủ và footer dùng chung chỉ giới thiệu QR khi QR_PAYMENT_ENABLED bật.
         Note over Render: Từ hai banner thì hiện khung trượt điều khiển thủ công
         Note over Render: Render quick_add.html trên thẻ còn hàng có tùy chọn
         Render-->>Router: HTML (khu vực tài khoản dựa trên phiên middleware đã xác thực)
@@ -82,3 +84,5 @@ sequenceDiagram
         Main-->>Browser: 200 JSON (Vary: Accept)
     end
 ```
+
+Thẻ sản phẩm dùng giá nhỏ nhất và lớn nhất của biến thể hợp lệ, cùng khoảng giá sau giảm nếu có khuyến mãi. Chỉ hiện “Từ” khi các giá đang hiển thị khác nhau.

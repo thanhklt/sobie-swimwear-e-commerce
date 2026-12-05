@@ -6,11 +6,15 @@
 sequenceDiagram
     actor Customer as Khách hàng
     participant Route
+    participant Shopping as shopping.facade
     participant Service
     participant Repository
     participant DB as PostgreSQL
     Customer->>Route: Xem hóa đơn của đơn hàng
     Route->>Route: Kiểm tra phiên storefront và vai trò khách hàng
+    Route->>Shopping: load_header_counts
+    Note over Route: Dependency identity.facade nạp tên Khách hàng cho header
+    Shopping-->>Route: Badge giỏ còn bán và còn hàng, badge yêu thích
     Route->>Service: Mã đơn và khóa tài khoản trong phiên
     Service->>Repository: Tìm đơn của khách và hóa đơn đã lưu
     Repository->>DB: SELECT đơn LEFT JOIN hóa đơn theo mã đơn và chủ đơn

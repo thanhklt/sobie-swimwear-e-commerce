@@ -18,11 +18,15 @@ sequenceDiagram
     Browser->>Route: Quay lại từ Google
     Route->>Service: Xử lý callback của lượt OIDC
     Service->>Redis: Lấy và tiêu thụ một lần theo cặp trình duyệt và state
+    opt Thiếu hoặc sai state
+        Service->>Redis: Đọc ngữ cảnh hiển thị lỗi gần nhất theo trình duyệt
+        Note over Service: Ngữ cảnh này chỉ dùng để hiển thị lỗi
+    end
     opt Lượt hợp lệ và Google trả mã
         Service->>Google: Đổi mã và xác minh danh tính
     end
     alt Callback lỗi hoặc xác minh không đạt
-        Route-->>Browser: 400, báo lỗi xác thực
+        Route-->>Browser: 400, báo lỗi trên trang đăng nhập nếu cờ login, giữ đích hợp lệ
     else Danh tính hợp lệ
         Service->>Redis: Giữ lượt xử lý theo cookie trình duyệt
         rect rgb(240, 245, 250)
@@ -59,10 +63,10 @@ sequenceDiagram
         alt Thành công
             Service->>Redis: Dọn trạng thái đăng ký đã xử lý
             Service-->>Route: Token phiên và đích quay lại nếu có
-            Route->>Route: Kiểm tra lại đích checkout hoặc chi tiết sản phẩm
+            Route->>Route: Chỉ dùng đích nội bộ chuẩn hóa gồm trang chủ, tìm kiếm kèm query, chi tiết sản phẩm, yêu thích và checkout
             Route-->>Browser: Đặt cookie storefront và 303 tới đích hợp lệ hoặc trang chủ
         else Bị từ chối hoặc gặp lỗi
-            Route-->>Browser: Hiển thị thông báo tương ứng
+            Route-->>Browser: Hiển thị thông báo trên trang khởi tạo, giữ đích quay lại hợp lệ
         end
     end
 ```

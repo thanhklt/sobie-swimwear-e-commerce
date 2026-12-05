@@ -55,6 +55,7 @@ sequenceDiagram
     participant Repo as cancellation_repository
     participant Inventory as inventory.service
     participant Promotion as promotion.service
+    participant Catalog as catalog.facade
     participant DB as PostgreSQL
 
     User->>Route: POST hủy đơn (Origin hợp lệ, phiên, lý do nếu Nhân viên)
@@ -67,19 +68,26 @@ sequenceDiagram
     Service->>Service: Kiểm tra trạng thái sau khi lấy khóa
     alt Không đủ quyền hoặc trạng thái không hợp lệ
         Service->>DB: ROLLBACK
-        Route-->>User: 404 hoặc chuyển về chi tiết với thông báo
+        Route-->>User: 404 hoặc chuyển về chi tiết (storefront gửi mã cancel_error)
     else Được phép hủy
         Service->>Repo: Đọc dòng đơn theo thứ tự khóa biến thể
         Service->>Inventory: Hoàn số lượng từng dòng
+        Inventory-->>Service: Cờ tồn chuyển từ 0 lên dương
         opt Có voucher hoặc khuyến mãi theo hóa đơn
             Service->>Promotion: Hoàn lượt sử dụng
         end
         Service->>Repo: Cập nhật Đã hủy và thêm dòng lịch sử
         alt Lỗi ghi dữ liệu
             Service->>DB: ROLLBACK
-            Route-->>User: Về chi tiết với thông báo hủy thất bại
+            Route-->>User: Về chi tiết (storefront gửi mã cancel_error=failed)
         else Thành công
             Service->>DB: COMMIT
+            opt Tồn chuyển từ 0 lên dương
+                Service->>Catalog: invalidate_product_list
+            end
+            opt Đã hoàn lượt ưu đãi
+                Service->>Catalog: invalidate_home_vouchers
+            end
             Route-->>User: 303 về chi tiết đơn
         end
     end

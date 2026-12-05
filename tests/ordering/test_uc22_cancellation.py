@@ -134,7 +134,9 @@ def test_uc22_ac1_ac2_ac3_ac4_ac14_customer_cancels_once(pr25, orders, discount)
     assert message(cancel(browser, order.detail, pr25.origin)) == {"cancelled": ["1"]}
     expected = (("CANCELLED", "UNPAID"), 5, [("PENDING", "CANCELLED", "CUSTOMER", owner.key, None)], 0)
     assert orders.state(order) == expected
-    assert "Đã hủy" in message(cancel(browser, order.detail, pr25.origin))["cancel_error"][0]
+    rejected = cancel(browser, order.detail, pr25.origin)
+    assert message(rejected)["cancel_error"] == ["status_cancelled"]
+    assert "Đơn đang ở trạng thái Đã hủy. Không thể hủy đơn." in browser.get(rejected.headers["location"]).text
     assert orders.state(order) == expected
 
 
@@ -170,7 +172,7 @@ def test_uc22_ac5_ac9_ac11_e4_reject_invalid_cancellation(pr25, orders):
     order = orders.create(owner, status="CONFIRMED")
 
     assert cancel(visitor, order.detail, pr25.origin).status_code == 404
-    assert "Đã xác nhận" in message(cancel(pr25.client(owner), order.detail, pr25.origin))["cancel_error"][0]
+    assert message(cancel(pr25.client(owner), order.detail, pr25.origin))["cancel_error"] == ["status_confirmed"]
     invalid = cancel(employee_browser, order.employee_detail, pr25.origin, reason="  ")
     assert invalid.status_code == 422 and 'id="cancel-reason-error"' in invalid.text
     assert orders.state(order) == (("CONFIRMED", "UNPAID"), 3, [], None)
@@ -205,7 +207,7 @@ def test_uc22_ac13_rolls_back_stock_when_promotion_refund_fails(pr25, orders, mo
 
     monkeypatch.setattr(cancellation_service.promotion_service, "refund_promotion", fail)
     response = cancel(pr25.client(owner), order.detail, pr25.origin)
-    assert "Hủy đơn không thành công" in message(response)["cancel_error"][0]
+    assert message(response)["cancel_error"] == ["failed"]
     assert orders.state(order) == before
 
 
@@ -237,5 +239,5 @@ def test_uc22_ac7_waits_for_concurrent_status_change(pr25, orders, monkeypatch):
         finally:
             await conn.close()
 
-    assert "Đã xác nhận" in message(asyncio.run(race()))["cancel_error"][0]
+    assert message(asyncio.run(race()))["cancel_error"] == ["status_confirmed"]
     assert orders.state(order) == (("CONFIRMED", "UNPAID"), 3, [], None)

@@ -65,6 +65,7 @@ LIST_TAB_LABELS = {
     "PROCESSING": "Đang xử lý",
     "SHIPPING": "Đang giao",
     "DELIVERED": "Đã giao",
+    "DELIVERY_FAILED": "Giao thất bại",
     "CANCELLED": "Đã hủy",
 }
 
@@ -73,9 +74,11 @@ _LIST_TAB_STATUSES = {
     "PROCESSING": ("CONFIRMED", "AWAITING_PICKUP"),
     "SHIPPING": ("SHIPPING",),
     "DELIVERED": ("DELIVERED",),
+    "DELIVERY_FAILED": ("DELIVERY_FAILED",),
     "CANCELLED": ("CANCELLED",),
 }
 
+_ORDERS_PAGE_SIZE = 10
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _TIMELINE_STEPS = (
     ("PENDING", "Đã đặt hàng"),
@@ -89,6 +92,7 @@ _TIMELINE_INDEX = {
     "AWAITING_PICKUP": 1,
     "SHIPPING": 2,
     "DELIVERED": 3,
+    "DELIVERY_FAILED": 3,
 }
 
 
@@ -158,11 +162,11 @@ async def build_checkout_quote(
         else:
             lines = await shopping_facade.get_checkout_items(db, account_key)
             profile = await identity_service.account_checkout_profile(db, account_key)
-        eligible_lines = [item for item in lines if item["sellable"] and item["in_stock"]]
-        subtotal = sum(item["line_total"] for item in eligible_lines)
+        cart = shopping_facade.summarize_cart_lines(lines)
+        subtotal = cart["subtotal"]
         discount = (
             await promotion_service.quote_order_discount(db, subtotal, voucher_code=code)
-            if eligible_lines
+            if cart["cart_count"]
             else {
                 "selected_discount": 0,
                 "selected_source": "NONE",
@@ -174,8 +178,11 @@ async def build_checkout_quote(
     discount_amount = int(discount.get("selected_discount") or 0)
     return {
         "lines": lines,
-        "item_count": sum(item["quantity"] for item in eligible_lines),
+        "item_count": cart["cart_count"],
+        "has_blocked_lines": any(not line["sellable"] or line["quantity"] > line["available"] for line in lines),
         "subtotal": subtotal,
+        "original_subtotal": cart["original_subtotal"],
+        "product_discount": cart["product_discount"],
         "shipping_fee": shipping_fee,
         "discount_amount": discount_amount,
         "selected_source": discount["selected_source"],
@@ -227,6 +234,13 @@ async def _place_order(
     try:
         recipient = ShippingInfo.model_validate(shipping)
     except ValidationError as exc:
+        labels = {
+            "name": "tên người nhận", "phone": "số điện thoại nhận hàng", "house_number": "địa chỉ cụ thể",
+            "ward": "phường/xã", "city": "tỉnh/thành phố",
+        }
+        missing = [label for field, label in labels.items() if not str(shipping.get(field) or "").strip()]
+        if missing:
+            raise MissingShippingInfoError(f"Vui lòng nhập {', '.join(missing)}.") from exc
         raise MissingShippingInfoError("Vui lòng nhập thông tin nhận hàng đầy đủ và hợp lệ.") from exc
     code = (voucher_code or "").strip() or None
 
@@ -245,11 +259,14 @@ async def _place_order(
         subtotal = 0
         for variant_key, quantity in quantities.items():
             variant = variants.get(variant_key)
-            if variant is None or not variant.sellable:
+            if variant is None:
                 raise InsufficientStockError("Có sản phẩm không còn bán.")
             available = stock.get(variant_key, 0)
-            if quantity > available:
-                raise InsufficientStockError(f"Không đủ tồn cho {variant.product_name}.")
+            if not variant.sellable or quantity > available:
+                label = f"{variant.product_name} (size {variant.size_name})"
+                if not variant.sellable:
+                    raise InsufficientStockError(f"{label} không còn được bán.")
+                raise InsufficientStockError(f"Không đủ tồn cho {label}.")
             unit_price = int(variant.variant_sell_price or 0)
             cost_price = int(await inventory_service.get_cost_price(db, variant_key) or 0)
             product_promotion = product_promotions.get(variant.variant_product_key)
@@ -395,20 +412,29 @@ async def place_qr_order(
     )
 
 
-async def list_customer_orders(session_factory, account_key, *, status: str | None = None):
-    statuses = _LIST_TAB_STATUSES.get(status) if status else None
+# UC-21 Theo dõi đơn hàng — Main 1 (specs/use-cases/ordering/UC-21-track-order.md)
+async def list_customer_orders(
+    session_factory, account_key, *, status: str | None = None, page: int = 1,
+    q: str = "", days: int | None = None,
+):
+    statuses = _LIST_TAB_STATUSES.get(status)
+    created_since = datetime.now(UTC) - timedelta(days=days) if days is not None else None
     async with session_factory() as db:
+        matching_variant_keys = await catalog_facade.find_variant_keys_by_product_name(db, q) if q else []
+        filters = {"q": q, "matching_variant_keys": matching_variant_keys, "created_since": created_since}
+        raw_counts = await repository.count_orders_for_account(db, account_key, **filters)
+        total_count = sum(raw_counts.values())
+        counts = {tab: sum(raw_counts.get(code, 0) for code in codes) for tab, codes in _LIST_TAB_STATUSES.items()}
+        filtered_count = counts[status] if statuses else total_count
+        pages = max(1, (filtered_count + _ORDERS_PAGE_SIZE - 1) // _ORDERS_PAGE_SIZE)
+        page = min(page, pages)
         rows = await repository.list_orders_for_account(
-            db, account_key, statuses=statuses
+            db, account_key, statuses=statuses, limit=_ORDERS_PAGE_SIZE, offset=(page - 1) * _ORDERS_PAGE_SIZE,
+            **filters,
         )
-        raw_counts = await repository.count_orders_for_account(db, account_key)
-        line_map = await repository.order_line_summaries_for_account(db, account_key)
+        line_map = await repository.order_line_summaries_for_account(db, account_key, [row["order_code"] for row in rows])
         variant_keys = [vk for lines in line_map.values() for vk, _qty in lines]
         variants = await get_cart_variants(db, variant_keys) if variant_keys else {}
-    counts = {
-        tab: sum(int(raw_counts.get(code, 0)) for code in codes)
-        for tab, codes in _LIST_TAB_STATUSES.items()
-    }
     tz = ZoneInfo("Asia/Ho_Chi_Minh")
     orders = []
     for row in rows:
@@ -429,22 +455,25 @@ async def list_customer_orders(session_factory, account_key, *, status: str | No
         orders.append({
             **row,
             "status_label": LIST_STATUS_LABELS.get(row["order_status"], row["order_status"]),
+            "payment_status_label": _payment_status_label(row["order_payment_status"]),
             "created_label": row["order_created_date"].astimezone(tz).strftime("%d/%m/%Y %H:%M"),
-            "created_iso": row["order_created_date"].astimezone(tz).date().isoformat(),
             "total_label": f'{int(row["order_total_price"]):,}'.replace(",", ".") + "₫",
             "item_count": item_count,
             "names_label": ", ".join(names[:2]) + ("…" if len(names) > 2 else ""),
-            "search_text": " ".join(
-                [code, *names]
-            ).lower(),
             "thumbs": thumbs,
             "extra_thumbs": max(0, len(lines) - len(thumbs)),
         })
     return {
         "orders": orders,
         "counts": counts,
-        "total_count": sum(raw_counts.values()),
+        "total_count": total_count,
+        "page": page,
+        "pages": pages,
     }
+
+
+def _payment_status_label(status: str) -> str:
+    return "Đã thanh toán" if status == "PAID" else "Chưa thanh toán"
 
 
 async def get_customer_order(session_factory, account_key, order_code: str):
@@ -457,7 +486,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
         history_rows = await repository.list_status_history(db, order["order_key"])
         variants = await get_cart_variants(
             db, [row["order_detail_variant_key"] for row in details]
-        )
+        ) if details else {}
         promotion_keys = {
             row["order_detail_product_promotion_key"] for row in details
             if row["order_detail_product_promotion_key"] is not None
@@ -468,7 +497,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
         }
     tz = ZoneInfo("Asia/Ho_Chi_Minh")
     lines = []
-    subtotal = 0
+    original_subtotal = 0
     for row in details:
         variant = variants.get(row["order_detail_variant_key"])
         original_unit_price = int(row["order_detail_unit_price"])
@@ -476,7 +505,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
         unit = discounted_price(original_unit_price, percentage) if percentage is not None else original_unit_price
         qty = int(row["order_detail_quantity"])
         line_total = unit * qty
-        subtotal += line_total
+        original_subtotal += original_unit_price * qty
         lines.append({
             "name": variant.product_name if variant else "Sản phẩm",
             "size": variant.size_name if variant else "",
@@ -489,14 +518,16 @@ async def get_customer_order(session_factory, account_key, order_code: str):
     status_times = {}
     for row in history_rows:
         to_value = row["order_status_history_to_value"]
-        mapped = "CONFIRMED" if to_value == "AWAITING_PICKUP" else to_value
-        status_times[mapped] = row["order_status_history_changed_time"].astimezone(tz)
+        status_times[to_value] = row["order_status_history_changed_time"].astimezone(tz)
     if "PENDING" not in status_times:
         status_times["PENDING"] = order["order_created_date"].astimezone(tz)
     status = order["order_status"]
     cur_idx = _TIMELINE_INDEX.get(status, -1)
     timeline = []
-    for idx, (step_code, label) in enumerate(_TIMELINE_STEPS):
+    steps = _TIMELINE_STEPS
+    if status == "DELIVERY_FAILED":
+        steps = steps[:-1] + ((status, LIST_STATUS_LABELS[status]),)
+    for idx, (step_code, label) in enumerate(steps):
         done = cur_idx >= 0 and idx < cur_idx
         current = cur_idx >= 0 and idx == cur_idx
         ts = status_times.get(step_code)
@@ -512,25 +543,30 @@ async def get_customer_order(session_factory, account_key, order_code: str):
     shipping_fee = int(order["order_shipping_fee"])
     payment_name = order["payment_name"]
     unpaid = order["order_payment_status"] != "PAID"
-    show_qr = payment_name == "QR" and unpaid and status not in ("CANCELLED", "DELIVERED")
-    transfer = f"SOBIE{order['order_code']}"
     deadline = order["order_created_date"] + timedelta(hours=24)
+    expired = datetime.now(UTC) >= deadline
+    show_qr = payment_name == "QR" and unpaid and status == "PENDING" and not expired
+    transfer = f"SOBIE{order['order_code']}"
     if payment_name == "COD":
         payment_label = "Thanh toán khi nhận hàng (COD)"
         payment_note = f"Bạn sẽ thanh toán {total:,}".replace(",", ".") + "₫ khi nhận hàng."
     else:
         payment_label = "Chuyển khoản QR"
-        payment_note = (
-            f"Thanh toán trước {deadline.astimezone(tz).strftime('%d/%m/%Y %H:%M')}."
-            if show_qr
-            else ("Đã nhận chuyển khoản." if not unpaid else "Chờ xác nhận chuyển khoản.")
-        )
+        if show_qr:
+            payment_note = f"Thanh toán trước {deadline.astimezone(tz).strftime('%d/%m/%Y %H:%M')}."
+        elif not unpaid:
+            payment_note = "Đã nhận chuyển khoản."
+        elif expired:
+            payment_note = "Đơn hàng đã hết hạn thanh toán."
+        else:
+            payment_note = "Chờ xác nhận chuyển khoản."
     return {
         **order,
         "status_label": LIST_STATUS_LABELS.get(status, status),
         "created_label": order["order_created_date"].astimezone(tz).strftime("%d/%m/%Y lúc %H:%M"),
         "total_label": f"{total:,}".replace(",", ".") + "₫",
-        "subtotal": subtotal,
+        "subtotal": original_subtotal,
+        "product_discount": original_subtotal - (total - shipping_fee + discount),
         "discount_amount": discount,
         "shipping_fee": shipping_fee,
         "address": ", ".join(
@@ -556,9 +592,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
         "payment_deadline": deadline.astimezone(tz).strftime("%d/%m/%Y %H:%M"),
         "payment_label": payment_label,
         "payment_note": payment_note,
-        "payment_status_label": (
-            "Đã thanh toán" if order["order_payment_status"] == "PAID" else "Chưa thanh toán"
-        ),
+        "payment_status_label": _payment_status_label(order["order_payment_status"]),
     }
 
 

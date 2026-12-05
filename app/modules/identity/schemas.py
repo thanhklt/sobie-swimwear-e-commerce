@@ -72,6 +72,7 @@ class RegistrationResult:
     checkout: bool = False
     return_url: str | None = None
     resend_after: int = 0
+    login: bool = False
 
 
 PROFILE_FIELDS = {

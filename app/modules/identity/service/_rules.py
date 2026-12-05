@@ -4,6 +4,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from unicodedata import normalize
+from zoneinfo import ZoneInfo
 
 from email_validator import EmailNotValidError, validate_email
 
@@ -93,7 +94,7 @@ def validate_profile(
                     value = _parse_birth_date(value)
                 except ValueError as exc:
                     raise AccountFormError(field, "Ngày sinh không hợp lệ") from exc
-                if value > utc_now().date():
+                if not date(1900, 1, 1) <= value <= utc_now().astimezone(ZoneInfo(VIETNAM_TIMEZONE)).date():
                     raise AccountFormError(field, "Ngày sinh không hợp lệ")
             elif role != Role.CUSTOMER:
                 raise AccountFormError(field, "Vui lòng nhập ngày sinh")

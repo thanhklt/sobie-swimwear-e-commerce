@@ -257,6 +257,25 @@ button.store-icon-link:focus-visible {
 .store-account { position: relative; }
 .store-account summary { list-style: none; }
 .store-account summary::-webkit-details-marker { display: none; }
+.store-account__name { display: none; }
+.store-account__greeting { margin: 0; padding: 9px; overflow-wrap: anywhere; }
+@media (min-width: 640px) {
+  .store-account summary:has(.store-account__name) {
+    display: flex;
+    width: auto;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .store-account__name {
+    display: block;
+    max-width: 7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .8rem;
+    line-height: 1.3;
+  }
+}
 .store-account__panel {
   position: absolute;
   top: calc(100% + 5px);

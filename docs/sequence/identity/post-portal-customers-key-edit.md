@@ -17,6 +17,7 @@ sequenceDiagram
     Repo->>DB: SELECT FOR UPDATE
     Service->>Service: Đích phải là Khách hàng; từ chối các trường email và role
     Service->>Service: Kiểm tra định dạng hồ sơ
+    Note over Service: Ngày sinh không được sau ngày hiện tại theo Asia/Ho_Chi_Minh
     Service->>Repo: Kiểm tra số điện thoại không trùng
     Repo->>DB: SELECT kiểm tra duy nhất
     alt Hợp lệ
@@ -31,3 +32,5 @@ sequenceDiagram
         Route-->>Browser: 403 không thay đổi dữ liệu
     end
 ```
+
+Khi có ngày sinh, quy tắc hồ sơ từ chối ngày trước 01/01/1900 với lỗi ngày sinh hiện hành.

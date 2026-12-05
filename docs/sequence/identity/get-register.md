@@ -9,7 +9,9 @@ sequenceDiagram
     participant Service as EmailRegistrationService
     participant Store as ChallengeStore
     participant Redis as Redis
-    Browser->>Route: Mở trang đăng ký
+    Browser->>Route: Mở trang đăng ký với return_url tùy chọn
+    Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login
+    Route->>Route: Kiểm tra đích quay lại theo danh sách cho phép của storefront
     Route->>Route: Đọc phiên storefront do middleware xác thực
     alt Có phiên hợp lệ
         Route-->>Browser: Chuyển về trang chủ
@@ -29,6 +31,6 @@ sequenceDiagram
             Service-->>Route: Kết quả bước đăng ký
         end
         Route-->>Browser: Biểu mẫu tương ứng, đếm ngược và khóa nút gửi lại nếu còn thời gian chờ OTP
-        Note over Browser,Route: Trang nhập email có nút Đăng nhập với Google như trang đăng nhập
+        Note over Browser,Route: Giữ đích hợp lệ trong form OTP và các liên kết điều hướng đăng ký, đăng nhập, Google
     end
 ```

@@ -75,18 +75,20 @@ async def add_cart_item(session_factory, account_key, variant_key, quantity, gue
             current[variant_key] = total
         return {
             "quantity": total,
-            "cart_count": _count_sellable_quantities(current, variants) if cart_key is not None else None,
+            "cart_count": await _count_sellable_quantities(db, current, variants) if cart_key is not None else None,
         }
 
 
-def _count_sellable_quantities(quantities, variants):
-    return sum(quantity for key, quantity in quantities.items() if key in variants and variants[key].sellable)
+async def _count_sellable_quantities(db, quantities, variants):
+    sellable = {key for key in quantities if key in variants and variants[key].sellable}
+    stock = await inventory_facade.get_stock(db, sellable) if sellable else {}
+    return sum(quantities[key] for key in sellable if stock.get(key, 0) > 0)
 
 
 async def _get_cart_count(db, account_key: UUID) -> int:
     quantities = await repository.cart_quantities(db, account_key)
     variants = await get_cart_variants(db, quantities) if quantities else {}
-    return _count_sellable_quantities(quantities, variants)
+    return await _count_sellable_quantities(db, quantities, variants)
 
 
 async def get_cart_count(session_factory, account_key: UUID) -> int:
@@ -221,18 +223,20 @@ async def merge_guest_cart(session_factory, account_key, merge_key, quantities):
             old = current.get(variant_key, 0)
             available = stock.get(variant_key, 0)
             variant = variants.get(variant_key)
-            if not variant or not variant.sellable or not available:
+            if variant is None:
                 result.append({
-                    "variant_key": str(variant_key), "sku": variant.variant_id if variant else None,
+                    "variant_key": str(variant_key), "sku": None,
                     "quantity": old, "added": 0, "status": "unavailable",
                 })
                 continue
-            total = min(old + quantity, available)
+            unavailable = not variant.sellable or available <= 0
+            total = min(old + quantity, 2_147_483_647 if unavailable else available)
             await repository.set_cart_quantity(db, cart_key, variant_key, total)
+            status = "unavailable" if unavailable else "limited" if total < old + quantity else "merged"
             result.append({
                 "variant_key": str(variant_key), "sku": variant.variant_id,
                 "quantity": total, "added": max(0, total - old),
-                "status": "limited" if total < old + quantity else "merged",
+                "status": status,
             })
         merged = {"items": result}
         await repository.record_cart_merge(db, cart_key, merge_key, payload_hash, merged)
@@ -281,6 +285,7 @@ async def _cart_lines(db, quantities: dict[UUID, int]):
             "discount_percentage": str(percentage) if percentage is not None else None,
             "sellable": bool(variant.sellable),
             "in_stock": stock.get(key, 0) > 0,
+            "available": stock.get(key, 0),
             "image_url": getattr(variant, "image_url", None),
         })
     return items
@@ -290,24 +295,28 @@ async def get_checkout_items(db, account_key):
     return await _cart_lines(db, await repository.cart_quantities(db, account_key))
 
 
-def _cart_summary(lines):
+def summarize_cart_lines(lines):
     eligible = [line for line in lines if line["sellable"] and line["in_stock"]]
+    subtotal = sum(line["line_total"] for line in eligible)
+    original_subtotal = sum(line["original_unit_price"] * line["quantity"] for line in eligible)
     return {
         "items": lines,
         "cart_count": sum(line["quantity"] for line in eligible),
-        "subtotal": sum(line["line_total"] for line in eligible),
+        "subtotal": subtotal,
+        "original_subtotal": original_subtotal,
+        "product_discount": original_subtotal - subtotal,
     }
 
 
 async def get_cart_view(session_factory, account_key):
     async with session_factory() as db:
-        return _cart_summary(await get_checkout_items(db, account_key))
+        return summarize_cart_lines(await get_checkout_items(db, account_key))
 
 
 async def get_guest_cart_view(session_factory, items: Iterable[tuple[UUID, int]]):
     quantities = normalize_guest_quantities(items)
     async with session_factory() as db:
-        return _cart_summary(await _cart_lines(db, quantities))
+        return summarize_cart_lines(await _cart_lines(db, quantities))
 
 
 async def set_cart_item_quantity(session_factory, account_key, variant_key, quantity):
@@ -321,15 +330,16 @@ async def set_cart_item_quantity(session_factory, account_key, variant_key, quan
             variant = variants.get(variant_key)
             if variant is None or not variant.sellable:
                 raise CartItemRejected("Biến thể này không còn được bán.")
-            stock = await get_stock_for_cart_merge(db, [variant_key])
-            available = stock.get(variant_key, 0)
-            if quantity > available:
-                message = f"Chỉ còn {available} sản phẩm" if available else "Tạm hết hàng"
-                raise CartItemRejected(message, available, current.get(variant_key, 0))
+            if quantity > current[variant_key]:
+                stock = await get_stock_for_cart_merge(db, [variant_key])
+                available = stock.get(variant_key, 0)
+                if quantity > available:
+                    message = f"Chỉ còn {available} sản phẩm" if available else "Tạm hết hàng"
+                    raise CartItemRejected(message, available, current[variant_key])
         await repository.set_cart_quantity(db, cart_key, variant_key, quantity)
         current = await repository.cart_quantities(db, account_key)
         return {
-            "cart_count": _count_sellable_quantities(current, variants),
+            "cart_count": await _count_sellable_quantities(db, current, variants),
             "quantity": current.get(variant_key, 0),
         }
 

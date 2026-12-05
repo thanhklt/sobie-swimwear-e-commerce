@@ -1,6 +1,6 @@
 # GET /api/v1/size-guide
 
-Liên kết Bảng size trên header mở trang thông tin UC-13. Nội dung cố định gồm ba bảng giới tính dùng chung với trang chi tiết và các bảng chân vịt, giày đi biển. Cả hai dạng phản hồi có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
+Liên kết Bảng size trên header và Hướng dẫn chọn size ở footer mở trang thông tin UC-13. Nội dung cố định gồm ba bảng giới tính dùng chung với trang chi tiết và các bảng chân vịt, giày đi biển. Cả hai dạng phản hồi có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -12,6 +12,7 @@ sequenceDiagram
     participant Template as Jinja
     Client->>Route: GET /api/v1/size-guide
     Route->>ShoppingFacade: load_header_counts(request)
+    Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
     opt Phiên Khách hàng, Accept có text/html và không phải HTMX
         ShoppingFacade-->>Route: Gắn số lượng giỏ hàng và yêu thích vào request
     end
@@ -24,6 +25,9 @@ sequenceDiagram
         Template-->>Route: Mảnh HTML
         Route-->>Client: 200, mảnh HTML
         Client->>Client: Thay nội dung #main-content và cập nhật URL
+        opt Bấm liên kết ở footer
+            Client->>Client: Cuộn lên đầu trang
+        end
     else Truy cập trực tiếp
         Route->>Template: Render catalog/info_page.html gồm size_guide.html
         Template-->>Route: Trang HTML đầy đủ

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database.transaction import transaction
+from app.modules.catalog import facade as catalog_facade
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.inventory import service as inventory_service
 from app.modules.ordering import cancellation_repository as repository
@@ -27,7 +28,19 @@ class OrderNotFound(LookupError):
 
 
 class CancellationError(ValueError):
-    pass
+    def __init__(self, message: str, *, code: str = "failed"):
+        super().__init__(message)
+        self.code = code
+
+
+CUSTOMER_CANCELLATION_MESSAGES = {
+    "forbidden": "Tài khoản của bạn không có quyền hủy đơn.",
+    "failed": "Hủy đơn không thành công. Vui lòng thử lại.",
+    **{
+        f"status_{status.lower()}": f"Đơn đang ở trạng thái {label}. Không thể hủy đơn."
+        for status, label in ORDER_STATUS_LABELS.items() if status != "PENDING"
+    },
+}
 
 
 class CancellationReasonError(CancellationError):
@@ -50,7 +63,7 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
         owner = actor.account_key
         note = None
     else:
-        raise CancellationError("Tài khoản của bạn không có quyền hủy đơn.")
+        raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES["forbidden"], code="forbidden")
 
     try:
         async with session_factory() as db, transaction(db):
@@ -59,10 +72,10 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
                 raise OrderNotFound("Không tìm thấy đơn hàng.")
             old_status = order.order_status
             if old_status not in statuses:
-                current_status = ORDER_STATUS_LABELS[old_status]
-                raise CancellationError(f"Đơn đang ở trạng thái {current_status}. Không thể hủy đơn.")
+                error_code = f"status_{old_status.lower()}"
+                raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES[error_code], code=error_code)
             lines = await repository.order_stock_lines(db, order.order_key)
-            await inventory_service.restore_failed_delivery_stock(db, lines)
+            stock_restored = await inventory_service.restore_failed_delivery_stock(db, lines)
             promotion_key = order.order_code_promotion_key or order.order_order_promotion_key
             if promotion_key is not None:
                 await promotion_service.refund_promotion(db, promotion_key)
@@ -76,7 +89,12 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
         raise
     except (SQLAlchemyError, ValueError) as exc:
         logger.warning("Hủy đơn %s thất bại (%s)", code, type(exc).__name__)
-        raise CancellationError("Hủy đơn không thành công. Vui lòng thử lại.") from exc
+        raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES["failed"]) from exc
+
+    if stock_restored:
+        await catalog_facade.invalidate_product_list()
+    if promotion_key is not None:
+        await catalog_facade.invalidate_home_vouchers()
 
 
 async def list_employee_orders(session_factory, page: int) -> dict:

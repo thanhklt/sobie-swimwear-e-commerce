@@ -22,7 +22,9 @@
   <div class="home-card__body">
     <h3>{{ product.name }}</h3>
     <p class="home-card__price">
-      Từ
+      {% if (product.max_sale_price | default(none)) is not none %}
+        {% if product.sale_price != product.max_sale_price %}Từ{% endif %}
+      {% elif (product.max_price | default(none)) is not none and product.price != product.max_price %}Từ{% endif %}
       {% if product.sale_price is not none %}
         <strong class="home-card__sale-price">{{ product.sale_price | vnd }}</strong>
         <del>{{ product.price | vnd }}</del>

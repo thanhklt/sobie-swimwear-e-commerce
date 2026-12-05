@@ -14,9 +14,11 @@ sequenceDiagram
   participant Service as ordering.service
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
+  participant CatalogService as catalog.service
+  participant CatalogRepo as catalog.repository
   participant DB
 
-  Browser->>Router: GET /api/v1/ordering/orders?status=
+  Browser->>Router: GET /api/v1/ordering/orders?status=&page=&q=&days=
   alt chưa đăng nhập
     Router-->>Browser: 303 login
   else khách hàng
@@ -30,13 +32,26 @@ sequenceDiagram
     Router->>Identity: load_account_summary(request)
     Identity->>Account: get_account_details(account_key, customers_only=True)
     Identity-->>Router: request.state.account_summary
-    Router->>Service: list_customer_orders(status tab)
-    Service->>Repo: list_orders_for_account / count / line summaries
-    Repo->>DB: SELECT ordering.order + order_detail
+    Router->>Router: Chuẩn hóa trang, bỏ khoảng ngày ngoài 7/30/90
+    Router->>Service: list_customer_orders(tab, page, q, days)
+    Service->>Service: Tính ngưỡng UTC now − N × 24 giờ nếu chọn khoảng ngày
+    opt Có từ khóa
+      Service->>Catalog: find_variant_keys_by_product_name(q)
+      Catalog->>CatalogService: find_variant_keys_by_product_name(q)
+      CatalogService->>CatalogRepo: Tìm biến thể theo tên sản phẩm
+      CatalogRepo->>DB: Đọc khóa biến thể khớp tên trong catalog
+      Catalog-->>Service: Danh sách khóa biến thể
+    end
+    Service->>Repo: Đếm đơn theo trạng thái với bộ lọc tài khoản, từ khóa và thời gian
+    Repo->>DB: Tìm theo mã đơn hoặc dòng có biến thể khớp rồi đếm theo trạng thái
+    Service->>Service: Chốt trang theo tab, tối đa 10 đơn/trang
+    Service->>Repo: Đọc trang đơn và thông tin thanh toán với cùng bộ lọc và tab đang chọn
+    Repo->>DB: Áp bộ lọc trước LIMIT/OFFSET, đọc dòng hàng của trang
     DB-->>Repo: rows
     Service->>Catalog: get_cart_variants (ảnh + tên)
     Service-->>Router: view model (tabs, thumbs)
     Router-->>Browser: HTML orders.html
+    Note over Router,Browser: Form GET giữ tab và về trang 1. Liên kết tab và phân trang giữ q và days.
   end
 ```
 
@@ -76,11 +91,15 @@ sequenceDiagram
     end
     Service-->>Router: Dữ liệu đơn hoặc None
     alt Không tìm thấy đơn của tài khoản
-      Router-->>Browser: 404 HTML orders.html như trang chi tiết
+      Router->>Service: list_customer_orders chỉ cho tài khoản đang đăng nhập
+      Router-->>Browser: 404 HTML orders.html với số đếm thực
     else Đơn đã rời PENDING
       Router-->>Browser: 303 tới customer_order_detail
     else Đơn PENDING
-      Router-->>Browser: 200 HTML order_placed.html với mã, phương thức, tổng tiền và hai liên kết
+      Router-->>Browser: 200 HTML order_placed.html với tạm tính trước ưu đãi, giảm theo sản phẩm và tổng tiền
+      opt Đơn QR
+        Browser->>Browser: Dùng partial QR chung khi chưa thanh toán và còn hạn; quá hạn thì hiện ghi chú hết hạn
+      end
     end
   end
 ```
@@ -124,16 +143,20 @@ sequenceDiagram
     Service->>Promotion: product_promotion_discount theo khóa đã lưu
     Service->>Service: Tính đơn giá và thành tiền sau giảm từ giá gốc
   end
-  Note over Service: VietQR khi payment=QR và chưa PAID
+  Note over Service: DELIVERY_FAILED kết thúc bằng bước Giao thất bại với thời điểm trong lịch sử trạng thái
+  Note over Service: Tạm tính lấy giá gốc từng dòng; suy ra giảm theo sản phẩm từ tổng đơn đã lưu, phí vận chuyển và giảm giá đơn
+  Note over Service: VietQR chỉ hiện khi QR chưa trả tiền, PENDING và chưa đến hạn UTC
   Service-->>Router: timeline + lines + QR
   alt Không tìm thấy đơn của tài khoản
-    Router-->>Browser: 404 HTML orders.html và sidebar tài khoản
+    Router->>Service: list_customer_orders chỉ cho tài khoản đang đăng nhập
+    Router-->>Browser: 404 HTML orders.html với số đếm thực và sidebar tài khoản
   else Đơn thuộc tài khoản
     opt Đơn đã giao thành công
       Router->>Invoices: Tìm hóa đơn theo mã đơn và tài khoản trong phiên
       Invoices-->>Router: Mã hóa đơn nếu đã xuất
     end
-    Router-->>Browser: 200 HTML order_detail.html và sidebar tài khoản: chi tiết đơn, nút hủy khi PENDING, liên kết hóa đơn nếu có
+    Router->>Router: Tra thông báo hủy từ mã cancel_error đã biết
+    Router-->>Browser: 200 HTML order_detail.html với timeline, ghi chú QR, nút hủy khi PENDING và liên kết hóa đơn nếu có
   end
 ```
 
@@ -147,6 +170,7 @@ sequenceDiagram
   participant Router as ordering.router
   participant Service as ordering.service
   participant Shopping as shopping.service
+  participant Config as app.config.settings
   participant Catalog as catalog.facade
   participant Inventory as inventory.service
   participant Identity as identity.facade
@@ -169,7 +193,8 @@ sequenceDiagram
   Service->>Identity: account_checkout_profile
   Service->>Promotion: quote_order_discount(tạm tính dòng còn bán và còn hàng, voucher)
   Service-->>Router: quote (tạm tính, mức giảm, nguồn, dòng giỏ và hồ sơ)
-  Router-->>Browser: checkout.html với thông tin nhận hàng có thể nhập tay hoặc sao chép từ hồ sơ
+  Router-->>Browser: checkout.html với thông tin nhận hàng, báo giá và chỉ hiện QR khi cờ bật
+  Note over Browser,Router: Có dòng không thể đặt thì đánh dấu từng dòng và khóa nút đặt hàng
   opt Khách áp dụng voucher
     Browser->>Router: POST /discount-preview (voucher)
     Note over Browser,Service: Xem sequence discount-preview bên dưới
@@ -177,11 +202,19 @@ sequenceDiagram
     Browser->>Browser: Cập nhật báo giá và giữ các trường nhận hàng đang nhập
   end
 
-  Browser->>Router: POST /checkout/cod hoặc /checkout/qr (thông tin nhận hàng + voucher + báo giá)
+  Browser->>Browser: Khóa nút Đặt hàng khi biểu mẫu hợp lệ được gửi
+  Browser->>Router: POST /checkout/cod hoặc POST /checkout/qr khi được bật (thông tin nhận hàng + voucher + báo giá)
+  opt POST /checkout/qr với phiên Khách hàng
+    Router->>Config: Đọc QR_PAYMENT_ENABLED
+    break Cờ tắt
+      Router->>Service: build_checkout_quote với voucher tùy chọn
+      Router-->>Browser: 409 checkout chỉ COD, giữ dữ liệu biểu mẫu và thông báo COD
+    end
+  end
   Router->>Service: place_cod_order hoặc place_qr_order (shipping, previous_quote)
   Service->>Service: Kiểm tra dữ liệu nhận hàng theo biểu mẫu
   break Thông tin nhận hàng chưa hợp lệ
-    Service-->>Router: MissingShippingInfoError
+    Service-->>Router: MissingShippingInfoError với tên các trường thiếu
     Router-->>Browser: 400 checkout giữ thông tin và phương thức thanh toán đã nhập
   end
   Service->>DB: BEGIN
@@ -193,6 +226,11 @@ sequenceDiagram
   Inventory->>DB: SELECT tồn kho ORDER BY stock_variant_key FOR UPDATE
   Service->>Promotion: product_promotions_for_products
   Service->>Service: Kiểm tra dòng giỏ và tính tạm tính theo đơn giá sau giảm
+  break Dòng ngừng bán hoặc không đủ tồn
+    Service->>DB: ROLLBACK
+    Service-->>Router: InsufficientStockError với tên sản phẩm và size nếu còn thông tin biến thể
+    Router-->>Browser: 409 checkout báo dòng có lỗi
+  end
   Service->>Promotion: confirm_order_discount (previous_quote + product_lines)
   Service->>Service: Kiểm tra voucher và so sánh tạm tính, mức giảm, nguồn
   Note over Service: Chỉ thay đổi lượt còn lại và ưu đãi vẫn hợp lệ thì tiếp tục
@@ -264,11 +302,11 @@ sequenceDiagram
       Service->>Shopping: get_checkout_items từ giỏ tài khoản
       Service->>Identity: account_checkout_profile
     end
-    Service->>Service: Tạm tính và số lượng chỉ từ dòng còn bán và còn hàng
+    Service->>Shopping: Tổng hợp dòng còn bán và còn hàng, tách tạm tính trước giảm và giảm theo sản phẩm
     opt Có dòng được tính vào tạm tính
-      Service->>Promotion: quote_order_discount(tạm tính, voucher)
+      Service->>Promotion: quote_order_discount(tiền hàng sau giảm theo sản phẩm, voucher)
     end
-    Service-->>Router: Báo giá
+    Service-->>Router: Báo giá, tồn hiện hành từng dòng và điều kiện chặn đặt hàng
     Router-->>Browser: 200 JSON, Cache-Control no-store
   end
 ```

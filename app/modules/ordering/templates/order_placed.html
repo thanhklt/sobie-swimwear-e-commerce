@@ -5,19 +5,25 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261204">
 {% endblock %}
 
 {% block storefront_content %}
 <section class="co-page">
-  <div class="co-card co-empty">
-    <span class="co-card__ico">{{ order_icon('check') }}</span>
-    <h1>Đặt hàng thành công</h1>
-    <p>Mã đơn hàng: <strong>{{ order.order_code }}</strong></p>
-    <p>{{ order.payment_label }}</p>
-    <p>Tổng thanh toán: <strong>{{ order.total_label }}</strong></p>
-    <a class="co-btn co-btn--ghost" href="{{ request.url_for('root').path }}">Tiếp tục mua sắm</a>
-    <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_detail', order_code=order.order_code).path }}">Chi tiết đơn hàng</a>
+  <div class="co-card co-empty co-empty--placed">
+    <span class="co-card__ico co-placed__icon">{{ order_icon('check') }}</span>
+    <header class="co-placed__heading">
+      <h1>Đặt hàng thành công</h1>
+    </header>
+    <div class="co-placed__details">
+      <p class="muted">Mã đơn hàng: <strong>{{ order.order_code }}</strong></p>
+      <p><strong>{{ order.payment_label }}</strong></p>
+      <p class="muted">Tổng thanh toán: <strong>{{ order.total_label }}</strong></p>
+    </div>
+    <div class="co-placed__actions">
+      <a class="co-btn co-btn--ghost" href="{{ request.url_for('root').path }}">Tiếp tục mua sắm</a>
+      <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_detail', order_code=order.order_code).path }}">Chi tiết đơn hàng</a>
+    </div>
   </div>
 </section>
 {% endblock %}

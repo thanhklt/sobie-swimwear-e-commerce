@@ -2435,9 +2435,9 @@ VALUES
   ('D3M00012', 108, 'DELIVERED',       'SP-0057-M',  5),
   ('D3M00013', 132, 'DELIVERED',       'SP-0080-M',  4),
   ('D3M00014', 156, 'DELIVERED',       'SP-0005-M',  3),
-  ('D3M00015', 180, 'DELIVERED',       'SP-0058-M',  1);
+  ('D3M00015', 150, 'DELIVERED',       'SP-0058-M',  1);
 
--- Nhập 24 đơn vị mỗi biến thể của 10 sản phẩm bán chạy tháng 11/2026. Giá vốn chỉ dùng
+-- Nhập 24 đơn vị mỗi biến thể của 10 sản phẩm bán chạy demo. Giá vốn chỉ dùng
 -- cho dữ liệu mẫu và được làm tròn theo số nguyên VND.
 CREATE TEMP TABLE sobie_seed_sales_stock ON COMMIT DROP AS
 SELECT v.variant_key, 24 AS quantity, round(v.variant_sell_price * 0.60) AS cost_price
@@ -2454,7 +2454,7 @@ INSERT INTO inventory.goods_receipt
   (goods_receipt_id, goods_receipt_final_price, goods_receipt_status,
    goods_receipt_created_date, goods_receipt_supplier_key, goods_receipt_account_key)
 SELECT 'PN-0002', (SELECT sum(quantity * cost_price) FROM sobie_seed_sales_stock),
-       'CONFIRMED', TIMESTAMPTZ '2026-11-30 14:00:00+07' - interval '216 hours',
+       'CONFIRMED', now() - interval '216 hours',
        (SELECT supplier_key FROM inventory.supplier WHERE supplier_id = 'NCC-0001'),
        (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien123@gmail.com');
 
@@ -2482,7 +2482,7 @@ FROM sobie_seed_sales_orders s
 JOIN catalog.variant v ON v.variant_id = s.variant_id
 JOIN identity.account a ON a.account_email = 'khachhang123@gmail.com'
 JOIN ordering.payment pay ON pay.payment_name = 'COD'
-CROSS JOIN LATERAL (SELECT TIMESTAMPTZ '2026-11-30 14:00:00+07' - s.age_hours * interval '1 hour' AS created_at) demo;
+CROSS JOIN LATERAL (SELECT now() - s.age_hours * interval '1 hour' AS created_at) demo;
 
 INSERT INTO ordering.order_detail
   (order_detail_order_key, order_detail_variant_key, order_detail_quantity,

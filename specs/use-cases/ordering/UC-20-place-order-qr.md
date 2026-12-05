@@ -14,7 +14,7 @@ Khách chọn phương thức "Chuyển khoản qua mã QR" trên trang thanh to
 
 ## Preconditions
 - Khách đã đăng nhập.
-- Giỏ hàng có ít nhất 1 dòng còn hàng.
+- Giỏ có ít nhất một dòng để mở checkout. Chỉ được xác nhận đặt hàng khi mọi dòng còn bán và đủ tồn cho số lượng đã chọn.
 
 ## Hiện trạng triển khai
 
@@ -35,6 +35,7 @@ Khách chọn phương thức "Chuyển khoản qua mã QR" trên trang thanh to
 ## Exceptions
 - **E1. Hết hàng khi xác nhận:** như UC-19 E1 — không tạo đơn, rollback toàn bộ.
 - **E2. Voucher không hợp lệ:** như UC-19 E2.
+- **Giỏ có dòng không thể đặt tại checkout:** áp dụng cùng cách hiển thị và khóa nút đặt hàng như UC-19.
 - **E3. Quá 24 giờ chưa thanh toán:** Hệ thống tự hủy đơn (UC-24); mã QR không còn hiển thị `[GD]`.
 - **E4. Giá, mức giảm hoặc nguồn mức giảm thay đổi trước khi xác nhận:** hệ thống tính lại và yêu cầu khách xác nhận kết quả mới trước khi tạo đơn QR (UC-31 E5).
 - **E5. Lỗi tạo đơn hoặc cập nhật giỏ:** rollback toàn bộ transaction; không tạo đơn, không trừ tồn kho, không tăng lượt khuyến mãi và các dòng giỏ vẫn giữ nguyên.
@@ -135,6 +136,7 @@ Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông 
 - **External Systems:** SePay (nhận giao dịch qua UC-25)
 
 ## Notes
+- (2026-12-05) Tạm tắt đặt hàng QR đến khi có webhook SePay (UC-25), theo quyết định dev.
 - Khi tạo đơn, lưu doanh thu ròng từng dòng hàng sau khuyến mãi sản phẩm và phần giảm cấp đơn phân bổ theo tỷ trọng tiền hàng sau khuyến mãi sản phẩm. Phân bổ phần lẻ theo phần dư giảm dần để tổng các dòng khớp đúng tiền hàng sau giảm, không gồm phí vận chuyển.
 - Luôn kiểm tra lượt còn lại trong transaction tạo đơn. Chỉ thay đổi số lượt còn lại, trong khi khuyến mãi vẫn hợp lệ và giá, mức giảm, điều kiện áp dụng cho đơn không đổi, không yêu cầu khách xác nhận lại.
 - BR-GIAIDOAN1: đơn chuyển khoản quá 24 giờ kể từ lúc đặt mà chưa thanh toán thì hệ thống tự hủy.
@@ -173,3 +175,4 @@ Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông 
 - v15 (2026-11-27): áp dụng nhánh bổ sung hồ sơ tại checkout và tiêu chí tự điền của UC-19 cho QR; đồng bộ với điều kiện xác nhận lại tại UC-31.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v17 (2026-12-02): lưu doanh thu ròng từng dòng cho báo cáo UC-37.
+- (2026-12-05): theo quyết định dev chặn đặt QR khi giỏ có dòng không thể đặt.

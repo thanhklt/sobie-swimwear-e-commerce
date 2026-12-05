@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 
 
+ACCESSORY_CATEGORY_NAME = "Phụ kiện"
+
+
 @dataclass(frozen=True)
 class AccessoryGroup:
     slug: str

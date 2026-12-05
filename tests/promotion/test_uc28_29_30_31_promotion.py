@@ -112,6 +112,10 @@ def product_promotion_cart(monkeypatch):
         assert set(keys) == {variant_key}
         return {variant_key: variant}
 
+    async def stock(_db, keys):
+        assert set(keys) == {variant_key}
+        return {variant_key: 2}
+
     async def product_promotions(_db, keys):
         assert set(keys) == {product_key}
         return {product_key: {
@@ -122,6 +126,7 @@ def product_promotion_cart(monkeypatch):
 
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", cart_quantities)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
+    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", stock)
     monkeypatch.setattr(promotion_service.repository, "product_promotions_for_products", product_promotions)
     return account_key, promotion_key
 
@@ -221,7 +226,7 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     )
     monkeypatch.setattr(ordering_service, "get_cart_variants", AsyncMock(return_value={"variant-key": variant}))
     monkeypatch.setattr(
-        ordering_service.shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
+        shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
     )
     inventory = ordering_service.inventory_service
     monkeypatch.setattr(inventory, "lock_stock_for_order", AsyncMock(return_value={"variant-key": 1}))
@@ -381,8 +386,6 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
     assert "đã tạo thì không thể sửa" in response.text
     assert "Số lượt tối đa" in response.text
     assert "Sửa chương trình" not in response.text
-    assert "Thử tính ưu đãi cho đơn hàng" in response.text
-    assert "/admin/promotions/quote-preview" in response.text
     assert "label[hidden],[hidden]{display:none!important}" in response.text
     assert "control.disabled=!show" in response.text
 

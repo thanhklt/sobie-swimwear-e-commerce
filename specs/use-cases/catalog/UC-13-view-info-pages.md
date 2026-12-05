@@ -1,4 +1,4 @@
-# UC-13: Xem trang giới thiệu, chính sách, FAQ
+# UC-13: Xem trang giới thiệu, chính sách, FAQ, bảng size
 
 ## Metadata
 - **ID:** UC-13
@@ -10,13 +10,13 @@
 Khách vãng lai, Khách hàng
 
 ## Trigger
-Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ (ở chân trang - Footer của storefront), hoặc truy cập trực tiếp đường dẫn URL tương ứng.
+Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ ở chân trang, hoặc Bảng size ở header, hoặc truy cập trực tiếp đường dẫn URL tương ứng.
 
 ## Preconditions
 - Website đang hoạt động.
 
 ## Main Flow
-1. Người dùng bấm vào liên kết của một trang thông tin ở chân trang (Footer) trên storefront: "Giới thiệu" (`/api/v1/about`), "Chính sách" (`/api/v1/policy`), hoặc "FAQ" (`/api/v1/faq`).
+1. Người dùng bấm "Giới thiệu" (`/api/v1/about`), "Chính sách" (`/api/v1/policy`) hoặc "FAQ" (`/api/v1/faq`) ở chân trang, hoặc "Bảng size" (`/api/v1/size-guide`) ở header.
 2. Trình duyệt gửi request HTMX (kèm header `HX-Request: true`) đến endpoint tương ứng của hệ thống.
 3. Hệ thống tiếp nhận và render nội dung template HTML tĩnh của trang thông tin được yêu cầu.
 4. Hệ thống trả về mảnh HTML nội dung tương ứng kèm HTTP header `Cache-Control: private, no-cache` và `Vary: HX-Request` (không có header `ETag`).
@@ -25,10 +25,11 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ (�
    - **Trang Giới thiệu (`/api/v1/about`):** Thông tin thương hiệu đồ bơi Soobie, sứ mệnh, hotline và thông tin liên hệ của cửa hàng.
    - **Trang Chính sách (`/api/v1/policy`):** Quy định mua hàng, vận chuyển, bảo mật thông tin và hướng dẫn giải quyết đổi/trả ngoài hệ thống.
    - **Trang FAQ (`/api/v1/faq`):** Danh sách các câu hỏi thường gặp và câu trả lời liên quan đến sản phẩm, chọn size, cách đặt hàng và thanh toán.
+   - **Trang Bảng size (`/api/v1/size-guide`):** Nội dung cố định gồm tab Nữ, Nam, Trẻ em và Phụ kiện. Ba tab giới tính dùng chung bảng số đo với trang chi tiết sản phẩm. Tab Phụ kiện gồm bảng chân vịt, bảng giày đi biển và ghi chú về các nhóm phụ kiện dùng một cỡ.
 
 ## Alternative Flows
 - **1a. Truy cập trực tiếp qua đường dẫn URL (Direct URL / Full page reload):**
-  - 1a1. Người dùng nhập trực tiếp URL `/api/v1/about`, `/api/v1/policy`, hoặc `/api/v1/faq` trên thanh địa chỉ trình duyệt (hoặc mở từ bookmark, chia sẻ liên kết, tải lại trang F5).
+  - 1a1. Người dùng nhập trực tiếp URL `/api/v1/about`, `/api/v1/policy`, `/api/v1/faq` hoặc `/api/v1/size-guide` trên thanh địa chỉ trình duyệt (hoặc mở từ bookmark, chia sẻ liên kết, tải lại trang F5).
   - 1a2. Trình duyệt gửi request HTTP thông thường (không có header `HX-Request`).
   - 1a3. Hệ thống render toàn bộ trang HTML hoàn chỉnh (bao gồm layout chung: header, thanh menu, giỏ hàng, thông tin phiên người dùng, nội dung trang thông tin tương ứng và footer).
   - 1a4. Hệ thống trả về toàn bộ trang HTML hoàn chỉnh kèm HTTP header `Cache-Control: private, no-cache` và `Vary: HX-Request`.
@@ -43,6 +44,7 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ (�
   - E1.2. Hệ thống xác định trang không tồn tại và trả về mã trạng thái HTTP 404 Not Found.
   - E1.3. Hệ thống hiển thị thông báo lỗi "Không tìm thấy trang" kèm liên kết/nút quay về Trang chủ:
     - Nếu là request HTTP thông thường (Full page): render toàn bộ trang lỗi 404 hoàn chỉnh cùng layout website.
+  - E1.4. Mọi URL không khớp route (kể cả trong khu vực `/admin`) và mọi trường hợp "không tìm thấy" của storefront (ví dụ sản phẩm không tồn tại tại UC-12 E1) dùng chung một template trang 404 theo giao diện storefront; header hiển thị đúng số trên biểu tượng giỏ hàng và yêu thích. Riêng URL không khớp route: request không chấp nhận HTML (không có `text/html` trong `Accept`, không phải HTMX) vẫn nhận phản hồi 404 dạng JSON; trang "không tìm thấy" của route storefront (UC-12 E1) luôn trả HTML (developer chốt 03/12/2026).
     - Nếu là request HTMX: trả về mã HTTP 404 kèm mảnh HTML thông báo lỗi 404, phía client cho phép swap nội dung vào vùng `#main-content` (qua sự kiện `htmx:beforeSwap` xử lý riêng mã trạng thái 404 và target `#main-content`), nội dung thông báo lỗi xuất hiện trong DOM và nút quay về Trang chủ hoạt động bình thường.
 
 ## Postconditions
@@ -95,14 +97,14 @@ And: nội dung thông báo "Không tìm thấy trang" thực sự xuất hiện
 And: nút quay về Trang chủ hiển thị và hoạt động  
 
 ### AC-7: Kiểm tra HTTP response headers cho trang thông tin
-Given: request hợp lệ đến bất kỳ trang thông tin nào (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`)  
+Given: request hợp lệ đến bất kỳ trang thông tin nào (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`, `/api/v1/size-guide`)\
 When: hệ thống phản hồi kết quả  
 Then: response có header `Cache-Control: private, no-cache`  
 And: response có header `Vary: HX-Request`  
 And: response không có header `ETag`  
 
 ### AC-8: Không thay đổi dữ liệu nghiệp vụ
-Given: người dùng duyệt qua các trang thông tin (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`)  
+Given: người dùng duyệt qua các trang thông tin (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`, `/api/v1/size-guide`)\
 When: thao tác xem trang hoàn tất  
 Then: không có bất kỳ dữ liệu nghiệp vụ nào (thông tin trang, sản phẩm, giỏ hàng, đơn hàng...) bị thay đổi hoặc thêm mới  
 And: ngoại trừ thao tác kỹ thuật gia hạn phiên đăng nhập (`identity.session`) đối với người dùng đã đăng nhập theo quy định tại BR-GIAIDOAN1  
@@ -114,6 +116,19 @@ Then: lịch sử HTMX trong `localStorage` không chứa bản chụp DOM check
 And: trình duyệt gửi request khôi phục tới server; cấu hình `historyRestoreAsHxRequest = false` để yêu cầu trang đầy đủ thay vì mảnh HTML  
 And: server kiểm tra lại phiên hiện hành, xử lý phiên đã đăng xuất theo luồng xác thực hiện có và không trả dữ liệu checkout của phiên cũ  
 And: DOM sau thao tác Back không hiển thị địa chỉ, tài khoản hoặc nội dung checkout riêng của phiên cũ  
+
+### AC-10: Trang 404 dùng chung
+Given: Khách hàng đang đăng nhập, giỏ hàng có tổng số lượng 2
+When: Khách hàng mở `/khong-ton-tai`, `/admin/khong-ton-tai` hoặc trang chi tiết của một mã sản phẩm không tồn tại
+Then: cả ba trả HTTP 404 và hiển thị cùng một bố cục trang 404 của storefront (header, nội dung thông báo kèm nút quay về Trang chủ, footer)
+And: biểu tượng giỏ hàng ở header hiển thị 2
+
+### AC-11: Xem trang bảng size
+Given: người dùng mở trang `/api/v1/size-guide` trực tiếp hoặc từ liên kết Bảng size ở header
+When: hệ thống phản hồi yêu cầu thông thường hoặc HTMX
+Then: phản hồi HTTP 200 hiển thị đủ bốn tab Nữ, Nam, Trẻ em và Phụ kiện
+And: bảng Trẻ em có hàng 2XL với chiều cao 132–140 cm
+And: tab Phụ kiện có bảng chân vịt và bảng giày đi biển, không có hướng dẫn nón
 
 ## Dependencies
 - **Upstream UC:** không có
@@ -127,11 +142,11 @@ And: DOM sau thao tác Back không hiển thị địa chỉ, tài khoản hoặ
 - Out of Scope (BR-GIAIDOAN1): blog, trang cộng đồng, góp ý, CMS chỉnh sửa nội dung trang thông tin.
 
 ### Quyết định đã chốt
-- Nội dung trang giới thiệu, chính sách, FAQ cố định, không chỉnh sửa trên hệ thống; chỉ thông tin sản phẩm là sửa được (đã chốt 15/11/2026).
+- Nội dung trang giới thiệu, chính sách, FAQ và bảng size cố định, không chỉnh sửa trên hệ thống; chỉ thông tin sản phẩm là sửa được (đã chốt 15/11/2026).
 - Chỉ có một trang chính sách chung duy nhất (đã chốt 22/11/2026, giải quyết [GD]).
-- Đường dẫn URL cố định: `/api/v1/about`, `/api/v1/policy`, `/api/v1/faq` (dev chốt 30/11/2026). Trang không tồn tại trả HTTP 404 và hiển thị thông báo kèm liên kết quay lại trang chủ.
+- Đường dẫn URL cố định: `/api/v1/about`, `/api/v1/policy`, `/api/v1/faq` (dev chốt 30/11/2026) và `/api/v1/size-guide` (dev chốt 03/12/2026). Trang không tồn tại trả HTTP 404 và hiển thị thông báo kèm liên kết quay lại trang chủ.
 - Cơ chế render: hỗ trợ cả truy cập URL trực tiếp (render đầy đủ layout) và nạp mảnh nội dung qua HTMX (kèm `hx-push-url="true"`) khi bấm liên kết từ footer; HTTP response header gồm `Cache-Control: private, no-cache` và `Vary: HX-Request`, không dùng `ETag` (đã chốt 22/11/2026 theo BR-GIAIDOAN1).
-- Lưu trữ nội dung: nội dung 3 trang được nhúng trực tiếp trong các template HTML/Jinja tĩnh phía backend, không tạo bảng trong database và không lưu Redis (đã chốt 22/11/2026).
+- Lưu trữ nội dung: nội dung được render từ template HTML/Jinja tĩnh phía backend. Số đo của trang Bảng size lấy từ cùng nguồn hardcode với trang chi tiết. Nội dung cố định không cần bảng database hoặc Redis.
 - Xử lý lỗi 404 khi điều hướng HTMX: Sử dụng sự kiện `htmx:beforeSwap` trên giao diện storefront, khi `evt.detail.xhr.status === 404` và target là `#main-content` thì đặt `detail.shouldSwap = true` và `detail.isError = false` để nạp mảnh lỗi vào DOM. Không bật swap cho toàn bộ 4xx/5xx, giữ nguyên xử lý lỗi session 401/403 (đã chốt 23/11/2026).
 
 ### Giả định [GD]
@@ -146,3 +161,5 @@ And: DOM sau thao tác Back không hiển thị địa chỉ, tài khoản hoặ
 - v6 (2026-11-23): developer duyệt chốt xử lý swap 404 HTMX bằng sự kiện htmx:beforeSwap (Phương án 1), gỡ bỏ nhãn [GD] tại E1.3 và AC-6, cập nhật mục Quyết định đã chốt, chuyển trạng thái sang ready
 - v7 (2026-11-23): xử lý review PR #7 về lịch sử HTMX: ngăn lưu DOM gắn với phiên và bổ sung AC-9 kiểm tra Back sau đăng xuất, phân biệt lịch sử HTMX với HTTP cache.
 - v8 (2026-11-30): dev chốt URL `/api/v1/about`, `/api/v1/policy` và `/api/v1/faq`.
+- v9 (2026-12-03): developer chốt mọi URL không khớp route và mọi trang "không tìm thấy" của storefront dùng chung một template 404 theo giao diện storefront (E1.4); thêm AC-10.
+- v10 (2026-12-03): thêm trang thông tin Bảng size với bốn tab và bổ sung AC-11.

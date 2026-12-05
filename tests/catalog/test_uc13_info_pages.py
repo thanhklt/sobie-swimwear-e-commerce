@@ -1,4 +1,6 @@
 import re
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +9,7 @@ from fastapi.testclient import TestClient
 ABOUT = "/api/v1/about"
 POLICY = "/api/v1/policy"
 FAQ = "/api/v1/faq"
+SIZE_GUIDE = "/api/v1/size-guide"
 UNKNOWN_PATH = "/api/v1/khong-ton-tai"
 HTMX_HEADERS = {"HX-Request": "true"}
 INFO_PAGES = (
@@ -85,7 +88,7 @@ def _assert_htmx_page(client, page, hrefs):
             link.get("href") == href
             and link.get("hx-get") == path
             and link.get("hx-target") == "#main-content"
-            and link.get("hx-push-url") == "true"
+            and link.get("hx-push-url") == (href if href.endswith("#doi-tra") else "true")
             for link in links
         ), f"Thiếu liên kết HTMX {href} ở footer"
 
@@ -173,3 +176,71 @@ def test_uc13_ac8_viewing_does_not_change_business_data(pr25):
             assert response.status_code == 200
             assert f'data-is-customer="{expected_customer}"' in response.text
         assert _business_snapshot(pr25) == before
+
+
+# UC-13 AC-10: Trang 404 dùng chung
+def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
+    from app.modules.identity.facade import AuthenticatedSession, Role, SessionPortal
+    from app.modules.shopping import service as shopping_service
+
+    app = client.app
+    actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
+    staff = AuthenticatedSession(uuid4(), uuid4(), Role.EMPLOYEE)
+    sessions = {("customer", SessionPortal.STOREFRONT): actor, ("staff", SessionPortal.PORTAL): staff}
+    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(
+        side_effect=lambda token, portal: sessions.get((token, portal)),
+    ))
+    monkeypatch.setattr(app.state.catalog, "get_product_detail", AsyncMock(return_value=None))
+    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    counts = AsyncMock(return_value={"cart_count": 2, "wishlist_count": 0})
+    monkeypatch.setattr(shopping_service, "get_header_counts", counts)
+    client.cookies.set("storefront_session", "customer")
+    client.cookies.set("portal_session", "staff")
+
+    for path, title in (
+        ("/khong-ton-tai", "Không tìm thấy trang"),
+        ("/admin/khong-ton-tai", "Không tìm thấy trang"),
+        ("/products/SP-9999", "Không tìm thấy sản phẩm"),
+        ("/products/xxx", "Không tìm thấy sản phẩm"),
+    ):
+        counts.reset_mock()
+        response = client.get(path, headers={"Accept": "text/html"})
+        assert response.status_code == 404
+        assert response.template.name == "storefront_not_found.html"
+        _assert_full_page(response.text)
+        assert f"<title>{title} | Sobie</title>" in response.text
+        assert '<section class="store-wrap info-page"' in response.text
+        assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>2</output>', response.text)
+        counts.assert_awaited_once_with(app.state.shopping_session_factory, actor.account_key)
+
+        counts.reset_mock()
+        fragment = client.get(path, headers=HTMX_HEADERS)
+        assert fragment.status_code == 404
+        _assert_fragment(fragment.text)
+        _assert_page_content(fragment.text, title, ())
+        json_response = client.get(path, headers={"Accept": "application/json"})
+        assert json_response.status_code == 404
+        if not path.startswith("/products/"):
+            assert json_response.json()["detail"]
+        counts.assert_not_awaited()
+
+
+# UC-13 AC-11: Xem trang bảng size
+def test_uc13_ac11_size_guide_page(client):
+    full_page = client.get(SIZE_GUIDE)
+    fragment = client.get(SIZE_GUIDE, headers=HTMX_HEADERS)
+    for response in (full_page, fragment):
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "private, no-cache"
+        assert response.headers["Vary"] == "HX-Request"
+        assert "ETag" not in response.headers
+        _assert_page_content(response.text, "Bảng size SOBIE", ())
+        for tab in ("Nữ", "Nam", "Trẻ em", "Phụ kiện"):
+            assert re.search(rf'<button\b[^>]*role="tab"[^>]*>{tab}</button>', response.text)
+        assert re.search(r'<th scope="row">2XL</th>\s*<td>132–140</td>', response.text)
+        size_guide = re.search(r'<div class="size-guide"[^>]*>.*?</article>', response.text, re.S)
+        assert size_guide is not None
+        assert "Chân vịt" in size_guide[0] and "Giày đi biển" in size_guide[0]
+        assert "Nón" not in size_guide[0]
+    _assert_full_page(full_page.text)
+    _assert_fragment(fragment.text)

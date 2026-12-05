@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database.transaction import transaction
 from app.error.exceptions import SessionAccessError
-from app.modules.shopping.service import initialize_customer_shopping
+from app.modules.shopping.facade import initialize_customer_shopping
 
 from ..models import IdentityAccount
 from ..repository import AccountRepository, SessionRepository

@@ -6,27 +6,34 @@ Facade cung cấp cho module khác:
 - Kiểm tra sản phẩm / biến thể đang bán.
 """
 
+import asyncio
 import logging
 import re
+import unicodedata
+from collections import defaultdict
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlencode
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from fastapi import UploadFile
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.database.transaction import transaction
-from app.modules.catalog import models, repository, schemas
-from app.modules.catalog.accessory_groups import ACCESSORY_GROUPS, AccessoryGroup
-from app.modules.catalog.home_sample import HOME_PAGE
+from app.modules.catalog import _hard_code_value as size_data
+from app.modules.catalog import cache, models, repository, schemas
+from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS
+from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import (
     AccessoryEditorial,
     CatalogGroup,
-    CatalogProductCard,
     HomePage,
     ProductDetail,
     ProductLink,
@@ -34,11 +41,28 @@ from app.modules.catalog.schemas import (
     SizeGuide,
     VariantSummary,
 )
-from app.modules.inventory import service as inventory
+from app.modules.inventory import facade as inventory
+from app.modules.inventory.facade import get_stock
+from app.utils import discounted_price
 
 _UNAVAILABLE = "Chưa hỗ trợ trong phạm vi demo: cần service inventory/ordering/promotion để kiểm tra ràng buộc."
 NOTICE = "Demo catalog: chưa tích hợp tồn kho, khuyến mãi, bán chạy, giỏ hàng và yêu thích."
 _logger = logging.getLogger(__name__)
+_BANNER_DIR = Path(__file__).resolve().parents[2] / "static" / "images" / "collections"
+_BANNER_PREFIX = "/static/images/collections/"
+_MAX_BANNER_BYTES = 5 * 1024 * 1024
+_BANNER_FILENAME = re.compile(r"[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp)")
+
+
+@dataclass(frozen=True)
+class WishlistProduct:
+    product_id: str
+    product_name: str
+    gallery_url: str | None
+    availability: Literal["AVAILABLE", "OUT_OF_STOCK", "DISCONTINUED"]
+    min_price: int | None = None
+    has_price_range: bool = False
+
 
 _TAXONOMY_TABLES = {
     "categories": "category",
@@ -46,7 +70,12 @@ _TAXONOMY_TABLES = {
     "genders": "gender",
     "sizes": "size",
 }
-_STOREFRONT_FILTERS = {"gender_key": "genders", "size_key": "sizes", "collection_key": "collections"}
+_STOREFRONT_FILTERS = {
+    "category": "categories",
+    "collection": "collections",
+    "gender": "genders",
+    "size": "sizes",
+}
 
 _APPAREL_FEATURES = (
     (("tay dài",), "Tay dài"),
@@ -59,7 +88,7 @@ _APPAREL_FEATURES = (
 )
 
 
-# Dữ liệu bảng size và nội dung phụ kiện dùng khi render trang, kể cả khi tắt JavaScript.
+# Nhận diện phụ kiện và chọn nội dung bảo quản, bảng size tương ứng.
 _ACCESSORY_PROFILES = (
     (
         re.compile(r"^Chân vịt", re.IGNORECASE), "fins",
@@ -150,94 +179,6 @@ _ACCESSORY_PROFILES = (
         ),
     ),
 )
-_ACCESSORY_SIZE_NOTES = {
-    "head": (
-        "Đối chiếu vòng đầu khi kích cỡ ghi theo cm.",
-        "Quấn thước ngang trán, vòng qua phần rộng nhất của đầu, rồi đọc số đo.",
-    ),
-    "shoes": (
-        "Đo chiều dài bàn chân (cm) từ gót đến đầu ngón dài nhất. Nên đo vào buổi chiều. Mẫu dùng được cho cả nam và nữ.",
-        "Đặt bàn chân lên mặt phẳng, giữ bàn chân ở tư thế tự nhiên và đo từ gót đến đầu ngón dài nhất.",
-    ),
-    "dimensions": (
-        "Đối chiếu kích cỡ và kích thước công bố của mẫu.",
-        "Trải sản phẩm phẳng trước khi đo chiều ngang và chiều dọc.",
-    ),
-    "bag": (
-        "Kích cỡ tương ứng với mẫu túi đang xem.",
-        "Trải túi phẳng để kiểm tra chiều ngang và chiều cao, rồi đối chiếu với đồ cần mang.",
-    ),
-    "pads": (
-        "Kích cỡ và lựa chọn của mẫu được liệt kê bên dưới.",
-        "Đối chiếu hình dáng và kích thước ngăn mút trên áo bơi.",
-    ),
-}
-_ACCESSORY_SELECTION_NOTES = {
-    "head": "Thử độ ôm quanh đầu; chọn mẫu theo nhóm người dùng và lượng tóc.",
-    "dimensions": "Đối chiếu kích thước trên nhãn với nhu cầu sử dụng.",
-    "bag": "Đối chiếu kích thước túi với lượng đồ cần mang.",
-    "pads": "Đối chiếu dáng miếng mút với ngăn chứa mút trên áo bơi.",
-}
-
-_SHOE_ROWS = (
-    ("36", "22.0 – 23.0 cm", "Trẻ em lớn / Nữ chân nhỏ"),
-    ("38", "23.5 – 24.0 cm", "Nữ (Women)"),
-    ("40", "24.5 – 25.5 cm", "Nữ / Nam chân nhỏ"),
-    ("42", "26.0 – 27.0 cm", "Nam (Men)"),
-    ("44", "27.5 – 28.0 cm", "Nam (Men)"),
-)
-
-_FIN_ROWS = (
-    ("XS", "35–36", "210", "278.5"),
-    ("S", "37–38.5", "220–230", "305.2"),
-    ("M", "39–41", "230–240", "321"),
-    ("L", "41–43", "250", "338"),
-)
-
-_WOMENS_WATERSPORT_ROWS = (
-    ("S", "78–85", "60–67", "85–92", "155–160", "40–45"),
-    ("M", "86–90", "68–72", "92–96", ">160", "46–52"),
-    ("L", "90–94", "73–78", "96–100", ">160", "53–58"),
-    ("XL", "94–98", "79–84", "100–105", ">160", "59–64"),
-    ("2XL", "98–101", "84–88", "105–110", ">160", "65–70"),
-)
-
-# Bảng tham khảo SOBIE Watersport Nam, nguồn /products/ao-boi-nam-black.
-_MENS_WATERSPORT_ROWS = (
-    ("S", "60–65", "163–168", "90–94", "75–79"),
-    ("M", "65–70", "168–173", "95–99", "80–85"),
-    ("L", "70–75", "173–178", "99–102", "85–90"),
-    ("XL", "75–80", "179–183", "103–107", "90–95"),
-)
-
-# Nguồn SOBIE: Sea Zale, Sea Mako BABY, Sibling Alan và Warmy Pink.
-_KIDS_WATERSPORT_ROWS = (
-    ("S", "95–105", "15–18"),
-    ("M", "100–110", "18–21"),
-    ("L", "110–120", "22–25"),
-    ("XL", "121–130", "26–30"),
-    ("2XL", "130–132", "28–32"),
-)
-
-_BABY_WATERSPORT_ROWS = (
-    ("S (2Y)", "72–82", "8–10"),
-    ("M (3Y)", "82–90", "10–12"),
-    ("L (4Y)", "88–98", "12–14"),
-    ("XL (5Y)", "98–105", "14–16"),
-)
-
-_TEEN_WATERSPORT_ROWS = (
-    ("2XL", "132–140", "28–32"),
-    ("3XL", "140–155", "32–38"),
-    ("4XL", "155–160", "38–42"),
-)
-
-_KIDS_WETSUIT_ROWS = (
-    ("S", "95–105", "15–17"),
-    ("M", "100–110", "18–21"),
-    ("L", "110–120", "22–25"),
-    ("XL", "121–130", "26–30"),
-)
 
 
 class CatalogService:
@@ -257,11 +198,54 @@ class CatalogService:
     async def get_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         return await self._repository.find_cart_variants(db, variant_keys)
 
+    async def find_variant_keys_by_product_name(self, db: AsyncSession, q: str) -> list[UUID]:
+        return await self._repository.find_variant_keys_by_product_name(db, q)
+
     async def get_products_by_keys(self, db: AsyncSession, product_keys: Iterable[UUID]):
         return await self._repository.find_products_by_keys(db, product_keys)
 
+    async def get_wishlist_products(
+        self, db: AsyncSession, product_keys: Iterable[UUID],
+    ) -> dict[UUID, WishlistProduct]:
+        products = await self._repository.find_products_by_keys(db, product_keys)
+        variants = await self._repository.find_wishlist_variants(db, products) if products else []
+        sellable_variants = [
+            (product_key, variant_key)
+            for product_key, variant_key, _ in variants
+            if products[product_key].product_status == "ACTIVE"
+        ]
+        stock = await get_stock(db, [key for _, key in sellable_variants]) if sellable_variants else {}
+        stock_by_product: dict[UUID, int] = defaultdict(int)
+        for product_key, variant_key in sellable_variants:
+            stock_by_product[product_key] += stock.get(variant_key, 0)
+
+        prices_by_product: dict[UUID, set[int]] = defaultdict(set)
+        for product_key, _, price in variants:
+            if price is not None and price > 0:
+                prices_by_product[product_key].add(int(price))
+
+        result = {}
+        for key, product in products.items():
+            if key not in stock_by_product:
+                availability = "DISCONTINUED"
+            elif stock_by_product[key] == 0:
+                availability = "OUT_OF_STOCK"
+            else:
+                availability = "AVAILABLE"
+            prices = prices_by_product[key]
+            result[key] = WishlistProduct(
+                product.product_id, product.product_name, product.gallery_url, availability,
+                min_price=min(prices, default=None), has_price_range=len(prices) > 1,
+            )
+        return result
+
     async def get_product_key(self, db: AsyncSession, product_id: str, *, include_inactive: bool = False) -> UUID | None:
         return await self._repository.find_product_key(db, product_id, include_inactive=include_inactive)
+
+    async def product_ids_for_variants(
+        self, db: AsyncSession, variant_keys: Iterable[UUID],
+    ) -> dict[UUID, str]:
+        return await self._repository.product_ids_for_variants(db, variant_keys)
 
     # UC-18–UC-20 — Tra thông tin biến thể và giá bán hiện tại cho giỏ hàng và đặt hàng.
     # UC-37 Xem dashboard — AC-3, AC-4 và AC-6 (specs/use-cases/reporting/UC-37-view-dashboard.md)
@@ -281,35 +265,150 @@ class CatalogService:
             return {}
         return await self._repository.get_product_thumbnails(db, product_codes)
 
-    # UC-09 Xem trang chủ — Tạo liên kết ô Đồ bơi (specs/use-cases/catalog/UC-09-view-home-page.md)
+    # UC-09 Xem trang chủ — Tải thẻ sản phẩm, banner và mã giảm giá (specs/use-cases/catalog/UC-09-view-home-page.md)
+    # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
     async def get_home_page(self) -> HomePage:
-        try:
-            async with self._open_session() as db:
-                genders = await self._repository.list_taxonomy(db, "genders")
-        except (SQLAlchemyError, OSError):
-            _logger.exception("Catalog gender lookup failed for home page")
-            genders = []
+        from app.modules.promotion import facade as promotion
+        from app.modules.reporting import facade as reporting
 
-        gender_keys = {row["name"]: row["key"] for row in genders}
-        categories = []
-        for tile in HOME_PAGE.categories:
-            if tile.gender_name is not None:
-                gender_key = gender_keys.get(tile.gender_name)
-                params = {"gender_key": str(gender_key)} if gender_key is not None else {}
-                params["exclude_accessories"] = "true"
-                tile = replace(tile, url=f"/api/v1/catalog/search?{urlencode(params)}")
-            categories.append(tile)
-        return replace(HOME_PAGE, categories=tuple(categories))
-
-    async def get_navigation_groups(self) -> tuple[CatalogGroup, ...]:
-        async with self._open_session() as db:
-            return tuple(
-                CatalogGroup(row.group_key, row.name, row.kind)
-                for row in await self._repository.list_navigation_groups(db)
+        async with self._read_session() as db:
+            ranked = await reporting.get_top_sellers(db)
+            best_rows = await self._repository.home_product_rows(
+                db, 4, product_ids=[seller.product_id for seller in ranked[:15]],
+            )
+            products = await self._storefront_products(db)
+            cards = await self._home_cards(db, best_rows, products)
+            new_rows = _sort_products(products, "newest")[:8]
+            taxa = await self._storefront_taxa(db)
+            vouchers = await cache.read(cache.HOME_VOUCHERS, cache.VOUCHERS)
+            if vouchers is None:
+                rows, boundary = await promotion.home_vouchers(db, datetime.now(UTC))
+                vouchers = tuple(schemas.HomeCoupon(code, percent, int(threshold)) for code, percent, threshold in rows)
+                ttl = cache.voucher_ttl(boundary - datetime.now(UTC) if boundary is not None else None)
+                await cache.write(cache.HOME_VOUCHERS, cache.VOUCHERS, vouchers, ttl=ttl)
+            return HomePage(
+                best_sellers=tuple(cards[row.product_key] for row in best_rows),
+                new_arrivals=tuple(
+                    _listing_card(row)
+                    for row in new_rows
+                ),
+                categories=HOME_CATEGORY_TILES,
+                collections=tuple(
+                    schemas.HomeCollectionBanner(
+                        item.name, item.banner_description, item.banner_image, item.name,
+                        f"/api/v1/catalog/search?{urlencode({'collection': item.name})}",
+                    )
+                    for item in taxa.collections if item.banner_image is not None
+                ),
+                coupons=vouchers,
             )
 
+    async def _product_availability(self, db: AsyncSession, rows):
+        from app.modules.promotion import facade as promotion
+
+        rows_by_key = {row.product_key: row for row in rows}
+        if not rows_by_key:
+            return {}
+        discounts = await promotion.product_promotions_for_products(db, rows_by_key)
+        stock = await get_stock(db, {key for row in rows_by_key.values() for key in row.variant_keys})
+        return {
+            key: (
+                Decimal(discounts[key]["discount_percentage"]) if key in discounts else None,
+                {variant_key for variant_key in row.variant_keys if stock.get(variant_key, 0) > 0},
+            )
+            for key, row in rows_by_key.items()
+        }
+
+    # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
+    async def _home_cards(
+        self, db: AsyncSession, rows, products: list[cache.Product] | None = None,
+    ) -> dict[UUID, schemas.HomeProductCard]:
+        availability = await self._product_availability(db, rows)
+        product_ids = {row.product_id for row in rows}
+        options = (
+            await self.quick_add_options(product_ids, db=db)
+            if products is None else _quick_add_by_id(products, product_ids)
+        )
+        cards = {}
+        for row in rows:
+            percent, in_stock = availability[row.product_key]
+            cards[row.product_key] = _home_card(
+                row.product_id, row.product_name, row.image_url, int(row.min_price), int(row.max_price),
+                percent, not in_stock, options.get(row.product_id, ()),
+            )
+        return cards
+
+    # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
+    async def quick_add_options(
+        self, product_ids: Iterable[str], *, db: AsyncSession | None = None,
+    ) -> dict[str, tuple[schemas.QuickAddOption, ...]]:
+        ids = set(product_ids)
+        if not ids:
+            return {}
+        if db is None:
+            async with self._read_session() as session:
+                products = await self._storefront_products(session)
+        else:
+            products = await self._storefront_products(db)
+        return _quick_add_by_id(products, ids)
+
+    # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
+    async def _storefront_products(self, db: AsyncSession) -> list[cache.Product]:
+        products = await cache.read(cache.PRODUCTS, cache.PRODUCT_LIST)
+        if products is not None:
+            return products
+
+        rows = await self._repository.storefront_product_rows(db)
+        collections = await self._repository.storefront_product_collections(
+            db, (row.product_key for row in rows),
+        ) if rows else {}
+        availability = await self._product_availability(db, rows)
+        products = []
+        for row in rows:
+            percent, in_stock = availability[row.product_key]
+            products.append(cache.Product(
+                product_key=row.product_key, product_id=row.product_id, product_name=row.product_name,
+                product_description=row.product_description, product_created_at=row.product_created_at,
+                image=row.image, min_price=int(row.min_price), max_price=int(row.max_price),
+                category=cache.Taxon(key=row.product_category_key, name=row.category_name),
+                gender=cache.Taxon(key=row.product_gender_key, name=row.gender_name),
+                collections=collections.get(row.product_key, []),
+                size_keys=row.size_keys, sellable_size_keys=row.sellable_size_keys,
+                discount_percent=percent, out_of_stock=not in_stock,
+                variants=[
+                    cache.CardVariant(variant_key=key, size_name=name, in_stock=key in in_stock)
+                    for key, name in zip(row.variant_keys, row.variant_size_names, strict=True)
+                ],
+            ))
+        await cache.write(cache.PRODUCTS, cache.PRODUCT_LIST, products)
+        return products
+
+    async def _storefront_taxa(self, db: AsyncSession) -> cache.Taxa:
+        taxa = await cache.read(cache.TAXA, cache.TAXONOMIES)
+        if taxa is None:
+            taxa = cache.Taxa(
+                categories=await self._repository.list_taxonomy(db, "categories"),
+                collections=await self._repository.list_staff_collections(db),
+                genders=await self._repository.list_taxonomy(db, "genders"),
+                sizes=await self._repository.list_taxonomy(db, "sizes"),
+                navigation=tuple(
+                    CatalogGroup(row.group_key, row.name, row.kind)
+                    for row in await self._repository.list_navigation_groups(db)
+                ),
+            )
+            await cache.write(cache.TAXA, cache.TAXONOMIES, taxa)
+        return taxa
+
+    # UC-10 Xem sản phẩm theo danh mục — Tải nhóm điều hướng (specs/use-cases/catalog/UC-10-browse-category.md)
+    async def get_navigation_groups(self) -> tuple[CatalogGroup, ...]:
+        async with self._open_session() as db:
+            return (await self._storefront_taxa(db)).navigation
+
     # UC-12 Xem chi tiết sản phẩm — Main 2; 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
+    # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
     async def get_product_detail(self, product_id: str) -> ProductDetail | None:
+        from app.modules.promotion import facade as promotion
+
         async with self._open_session() as db:
             product = await self._repository.find_product(db, product_id)
             if product is None:
@@ -317,23 +416,32 @@ class CatalogService:
             images = await self._repository.find_product_images(db, product.product_key)
             rows = await self._repository.find_product_variants(db, product.product_key)
             stock = await inventory.get_stock(db, [row.variant_key for row in rows])
-            variants = tuple(
-                ProductVariant(
+            has_price = any(row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0 for row in rows)
+            discounts = await promotion.product_promotions_for_products(db, [product.product_key]) if has_price else {}
+            discount = discounts.get(product.product_key)
+            percent = Decimal(discount["discount_percentage"]) if discount else None
+            variants = []
+            for row in rows:
+                price = (
+                    int(row.variant_sell_price)
+                    if row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0
+                    else None
+                )
+                variants.append(ProductVariant(
                     key=row.variant_key,
                     size=row.size_name,
-                    price=int(row.variant_sell_price)
-                    if row.variant_status == "ACTIVE" and row.variant_sell_price
-                    else None,
+                    price=price,
                     stock=stock.get(row.variant_key, 0),
-                )
-                for row in rows
-            )
+                    sale_price=discounted_price(price, percent) if price is not None and percent is not None else None,
+                ))
+            variants = tuple(variants)
             prices = [variant.price for variant in variants if variant.price is not None]
+            sale_prices = [variant.sale_price for variant in variants if variant.sale_price is not None]
             accessories = ()
             traits = ()
             accessory_editorial = None
             size_guide = None
-            if product.category_name == "Phụ kiện":
+            if product.category_name == ACCESSORY_CATEGORY_NAME:
                 accessories = tuple(
                     ProductLink(row.product_id, row.product_name)
                     for row in await self._repository.list_accessories(db)
@@ -350,10 +458,13 @@ class CatalogService:
                     label for keywords, label in _APPAREL_FEATURES
                     if any(keyword in name for keyword in keywords)
                 )
-                size_guide = _apparel_size_guide(product.category_name, product.product_name, product.gender_name, variants)
+                size_guide = _apparel_size_guide(product.gender_name, variants)
             related = await self._repository.list_related_products(
                 db, product.product_key, category_key=product.category_key, gender_key=product.product_gender_key,
             )
+            related_ids = {row.product_id for row in related}
+            listed = await self._storefront_products(db) if related_ids else ()
+            cards = {row.product_id: _listing_card(row) for row in listed if row.product_id in related_ids}
             return ProductDetail(
                 key=product.product_key,
                 product_id=product.product_id,
@@ -367,142 +478,158 @@ class CatalogService:
                 variants=variants,
                 minimum_price=min(prices, default=None),
                 maximum_price=max(prices, default=None),
+                minimum_sale_price=min(sale_prices, default=None),
+                maximum_sale_price=max(sale_prices, default=None),
+                discount_percent=percent if sale_prices else None,
                 accessories=accessories,
-                related=_product_cards(related),
+                related=tuple(cards[row.product_id] for row in related if row.product_id in cards),
                 size_guide=size_guide,
                 accessory_editorial=accessory_editorial,
             )
 
-    # UC-10 Xem sản phẩm theo danh mục — Lọc, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
-    async def list_category_products(self, category_key: UUID, query: schemas.ProductListQuery) -> dict:
-        return await self._list_storefront_products(query, listing_mode="category", category_key=category_key)
-
-    # UC-10 Xem sản phẩm theo danh mục — Lọc, sắp xếp và phân trang bộ sưu tập (specs/use-cases/catalog/UC-10-browse-category.md)
-    async def list_collection_products(self, collection_key: UUID, query: schemas.CollectionProductListQuery) -> dict:
-        return await self._list_storefront_products(query, listing_mode="collection", collection_key=collection_key)
-
-    # UC-10 Xem sản phẩm theo danh mục — Lọc theo nhóm phụ kiện, sắp xếp và phân trang (specs/use-cases/catalog/UC-10-browse-category.md)
-    async def list_accessories(self, query: schemas.AccessoryListQuery) -> dict:
-        accessory_group = ACCESSORY_GROUPS[query.group] if query.group is not None else None
-        return await self._list_storefront_products(query, listing_mode="accessories", accessory_group=accessory_group)
-
-    # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc giá và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
-    async def search_products(self, query: schemas.SearchQuery) -> dict:
-        return await self._list_storefront_products(query)
-
     # UC-13 Xem trang giới thiệu, chính sách, FAQ — Main 3, 6 (specs/use-cases/catalog/UC-13-view-info-pages.md)
-    async def get_info_page(self, slug: schemas.InfoPageSlug) -> dict[str, str]:
+    async def get_info_page(self, slug: schemas.InfoPageSlug) -> dict[str, str | tuple[SizeGuide, ...]]:
+        if slug == "size-guide":
+            return {
+                "title": "Bảng size SOBIE",
+                "template": "catalog/info/size_guide.html",
+                "apparel_guides": tuple(size_data.APPAREL_GUIDES.values()),
+                "accessory_guides": (size_data.FIN_GUIDE, size_data.SHOE_GUIDE),
+            }
         titles = {"about": "Giới thiệu", "policy": "Chính sách", "faq": "Câu hỏi thường gặp"}
         return {"title": titles[slug], "template": f"catalog/info/{slug}.html"}
 
-    async def _list_storefront_products(
-        self,
-        query: schemas.CollectionProductListQuery,
-        *,
-        listing_mode: Literal["search", "category", "collection", "accessories"] = "search",
-        category_key: UUID | None = None,
-        collection_key: UUID | None = None,
-        accessory_group: AccessoryGroup | None = None,
-    ) -> dict:
-        filters = query.model_dump(exclude={"page", "min_price", "max_price", "group"}, exclude_none=True)
-        exclude_accessories = filters.pop("exclude_accessories", False)
-        if filters.get("q") == "":
-            filters.pop("q")
-        category_name = None
-        group_name = None
-        async with self._read_session() as db:
-            taxa = await self._taxonomies(db)
-            if category_key is not None:
-                category_name = next(
-                    (row["name"] for row in taxa["categories"] if row["key"] == category_key), None,
-                )
-                if category_name is None:
-                    raise schemas.CatalogError("Không tìm thấy danh mục", 404)
-                filters["category_key"] = category_key
-                group_name = category_name
-            for field, kind in _STOREFRONT_FILTERS.items():
-                selected = filters.get(field)
-                if selected is not None and all(row["key"] != selected for row in taxa[kind]):
-                    filters.pop(field)
+    # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc theo tên hoặc hạng tuần, sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
+    # UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục, bộ sưu tập và nhóm phụ kiện qua query (specs/use-cases/catalog/UC-10-browse-category.md)
+    # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
+    async def search_products(self, query: schemas.SearchQuery) -> dict:
+        filters = {}
+        product_filters = {"sort": query.sort or "newest"}
+        if query.q:
+            product_filters["q"] = query.q
+        accessory_group = ACCESSORY_GROUPS.get(query.group)
 
-            product_filters = filters.copy()
-            if exclude_accessories:
-                filters["exclude_accessories"] = True
-                accessory_category_key = next(
-                    (row["key"] for row in taxa["categories"] if row["name"] == "Phụ kiện"), None,
+        async with self._read_session() as db:
+            if query.best_sellers:
+                from app.modules.reporting import facade as reporting
+
+                ranked = await reporting.get_top_sellers(db)
+                eligible = await self._repository.home_product_rows(
+                    db, 10, product_ids=[seller.product_id for seller in ranked[:15]],
                 )
-                if accessory_category_key is not None:
-                    product_filters["exclude_category_key"] = accessory_category_key
-            if collection_key is not None:
-                group_name = next(
-                    (row["name"] for row in taxa["collections"] if row["key"] == collection_key), None,
+                product_filters["product_ids"] = [row.product_id for row in eligible]
+                filters["best_sellers"] = query.best_sellers
+
+            if query.best_sellers:
+                taxa = await self._taxonomies(db)
+            else:
+                snapshot = await self._storefront_taxa(db)
+                taxa = {
+                    kind: [{"key": item.key, "name": item.name} for item in getattr(snapshot, kind)]
+                    for kind in _TAXONOMY_TABLES
+                }
+            for field, kind in _STOREFRONT_FILTERS.items():
+                value = getattr(query, field)
+                if not value:
+                    continue
+                names = [value] if isinstance(value, str) else list(dict.fromkeys(value))
+                matches = (
+                    await self._repository.find_taxonomies_by_names(db, kind, names)
+                    if query.best_sellers else _match_taxa(taxa[kind], names)
                 )
-                if group_name is None:
-                    raise schemas.CatalogError("Không tìm thấy bộ sưu tập", 404)
-                product_filters["collection_key"] = collection_key
-            if listing_mode == "accessories":
-                accessory_category_name = "Phụ kiện"
-                accessory_category_key = next(
-                    (row["key"] for row in taxa["categories"] if row["name"] == accessory_category_name), None,
+                if not matches:
+                    continue
+                if isinstance(value, list):
+                    filters[field] = [row["name"] for row in matches]
+                    product_filters[f"{field}_keys"] = [row["key"] for row in matches]
+                else:
+                    filters[field] = matches[0]["name"]
+                    product_filters[f"{field}_key"] = matches[0]["key"]
+
+            selected_categories = product_filters.get("category_keys", [])
+            accessory_key = None
+            if accessory_group or query.exclude_accessories or len(selected_categories) == 1:
+                names = [ACCESSORY_CATEGORY_NAME]
+                accessories = (
+                    await self._repository.find_taxonomies_by_names(db, "categories", names)
+                    if query.best_sellers else _match_taxa(taxa["categories"], names)
                 )
-                if accessory_category_key is None:
-                    raise schemas.CatalogError("Không tìm thấy danh mục phụ kiện", 404)
-                product_filters["category_key"] = accessory_category_key
-                group_name = accessory_category_name
-                if accessory_group is not None:
-                    product_filters["name_patterns"] = accessory_group.name_patterns
-                    filters["group"] = accessory_group.slug
-                    group_name = accessory_group.name
-            items = await self._repository.search_products(db, product_filters)
+                if accessories:
+                    accessory_key = accessories[0]["key"]
+
+            if query.exclude_accessories and accessory_key is not None:
+                product_filters["exclude_category_key"] = accessory_key
+            if accessory_group:
+                filters["group"] = accessory_group.slug
+                product_filters["category_key"] = accessory_key
+                product_filters["name_patterns"] = accessory_group.name_patterns
+
+            if accessory_group and accessory_key is None:
+                items = []
+            elif query.best_sellers:
+                cards = await self._home_cards(db, eligible)
+                cards_by_id = {card.product_id: card for card in cards.values()}
+                rows = await self._repository.search_products(db, product_filters)
+                items = [cards_by_id[row["product_id"]] for row in rows if row["product_id"] in cards_by_id]
+                if query.sort is None:
+                    rank = {product_id: index for index, product_id in enumerate(product_filters["product_ids"])}
+                    items.sort(key=lambda item: rank[item.product_id])
+                elif query.sort in ("price_asc", "price_desc"):
+                    items = sorted(
+                        sorted(items, key=lambda item: item.product_id),
+                        key=_card_price, reverse=query.sort == "price_desc",
+                    )
+            else:
+                products = await self._storefront_products(db)
+                items = [
+                    _listing_card(row)
+                    for row in _filter_products(products, product_filters)
+                ]
 
         lower, upper = query.min_price, query.max_price
-        domain = [item["min_price"] for item in items if item["min_price"] is not None]
+        domain = [_card_price(item) for item in items]
         domain.extend(bound for bound in (lower, upper) if bound is not None)
         if lower is not None or upper is not None:
             items = [
                 item for item in items
-                if item["min_price"] is not None
-                and (lower is None or item["min_price"] >= lower)
-                and (upper is None or item["min_price"] <= upper)
+                if (lower is None or _card_price(item) >= lower)
+                and (upper is None or _card_price(item) <= upper)
             ]
         page, pages, window = _pagination(len(items), query.page, page_size=12)
-        context = {
-            "items": tuple(
-                CatalogProductCard(item["product_id"], item["product_name"], item["image"], item["min_price"])
-                for item in items[window]
-            ),
+        pagination_filters = [
+            (field, name)
+            for field, value in filters.items()
+            for name in (value if isinstance(value, list) else [value])
+        ]
+        if query.q:
+            pagination_filters.append(("q", query.q))
+        if query.exclude_accessories:
+            pagination_filters.append(("exclude_accessories", "true"))
+        if query.sort:
+            pagination_filters.append(("sort", query.sort))
+        if lower is not None:
+            pagination_filters.append(("min_price", lower))
+        if upper is not None:
+            pagination_filters.append(("max_price", upper))
+        return {
+            "items": tuple(items[window]),
             "filters": {
-                **{field: str(value) if isinstance(value, UUID) else value for field, value in filters.items()},
-                "q": filters.get("q", ""),
+                **filters,
+                "q": query.q,
+                "sort": query.sort or ("" if query.best_sellers else "newest"),
+                "exclude_accessories": query.exclude_accessories,
                 "min_price": lower if lower is not None else "",
                 "max_price": upper if upper is not None else "",
             },
+            "pagination_filters": pagination_filters,
             "taxa": taxa,
-            "category_name": category_name,
-            "listing_mode": listing_mode,
-            "group_name": group_name,
-            "active_collection": str(collection_key) if collection_key is not None else None,
+            "show_accessory_groups": accessory_key is not None and selected_categories == [accessory_key],
             "total": len(items),
             "pages": pages,
             "page": page,
             "staff": False,
             "price_filter": {"min": min(domain, default=0), "max": max(domain, default=0)},
         }
-        if listing_mode == "search":
-            if filters.get("q"):
-                page_title = "Kết quả tìm kiếm"
-            elif exclude_accessories:
-                gender_name = next(
-                    (row["name"] for row in taxa["genders"] if row["key"] == filters.get("gender_key")), None,
-                )
-                page_title = f"Đồ bơi {gender_name.lower()}" if gender_name else "Đồ bơi"
-            else:
-                page_title = "Tất cả sản phẩm"
-            context["page_title"] = page_title
-        if listing_mode == "accessories":
-            context["accessory_groups"] = tuple(ACCESSORY_GROUPS.values())
-            context["active_group"] = accessory_group.slug if accessory_group is not None else None
-        return context
 
     async def list_staff_products(self, query: schemas.StaffProductListQuery) -> dict:
         filters = query.model_dump(exclude={"page"}, exclude_none=True)
@@ -523,14 +650,18 @@ class CatalogService:
 
     async def get_taxonomy_page(self, kind: schemas.TaxonomyKind) -> dict:
         async with self._read_session() as db:
-            return {"kind": kind, "items": await self._repository.list_taxonomy(db, kind)}
+            if kind == "collections":
+                items = await self._repository.list_staff_collections(db)
+            else:
+                items = await self._repository.list_taxonomy(db, kind)
+            return {"kind": kind, "items": items}
 
     @asynccontextmanager
     async def _read_session(self) -> AsyncIterator[AsyncSession]:
         try:
             async with self._open_session() as db:
                 yield db
-        except SQLAlchemyError:
+        except (SQLAlchemyError, OSError):
             _logger.exception("Catalog database read failed")
             raise schemas.CatalogError("Không tải được sản phẩm, vui lòng thử lại", 503) from None
 
@@ -544,15 +675,17 @@ class CatalogService:
             raise schemas.CatalogError(
                 "Dữ liệu trùng hoặc đang được sử dụng; không có thay đổi nào được lưu.", 409,
             ) from None
-        except SQLAlchemyError:
+        except (SQLAlchemyError, OSError):
             _logger.exception("Catalog database write failed")
             raise schemas.CatalogError("Không thể lưu dữ liệu, vui lòng thử lại.", 503) from None
 
     async def _require_taxonomy_item(
         self, db: AsyncSession, kind: schemas.TaxonomyKind, item_key: UUID,
-    ) -> None:
-        if await self._repository.find_taxonomy_item(db, kind, item_key, lock=True) is None:
+    ):
+        item = await self._repository.find_taxonomy_item(db, kind, item_key, lock=True)
+        if item is None:
             raise schemas.CatalogError("Không tìm thấy mục", 404)
+        return item
 
     async def _require_unique_taxonomy_name(
         self, db: AsyncSession, kind: schemas.TaxonomyKind, name: str, *, exclude_key: UUID | None = None,
@@ -560,36 +693,85 @@ class CatalogService:
         if await self._repository.find_taxonomy_by_name(db, kind, name, exclude_key=exclude_key) is not None:
             raise schemas.CatalogError("Tên đã tồn tại", 409)
 
+    @asynccontextmanager
+    async def _taxonomy_write(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm):
+        _validate_taxonomy_name(kind, body.name)
+        image_url = None
+        if kind == "collections" and isinstance(body, schemas.CollectionForm) and not body.remove_banner and body.banner_image:
+            image_url = await _store_banner(body.banner_image)
+        try:
+            async with self._write_transaction() as db:
+                await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
+                yield db, image_url
+        except BaseException:
+            await _unlink_banner(image_url)
+            raise
+
+    async def _remove_unused_banner(self, image_url: str | None) -> None:
+        if not image_url or not image_url.startswith(_BANNER_PREFIX):
+            return
+        try:
+            async with self._read_session() as db:
+                if await self._repository.collection_banner_is_referenced(db, image_url):
+                    return
+        except schemas.CatalogError:
+            _logger.warning("Could not check references before removing a collection banner")
+            return
+        await _unlink_banner(image_url)
+
     # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Thêm phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def create_taxonomy(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm) -> None:
-        _validate_taxonomy_name(kind, body.name)
-        async with self._write_transaction() as db:
-            await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
+        async with self._taxonomy_write(kind, body) as (db, image_url):
             await self._require_unique_taxonomy_name(db, kind, body.name)
-            await self._repository.insert_taxonomy(db, kind, body.name)
+            if kind == "collections" and isinstance(body, schemas.CollectionForm):
+                description = None if body.remove_banner else body.banner_description
+                await self._repository.insert_collection(db, body.name, image_url, description)
+            else:
+                await self._repository.insert_taxonomy(db, kind, body.name)
+        await cache.invalidate(cache.TAXA, cache.PRODUCTS)
 
-    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa tên phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa phân loại và banner (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def rename_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.TaxonomyNameForm) -> None:
-        _validate_taxonomy_name(kind, body.name)
-        async with self._write_transaction() as db:
-            await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
-            await self._require_taxonomy_item(db, kind, item_key)
-            used = await self._repository.list_taxonomy_usage(db, kind, item_key)
-            for product_key in sorted(set(used)):
-                await self._require_product(db, product_key, lock=True)
-                await self._require_editable(db, product_key)
+        unused_image = None
+        async with self._taxonomy_write(kind, body) as (db, image_url):
+            item = await self._require_taxonomy_item(db, kind, item_key)
+            if kind != "collections":
+                used = await self._repository.list_taxonomy_usage(db, kind, item_key)
+                for product_key in sorted(set(used)):
+                    await self._require_product(db, product_key, lock=True)
+                    await self._require_editable(db, product_key)
             await self._require_unique_taxonomy_name(db, kind, body.name, exclude_key=item_key)
-            await self._repository.update_taxonomy(db, kind, item_key, body.name)
+            if kind == "collections" and isinstance(body, schemas.CollectionForm):
+                old_image = item.collection_banner_image_url
+                description = item.collection_banner_description
+                if "banner_description" in body.model_fields_set:
+                    description = body.banner_description
+                if body.remove_banner:
+                    description = None
+                else:
+                    image_url = image_url or old_image
+                await self._repository.update_collection(db, item, body.name, image_url, description)
+                if old_image != image_url:
+                    unused_image = old_image
+            else:
+                await self._repository.update_taxonomy(db, kind, item_key, body.name)
+        await cache.invalidate(cache.TAXA, cache.PRODUCTS)
+        await self._remove_unused_banner(unused_image)
 
     # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Xóa phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def delete_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.ConfirmForm) -> None:
+        unused_image = None
         async with self._write_transaction() as db:
             await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
-            await self._require_taxonomy_item(db, kind, item_key)
+            item = await self._require_taxonomy_item(db, kind, item_key)
             used = await self._repository.list_taxonomy_usage(db, kind, item_key)
             if used:
                 raise schemas.CatalogError(f"Đang có {len(used)} liên kết sử dụng, không thể xóa", 409)
             await self._repository.delete_taxonomy(db, kind, item_key)
+            if kind == "collections":
+                unused_image = item.collection_banner_image_url
+        await cache.invalidate(cache.TAXA, cache.PRODUCTS)
+        await self._remove_unused_banner(unused_image)
 
     async def _require_product(
         self, db: AsyncSession, product_key: UUID, *, lock: bool = False,
@@ -673,7 +855,8 @@ class CatalogService:
                 await self._repository.replace_gallery(
                     db, product_key, [(None, order, url) for order, url in enumerate(body.image_url, 1)],
                 )
-            return product_key
+        await cache.invalidate(cache.PRODUCTS)
+        return product_key
 
     # UC-14 Quản lý sản phẩm — Sửa thông tin và bộ sưu tập (specs/use-cases/catalog/UC-14-manage-products.md)
     async def update_product(self, product_key: UUID, body: schemas.ProductUpdate) -> UUID:
@@ -681,6 +864,10 @@ class CatalogService:
             await self._lock_product_references(db, body)
             product = await self._require_product(db, product_key, lock=True)
             current_collections = await self._repository.list_product_collection_keys(db, product_key)
+            navigation_changed = product.product_status == "ACTIVE" and (
+                body.category_key != product.product_category_key
+                or set(body.collection_key) != set(current_collections)
+            )
             changed = (
                 body.name != product.product_name
                 or body.category_key != product.product_category_key
@@ -700,7 +887,9 @@ class CatalogService:
             await self._repository.update_product(db, product)
             if changed:
                 await self._repository.replace_collections(db, product_key, body.collection_key)
-            return product_key
+        keys = (cache.PRODUCTS, cache.TAXA) if navigation_changed else (cache.PRODUCTS,)
+        await cache.invalidate(*keys)
+        return product_key
 
     # UC-14 Quản lý sản phẩm — Đổi trạng thái kinh doanh (specs/use-cases/catalog/UC-14-manage-products.md)
     async def change_product_status(self, product_key: UUID, body: schemas.ProductStatusForm) -> None:
@@ -711,12 +900,14 @@ class CatalogService:
                 raise schemas.CatalogError("Cần ít nhất một biến thể, giá theo size và ảnh trước khi mở bán", 409)
             product.sqlmodel_update({"product_status": body.status})
             await self._repository.update_product(db, product)
+        await cache.invalidate(cache.PRODUCTS, cache.TAXA)
 
     # UC-14 Quản lý sản phẩm — Xóa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
     async def delete_product(self, product_key: UUID, body: schemas.ConfirmForm) -> None:
         async with self._write_transaction() as db:
             await self._require_product(db, product_key, lock=True)
             raise schemas.CatalogError(_UNAVAILABLE, 503)
+        await cache.invalidate(cache.PRODUCTS, cache.TAXA)
 
     # UC-14 Quản lý sản phẩm — Cập nhật bộ ảnh (specs/use-cases/catalog/UC-14-manage-products.md)
     async def replace_gallery(self, product_key: UUID, body: schemas.GalleryForm) -> None:
@@ -732,6 +923,7 @@ class CatalogService:
             if product.product_status == "ACTIVE" and not images:
                 raise schemas.CatalogError("Không thể xóa ảnh cuối cùng khi đang bán", 409)
             await self._repository.replace_gallery(db, product_key, images)
+        await cache.invalidate(cache.PRODUCTS)
 
     # UC-15 Quản lý biến thể theo size — Tạo biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
     async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> None:
@@ -743,6 +935,7 @@ class CatalogService:
             raise schemas.CatalogError(
                 "Chưa hỗ trợ tạo biến thể: cần inventory tạo tồn kho trong cùng transaction.", 503,
             )
+        await cache.invalidate(cache.PRODUCTS)
 
     # UC-15 Quản lý biến thể theo size — Xóa biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
     async def delete_variant(self, product_key: UUID, variant_key: UUID, body: schemas.ConfirmForm) -> None:
@@ -752,12 +945,179 @@ class CatalogService:
             if all(row["variant_key"] != variant_key for row in variants):
                 raise schemas.CatalogError("Không tìm thấy biến thể thuộc sản phẩm", 404)
             raise schemas.CatalogError(_UNAVAILABLE, 503)
+        await cache.invalidate(cache.PRODUCTS)
 
     # UC-16 Quản lý giá bán theo size — Lưu bảng giá (specs/use-cases/catalog/UC-16-manage-size-prices.md)
     async def set_size_prices(self, product_key: UUID, body: schemas.SizePriceForm) -> None:
         async with self._write_transaction() as db:
             await self._require_product(db, product_key, lock=True)
             raise schemas.CatalogError(_UNAVAILABLE, 503)
+        await cache.invalidate(cache.PRODUCTS)
+
+
+def _home_card(product_id, name, image, price, max_price, percent, out_of_stock, quick_add) -> schemas.HomeProductCard:
+    return schemas.HomeProductCard(
+        product_id=product_id,
+        name=name,
+        image_url=image or "/static/images/products/placeholder.svg",
+        price=price,
+        max_price=max_price,
+        max_sale_price=discounted_price(max_price, percent) if percent is not None else None,
+        sale_price=discounted_price(price, percent) if percent is not None else None,
+        discount_percent=percent,
+        colors=(),
+        out_of_stock=out_of_stock,
+        detail_url=f"/products/{product_id}",
+        quick_add=() if out_of_stock else quick_add,
+    )
+
+
+def _listing_card(row: cache.Product) -> schemas.HomeProductCard:
+    return _home_card(
+        row.product_id, row.product_name, row.image, row.min_price, row.max_price,
+        row.discount_percent, row.out_of_stock, _card_quick_add(row),
+    )
+
+
+def _card_quick_add(product: cache.Product) -> tuple[schemas.QuickAddOption, ...]:
+    if product.out_of_stock:
+        return ()
+    single = len(product.variants) == 1
+    return tuple(
+        schemas.QuickAddOption(
+            variant_key=variant.variant_key, label=None if single else variant.size_name, in_stock=variant.in_stock,
+        )
+        for variant in product.variants
+    )
+
+
+def _quick_add_by_id(
+    products: list[cache.Product], product_ids: set[str],
+) -> dict[str, tuple[schemas.QuickAddOption, ...]]:
+    return {row.product_id: _card_quick_add(row) for row in products if row.product_id in product_ids}
+
+
+def _fold_accents(value: str) -> str:
+    normalized = unicodedata.normalize("NFD", value.lower().replace("đ", "d"))
+    return "".join(char for char in normalized if not unicodedata.combining(char))
+
+
+def _match_taxa(taxa, names):
+    def normalize(name: str) -> str:
+        return re.sub(r"\s+", " ", name.strip(" ")).lower()
+
+    normalized = {normalize(name) for name in names}
+    return [item for item in taxa if normalize(item["name"]) in normalized]
+
+
+def _ilike_pattern(pattern: str) -> re.Pattern:
+    wildcards = {"%": ".*", "_": "."}
+    tokens = re.findall(r"\\.|[^\\]", pattern.lower(), flags=re.DOTALL)
+    return re.compile("".join(
+        re.escape(token[1:]) if token.startswith("\\") else wildcards.get(token, re.escape(token))
+        for token in tokens
+    ), re.DOTALL)
+
+
+def _card_price(card: schemas.HomeProductCard) -> int:
+    return card.sale_price if card.sale_price is not None else card.price
+
+
+def _effective_price(row: cache.Product) -> int:
+    if row.discount_percent is None:
+        return row.min_price
+    return discounted_price(row.min_price, row.discount_percent)
+
+
+def _sort_products(products: Iterable[cache.Product], sort: str) -> list[cache.Product]:
+    by_id = sorted(products, key=lambda row: row.product_id)
+    if sort == "newest":
+        return sorted(by_id, key=lambda row: row.product_created_at, reverse=True)
+    if sort in ("price_asc", "price_desc"):
+        return sorted(by_id, key=_effective_price, reverse=sort == "price_desc")
+    return sorted(by_id, key=lambda row: _fold_accents(row.product_name), reverse=sort == "name_desc")
+
+
+def _filter_products(products: list[cache.Product], filters: dict) -> list[cache.Product]:
+    keyword = _fold_accents(filters.get("q", ""))
+    category = filters.get("category_key")
+    categories = set(filters.get("category_keys", ()))
+    excluded = filters.get("exclude_category_key")
+    gender = filters.get("gender_key")
+    size = filters.get("size_key")
+    collections = set(filters.get("collection_keys", ()))
+    patterns = tuple(_ilike_pattern(pattern) for pattern in filters.get("name_patterns", ()))
+
+    matches = (
+        row for row in products
+        if (not category or row.category.key == category)
+        and (not categories or row.category.key in categories)
+        and row.category.key != excluded
+        and (not gender or row.gender.key == gender)
+        and (not size or size in row.size_keys)
+        and (not collections or any(item.key in collections for item in row.collections))
+        and (not patterns or any(pattern.fullmatch(row.product_name.lower()) for pattern in patterns))
+        and (not keyword or keyword in _fold_accents(row.product_name)
+             or keyword in _fold_accents(row.product_description or ""))
+    )
+    return _sort_products(matches, filters["sort"])
+
+
+def _banner_extension(data: bytes) -> str:
+    if len(data) > _MAX_BANNER_BYTES:
+        raise schemas.CatalogError("Ảnh banner tối đa 5 MB")
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "webp"
+    raise schemas.CatalogError("Ảnh banner phải là JPEG, PNG hoặc WebP")
+
+
+def _write_banner(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    target = path.open("xb")
+    try:
+        with target:
+            target.write(data)
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
+
+
+async def _store_banner(upload: UploadFile) -> str:
+    data = await upload.read(_MAX_BANNER_BYTES + 1)
+    extension = _banner_extension(data)
+    filename = f"{uuid4()}.{extension}"
+    image_url = _BANNER_PREFIX + filename
+    write = asyncio.create_task(asyncio.to_thread(_write_banner, _BANNER_DIR / filename, data))
+    try:
+        await asyncio.shield(write)
+    except asyncio.CancelledError:
+        try:
+            await write
+        except OSError:
+            _logger.exception("Could not write collection banner")
+        else:
+            await _unlink_banner(image_url)
+        raise
+    except OSError:
+        _logger.exception("Could not write collection banner")
+        raise schemas.CatalogError("Không thể lưu ảnh banner, vui lòng thử lại", 503) from None
+    return image_url
+
+
+async def _unlink_banner(image_url: str | None) -> None:
+    if not image_url or not image_url.startswith(_BANNER_PREFIX):
+        return
+    filename = image_url.removeprefix(_BANNER_PREFIX)
+    if not _BANNER_FILENAME.fullmatch(filename):
+        return
+    try:
+        await asyncio.to_thread((_BANNER_DIR / filename).unlink, missing_ok=True)
+    except OSError:
+        _logger.exception("Could not remove collection banner %s", filename)
 
 
 def _validate_taxonomy_name(kind: schemas.TaxonomyKind, name: str) -> None:
@@ -775,32 +1135,19 @@ def _accessory_size_guide(
     kind: str, label: str, name: str, variants: tuple[ProductVariant, ...],
 ) -> SizeGuide:
     if kind == "fins":
-        return SizeGuide(
-            title=label,
-            tag="FIT-FIN · SHORT SILICONE FIN",
-            intro="Bảng size dành cho chân vịt ngắn silicone. Đo chiều dài bàn chân (sai số ±3 mm). Chân vịt cần ôm vừa để hạn chế tuột khi quẫy.",
-            tip="Nếu chân bạn giữa hai size, chọn cỡ nhỏ hơn để chân vịt bám chắc.",
-            columns=("Size", "EU", "Chiều dài chân (mm)", "Chiều dài chân vịt (mm)"),
-            rows=_FIN_ROWS,
-            measure="Đặt bàn chân trên mặt phẳng rồi đo từ gót đến đầu ngón chân dài nhất.",
-        )
+        return size_data.FIN_GUIDE.model_copy(update={"title": label})
 
-    intro, measure = _ACCESSORY_SIZE_NOTES[kind]
     if kind == "shoes":
         sizes = {variant.size for variant in variants}
-        return SizeGuide(
-            title="Water Shoe",
-            tag="FIT-SHOE · GIÀY & DÉP NƯỚC",
-            intro=intro,
-            tip="Nếu chân rộng hoặc có mu bàn chân cao, chọn lớn hơn một cỡ để thoải mái.",
-            columns=("Size (EU)", "Chiều dài bàn chân", "Đối tượng tương ứng"),
-            rows=tuple(row for row in _SHOE_ROWS if row[0] in sizes),
-            measure=measure,
-        )
+        return size_data.SHOE_GUIDE.model_copy(update={
+            "title": "Water Shoe",
+            "rows": tuple(row for row in size_data.SHOE_ROWS if row[0] in sizes),
+        })
 
+    intro, measure = size_data.ACCESSORY_SIZE_NOTES[kind]
     first_size = variants[0].size if variants else ""
     heading = "Cách chọn"
-    note = _ACCESSORY_SELECTION_NOTES[kind]
+    note = size_data.ACCESSORY_SELECTION_NOTES[kind]
     if kind == "dimensions":
         dimensions = re.search(r"\b(\d+)\s*[x×]\s*(\d+)\b", name, re.IGNORECASE | re.ASCII)
         dimensions = dimensions or re.fullmatch(r"(\d+)X(\d+)", first_size, re.IGNORECASE | re.ASCII)
@@ -822,40 +1169,8 @@ def _accessory_size_guide(
     )
 
 
-def _apparel_size_guide(
-    category: str, name: str, gender: str, variants: tuple[ProductVariant, ...],
-) -> SizeGuide:
-    is_wetsuit = "wetsuit" in f"{category} {name}".casefold()
-    title = "Wetsuit" if is_wetsuit else "Watersport"
-    label = title.upper()
-    if gender == "Trẻ em":
-        is_baby = any(re.search(r"\(\d+Y\)", variant.size, re.IGNORECASE | re.ASCII) for variant in variants)
-        is_teen = re.search(r"\bteen\b", name, re.IGNORECASE | re.ASCII) or any(
-            variant.size.upper() in {"3XL", "4XL"} for variant in variants
-        )
-        if is_baby:
-            rows, accent, fit = _BABY_WATERSPORT_ROWS, "Baby (2–5 tuổi)", "FIT-BABY"
-        elif is_teen:
-            rows, accent, fit = _TEEN_WATERSPORT_ROWS, "Teen (12–16 tuổi)", "FIT-TEEN"
-        else:
-            rows = _KIDS_WETSUIT_ROWS if is_wetsuit else _KIDS_WATERSPORT_ROWS
-            accent, fit = "Trẻ em", "FIT-KIDS"
-        columns = ("Size", "Chiều cao (cm)", "Cân nặng (kg)")
-        intro = "Đối chiếu chiều cao và cân nặng thực tế của bé để chọn size tham khảo cho mẫu đang xem."
-        tip = "Ưu tiên số đo hiện tại của bé. Độ tuổi chỉ mang tính tham khảo; kiểm tra độ vừa khi bé vận động."
-        measure = "Cho bé đứng thẳng, không mang giày để đo chiều cao. Cân khi mặc đồ nhẹ; đối chiếu cả chiều cao và cân nặng trong cùng một hàng."
-    elif gender == "Nam":
-        rows, accent, fit = _MENS_WATERSPORT_ROWS, "Nam", "FIT-MAN"
-        columns = ("Size", "Cân nặng (kg)", "Chiều cao (cm)", "Vòng ngực (cm)", "Vòng eo (cm)")
-        intro = "Bảng số đo nam tham khảo cho áo và quần bơi. Với đồ bơi chuyên tập hoặc wetsuit, cần đối chiếu thêm hướng dẫn của từng mẫu."
-        tip = "Ưu tiên vòng ngực khi chọn áo, vòng eo khi chọn quần. Đối chiếu thêm chiều cao và cân nặng."
-        measure = "Đo vòng ngực qua phần đầy nhất, vòng eo quanh eo tự nhiên. Giữ thước ngang, sát cơ thể và không kéo căng. Đo chiều cao khi đứng thẳng, không mang giày."
-    else:
-        rows, accent, fit = _WOMENS_WATERSPORT_ROWS, "Nữ", "FIT-WOMAN"
-        columns = ("Size", "Vòng 1 (cm)", "Vòng 2 (cm)", "Vòng 3 (cm)", "Chiều cao (cm)", "Cân nặng (kg)")
-        intro = "Bảng số đo nữ tham khảo cho áo bơi, bikini, monokini, váy, quần bơi và wetsuit. Đối chiếu thêm hướng dẫn của từng mẫu khi chọn đồ chuyên tập hoặc giữ nhiệt."
-        tip = "Chọn size ôm vừa khi bơi và ưu tiên số đo ba vòng."
-        measure = "Dùng thước dây đo quanh ngực, eo và hông. Giữ thước ngang và tránh siết chặt."
+def _apparel_size_guide(gender: str, variants: tuple[ProductVariant, ...]) -> SizeGuide:
+    guide = size_data.APPAREL_GUIDES.get(gender, size_data.WOMENS_GUIDE)
 
     # XXL và 2XL cùng một nhãn quy đổi; không suy diễn số đo cho size chưa có nguồn.
     def normalize(size: str) -> str:
@@ -863,35 +1178,15 @@ def _apparel_size_guide(
         return "2XL" if name == "XXL" else name
 
     available = {normalize(variant.size): variant.size for variant in variants}
-    covered = {normalize(row[0]) for row in rows}
+    covered = {normalize(row[0]) for row in guide.rows}
     missing = tuple(
         (size, "Chưa có số đo tham khảo. Vui lòng liên hệ SOBIE để được tư vấn.")
         for key, size in available.items() if key not in covered
     )
-    reference = tuple((available.get(normalize(size), size), *measurements) for size, *measurements in rows)
-    return SizeGuide(
-        title=title,
-        accent=accent,
-        tag=f"{fit} · {label}",
-        intro=intro,
-        tip=tip,
-        columns=columns,
-        rows=missing + reference,
-        measure=measure,
-        show_fit_note=True,
+    reference = tuple(
+        (available.get(normalize(size), size), *measurements) for size, *measurements in guide.rows
     )
-
-
-def _product_cards(rows) -> tuple[CatalogProductCard, ...]:
-    return tuple(
-        CatalogProductCard(
-            product_id=row.product_id,
-            name=row.product_name,
-            image_url=row.gallery_url,
-            minimum_price=int(row.minimum_price) if row.minimum_price is not None else None,
-        )
-        for row in rows
-    )
+    return guide.model_copy(update={"rows": missing + reference})
 
 
 async def invoice_variant_details(db, variant_keys):

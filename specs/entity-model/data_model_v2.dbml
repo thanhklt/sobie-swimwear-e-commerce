@@ -196,6 +196,8 @@ Table catalog.category {
 Table catalog.collection {
   collection_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   collection_name varchar(255) [not null, unique]
+  collection_banner_image_url varchar(500) [note: 'Ảnh banner tải lên, đường dẫn /static/images/collections/']
+  collection_banner_description varchar(300) [note: 'Mô tả banner tùy chọn']
 }
 
 Table catalog.gender {
@@ -389,6 +391,7 @@ Table promotion.promotion {
   promotion_id          varchar(10) [not null, unique, note: '[KEY][MOI] mã khuyến mãi, hệ thống cấp, không sửa (đã chốt Q21): KM-<4 số, bộ đếm chung cho cả 3 loại>, ví dụ KM-0001. Khuyến mãi không có tên nên nhận diện bằng mã này (UC-28); voucher còn có code_promotion_code để khách nhập']
   promotion_type        varchar(20) [not null, note: 'CHECK IN (PRODUCT, ORDER, CODE)']
   promotion_quantity    int [note: 'Số lượng được áp dụng. NULL với PRODUCT (không giới hạn); NOT NULL, > 0 với ORDER / CODE']
+  promotion_home_order_no int [note: '''CHECK (promotion_home_order_no IS NULL OR (promotion_type = 'CODE' AND promotion_home_order_no > 0))''']
   promotion_used_amount int [not null, default: 0, note: 'CHECK 0 <= used_amount <= quantity. Hủy đơn thì trừ lại']
   promotion_start_date  timestamptz [note: '[SUA] Thời điểm bắt đầu do Nhân viên chọn khi tạo. NULL với PRODUCT (không có khái niệm ngày bắt đầu, Q29); NOT NULL với ORDER / CODE (Q25)']
   promotion_end_date    timestamptz [note: '[SUA] Thời điểm kết thúc dự kiến do Nhân viên chọn khi tạo. NULL với PRODUCT (Q29); NOT NULL, > start_date với ORDER / CODE (Q25). Kết thúc sớm vẫn giữ nguyên giá trị này (Q28)']
@@ -886,6 +889,8 @@ TableGroup inventory {
 // 106 | catalog.variant.variant_id     | SKU <mã SP>-<SIZE>.
 // 107 | ordering.invoice              | Bỏ màu khỏi invoice_snapshot_json.
 // 108 | TableGroup catalog            | Bỏ catalog.color.
+// 109 | catalog.collection            | Thêm URL ảnh và mô tả banner tùy chọn (UC-17, 03/12/2026).
+// 110 | promotion.promotion          | Thêm thứ tự trang chủ tùy chọn cho voucher CODE (UC-30, 03/12/2026).
 //
 // v2.20 — Đồng bộ bản ghi gộp giỏ với PostgreSQL (30/11/2026)
 // 109 | shopping.cart_merge | Lưu mã gộp, hàm băm và kết quả theo khóa ghép (cart_key, merge_key).

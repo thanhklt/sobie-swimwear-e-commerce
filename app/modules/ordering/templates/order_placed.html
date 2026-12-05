@@ -1,0 +1,34 @@
+{% extends "storefront.html" %}
+{% from "_storefront/order_icons.html" import order_icon %}
+{% from "ordering/_order_totals.html" import order_totals %}
+
+{% block title %}Đặt hàng thành công · Sobie{% endblock %}
+
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205">
+{% endblock %}
+
+{% block storefront_content %}
+<section class="co-page">
+  <div class="co-card co-empty co-empty--placed">
+    <span class="co-card__ico co-placed__icon">{{ order_icon('check') }}</span>
+    <header class="co-placed__heading">
+      <h1>Đặt hàng thành công</h1>
+    </header>
+    <div class="co-placed__details">
+      <p class="muted">Mã đơn hàng: <strong>{{ order.order_code }}</strong></p>
+      <p><strong>{{ order.payment_label }}</strong></p>
+      {% if order.payment_name == 'QR' and not order.show_qr %}
+      <p class="muted">{{ order.payment_note }}</p>
+      {% endif %}
+      {{ order_totals(order) }}
+    </div>
+    <div class="co-placed__actions">
+      <a class="co-btn co-btn--ghost" href="{{ request.url_for('root').path }}">Tiếp tục mua sắm</a>
+      <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_detail', order_code=order.order_code).path }}">Chi tiết đơn hàng</a>
+    </div>
+  </div>
+  {% include "ordering/_payment_qr.html" %}
+</section>
+{% endblock %}

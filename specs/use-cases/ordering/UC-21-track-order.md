@@ -16,7 +16,7 @@ Khách mở trang "Đơn hàng của tôi".
 - Khách đã đăng nhập.
 
 ## Main Flow
-1. Hệ thống hiển thị danh sách đơn của khách, mới nhất trước `[GD]`, có phân trang: mã đơn, ngày đặt, tổng thanh toán, phương thức thanh toán, trạng thái đơn, trạng thái thanh toán (đơn QR).
+1. Hệ thống hiển thị danh sách đơn của khách, mới nhất trước, 10 đơn/trang: mã đơn, ngày đặt, tổng thanh toán, phương thức thanh toán, trạng thái đơn, trạng thái thanh toán. Tab “Giao thất bại” hiển thị số đơn ở trạng thái `DELIVERY_FAILED`; phân trang giữ tab đang chọn. Số trang thiếu hoặc không hợp lệ về trang 1; số trang vượt giới hạn về trang cuối.
 2. Khách chọn một đơn.
 3. Hệ thống hiển thị chi tiết: các dòng hàng (tên, size, số lượng, đơn giá), tạm tính, mức giảm, phí vận chuyển, tổng thanh toán, thông tin nhận hàng, trạng thái đơn hiện tại.
 
@@ -24,6 +24,7 @@ Khách mở trang "Đơn hàng của tôi".
 - **3a. Đơn QR chưa thanh toán, còn hạn:** chỉ hiển thị mã QR và hạn thanh toán khi đơn ở "Chưa xử lý", "Chưa thanh toán" và còn hạn (UC-20); đơn đã hủy không hiển thị QR.
 - **3b. Đơn "Chưa xử lý":** chi tiết hiển thị nút "Hủy đơn" (UC-22).
 - **3c. Đơn "Giao thành công":** chi tiết hiển thị liên kết xem hóa đơn (UC-27).
+- **3d. Đơn giao thất bại:** tiến trình đánh dấu các bước đã qua và hiển thị bước cuối “Giao thất bại” kèm thời điểm chuyển trạng thái nếu có.
 - **1a. Chưa có đơn nào:** hiển thị "Bạn chưa có đơn hàng nào".
 
 ## Exceptions
@@ -71,9 +72,6 @@ Then: không có nút "Hủy đơn"
 ### Quyết định đã chốt
 - Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; Đã hủy (đã chốt 15/11/2026, cập nhật 20/11/2026: thêm "Chờ lấy hàng", bỏ "Bị từ chối").
 
-### Giả định [GD]
-- Danh sách đơn sắp xếp mới nhất trước, có phân trang.
-
 ## History
 - v1 (2026-11-15): initial
 - v2 (2026-11-15): chốt bộ trạng thái đơn
@@ -82,3 +80,4 @@ Then: không có nút "Hủy đơn"
 - v5 (2026-11-22): thống nhất phí vận chuyển mặc định 12.000đ khi hiển thị chi tiết đơn.
 - v6 (2026-11-22): đồng bộ điều kiện hiển thị QR với UC-20, loại trừ đơn đã hủy.
 - v7 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- (2026-12-05): theo quyết định dev hiển thị 10 đơn mỗi trang, thông tin thanh toán và tab, bước giao thất bại.

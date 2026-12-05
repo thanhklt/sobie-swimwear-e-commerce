@@ -146,6 +146,8 @@
   line-height: 1.15;
   letter-spacing: -.045em;
 }
+.price del { color: var(--store-muted); font-size: .72em; }
+.price:has(del:not([hidden])) #current-price { color: var(--store-red); }
 .controls {
   margin-top: 16px;
   padding-top: 18px;

@@ -77,7 +77,7 @@ And: ngày sinh chỉ lưu trong hồ sơ
 ## Hiện trạng triển khai
 
 - Khách hàng xem và lưu hồ sơ của mình tại `/api/v1/identity/account/profile`. Admin lưu hồ sơ tài khoản Khách hàng đã chọn tại `POST /api/v1/identity/portal/accounts/{account_key}/edit` theo UC-07.
-- Hai POST sửa hồ sơ hiện kiểm tra `csrf_token`. Kiểm tra `Origin` theo API Contract v1 còn chờ triển khai.
+- Middleware kiểm tra `Origin` cho hai POST sửa hồ sơ. Biểu mẫu không dùng `csrf_token`.
 - Checkout hiện hiển thị và gộp giỏ. Nút “Sử dụng thông tin hồ sơ” còn chờ triển khai tại UC-19 và UC-20.
 
 ## Dependencies
@@ -109,3 +109,4 @@ And: ngày sinh chỉ lưu trong hồ sơ
 - v6 (2026-11-26): email chỉ xem trên hồ sơ storefront, AC-3 kiểm tra số điện thoại trùng.
 - v7 (2026-11-27): thêm luồng cập nhật hồ sơ tại checkout và tự điền sau khi lưu hợp lệ.
 - v8 (2026-11-29): bỏ thuộc tính quốc gia khỏi hồ sơ và đơn hàng.
+- (2026-12-05): theo quyết định dev đồng bộ ghi chú CSRF với middleware kiểm tra Origin.

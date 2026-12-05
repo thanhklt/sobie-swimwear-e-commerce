@@ -1,13 +1,14 @@
 {% extends "storefront.html" %}
 {% from "_storefront/icons.html" import icon %}
 {% from "_storefront/order_icons.html" import order_icon %}
+{% from "ordering/_order_totals.html" import order_totals %}
 
 {% block title %}Chi tiết đơn hàng · Sobie{% endblock %}
 
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205">
 {% endblock %}
 
 {% macro badge_class(status) -%}
@@ -23,6 +24,7 @@
 {% macro timeline_icon(step) -%}
 {%- if step.done -%}{{ order_icon('check') }}
 {%- elif step.current and step.code == 'SHIPPING' -%}{{ order_icon('truck') }}
+{%- elif step.current and step.code == 'DELIVERY_FAILED' -%}{{ order_icon('x') }}
 {%- elif step.current and step.code == 'DELIVERED' -%}{{ order_icon('check') }}
 {%- elif step.code == 'PENDING' -%}{{ order_icon('box') }}
 {%- elif step.code == 'CONFIRMED' -%}{{ order_icon('check') }}
@@ -30,12 +32,6 @@
 {%- else -%}{{ order_icon('box') }}
 {%- endif -%}
 {%- endmacro %}
-
-{% macro menu_link(icon_name, label, href, current=false) %}
-  <a class="profile-menu-link" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
-    {{ icon(icon_name) }} <span>{{ label }}</span> {{ icon("chevron") }}
-  </a>
-{% endmacro %}
 
 {% block storefront_content %}
 <section class="profile-page order-page">
@@ -49,13 +45,8 @@
     </nav>
 
     <div class="profile-layout">
-      <aside class="profile-sidebar" aria-label="Tài khoản">
-        <nav class="profile-menu" aria-label="Menu tài khoản">
-          {{ menu_link("user", "Hồ sơ tài khoản", profile_url) }}
-          {{ menu_link("box", "Đơn hàng của tôi", orders_url, true) }}
-          {{ menu_link("heart", "Sản phẩm yêu thích", "#") }}
-        </nav>
-      </aside>
+      {% set account_current = "orders" %}
+      {% include "_storefront/account_sidebar.html" %}
 
       <div class="profile-content orders-page" style="padding:0;max-width:none">
         <div class="order-detail-head">
@@ -111,32 +102,7 @@
         </section>
         {% endif %}
 
-        {% if order.show_qr %}
-        <section class="co-card order-qr">
-          <h2 class="co-card__title">
-            <span class="co-card__ico" aria-hidden="true">{{ order_icon('card') }}</span>
-            Thanh toán QR
-          </h2>
-          <div class="order-qr__grid">
-            <div class="order-qr__info">
-              <p><strong>Số tiền:</strong> {{ order.total_label }}</p>
-              <p><strong>Nội dung CK:</strong> <code>{{ order.transfer_content }}</code></p>
-              {% if order.bank_account_no %}
-              <p><strong>Số tài khoản:</strong> {{ order.bank_account_no }}</p>
-              {% endif %}
-              {% if order.bank_account_name %}
-              <p><strong>Chủ tài khoản:</strong> {{ order.bank_account_name }}</p>
-              {% endif %}
-              <p class="muted">Hạn thanh toán: {{ order.payment_deadline }}</p>
-            </div>
-            {% if order.vietqr_image_url %}
-            <figure class="order-qr__figure">
-              <img src="{{ order.vietqr_image_url }}" alt="Mã VietQR thanh toán đơn {{ order.order_code }}" width="280" height="280" loading="lazy">
-            </figure>
-            {% endif %}
-          </div>
-        </section>
-        {% endif %}
+        {% include "ordering/_payment_qr.html" %}
 
         <section class="co-card">
           <h2 class="co-card__title">Sản phẩm trong đơn</h2>
@@ -167,26 +133,7 @@
 
         <section class="co-card">
           <h2 class="co-card__title">Tổng quan đơn hàng</h2>
-          <ul class="co-totals">
-            <li>
-              <span class="muted">Tạm tính</span>
-              <span>{{ "{:,.0f}".format(order.subtotal).replace(",", ".") }}₫</span>
-            </li>
-            <li>
-              <span class="muted">Phí vận chuyển</span>
-              <span>{{ "{:,.0f}".format(order.shipping_fee).replace(",", ".") }}₫</span>
-            </li>
-            {% if order.discount_amount > 0 %}
-            <li class="co-totals__discount">
-              <span class="muted">Giảm giá</span>
-              <span>-{{ "{:,.0f}".format(order.discount_amount).replace(",", ".") }}₫</span>
-            </li>
-            {% endif %}
-            <li class="co-totals__grand">
-              <span>Tổng thanh toán</span>
-              <span>{{ order.total_label }}</span>
-            </li>
-          </ul>
+          {{ order_totals(order) }}
         </section>
 
         <div class="order-info-grid">

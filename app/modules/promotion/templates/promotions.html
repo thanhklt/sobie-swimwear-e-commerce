@@ -39,7 +39,7 @@
       <div class="gsap-hero">
         <p class="eyebrow">Module Promotion · UC-28 / UC-29 / UC-30 / UC-31</p>
         <h1 class="hero-title">Quản lý<br>Khuyến mãi.</h1>
-        <p class="hero-desc">Chương trình đã tạo không thể sửa — Nhân viên chỉ có thể kết thúc hoặc ngừng chương trình đang hiệu lực.</p>
+        <p class="hero-desc">Điều kiện áp dụng được cố định sau khi tạo. Nhân viên có thể ngừng chương trình hoặc đặt thứ tự trang chủ cho voucher.</p>
       </div>
       <div class="hero-kpis gsap-hero">
         <div class="hero-kpi hero-kpi--lime">
@@ -71,94 +71,60 @@
       <p class="alert-banner" role="alert">{{ error }}</p>
     {% endif %}
 
-    <div class="two-col">
-      <!-- FORM TẠO KHUYẾN MÃI (UC-28 / UC-29 / UC-30) -->
-      <section class="card gsap-card">
-        <div class="card__head">
-          <div>
-            <p class="eyebrow" style="color:var(--sobie-navy)">UC-28 · UC-29 · UC-30</p>
-            <h2 class="section-heading">Tạo chương trình</h2>
-          </div>
-          <span class="hint">Mã tự sinh KM-xxxx</span>
+    <!-- FORM TẠO KHUYẾN MÃI (UC-28 / UC-29 / UC-30) -->
+    <section class="card gsap-card">
+      <div class="card__head">
+        <div>
+          <p class="eyebrow" style="color:var(--sobie-navy)">UC-28 · UC-29 · UC-30</p>
+          <h2 class="section-heading">Tạo chương trình</h2>
         </div>
+        <span class="hint">Mã tự sinh KM-xxxx</span>
+      </div>
 
-        <form class="form-grid" method="post" action="/admin/promotions/create" id="create-promotion">
-          <label>Loại khuyến mãi
-            <select name="promotion_type" id="kind">
-              <option value="PRODUCT" {{ 'selected' if kind == 'PRODUCT' }}>Theo sản phẩm</option>
-              <option value="ORDER" {{ 'selected' if kind == 'ORDER' }}>Theo hóa đơn</option>
-              <option value="CODE" {{ 'selected' if kind == 'CODE' }}>Voucher</option>
-            </select>
-          </label>
-          <label>Phần trăm giảm (%)
-            <input name="discount_percentage" type="number" min="0.01" max="99.99" step="0.01" required placeholder="VD: 15">
-          </label>
-          <label data-for="PRODUCT">Sản phẩm áp dụng
-            <select name="product_id">
-              <option value="">Chọn sản phẩm</option>
-              {% for product in products %}
-                <option value="{{ product.product_id }}">{{ product.product_id }} — {{ product.product_name }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label data-for="ORDER CODE">Giá trị đơn tối thiểu (đ)
-            <input name="threshold_price" type="number" min="0" placeholder="VD: 300000">
-          </label>
-          <label data-for="ORDER CODE">Số lượt tối đa
-            <input name="quantity" type="number" min="1" placeholder="VD: 100">
-          </label>
-          <label data-for="CODE">Mã voucher
-            <input name="code" maxlength="50" placeholder="VD: HE2026" style="text-transform:uppercase;font-weight:700">
-          </label>
-          <label data-for="ORDER CODE">Ngày bắt đầu
-            <input name="start_date" type="date">
-          </label>
-          <label data-for="ORDER CODE">Ngày kết thúc
-            <input name="end_date" type="date">
-          </label>
-          <button type="submit" class="btn btn--lime">Lưu chương trình →</button>
-        </form>
+      <form class="form-grid" method="post" action="/admin/promotions/create" id="create-promotion">
+        <label>Loại khuyến mãi
+          <select name="promotion_type" id="kind">
+            <option value="PRODUCT" {{ 'selected' if kind == 'PRODUCT' }}>Theo sản phẩm</option>
+            <option value="ORDER" {{ 'selected' if kind == 'ORDER' }}>Theo hóa đơn</option>
+            <option value="CODE" {{ 'selected' if kind == 'CODE' }}>Voucher</option>
+          </select>
+        </label>
+        <label>Phần trăm giảm (%)
+          <input name="discount_percentage" type="number" min="0.01" max="99.99" step="0.01" required placeholder="VD: 15">
+        </label>
+        <label data-for="PRODUCT">Sản phẩm áp dụng
+          <select name="product_id">
+            <option value="">Chọn sản phẩm</option>
+            {% for product in products %}
+              <option value="{{ product.product_id }}">{{ product.product_id }} — {{ product.product_name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label data-for="ORDER CODE">Giá trị đơn tối thiểu (đ)
+          <input name="threshold_price" type="number" min="0" placeholder="VD: 300000">
+        </label>
+        <label data-for="ORDER CODE">Số lượt tối đa
+          <input name="quantity" type="number" min="1" placeholder="VD: 100">
+        </label>
+        <label data-for="CODE">Mã voucher
+          <input name="code" maxlength="50" placeholder="VD: HE2026" style="text-transform:uppercase;font-weight:700">
+        </label>
+        <label data-for="CODE">Thứ tự trên trang chủ
+          <input name="home_order_no" type="number" min="1" max="2147483647" step="1" placeholder="Để trống để ẩn" data-optional>
+        </label>
+        <label data-for="ORDER CODE">Ngày bắt đầu
+          <input name="start_date" type="date">
+        </label>
+        <label data-for="ORDER CODE">Ngày kết thúc
+          <input name="end_date" type="date">
+        </label>
+        <button type="submit" class="btn btn--lime">Lưu chương trình →</button>
+      </form>
 
-        <p class="cream-note">
-          <strong>Quy tắc bắt buộc:</strong> Khuyến mãi sản phẩm có hiệu lực ngay, không giới hạn lượt và không nhập ngày. Hóa đơn / voucher dùng lịch <code>Asia/Ho_Chi_Minh</code> — bắt đầu 00:00 ngày bắt đầu, áp đến hết ngày kết thúc (hết hiệu lực 00:00 ngày kế tiếp).
-        </p>
-      </section>
-
-      <!-- CÔNG CỤ TÍNH THỬ ƯU ĐÃI UC-31 -->
-      <section class="card card--navy gsap-card">
-        <div class="card__head">
-          <div>
-            <p class="eyebrow">Công cụ mô phỏng · UC-31</p>
-            <h2 class="section-heading">Thử tính ưu đãi cho đơn hàng</h2>
-          </div>
-        </div>
-        <p class="hint">Xem khuyến mãi hóa đơn hoặc voucher nào được chọn khi tính tiền. Không tạo đơn và không thay đổi lượt sử dụng.</p>
-
-        <form class="form-grid" id="quote-form" style="margin-top:14px">
-          <label>Tạm tính sau ưu đãi sản phẩm (đ)
-            <input name="subtotal" type="number" min="0" step="1" required placeholder="Ví dụ: 510000">
-          </label>
-          <label>Mã voucher (có thể để trống)
-            <input name="voucher_code" maxlength="50" placeholder="Ví dụ: HE2026" style="text-transform:uppercase;font-weight:700">
-          </label>
-          <button type="submit" id="quote-submit" class="btn btn--lime">Tính mức giảm →</button>
-        </form>
-
-        <div id="quote-error" class="quote-error" role="alert" hidden></div>
-        <div id="quote-result" class="quote-result" aria-live="polite" hidden>
-          <strong>Kết quả tính thử UC-31</strong>
-          <div class="quote-grid">
-            <div class="quote-item"><span class="quote-label">Tạm tính</span><span class="quote-value" id="quote-subtotal"></span></div>
-            <div class="quote-item"><span class="quote-label">Mức giảm được chọn</span><span class="quote-value quote-value--lime" id="quote-discount"></span></div>
-            <div class="quote-item"><span class="quote-label">Ưu đãi được áp dụng</span><span class="quote-value" id="quote-source"></span></div>
-            <div class="quote-item"><span class="quote-label">Còn lại trước phí vận chuyển</span><span class="quote-value quote-value--lime" id="quote-payable"></span></div>
-          </div>
-          <p id="quote-note" class="quote-note" hidden></p>
-        </div>
-
-        <p class="hint" style="margin-top:14px">Nếu để trống mã voucher, hệ thống chỉ xét các khuyến mãi theo hóa đơn đang hiệu lực và còn lượt. Bằng nhau ưu tiên Voucher.</p>
-      </section>
-    </div>
+      <p class="cream-note">
+        <strong>Quy tắc bắt buộc:</strong> Khuyến mãi sản phẩm có hiệu lực ngay, không giới hạn lượt và không nhập ngày. Hóa đơn / voucher dùng lịch <code>Asia/Ho_Chi_Minh</code> — bắt đầu 00:00 ngày bắt đầu, áp đến hết ngày kết thúc (hết hiệu lực 00:00 ngày kế tiếp).
+      </p>
+    </section>
 
     <!-- BỘ LỌC DANH SÁCH -->
     <section class="card gsap-card">
@@ -206,6 +172,7 @@
             <th>Lượt đã dùng</th>
             <th>Thời gian hiệu lực</th>
             <th>Trạng thái</th>
+            <th>Trang chủ</th>
             <th></th>
           </tr>
         </thead>
@@ -238,6 +205,17 @@
                   {{ p.status }}
                 </span>
               </td>
+              <td>
+                {{ p.home_order_no if p.home_order_no is defined and p.home_order_no is not none else '—' }}
+                {% if p.promotion_type == 'CODE' %}
+                  <form method="post" action="{{ request.url_for('promotion_home_order', promotion_id=p.promotion_id).path }}">
+                    <input type="number" name="home_order_no" min="1" max="2147483647" step="1"
+                           value="{{ p.home_order_no if p.home_order_no is defined and p.home_order_no is not none else '' }}" placeholder="—"
+                           aria-label="Thứ tự trang chủ của {{ p.code }}" style="width: 7ch">
+                    <button type="submit" class="btn btn--outline">Lưu thứ tự</button>
+                  </form>
+                {% endif %}
+              </td>
               <td style="text-align:right">
                 {% if p.status != 'Đã kết thúc' %}
                   <form method="post" action="/admin/promotions/{{ p.promotion_id }}/end" class="end-promo-form" data-promo-id="{{ p.promotion_id }}" data-end-label="{{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}">
@@ -249,7 +227,7 @@
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="9" style="text-align:center;padding:36px" class="hint">Chưa có chương trình khuyến mãi phù hợp.</td></tr>
+            <tr><td colspan="10" style="text-align:center;padding:36px" class="hint">Chưa có chương trình khuyến mãi phù hợp.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -266,7 +244,7 @@
       <div class="modal-box__body">
         <div id="confirm-summary" class="modal-summary"></div>
         <p class="cream-note" style="margin:0">
-          <strong>Lưu ý:</strong> đã tạo thì không thể sửa, chỉ có thể kết thúc / ngừng trước hạn.
+          <strong>Lưu ý:</strong> điều kiện áp dụng đã tạo thì không thể sửa. Voucher có thể đổi riêng thứ tự trang chủ.
         </p>
         <div class="modal-actions">
           <button type="button" id="confirm-cancel" class="btn btn--outline">Hủy</button>
@@ -316,7 +294,7 @@
         const show = label.dataset.for.split(' ').includes(kind.value);
         label.hidden = !show;
         const control = label.querySelector('input,select');
-        control.required = show;
+        control.required = show && !control.hasAttribute('data-optional');
         control.disabled=!show;
         if (!show) control.value = '';
       }
@@ -389,7 +367,10 @@
         const rules = type === 'PRODUCT'
           ? 'Có hiệu lực ngay khi xác nhận.'
           : `Đơn tối thiểu: ${fields.get('threshold_price')}đ\nSố lượt tối đa: ${fields.get('quantity')}\nThời gian hiệu lực: ${fields.get('start_date')} đến ${fields.get('end_date')}`;
-        confirmSummary.textContent = `Loại: ${labels[type]}\n${target}\nPhần trăm giảm: ${fields.get('discount_percentage')}%\n${rules}`;
+        const homeOrder = type === 'CODE'
+          ? `\nThứ tự trên trang chủ: ${fields.get('home_order_no') || 'Không hiển thị'}`
+          : '';
+        confirmSummary.textContent = `Loại: ${labels[type]}\n${target}\nPhần trăm giảm: ${fields.get('discount_percentage')}%\n${rules}${homeOrder}`;
         confirmModal.hidden = false;
       } catch (_error) {
         alert('Không thể kiểm tra dữ liệu lúc này. Vui lòng thử lại.');
@@ -426,70 +407,6 @@
       if (pendingEndForm) pendingEndForm.submit();
     });
 
-    // UC-31 Quote Preview calculator
-    const quoteForm = document.querySelector('#quote-form');
-    const quoteResult = document.querySelector('#quote-result');
-    const quoteError = document.querySelector('#quote-error');
-    const quoteButton = document.querySelector('#quote-submit');
-    const money = (value) => `${new Intl.NumberFormat('vi-VN').format(value)} đ`;
-
-    quoteForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      quoteError.hidden = true;
-      quoteError.textContent = '';
-      quoteResult.hidden = true;
-      quoteButton.disabled = true;
-      quoteButton.textContent = 'Đang tính…';
-      try {
-        const body = new URLSearchParams(new FormData(quoteForm));
-        const response = await fetch('/admin/promotions/quote-preview', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body,
-          credentials: 'same-origin',
-          redirect: 'manual',
-        });
-        if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 303 || response.status === 302) {
-          quoteError.textContent = 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.';
-          quoteError.hidden = false;
-          return;
-        }
-        const contentType = response.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) {
-          quoteError.textContent = (response.status === 401 || response.status === 403)
-            ? 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử tính ưu đãi.'
-            : `Máy chủ trả phản hồi không đọc được (HTTP ${response.status}).`;
-          quoteError.hidden = false;
-          return;
-        }
-        const data = await response.json();
-        if (!response.ok) {
-          quoteError.textContent = data.error || data.detail || `Không tính được ưu đãi (HTTP ${response.status}).`;
-          quoteError.hidden = false;
-          return;
-        }
-        const subtotal = Number(data.subtotal) || 0;
-        const discount = Number(data.selected_discount) || 0;
-        const payable = Number.isFinite(Number(data.payable_before_shipping))
-          ? Number(data.payable_before_shipping)
-          : subtotal - discount;
-        document.querySelector('#quote-subtotal').textContent = money(subtotal);
-        document.querySelector('#quote-discount').textContent = money(discount);
-        document.querySelector('#quote-source').textContent = data.selected_promotion_label || 'Không có ưu đãi đơn hàng';
-        document.querySelector('#quote-payable').textContent = money(payable);
-        const note = document.querySelector('#quote-note');
-        note.textContent = data.notice || '';
-        note.hidden = !data.notice;
-        quoteResult.hidden = false;
-        quoteResult.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      } catch (_error) {
-        quoteError.textContent = 'Không kết nối được. Hãy thử lại.';
-        quoteError.hidden = false;
-      } finally {
-        quoteButton.disabled = false;
-        quoteButton.textContent = 'Tính mức giảm →';
-      }
-    });
   </script>
 </body>
 </html>

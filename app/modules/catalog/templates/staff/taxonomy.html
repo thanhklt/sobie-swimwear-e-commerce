@@ -1,5 +1,17 @@
 {% extends "catalog/staff/layout.html" %}
 {% from "catalog/staff/components.html" import taxonomy_nav, field_error, field_attributes %}
+{% macro banner_fields(description, remove, errors, field_prefix, allow_remove=true) %}
+  <label>Ảnh banner
+    <input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp">
+  </label>
+  <label>Mô tả banner
+    <input name="banner_description" maxlength="300" value="{{ description or '' }}" {{ field_attributes(errors, 'banner_description', field_prefix ~ '-description-error') }}>
+    {{ field_error(errors, 'banner_description', field_prefix ~ '-description-error') }}
+  </label>
+  {% if allow_remove %}
+    <label><input type="checkbox" name="remove_banner" value="true"{% if remove %} checked{% endif %}> Xóa banner</label>
+  {% endif %}
+{% endmacro %}
 {% block catalog %}
 {% set kind_labels = {'categories': 'Danh mục', 'collections': 'Bộ sưu tập', 'genders': 'Giới tính', 'sizes': 'Size'} %}
 {% set kind_label = kind_labels[kind] %}
@@ -12,11 +24,14 @@
 {{ taxonomy_nav(request, kind) }}
 <section class="panel">
   <div class="panel-heading"><h2>Thêm {{ kind_label|lower }}</h2></div>
-  <form method="post" action="{{ request.url_for('staff_taxonomy_create', kind=kind).path }}" class="taxonomy-create actions">
+  <form method="post" action="{{ request.url_for('staff_taxonomy_create', kind=kind).path }}" class="taxonomy-create actions"{% if kind == 'collections' %} enctype="multipart/form-data"{% endif %}>
     <label>Tên mới <span class="required" aria-hidden="true">*</span>
       <input name="name" required maxlength="{{ max_length }}" placeholder="Nhập tên {{ kind_label|lower }}" value="{{ create_form.get('name', '') }}" {{ field_attributes(create_errors, 'name', 'taxonomy-create-name-error') }}>
       {{ field_error(create_errors, 'name', 'taxonomy-create-name-error') }}
     </label>
+    {% if kind == 'collections' %}
+      {{ banner_fields(create_form.get('banner_description'), false, create_errors, 'taxonomy-create', allow_remove=false) }}
+    {% endif %}
     <button>Thêm mới</button>
   </form>
 </section>
@@ -28,12 +43,19 @@
       {% set deleting = form_section == 'delete' and form_item_key|string == item.key|string %}
       {% set edit_errors = errors if editing else {} %}
       <div class="taxonomy-row">
-        <form method="post" action="{{ request.url_for('staff_taxonomy_edit', kind=kind, key=item.key).path }}" class="actions">
+        {% if kind == 'collections' and item.banner_image %}
+          <img src="{{ item.banner_image }}" width="96" alt="Banner {{ item.name }}" loading="lazy">
+        {% endif %}
+        <form method="post" action="{{ request.url_for('staff_taxonomy_edit', kind=kind, key=item.key).path }}" class="actions"{% if kind == 'collections' %} enctype="multipart/form-data"{% endif %}>
           <label>Tên
             <input name="name" value="{{ form.get('name', '') if editing else item.name }}" required maxlength="{{ max_length }}" {{ field_attributes(edit_errors, 'name', 'taxonomy-edit-name-error') }}>
             {{ field_error(edit_errors, 'name', 'taxonomy-edit-name-error') }}
           </label>
-          <button class="button-secondary">Lưu tên</button>
+          {% if kind == 'collections' %}
+            {{ banner_fields(form.get('banner_description') if editing else item.banner_description,
+                             editing and form.get('remove_banner'), edit_errors, 'taxonomy-' ~ item.key) }}
+          {% endif %}
+          <button class="button-secondary">{{ 'Lưu' if kind == 'collections' else 'Lưu tên' }}</button>
         </form>
         <form method="post" action="{{ request.url_for('staff_taxonomy_delete', kind=kind, key=item.key).path }}" onsubmit="return confirm('Xác nhận xóa mục này?')">
           <input type="hidden" name="confirm" value="yes">

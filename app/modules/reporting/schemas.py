@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.modules.inventory.schemas import PurchaseTotal
 
 REPORTING_TIME_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -117,7 +119,9 @@ class QuarterlyStatistics:
     quarter_totals: tuple[int, int, int, int]
 
 
-@dataclass(frozen=True, slots=True)
-class HomeBestseller:
-    product_id: str
-    quantity: int
+# UC-09 — Một dòng trong bảng xếp hạng bán chạy cache ở Redis.
+class TopSeller(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(pattern=r"^SP-[0-9]{4}$")
+    quantity: int = Field(gt=0, strict=True)

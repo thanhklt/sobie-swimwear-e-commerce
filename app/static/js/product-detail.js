@@ -14,7 +14,8 @@ const notice = element("notice");
 const stickyPurchase = element("sticky-purchase");
 const stickySizeButtons = element("sticky-sizes");
 const stickyAddButton = element("sticky-add");
-const cartStorageKey = "sobie.guest-cart";
+const { readGuestCart, guestQuantity, totalQuantity, setCount: setCartCount, storeGuestQuantity,
+  canAddGuestLine, guestCartFullMessage } = window.SobieCart;
 const soldOutText = "Tạm hết hàng";
 let selected = null;
 let currentPhoto = 0;
@@ -64,8 +65,19 @@ function changeQuantity(value) {
 function updateSelection() {
   const variant = product.variants[selected];
   const price = variant?.price ?? product.minimumPrice;
-  const ranged = !variant && price !== product.maximumPrice;
-  element("price").textContent = price === null ? "" : formatPrice(price) + (ranged ? " – " + formatPrice(product.maximumPrice) : "");
+  const salePrice = variant ? variant.salePrice : product.minimumSalePrice;
+  const onSale = salePrice !== null;
+  const currentPrice = onSale ? salePrice : price;
+  const formattedPrice = formatPriceRange(
+    currentPrice, variant ? currentPrice : onSale ? product.maximumSalePrice : product.maximumPrice
+  );
+  if (currentPrice !== null) {
+    element("current-price").textContent = formattedPrice;
+    const original = element("original-price");
+    original.hidden = !onSale;
+    original.textContent = onSale ? formatPriceRange(price, variant ? price : product.maximumPrice) : "";
+    element("discount-badge").hidden = !onSale;
+  }
   [sizeButtons, stickySizeButtons].forEach(group => {
     Array.from(group.children).forEach((size, index) => {
       size.setAttribute("aria-pressed", String(selected === index));
@@ -87,7 +99,7 @@ function updateSelection() {
   stickyAddButton.disabled = addButton.disabled;
   stickyAddButton.textContent = busy ? "Đang thêm…" : soldOut ? soldOutText : "Thêm vào giỏ →";
   stickyAddButton.setAttribute("aria-busy", String(busy));
-  element("sticky-price").textContent = element("price").textContent;
+  element("sticky-price").textContent = formattedPrice;
   const stockLabel = element("sticky-stock");
   stockLabel.textContent = !hasPrice ? "Tạm ngừng kinh doanh" : soldOut ? soldOutText : variant ? "Còn hàng" : "Chọn size";
   stockLabel.dataset.stock = !hasPrice || soldOut ? "sold-out" : variant ? "available" : "unselected";
@@ -107,42 +119,14 @@ function updateSelection() {
   }
 }
 
+function formatPriceRange(minimum, maximum) {
+  if (minimum === null) return "";
+  return formatPrice(minimum) + (minimum === maximum ? "" : " – " + formatPrice(maximum));
+}
+
 function setPurchaseNotice(message) {
   notice.textContent = message;
   element("sticky-notice").textContent = message === "Còn hàng" ? "" : message;
-}
-
-function readGuestCart() {
-  try {
-    const cart = JSON.parse(localStorage.getItem(cartStorageKey));
-    return (Array.isArray(cart?.items) ? cart.items : []).filter(
-      item => typeof item?.variant_key === "string" && Number.isSafeInteger(item.quantity) && item.quantity > 0
-    );
-  } catch {
-    return [];
-  }
-}
-
-function guestQuantity(items, key) {
-  return items.find(item => item.variant_key === key)?.quantity ?? 0;
-}
-
-function setCartCount(count) {
-  const badge = element("cart-count");
-  badge.value = count;
-  badge.hidden = count === 0;
-}
-
-function storeGuestQuantity(key, count, previous) {
-  const items = readGuestCart();
-  if (guestQuantity(items, key) !== previous) {
-    return "Giỏ hàng vừa thay đổi. Vui lòng thử lại.";
-  }
-  const updated = items.filter(item => item.variant_key !== key);
-  updated.push({ variant_key: key, quantity: count });
-  localStorage.setItem(cartStorageKey, JSON.stringify({ items: updated }));
-  setCartCount(updated.reduce((total, item) => total + item.quantity, 0));
-  return "Đã thêm vào giỏ hàng";
 }
 
 async function addToCart() {
@@ -152,11 +136,16 @@ async function addToCart() {
     return;
   }
   if (busy || stockForSelection() === 0 || variant.price === null) return;
+  const items = product.isCustomer ? [] : readGuestCart();
+  if (!product.isCustomer && !canAddGuestLine(items, variant.key)) {
+    setPurchaseNotice(guestCartFullMessage);
+    return;
+  }
 
   busy = true;
   const count = quantity();
   updateSelection();
-  const previous = product.isCustomer ? 0 : guestQuantity(readGuestCart(), variant.key);
+  const previous = guestQuantity(items, variant.key);
   let message;
   try {
     const response = await fetch(product.cartUrl, {
@@ -181,7 +170,9 @@ async function addToCart() {
     } else if (product.isCustomer) {
       message = "Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang.";
     } else {
-      message = storeGuestQuantity(variant.key, result.quantity, previous);
+      message = storeGuestQuantity(variant.key, result.quantity, previous)
+        ? "Đã thêm vào giỏ hàng"
+        : "Giỏ hàng vừa thay đổi. Vui lòng thử lại.";
       if (variant.inCart !== undefined) {
         variant.inCart = guestQuantity(readGuestCart(), variant.key);
       }
@@ -300,7 +291,7 @@ function setupTabs() {
 setupTabs();
 element("picker")?.addEventListener("change", event => { location.href = event.target.value; });
 if (!product.isCustomer) {
-  setCartCount(readGuestCart().reduce((total, item) => total + item.quantity, 0));
+  setCartCount(totalQuantity());
 }
 thumbnailButtons.replaceChildren(...product.images.map((url, index) => {
   const thumb = button("");
@@ -348,12 +339,36 @@ addButton.addEventListener("click", addToCart);
 stickyAddButton.addEventListener("click", addToCart);
 
 let stickyVisibilityQueued = false;
+const controls = document.querySelector(".controls");
+const productObserver = new ResizeObserver(scheduleStickyVisibility);
+const stickyObserver = new ResizeObserver(() => {
+  document.body.style.setProperty("--sticky-purchase-height", stickyPurchase.getBoundingClientRect().height + "px");
+});
+
+function detachStickyPurchase() {
+  window.removeEventListener("scroll", scheduleStickyVisibility);
+  window.removeEventListener("resize", scheduleStickyVisibility);
+  document.body.removeEventListener("htmx:beforeCleanupElement", cleanupStickyPurchase);
+  productObserver.disconnect();
+  stickyObserver.disconnect();
+  document.body.classList.remove("has-sticky-purchase");
+  document.body.style.removeProperty("--sticky-purchase-height");
+}
+
+function cleanupStickyPurchase(event) {
+  if (event.target === controls) detachStickyPurchase();
+}
+
 function scheduleStickyVisibility() {
   if (stickyVisibilityQueued) return;
   stickyVisibilityQueued = true;
   requestAnimationFrame(() => {
     stickyVisibilityQueued = false;
-    const visible = document.querySelector(".controls").getBoundingClientRect().bottom <= 0;
+    if (!controls.isConnected) {
+      detachStickyPurchase();
+      return;
+    }
+    const visible = controls.getBoundingClientRect().bottom <= 0;
     stickyPurchase.hidden = !visible;
     document.body.classList.toggle("has-sticky-purchase", visible);
   });
@@ -361,10 +376,8 @@ function scheduleStickyVisibility() {
 
 window.addEventListener("scroll", scheduleStickyVisibility, { passive: true });
 window.addEventListener("resize", scheduleStickyVisibility);
+document.body.addEventListener("htmx:beforeCleanupElement", cleanupStickyPurchase);
 document.fonts.ready.then(scheduleStickyVisibility);
-new ResizeObserver(scheduleStickyVisibility).observe(document.querySelector(".product"));
+productObserver.observe(document.querySelector(".product"));
+stickyObserver.observe(stickyPurchase);
 scheduleStickyVisibility();
-
-new ResizeObserver(() => {
-  document.body.style.setProperty("--sticky-purchase-height", stickyPurchase.getBoundingClientRect().height + "px");
-}).observe(stickyPurchase);

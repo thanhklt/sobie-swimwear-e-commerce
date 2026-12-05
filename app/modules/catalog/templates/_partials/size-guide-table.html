@@ -1,0 +1,19 @@
+<div class="detail-table-wrap" tabindex="0" role="region" aria-label="{{ table_label }}">
+  <table class="detail-table"{% if table_id is defined %} id="{{ table_id }}"{% endif %}>
+    <thead>
+      <tr>
+        {% for column in guide.columns %}<th scope="col">{{ column }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in guide.rows %}
+        <tr>
+          <th scope="row">{{ row[0] }}</th>
+          {% for value in row[1:] %}
+            <td{% if row | length == 2 %} colspan="{{ guide.columns | length - 1 }}"{% endif %}>{{ value }}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

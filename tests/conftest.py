@@ -23,6 +23,21 @@ from sqlalchemy.pool import NullPool
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 
+os.environ["TOP_SELLERS_JOB_ENABLED"] = "false"
+
+
+@pytest.fixture(autouse=True)
+def disable_storefront_redis(monkeypatch):
+    from app.modules.catalog import cache
+    from app.modules.reporting import service as reporting
+
+    def unavailable():
+        raise RuntimeError("Redis disabled during tests")
+
+    monkeypatch.setattr(cache, "get_redis", unavailable)
+    monkeypatch.setattr(reporting, "get_redis", unavailable)
+
+
 @pytest.fixture
 def pr25(monkeypatch):
     from app.main import app
@@ -172,6 +187,7 @@ def pr25(monkeypatch):
 
         yield SimpleNamespace(
             sql=sql, product=product, customer=customer, client=client, next_product_id=next_product_id,
+            sessions=sessions,
             origin={"Origin": "https://testserver"}, wishlist=wishlist, seed_like=seed_like, page_data=page_data,
         )
 

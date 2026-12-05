@@ -1,6 +1,6 @@
 # Data Model v2 — Soobin Swimwear
 
-> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 30/11/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
+> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 03/12/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
 
 ## Quy ước
 
@@ -414,6 +414,8 @@ erDiagram
     COLLECTION {
         uuid collection_key PK
         varchar(255) collection_name UK "NOT NULL"
+        varchar(500) collection_banner_image_url "NULL"
+        varchar(300) collection_banner_description "NULL"
     }
     GENDER {
         uuid gender_key PK
@@ -500,6 +502,8 @@ erDiagram
 |---|---|---|---|---|
 | `collection_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `collection_name` | `varchar(255)` | UK | NOT NULL |  |
+| `collection_banner_image_url` | `varchar(500)` | | NULL | Đường dẫn ảnh tải lên |
+| `collection_banner_description` | `varchar(300)` | | NULL | Mô tả tùy chọn |
 
 ### `catalog.gender`
 
@@ -976,6 +980,7 @@ erDiagram
         varchar(20) promotion_type "NOT NULL"
         int promotion_quantity
         int promotion_used_amount "NOT NULL - DEFAULT 0"
+        int promotion_home_order_no "NULL, CODE và lớn hơn 0 khi có giá trị"
         timestamptz promotion_start_date
         timestamptz promotion_end_date
         varchar(20) promotion_status "NOT NULL - DEFAULT ENABLED"
@@ -1023,6 +1028,7 @@ erDiagram
 | `promotion_id` | `varchar(10)` | UK | NOT NULL | [KEY][MOI] mã khuyến mãi, hệ thống cấp, không sửa (đã chốt Q21): KM-<4 số, bộ đếm chung cho cả 3 loại>, ví dụ KM-0001. Khuyến mãi không có tên nên nhận diện bằng mã này (UC-28); voucher còn có code_promotion_code để khách nhập |
 | `promotion_type` | `varchar(20)` |  | NOT NULL | CHECK IN (PRODUCT, ORDER, CODE) |
 | `promotion_quantity` | `int` |  |  | Số lượng được áp dụng. NULL với PRODUCT (không giới hạn); NOT NULL, > 0 với ORDER / CODE |
+| `promotion_home_order_no` | `int` | | NULL | Khi có giá trị, chỉ áp dụng cho CODE và phải lớn hơn 0 |
 | `promotion_used_amount` | `int` |  | NOT NULL DEFAULT `0` | CHECK 0 <= used_amount <= quantity. Hủy đơn thì trừ lại |
 | `promotion_start_date` | `timestamptz` |  |  | [SUA] Thời điểm bắt đầu do Nhân viên chọn khi tạo. NULL với PRODUCT (không có khái niệm ngày bắt đầu, Q29); NOT NULL với ORDER / CODE (Q25) |
 | `promotion_end_date` | `timestamptz` |  |  | [SUA] Thời điểm kết thúc dự kiến do Nhân viên chọn khi tạo. NULL với PRODUCT (Q29); NOT NULL, > start_date với ORDER / CODE (Q25). Kết thúc sớm vẫn giữ nguyên giá trị này (Q28) |

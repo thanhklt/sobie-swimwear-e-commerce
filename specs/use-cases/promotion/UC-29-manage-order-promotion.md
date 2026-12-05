@@ -21,7 +21,7 @@ Nhân viên mở màn hình quản lý khuyến mãi theo giá trị hóa đơn 
 3. Hệ thống kiểm tra dữ liệu hợp lệ.
 4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: giá trị đơn tối thiểu, phần trăm giảm, số lượng được áp dụng, thời gian hiệu lực, kèm lưu ý "Khuyến mãi đã tạo không thể sửa, chỉ có thể ngừng".
 5. Nhân viên bấm "Xác nhận".
-6. Hệ thống lưu khuyến mãi với loại ORDER, số lượng đã dùng = 0.
+6. Hệ thống lưu khuyến mãi với loại ORDER, số lượng đã dùng = 0, rồi commit.
 7. Trong thời gian hiệu lực và khi số lượng đã dùng còn nhỏ hơn số lượng được áp dụng, khuyến mãi được xét khi tính mức giảm cho đơn (UC-31). Mỗi đơn được tạo với khuyến mãi này làm số lượng đã dùng tăng 1.
 
 ## Alternative Flows
@@ -114,7 +114,7 @@ Then: X hiển thị "Đã kết thúc" và không còn được xét trong UC-3
 
 ## Notes
 - Theo BR: hệ thống tự chọn mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher (UC-31).
-- Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung) cho danh sách khuyến mãi.
+- Danh sách quản trị và điều kiện khuyến mãi theo hóa đơn đọc DB. Khi tạo hoặc kết thúc khuyến mãi ORDER, commit DB. Lệnh `DEL` ở luồng dùng chung chỉ áp dụng cho PRODUCT (UC-28) và CODE (UC-30).
 
 **Quyết định đã chốt**
 - Giảm theo phần trăm; không có mức giảm tối đa; tiền làm tròn `ROUND_HALF_UP` về số nguyên VND (đã chốt 15/11/2026, theo ERD).
@@ -143,3 +143,4 @@ Then: X hiển thị "Đã kết thúc" và không còn được xét trong UC-3
 - v7 (2026-11-20): theo data model v2 — ngừng trước hạn giữ ngày kết thúc, không bật lại (1a, AC-6); thêm 7b hết hạn; chốt trạng thái Sắp diễn ra / Đang hiệu lực / Đã kết thúc (1b, AC-10)
 - v8 (2026-11-23): đồng bộ ràng buộc dữ liệu và quy tắc hoàn lượt khuyến mãi theo hóa đơn khi hủy đơn với data model v2; loại các quy tắc đã chốt khỏi mục giả định
 - v9 (2026-11-24): chốt mốc hết hiệu lực = hết ngày kết thúc theo `Asia/Ho_Chi_Minh` (7b, Quyết định đã chốt); thêm AC-11 nghiệm thu ngay trước và đúng tại mốc
+- v10 (2026-12-03): phân định thao tác ORDER đọc DB với bước DEL sau commit của PRODUCT và CODE.

@@ -36,7 +36,7 @@ async def customer_cancel_order(
         return render_not_found_page(request, *_ORDER_NOT_FOUND)
     except service.CancellationError as exc:
         return _order_redirect(
-            request, "customer_order_detail", params.order_code, {"cancel_error": str(exc)},
+            request, "customer_order_detail", params.order_code, {"cancel_error": exc.code},
         )
     return _order_redirect(request, "customer_order_detail", params.order_code, {"cancelled": "1"})
 

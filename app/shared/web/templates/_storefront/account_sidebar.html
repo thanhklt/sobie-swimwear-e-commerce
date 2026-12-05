@@ -1,0 +1,49 @@
+{% from "_storefront/icons.html" import icon %}
+
+{% macro menu_link(icon_name, label, href, current=false) %}
+  <a class="profile-menu-link" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>
+    {{ icon(icon_name) }} <span>{{ label }}</span> {{ icon("chevron") }}
+  </a>
+{% endmacro %}
+
+{% set summary = request.state.account_summary %}
+<aside class="profile-sidebar" aria-label="Tài khoản">
+  {% if summary %}
+    <div class="profile-account">
+      <div class="profile-account-person">
+        <span class="profile-avatar" aria-hidden="true">
+          {{- summary.initials -}}
+        </span>
+        <div>
+          <strong>{{ summary.display_name }}</strong>
+          <p>Khách hàng SOBIE</p>
+        </div>
+      </div>
+      <div class="profile-account-code">
+        <span>Mã tài khoản</span>
+        <strong>{{ summary.code }} {{ icon("lock") }}</strong>
+      </div>
+    </div>
+  {% endif %}
+
+  <nav class="profile-menu" aria-label="Menu tài khoản">
+    {{ menu_link("user", "Hồ sơ tài khoản", request.url_for("customer_profile").path, account_current == "profile") }}
+    {{ menu_link("box", "Đơn hàng của tôi", request.url_for("customer_orders").path, account_current == "orders") }}
+    {{ menu_link("heart", "Sản phẩm yêu thích", request.url_for("customer_wishlist").path, account_current == "wishlist") }}
+    {% if summary and summary.has_password %}
+      {{ menu_link("lock", "Đổi mật khẩu", request.url_for("customer_password_form").path) }}
+    {% endif %}
+    <div class="profile-logout">
+      {{ icon("logout") }}
+      {% include "identity/_partials/logout.html" %}
+    </div>
+  </nav>
+
+  <a class="profile-support" href="{{ store.zalo_url }}">
+    <span class="profile-support-icon">{{ icon("chat") }}</span>
+    <span>
+      <strong>Bạn cần hỗ trợ?</strong>
+      <span class="profile-support-link">Tư vấn qua Zalo {{ icon("arrow") }}</span>
+    </span>
+  </a>
+</aside>

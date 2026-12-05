@@ -1,0 +1,37 @@
+# UC-30 — POST /admin/promotions/{promotion_id}/home-order
+
+Biểu mẫu `home_order_no` nhận số nguyên dương hoặc chuỗi trống để gỡ thứ tự.
+
+```mermaid
+sequenceDiagram
+    actor NV as Nhân viên
+    participant R as Promotion Route
+    participant S as Promotion Service
+    participant P as Promotion Repository
+    participant DB as PostgreSQL
+    participant Cache as catalog.facade
+    participant Redis
+    NV->>R: POST /admin/promotions/{promotion_id}/home-order
+    R->>R: Kiểm tra phiên Nhân viên và Origin
+    R->>S: set_voucher_home_order(db, promotion_id, home_order_no)
+    S->>S: Chuẩn hóa và kiểm tra thứ tự
+    alt Dữ liệu sai
+        S-->>R: PromotionValidationError
+        R-->>NV: 303 về danh sách voucher kèm lỗi
+    else Dữ liệu hợp lệ
+        S->>P: set_voucher_home_order trong transaction
+        P->>DB: UPDATE promotion_home_order_no WHERE id khớp và type = CODE
+        alt Tìm thấy voucher
+            DB-->>P: Mã voucher
+            S->>DB: COMMIT
+            S->>Cache: invalidate_home_vouchers()
+            Cache->>Redis: DEL catalog:home_vouchers
+            R-->>NV: 303 về danh sách voucher
+        else Mã không có hoặc không phải voucher
+            DB-->>P: Không có dòng được cập nhật
+            S-->>R: Rollback và báo lỗi
+            R-->>NV: 303 về danh sách voucher kèm lỗi
+        end
+    end
+    Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
+```

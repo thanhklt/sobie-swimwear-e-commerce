@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
-from sqlalchemy import func, text
+from sqlalchemy import func, null, text, union_all, update
 from sqlmodel import col, select
 
 from app.modules.promotion.models import (
@@ -43,6 +43,7 @@ async def create_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str, 
         promotion_id=promotion_id,
         promotion_type=data["promotion_type"],
         promotion_quantity=data.get("quantity"),
+        promotion_home_order_no=data.get("home_order_no"),
         promotion_start_date=data.get("start_date"),
         promotion_end_date=data.get("end_date"),
         promotion_status="ENABLED",
@@ -87,37 +88,65 @@ async def create_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str, 
 
 
 async def list_promotions(db: AsyncSession, promotion_type: str | None = None) -> list[dict[str, Any]]:
-    # UNION keep as SQL — three subtype joins stay clearer and match index usage.
-    result = await db.exec(text("""
-        SELECT p.promotion_id, p.promotion_type, p.promotion_status,
-               p.promotion_quantity, p.promotion_used_amount,
-               p.promotion_start_date, p.promotion_end_date,
-               pp.product_promotion_discount_percentage AS discount_percentage,
-               pp.product_promotion_product_key AS product_key, NULL::varchar AS code,
-               NULL::numeric AS threshold_price
-        FROM promotion.promotion p
-        JOIN promotion.product_promotion pp USING (promotion_key)
-        WHERE p.promotion_type = 'PRODUCT'
-        UNION ALL
-        SELECT p.promotion_id, p.promotion_type, p.promotion_status,
-               p.promotion_quantity, p.promotion_used_amount,
-               p.promotion_start_date, p.promotion_end_date,
-               op.order_promotion_discount_percentage, NULL::uuid, NULL::varchar,
-               op.order_promotion_thresh_price
-        FROM promotion.promotion p
-        JOIN promotion.order_promotion op USING (promotion_key)
-        UNION ALL
-        SELECT p.promotion_id, p.promotion_type, p.promotion_status,
-               p.promotion_quantity, p.promotion_used_amount,
-               p.promotion_start_date, p.promotion_end_date,
-               cp.code_promotion_discount_percentage, NULL::uuid,
-               cp.code_promotion_code, cp.code_promotion_thresh_price
-        FROM promotion.promotion p
-        JOIN promotion.code_promotion cp USING (promotion_key)
-        ORDER BY promotion_start_date NULLS FIRST, promotion_id
-    """))
-    rows = [dict(row) for row in result.mappings().all()]
-    return rows if promotion_type is None else [row for row in rows if row["promotion_type"] == promotion_type]
+    columns = (
+        Promotion.promotion_id, Promotion.promotion_type, Promotion.promotion_status,
+        Promotion.promotion_quantity, Promotion.promotion_used_amount,
+        Promotion.promotion_start_date, Promotion.promotion_end_date, Promotion.promotion_home_order_no,
+    )
+    product_rows = (
+        select(
+            *columns, ProductPromotion.product_promotion_discount_percentage.label("discount_percentage"),
+            ProductPromotion.product_promotion_product_key.label("product_key"),
+            null().label("code"), null().label("threshold_price"),
+        )
+        .join(ProductPromotion, ProductPromotion.promotion_key == Promotion.promotion_key)
+        .where(Promotion.promotion_type == "PRODUCT")
+    )
+    order_rows = select(
+        *columns, OrderPromotion.order_promotion_discount_percentage,
+        null(), null(), OrderPromotion.order_promotion_thresh_price,
+    ).join(OrderPromotion, OrderPromotion.promotion_key == Promotion.promotion_key)
+    code_rows = select(
+        *columns, CodePromotion.code_promotion_discount_percentage,
+        null(), CodePromotion.code_promotion_code, CodePromotion.code_promotion_thresh_price,
+    ).join(CodePromotion, CodePromotion.promotion_key == Promotion.promotion_key)
+    rows = union_all(product_rows, order_rows, code_rows).subquery()
+    query = select(*rows.c).order_by(rows.c.promotion_start_date.nulls_first(), rows.c.promotion_id)
+    if promotion_type is not None:
+        query = query.where(rows.c.promotion_type == promotion_type)
+    return [dict(row) for row in (await db.exec(query)).mappings()]
+
+
+async def home_vouchers(db: AsyncSession, now):
+    query = (
+        select(
+            CodePromotion.code_promotion_code,
+            CodePromotion.code_promotion_discount_percentage,
+            CodePromotion.code_promotion_thresh_price,
+            Promotion.promotion_start_date,
+            Promotion.promotion_end_date,
+            (Promotion.promotion_status == "ENABLED").label("enabled"),
+            (Promotion.promotion_used_amount < Promotion.promotion_quantity).label("has_uses"),
+        )
+        .join(Promotion, Promotion.promotion_key == CodePromotion.promotion_key)
+        .where(
+            Promotion.promotion_type == "CODE",
+            col(Promotion.promotion_home_order_no).is_not(None),
+            Promotion.promotion_end_date > now,
+        )
+        .order_by(Promotion.promotion_home_order_no, Promotion.promotion_id)
+    )
+    return (await db.exec(query)).all()
+
+
+async def set_voucher_home_order(db: AsyncSession, promotion_id: str, home_order_no: int | None) -> bool:
+    query = (
+        update(Promotion)
+        .where(Promotion.promotion_id == promotion_id, Promotion.promotion_type == "CODE")
+        .values(promotion_home_order_no=home_order_no)
+        .returning(Promotion.promotion_id)
+    )
+    return (await db.exec(query)).first() is not None
 
 
 async def product_has_active_promotion(db: AsyncSession, product_key) -> bool:
@@ -144,19 +173,15 @@ async def code_promotion_exists(db: AsyncSession, code: str) -> bool:
     return result.first() is not None
 
 
-async def end_promotion(db: AsyncSession, promotion_id: str) -> bool:
-    statement = select(Promotion).where(
-        Promotion.promotion_id == promotion_id,
-        Promotion.promotion_status == "ENABLED",
+async def end_promotion(db: AsyncSession, promotion_id: str) -> str | None:
+    statement = (
+        update(Promotion)
+        .where(Promotion.promotion_id == promotion_id, Promotion.promotion_status == "ENABLED")
+        .values(promotion_status="DISABLED")
+        .returning(Promotion.promotion_type)
     )
-    result = await db.exec(statement)
-    row = result.one_or_none()
-    if row is None:
-        return False
-    row.promotion_status = "DISABLED"
-    db.add(row)
-    await db.flush()
-    return True
+    row = (await db.exec(statement)).first()
+    return row[0] if row is not None else None
 
 
 async def product_promotion_for_product(db: AsyncSession, product_key) -> dict[str, Any] | None:
@@ -263,16 +288,22 @@ async def find_code_promotion(db: AsyncSession, code: str) -> dict[str, Any] | N
     }
 
 
-async def increment_used(db: AsyncSession, promotion_key: Any) -> bool:
+async def increment_used(db: AsyncSession, promotion_key: Any) -> Literal["CONSUMED", "EXHAUSTED"] | None:
     """Atomic consume — required for concurrent checkout (UC-31 AC-10)."""
-    result = await db.exec(text("""
-        UPDATE promotion.promotion
-        SET promotion_used_amount = promotion_used_amount + 1
-        WHERE promotion_key = :promotion_key AND promotion_status = 'ENABLED'
-          AND promotion_used_amount < promotion_quantity
-        RETURNING promotion_key
-    """), params={"promotion_key": promotion_key})
-    return result.first() is not None
+    statement = (
+        update(Promotion)
+        .where(
+            Promotion.promotion_key == promotion_key,
+            Promotion.promotion_status == "ENABLED",
+            Promotion.promotion_used_amount < Promotion.promotion_quantity,
+        )
+        .values(promotion_used_amount=Promotion.promotion_used_amount + 1)
+        .returning(Promotion.promotion_used_amount, Promotion.promotion_quantity)
+    )
+    row = (await db.exec(statement)).first()
+    if row is None:
+        return None
+    return "EXHAUSTED" if row[0] == row[1] else "CONSUMED"
 
 
 async def decrement_used(db: AsyncSession, promotion_key: Any) -> None:

@@ -5,7 +5,7 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205">
 {% endblock %}
 
 {% block storefront_content %}
@@ -23,11 +23,16 @@
     <h1>Thanh toán</h1>
   </header>
 
-  <p id="cart-merge-status" class="order-flash" role="status" hidden style="margin-bottom:1rem"></p>
-
   {% if flash_error %}
   <div class="banner err" style="width:100%;max-width:none;margin:0 0 1rem;padding:.85rem 1rem;border-radius:12px;background:#fdecea;color:var(--store-red)">
     {{ flash_error }}
+  </div>
+  {% endif %}
+
+  {% if quote.has_blocked_lines %}
+  <div class="co-card co-empty" role="alert">
+    <p>Giỏ hàng có sản phẩm không thể đặt.</p>
+    <button type="button" class="co-btn co-btn--ghost" id="checkout-edit-cart">Quay lại giỏ hàng để sửa</button>
   </div>
   {% endif %}
 
@@ -109,18 +114,19 @@
           Phương thức thanh toán
         </h2>
         <form method="post" id="place-form" class="co-pay-form"
-              action="{{ request.url_for('checkout_qr' if payment_method == 'qr' else 'checkout_cod').path }}">
+              action="{{ request.url_for('checkout_qr' if qr_payment_enabled and payment_method == 'qr' else 'checkout_cod').path }}">
           <input type="hidden" name="voucher_code" id="place-voucher" value="{{ quote.voucher_code }}">
           <input type="hidden" name="quoted_subtotal" value="{{ quote.subtotal }}">
           <input type="hidden" name="quoted_discount" value="{{ quote.discount_amount }}">
           <input type="hidden" name="quoted_source" value="{{ quote.selected_source }}">
           <label class="co-option">
-            <input type="radio" name="pay_method" value="cod"{% if payment_method == "cod" %} checked{% endif %}>
+            <input type="radio" name="pay_method" value="cod"{% if not qr_payment_enabled or payment_method == "cod" %} checked{% endif %}>
             <span class="co-option__body">
               <strong>Thanh toán khi nhận hàng (COD)</strong>
               <span class="muted">Thanh toán bằng tiền mặt khi nhận hàng</span>
             </span>
           </label>
+          {% if qr_payment_enabled %}
           <label class="co-option">
             <input type="radio" name="pay_method" value="qr"{% if payment_method == "qr" %} checked{% endif %}>
             <span class="co-option__body">
@@ -128,6 +134,7 @@
               <span class="muted">Chuyển khoản QR / ví điện tử</span>
             </span>
           </label>
+          {% endif %}
         </form>
       </section>
     </div>
@@ -154,11 +161,14 @@
           <div class="co-line__price">
             {% if not item.sellable %}
               <span class="muted">Ngừng bán</span>
+            {% elif not item.in_stock %}
+              <span class="muted">Hết hàng</span>
             {% else %}
               {% if item.product_promotion_key %}
                 <s class="muted">{{ (item.original_unit_price * item.quantity) | vnd }}</s><br>
               {% endif %}
               {{ item.line_total | vnd }}
+              {% if item.quantity > item.available %}<br><strong class="muted">Chỉ còn {{ item.available }}</strong>{% endif %}
             {% endif %}
           </div>
         </article>
@@ -181,7 +191,11 @@
       <ul class="co-totals">
         <li>
           <span class="muted">Tạm tính</span>
-          <span id="checkout-subtotal">{{ quote.subtotal | vnd }}</span>
+          <span id="checkout-subtotal">{{ quote.original_subtotal | vnd }}</span>
+        </li>
+        <li id="checkout-product-discount-row"{% if quote.product_discount <= 0 %} hidden{% endif %}>
+          <span class="muted">Giảm theo sản phẩm</span>
+          <span id="checkout-product-discount">-{{ quote.product_discount | vnd }}</span>
         </li>
         <li id="checkout-discount-row"{% if quote.discount_amount <= 0 %} hidden{% endif %}>
           <span class="muted">Giảm giá</span>
@@ -196,7 +210,7 @@
           <span id="checkout-total">{{ quote.total_price | vnd }}</span>
         </li>
       </ul>
-      <button type="submit" form="place-form" class="co-btn co-btn--primary co-place">Đặt hàng</button>
+      <button type="submit" form="place-form" class="co-btn co-btn--primary co-place"{% if quote.has_blocked_lines %} disabled{% endif %}>Đặt hàng</button>
     </aside>
   </div>
   {% endif %}
@@ -208,11 +222,19 @@
   const voucherInput = document.getElementById("checkout-voucher");
   const voucherForm = document.getElementById("checkout-voucher-form");
   const placeVoucher = document.getElementById("place-voucher");
+  document.getElementById("checkout-edit-cart")?.addEventListener("click", () => {
+    window.dispatchEvent(new Event("sobie:open-cart"));
+  });
   const checkoutUrl = {{ request.url_for('checkout').path | tojson }};
 
   if (form) {
+    const placeButton = document.querySelector('[type="submit"][form="place-form"]');
+    const quotedLines = {{ quote.lines | tojson }};
+    const lineState = ({variant_key, quantity, sellable, available}) => [variant_key, quantity, sellable, available];
+    {% if qr_payment_enabled %}
     const cod = {{ request.url_for('checkout_cod').path | tojson }};
     const qr = {{ request.url_for('checkout_qr').path | tojson }};
+    {% endif %}
     const useProfile = document.getElementById("checkout-use-profile");
     const profileDialog = document.getElementById("checkout-profile-dialog");
     const profileForm = document.getElementById("checkout-profile-form");
@@ -275,6 +297,17 @@
 
     const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
     let applyingVoucher = false;
+    let cartChanged = false;
+    window.addEventListener("sobie:cart-changed", () => {
+      cartChanged = true;
+      placeButton.disabled = true;
+    });
+    window.addEventListener("sobie:cart-closed", () => {
+      if (!cartChanged) return;
+      const url = new URL(checkoutUrl, location.origin);
+      if (placeVoucher.value) url.searchParams.set("voucher", placeVoucher.value);
+      location.replace(url);
+    });
     voucherForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (applyingVoucher) return;
@@ -288,11 +321,19 @@
         });
         if (!response.ok) throw new Error("Không thể kiểm tra voucher.");
         const quote = await response.json();
+        if (JSON.stringify(quotedLines.map(lineState)) !== JSON.stringify(quote.items.map(lineState))) {
+          const url = new URL(checkoutUrl, location.origin);
+          if (submittedCode) url.searchParams.set("voucher", submittedCode);
+          location.replace(url);
+          return;
+        }
         placeVoucher.value = quote.voucher_code;
         form.elements.quoted_subtotal.value = quote.subtotal;
         form.elements.quoted_discount.value = quote.discount_amount;
         form.elements.quoted_source.value = quote.selected_source;
-        document.getElementById("checkout-subtotal").textContent = currency.format(quote.subtotal);
+        document.getElementById("checkout-subtotal").textContent = currency.format(quote.original_subtotal);
+        document.getElementById("checkout-product-discount").textContent = "-" + currency.format(quote.product_discount);
+        document.getElementById("checkout-product-discount-row").hidden = quote.product_discount <= 0;
         document.getElementById("checkout-discount").textContent = "-" + currency.format(quote.discount_amount);
         document.getElementById("checkout-discount-row").hidden = quote.discount_amount <= 0;
         document.getElementById("checkout-total").textContent = currency.format(quote.total_price);
@@ -308,61 +349,25 @@
     });
 
     form.addEventListener("submit", (event) => {
+      if (placeButton.disabled || window.SobieCart?.readGuestCart().length) {
+        event.preventDefault();
+        return;
+      }
       if (applyingVoucher || placeVoucher.value !== voucherInput.value.trim()) {
         event.preventDefault();
         if (!applyingVoucher) voucherForm.requestSubmit();
         return;
       }
+      {% if qr_payment_enabled %}
       const method = form.querySelector('input[name="pay_method"]:checked').value;
       form.action = method === "qr" ? qr : cod;
+      {% endif %}
+      placeButton.disabled = true;
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) placeButton.disabled = {{ quote.has_blocked_lines | tojson }};
     });
   }
-
-  const key = "sobie.guest-cart";
-  const status = document.getElementById("cart-merge-status");
-  const mergeUrl = {{ request.url_for('cart_merge').path | tojson }};
-  if (!status) return;
-
-  async function merge() {
-    const raw = localStorage.getItem(key);
-    if (!raw) return;
-    const snapshot = JSON.parse(raw);
-    if (!Array.isArray(snapshot.items) || !snapshot.items.length) {
-      localStorage.removeItem(key);
-      return;
-    }
-    status.hidden = false;
-    status.textContent = "Đang gộp giỏ hàng…";
-    let submitted = raw;
-    if (!snapshot.merge_key) {
-      snapshot.merge_key = crypto.randomUUID();
-      submitted = JSON.stringify(snapshot);
-      localStorage.setItem(key, submitted);
-    }
-    const body = new URLSearchParams({merge_key: snapshot.merge_key});
-    for (const {variant_key, quantity} of snapshot.items) {
-      body.append("variant_key", variant_key);
-      body.append("quantity", quantity);
-    }
-    const response = await fetch(mergeUrl, {method: "POST", body, credentials: "same-origin"});
-    if (response.status === 401) { location.replace(checkoutUrl); return; }
-    if (!response.ok) throw new Error("merge failed");
-    if (localStorage.getItem(key) === submitted) localStorage.removeItem(key);
-    const url = new URL(checkoutUrl, location.origin);
-    if (placeVoucher?.value) url.searchParams.set("voucher", placeVoucher.value);
-    location.replace(url);
-  }
-
-  async function run() {
-    try {
-      if (navigator.locks) await navigator.locks.request(key, merge);
-      else await merge();
-    } catch {
-      status.hidden = false;
-      status.textContent = "Chưa thể cập nhật giỏ hàng.";
-    }
-  }
-  run();
 })();
 </script>
 {% endblock %}

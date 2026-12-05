@@ -122,6 +122,8 @@ And: nguồn mức giảm không phải X
 - **External Systems:** không có
 
 ## Notes
+- Khách vãng lai có thể xem trước mức giảm và nhập voucher trong ngăn giỏ. Khách đăng nhập hoặc tạo tài khoản khi chuyển sang checkout để đặt hàng.
+- Báo giá ngăn giỏ và checkout chỉ tính tạm tính từ các dòng còn bán và còn hàng. Ưu đãi cấp đơn tính trên tạm tính đó.
 - Theo BR: hệ thống tự chọn mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher; khuyến mãi theo sản phẩm được tính cùng mức giảm được chọn đó.
 - Kiểm tra và trừ lượt khuyến mãi/voucher chạy trong cùng transaction với tạo đơn và trừ tồn kho (AGENTS.md, mục Toàn vẹn Transaction).
 - Tiền tính bằng số nguyên VND, làm tròn `ROUND_HALF_UP`.

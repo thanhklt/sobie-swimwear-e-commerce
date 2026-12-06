@@ -1,6 +1,6 @@
 # C18 — POST /api/v1/catalog/staff/taxonomy/{kind}
 
-Bộ sưu tập nhận `name`, ảnh `banner_image`, `banner_description` và `remove_banner` qua multipart. Các loại khác nhận `name`. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Bộ sưu tập nhận `name`, ảnh `banner_image` bắt buộc và `banner_description` tùy chọn qua multipart. Các loại khác nhận `name`. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -24,13 +24,13 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
-    Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho loại khác
+    Route->>Route: CollectionCreateForm cho Bộ sưu tập multipart, TaxonomyNameForm cho loại khác
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
-        Route-->>Client: HTML 400, giữ dữ liệu nhập và lỗi theo trường
+        Route-->>Client: HTML 400, giữ tên đã nhập; thiếu ảnh báo Vui lòng chọn ảnh banner tại ô ảnh
     end
     Route->>Service: create_taxonomy(kind, body)
-    opt Bộ sưu tập có ảnh tải lên và không chọn Xóa banner
+    opt Tạo bộ sưu tập
         Service->>Service: Kiểm chữ ký JPEG, PNG, WebP và giới hạn 5 MB
         Service->>Files: Ghi ảnh tên UUID
     end
@@ -38,7 +38,7 @@ sequenceDiagram
     Service->>Service: Kiểm tra giới hạn tên theo loại
     Service->>Repo: Khóa tên theo loại và tìm trùng tên
     Repo->>DB: pg_advisory_xact_lock và SELECT tên
-    Service->>Repo: insert_taxonomy khi tên chưa tồn tại
+    Service->>Repo: insert_collection với URL ảnh hoặc insert_taxonomy khi tên chưa tồn tại
     Repo->>DB: INSERT mục phân loại
     alt Thành công
         Service->>Service: Commit transaction

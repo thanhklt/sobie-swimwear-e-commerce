@@ -39,7 +39,7 @@ sequenceDiagram
         Service-->>Route: Giỏ tài khoản, báo giá và hồ sơ
         Route->>Config: Đọc QR_PAYMENT_ENABLED khi render checkout
         alt Cờ tắt
-            Route-->>Browser: 200 checkout, biểu mẫu chỉ gửi POST /checkout/cod
+            Route-->>Browser: 200 checkout, QR hiển thị mờ và vô hiệu với dòng Sắp ra mắt, biểu mẫu chỉ gửi POST /checkout/cod
         else Cờ bật
             Route-->>Browser: 200 checkout, biểu mẫu gửi theo phương thức COD hoặc QR đã chọn
         end

@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from app.config.settings import Config
 from app.main import app
-from app.modules.catalog import cache, models
+from app.modules.catalog import cache, models, service as catalog_service
 from app.modules.catalog.service import CatalogService
 from app.modules.reporting import facade as reporting
 from app.modules.reporting.schemas import TopSeller
@@ -144,8 +144,9 @@ def test_uc14_ac26_delete_failure_preserves_committed_status(pr25, redis, monkey
 
 
 # UC-17 AC-20: Xóa cache storefront sau commit cập nhật phân loại
-def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monkeypatch):
+def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monkeypatch, tmp_path):
     monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(catalog_service, "_BANNER_DIR", tmp_path)
     redis.data.update({cache.PRODUCTS: b"[]", cache.TAXA: b"{}"})
     name = f"Bộ sưu tập {uuid4().hex}"
     original_delete = redis.delete
@@ -160,7 +161,10 @@ def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monke
 
     monkeypatch.setattr(redis, "delete", delete_after_commit)
     try:
-        response = pr25.client().post(f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name})
+        response = pr25.client().post(
+            f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name},
+            files={"banner_image": ("banner.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        )
         assert response.status_code == 303
         assert not redis.data
     finally:

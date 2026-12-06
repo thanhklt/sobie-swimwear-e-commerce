@@ -1,16 +1,28 @@
 {% extends "catalog/staff/layout.html" %}
 {% from "catalog/staff/components.html" import taxonomy_nav, field_error, field_attributes %}
-{% macro banner_fields(description, remove, errors, field_prefix, allow_remove=true) %}
-  <label>Ảnh banner
-    <input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp">
+{% macro banner_fields(description, errors, field_prefix, required=false) %}
+  <label>Ảnh banner{% if required %} <span class="required" aria-hidden="true">*</span>{% endif %}
+    <input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp"{% if required %} required{% endif %} {{ field_attributes(errors, 'banner_image', field_prefix ~ '-image-error') }}>
+    {{ field_error(errors, 'banner_image', field_prefix ~ '-image-error') }}
   </label>
   <label>Mô tả banner
     <input name="banner_description" maxlength="300" value="{{ description or '' }}" {{ field_attributes(errors, 'banner_description', field_prefix ~ '-description-error') }}>
     {{ field_error(errors, 'banner_description', field_prefix ~ '-description-error') }}
   </label>
-  {% if allow_remove %}
-    <label><input type="checkbox" name="remove_banner" value="true"{% if remove %} checked{% endif %}> Xóa banner</label>
-  {% endif %}
+{% endmacro %}
+{% macro home_order_item(item, selected) %}
+  <li data-collection="{{ item.key }}">
+    <input type="hidden" name="collection_key" value="{{ item.key }}"{% if not selected %} disabled{% endif %}>
+    <span class="collection-home-order__handle" draggable="true" title="Kéo để di chuyển" aria-hidden="true">⠿</span>
+    <img src="{{ item.banner_image }}" alt="" width="48" height="36" loading="lazy">
+    <span>{{ item.name }}</span>
+    <div class="collection-home-order__actions">
+      <button type="button" class="button-secondary" data-move="up" aria-label="Lên · {{ item.name }}"{% if not selected %} hidden{% endif %}>Lên</button>
+      <button type="button" class="button-secondary" data-move="down" aria-label="Xuống · {{ item.name }}"{% if not selected %} hidden{% endif %}>Xuống</button>
+      <button type="button" class="button-secondary" data-move="remove" aria-label="Gỡ · {{ item.name }}"{% if not selected %} hidden{% endif %}>Gỡ</button>
+      <button type="button" class="button-secondary" data-move="add" aria-label="Thêm · {{ item.name }}"{% if selected %} hidden{% endif %}>Thêm</button>
+    </div>
+  </li>
 {% endmacro %}
 {% block catalog %}
 {% set kind_labels = {'categories': 'Danh mục', 'collections': 'Bộ sưu tập', 'genders': 'Giới tính', 'sizes': 'Size'} %}
@@ -22,6 +34,41 @@
   <div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1>{{ kind_label }}</h1><p class="muted">Quản lý danh sách phân loại và thuộc tính sản phẩm.</p></div>
 </div>
 {{ taxonomy_nav(request, kind) }}
+{% if kind == 'collections' %}
+  {% set selected = items|selectattr('home_order_no')|sort(attribute='home_order_no') %}
+  {% set order_errors = {
+    'too_many': 'Chỉ chọn tối đa 5 bộ sưu tập',
+    'duplicate': 'Không chọn trùng bộ sưu tập',
+    'not_found': 'Không tìm thấy bộ sưu tập đã chọn',
+    'invalid': 'Dữ liệu biểu mẫu không hợp lệ',
+  } %}
+  {% set order_error = order_errors.get(request.query_params.get('home_order_error')) %}
+  {% if order_error %}<p class="error" role="alert">{{ order_error }}</p>{% endif %}
+  <section class="panel collection-home-order" aria-labelledby="collection-home-order-heading">
+    <div class="panel-heading">
+      <h2 id="collection-home-order-heading">Hiển thị trên trang chủ (<span id="collection-home-order-count" aria-live="polite">{{ selected|length }}/5</span>)</h2>
+    </div>
+    <form id="collection-home-order" method="post" action="{{ request.url_for('staff_collection_home_order').path }}">
+      <div class="collection-home-order__columns">
+        <div>
+          <h3 id="collection-home-list-heading">Trang chủ</h3>
+          <ol id="collection-home-list" aria-labelledby="collection-home-list-heading">
+            {% for item in selected %}{{ home_order_item(item, true) }}{% endfor %}
+          </ol>
+        </div>
+        <div>
+          <h3 id="collection-other-list-heading">Bộ sưu tập khác</h3>
+          <ul id="collection-other-list" aria-labelledby="collection-other-list-heading">
+            {% for item in items if item.home_order_no is none %}{{ home_order_item(item, false) }}{% endfor %}
+          </ul>
+        </div>
+      </div>
+      <p id="collection-home-order-full" class="muted"{% if selected|length < 5 %} hidden{% endif %}>Kéo thả lên một bộ đang hiển thị để thay thế</p>
+      <div id="collection-home-order-dirty" class="notice" role="status" hidden>Thứ tự trang chủ có thay đổi chưa lưu.</div>
+      <div class="form-actions"><button type="submit" disabled>Lưu thứ tự trang chủ</button></div>
+    </form>
+  </section>
+{% endif %}
 <section class="panel">
   <div class="panel-heading"><h2>Thêm {{ kind_label|lower }}</h2></div>
   <form method="post" action="{{ request.url_for('staff_taxonomy_create', kind=kind).path }}" class="taxonomy-create actions"{% if kind == 'collections' %} enctype="multipart/form-data"{% endif %}>
@@ -30,7 +77,7 @@
       {{ field_error(create_errors, 'name', 'taxonomy-create-name-error') }}
     </label>
     {% if kind == 'collections' %}
-      {{ banner_fields(create_form.get('banner_description'), false, create_errors, 'taxonomy-create', allow_remove=false) }}
+      {{ banner_fields(create_form.get('banner_description'), create_errors, 'taxonomy-create', required=true) }}
     {% endif %}
     <button>Thêm mới</button>
   </form>
@@ -53,7 +100,7 @@
           </label>
           {% if kind == 'collections' %}
             {{ banner_fields(form.get('banner_description') if editing else item.banner_description,
-                             editing and form.get('remove_banner'), edit_errors, 'taxonomy-' ~ item.key) }}
+                             edit_errors, 'taxonomy-' ~ item.key) }}
           {% endif %}
           <button class="button-secondary">{{ 'Lưu' if kind == 'collections' else 'Lưu tên' }}</button>
         </form>
@@ -68,4 +115,125 @@
     {% endfor %}
   </div>
 </section>
+{% if kind == 'collections' %}
+<script>
+(() => {
+  const form = document.getElementById('collection-home-order');
+  const home = document.getElementById('collection-home-list');
+  const other = document.getElementById('collection-other-list');
+  const count = document.getElementById('collection-home-order-count');
+  const fullHint = document.getElementById('collection-home-order-full');
+  const dirtyHint = document.getElementById('collection-home-order-dirty');
+  const save = form.querySelector('button[type="submit"]');
+  const limit = 5;
+  const currentOrder = () => Array.from(home.children, row => row.dataset.collection).join(',');
+  const savedOrder = currentOrder();
+  let dragged = null;
+  let dropTarget = null;
+
+  function refresh() {
+    const full = home.children.length === limit;
+    for (const row of form.querySelectorAll('[data-collection]')) {
+      const selected = row.parentElement === home;
+      row.querySelector('input').disabled = !selected;
+      for (const button of row.querySelectorAll('[data-move]')) {
+        const action = button.dataset.move;
+        button.hidden = selected ? action === 'add' : action !== 'add';
+        if (action === 'add') {
+          if (full) button.setAttribute('aria-describedby', fullHint.id);
+          else button.removeAttribute('aria-describedby');
+        }
+        button.disabled = button.hidden || (action === 'add' && full)
+          || (action === 'up' && row === home.firstElementChild)
+          || (action === 'down' && row === home.lastElementChild);
+      }
+    }
+    count.textContent = home.children.length + '/' + limit;
+    fullHint.hidden = !full;
+    save.disabled = dirtyHint.hidden = currentOrder() === savedOrder;
+  }
+
+  form.addEventListener('click', event => {
+    const button = event.target.closest('[data-move]');
+    if (!button) return;
+    const row = button.closest('[data-collection]');
+    switch (button.dataset.move) {
+      case 'add':
+        home.append(row);
+        break;
+      case 'remove':
+        other.append(row);
+        break;
+      case 'up':
+        home.insertBefore(row, row.previousElementSibling);
+        break;
+      case 'down':
+        row.nextElementSibling.after(row);
+        break;
+    }
+    refresh();
+    const focus = button.disabled ? row.querySelector('[data-move]:not(:disabled)') : button;
+    focus?.focus();
+  });
+
+  function markDropTarget(target) {
+    dropTarget?.classList.remove('is-drop-target');
+    dropTarget = target;
+    dropTarget?.classList.add('is-drop-target');
+  }
+
+  form.addEventListener('dragstart', event => {
+    const handle = event.target.closest('.collection-home-order__handle');
+    if (!handle) return;
+    dragged = handle.closest('[data-collection]');
+    event.dataTransfer.setData('text/plain', dragged.dataset.collection);
+    event.dataTransfer.effectAllowed = 'move';
+  });
+
+  home.addEventListener('dragover', event => {
+    if (!dragged) return;
+    const target = event.target.closest('[data-collection]');
+    if (!target && dragged.parentElement !== home && home.children.length === limit) {
+      markDropTarget(null);
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    markDropTarget(target || home);
+  });
+
+  home.addEventListener('dragleave', event => {
+    if (!home.contains(event.relatedTarget)) markDropTarget(null);
+  });
+
+  home.addEventListener('drop', event => {
+    if (!dragged) return;
+    const target = event.target.closest('[data-collection]');
+    const fromHome = dragged.parentElement === home;
+    event.preventDefault();
+    if (target && target !== dragged) {
+      if (!fromHome && home.children.length === limit) {
+        target.replaceWith(dragged);
+        other.append(target);
+      } else if (fromHome && dragged.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        target.after(dragged);
+      } else {
+        target.before(dragged);
+      }
+    } else if (!target && (fromHome || home.children.length < limit)) {
+      home.append(dragged);
+    }
+    markDropTarget(null);
+    refresh();
+  });
+
+  form.addEventListener('dragend', () => {
+    dragged = null;
+    markDropTarget(null);
+  });
+
+  refresh();
+})();
+</script>
+{% endif %}
 {% endblock %}

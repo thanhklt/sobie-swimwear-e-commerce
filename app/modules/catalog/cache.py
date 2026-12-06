@@ -28,8 +28,9 @@ class Taxon(BaseModel):
 
 
 class Collection(Taxon):
-    banner_image: str | None
+    banner_image: str
     banner_description: str | None
+    home_order_no: int | None
 
 
 class Taxa(BaseModel):

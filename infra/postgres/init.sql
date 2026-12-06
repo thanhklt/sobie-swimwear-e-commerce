@@ -206,6 +206,8 @@ CREATE TABLE catalog.variant (
   variant_product_key uuid          NOT NULL REFERENCES catalog.product (product_key) ON DELETE RESTRICT,
   variant_size_key    uuid          NOT NULL REFERENCES catalog.size (size_key) ON DELETE RESTRICT,
   variant_sell_price  numeric(12,0) CHECK (variant_sell_price > 0),  -- NULL = size chưa có giá
+  variant_quantity    int           NOT NULL DEFAULT 0 CHECK (variant_quantity >= 0),
+  variant_cost_price  numeric(12,0) NOT NULL DEFAULT 0 CHECK (variant_cost_price >= 0),
   variant_status      varchar(20)   NOT NULL DEFAULT 'ACTIVE' CHECK (variant_status IN ('ACTIVE', 'INACTIVE')),
   CONSTRAINT variant_product_size_uq UNIQUE (variant_product_key, variant_size_key)
 );
@@ -294,13 +296,6 @@ CREATE TABLE inventory.goods_receipt_detail (
     CHECK (goods_receipt_detail_total_price = goods_receipt_detail_quantity * goods_receipt_detail_unit_price),
   CONSTRAINT goods_receipt_detail_receipt_variant_uq
     UNIQUE (goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key)
-);
-
-CREATE TABLE inventory.stock (
-  stock_key         uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
-  stock_variant_key uuid          NOT NULL UNIQUE REFERENCES catalog.variant (variant_key) ON DELETE RESTRICT,
-  stock_quantity    int           NOT NULL DEFAULT 0 CHECK (stock_quantity >= 0),  -- tồn kho không bao giờ âm
-  stock_cost_price  numeric(12,0) NOT NULL DEFAULT 0 CHECK (stock_cost_price >= 0)
 );
 
 -- ---------------------------------------------------------------------

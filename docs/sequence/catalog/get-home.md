@@ -18,7 +18,6 @@ sequenceDiagram
     participant CatalogRepo as catalog.repository
     participant Reporting as reporting.facade
     participant Promotion as promotion.facade
-    participant Inventory as inventory.facade
     participant DB as PostgreSQL
     participant Redis
     participant Render as Jinja
@@ -46,11 +45,13 @@ sequenceDiagram
             Service->>CatalogRepo: Dựng toàn bộ danh sách đang bán hợp lệ
             CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh và bộ sưu tập
             Service->>Promotion: Lấy giảm giá theo sản phẩm
-            Service->>Inventory: Lấy tồn kho theo biến thể
+            Service->>CatalogRepo: get_stock(db, variant_keys)
+            CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
             Service->>Redis: SET catalog:products gồm variants EX 3600
         end
         Service->>Promotion: product_promotions_for_products(db, keys bán chạy)
-        Service->>Inventory: get_stock(db, variant_keys bán chạy)
+        Service->>CatalogRepo: get_stock(db, variant_keys bán chạy)
+        CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
         Service->>Service: Xếp còn hàng trước, giữ hạng trong mỗi nhóm rồi lấy 4 thẻ Bán chạy
         Service->>Service: Xếp còn hàng trước rồi theo ngày tạo và mã, lấy 8 thẻ Hàng mới
         Service->>Service: Tra tùy chọn thêm nhanh theo product_id cho cả hai khối từ danh sách catalog:products

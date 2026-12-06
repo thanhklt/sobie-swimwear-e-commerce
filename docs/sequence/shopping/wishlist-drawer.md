@@ -11,9 +11,6 @@ sequenceDiagram
   participant Catalog as catalog.facade
   participant CatalogService as catalog.service
   participant CatalogRepo as catalog.repository
-  participant Inventory as inventory.facade
-  participant InventoryService as inventory.service
-  participant InventoryRepo as inventory.repository
   participant Promotion as promotion.service
   participant DB
 
@@ -28,10 +25,8 @@ sequenceDiagram
   CatalogService->>CatalogRepo: Đọc sản phẩm, ảnh và biến thể ACTIVE
   CatalogRepo->>DB: SELECT product, gallery và variant
   opt Có biến thể ACTIVE của sản phẩm ACTIVE
-    CatalogService->>Inventory: get_stock(variant_keys)
-    Inventory->>InventoryService: get_stock(variant_keys)
-    InventoryService->>InventoryRepo: find_stock_quantities
-    InventoryRepo->>DB: SELECT tồn kho theo biến thể
+    CatalogService->>CatalogRepo: get_stock(db, variant_keys)
+    CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
   end
   CatalogService-->>Catalog: Sản phẩm với availability và giá bán thấp nhất
   Catalog-->>Service: Tình trạng, min_price và has_price_range

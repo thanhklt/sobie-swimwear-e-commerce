@@ -1,8 +1,9 @@
 """Tầng Service của module inventory: nghiệp vụ và điều phối transaction.
 
 Service công khai cho module khác:
-- Đọc tồn kho theo biến thể (cho catalog, shopping, reporting).
-- Trừ / cộng tồn trong transaction của bên gọi (cho ordering).
+- Kiểm tra phiếu nhập đã xác nhận (cho catalog).
+- Hoàn tồn trong transaction của bên gọi (cho ordering).
+- Đọc tổng tiền nhập theo kỳ (cho reporting).
 """
 
 from contextlib import asynccontextmanager
@@ -186,13 +187,7 @@ async def cancel_receipt(receipt_key: UUID) -> None:
         await repository.set_receipt_status(db, receipt_key, "CANCELLED")
 
 
-async def _locked_stocks(db, keys: list[UUID]) -> dict[UUID, dict]:
-    stocks = {row["stock_variant_key"]: row for row in await repository.get_stocks(db, keys, lock=True)}
-    if set(stocks) != set(keys):
-        raise InventoryError("Thiếu dòng tồn kho; thao tác chưa được lưu", status_code=503)
-    return stocks
-
-
+# UC-34 Xác nhận phiếu nhập — Khóa phiếu, sản phẩm và biến thể để cộng tồn và tính giá vốn (specs/use-cases/inventory/UC-34-confirm-goods-receipt.md)
 async def confirm_receipt(receipt_key: UUID) -> None:
     async with _database() as db:
         receipt = await _receipt(db, receipt_key, lock=True)
@@ -208,18 +203,17 @@ async def confirm_receipt(receipt_key: UUID) -> None:
         if data.total_price != receipt["goods_receipt_final_price"]:
             raise InventoryError("Tổng tiền phiếu không khớp chi tiết", status_code=503)
         keys = [line.variant_key for line in data.lines]
-        metadata = await catalog.get_inventory_variants(db, keys, lock=True)
-        if {row["variant_key"] for row in metadata} != set(keys):
+        stocks = await catalog.lock_stock(db, keys, mode="update")
+        if set(stocks) != set(keys):
             raise InventoryError("Không tìm thấy biến thể", status_code=404)
-        stocks = await _locked_stocks(db, keys)
         for line in sorted(data.lines, key=lambda item: item.variant_key):
             stock = stocks[line.variant_key]
-            quantity = stock["stock_quantity"] + line.quantity
+            quantity = stock["quantity"] + line.quantity
             if quantity > MAX_QUANTITY:
                 raise InventoryError("Số lượng tồn vượt giới hạn lưu trữ", status_code=409)
-            value = Decimal(stock["stock_quantity"]) * stock["stock_cost_price"] + Decimal(line.total_price)
+            value = Decimal(stock["quantity"]) * stock["cost_price"] + Decimal(line.total_price)
             cost = int((value / Decimal(quantity)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-            await repository.update_stock(db, line.variant_key, quantity=quantity, cost_price=cost)
+            await catalog.set_stock(db, line.variant_key, quantity=quantity, cost_price=cost)
         await repository.set_receipt_status(db, receipt_key, "CONFIRMED")
     # Cache failure cannot undo a committed receipt or ask staff to confirm it again.
     try:
@@ -228,6 +222,7 @@ async def confirm_receipt(receipt_key: UUID) -> None:
         logger.warning("Catalog cache invalidation failed after confirming receipt %s", receipt["goods_receipt_id"])
 
 
+# UC-39 Xem tồn kho — Đọc số lượng hiện tại và đánh dấu tồn kho thấp (specs/use-cases/inventory/UC-39-view-stock.md)
 async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int = 1) -> dict:
     offset = _page(page)
     async with _database() as db:
@@ -236,13 +231,10 @@ async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int
             raise InventoryError("Danh mục không hợp lệ")
         variants, total = await catalog.list_inventory_variants(db, q=q, category_key=category_key,
                                                                offset=offset, limit=PAGE_SIZE)
-        stock_rows = await repository.get_stocks(db, [row["variant_key"] for row in variants])
-        stocks = {row["stock_variant_key"]: row for row in stock_rows}
-        if len(stocks) != len(variants):
-            raise InventoryError("Thiếu dòng tồn kho", status_code=503)
-        rows = [variant | {"stock_quantity": stocks[variant["variant_key"]]["stock_quantity"],
-                           "is_low_stock": stocks[variant["variant_key"]]["stock_quantity"] <= LOW_STOCK_THRESHOLD}
-                for variant in variants]
+        rows = [
+            variant | {"is_low_stock": variant["quantity"] <= LOW_STOCK_THRESHOLD}
+            for variant in variants
+        ]
         return dict(stocks=rows, total=total, page=page, page_size=PAGE_SIZE, q=q.strip(),
                     category_key=category_key, categories=categories)
 
@@ -252,42 +244,14 @@ async def has_confirmed_receipt(db, variant_keys: list[UUID]) -> bool:
     return await repository.has_confirmed_receipt(db, variant_keys)
 
 
-async def get_stock(db, variant_keys):
-    """Đọc tồn kho hiện tại để hiển thị trên trang sản phẩm."""
-    return await repository.find_stock_quantities(db, variant_keys)
-
-
-async def get_stock_for_cart_merge(db, variant_keys):
-    return await repository.lock_stock_quantities(db, variant_keys)
-
-
-async def lock_stock_for_order(db, variant_keys):
-    """Khóa tồn kho để kiểm tra và trừ tồn trong transaction tạo đơn."""
-    return await repository.lock_stock_for_update(db, variant_keys)
-
-
 # UC-35 Tự cộng lại tồn kho khi giao không thành công — Nhận biết tồn chuyển từ 0 lên dương (specs/use-cases/inventory/UC-35-restock-failed-delivery.md)
 async def restore_failed_delivery_stock(db, variant_lines) -> bool:
     """Cộng lại từng dòng hàng; caller giữ transaction cùng cập nhật đơn."""
     stock_restored = False
-    for variant_key, quantity in variant_lines:
-        if await repository.restore_variant_stock(db, variant_key, quantity):
+    for variant_key, quantity in sorted(variant_lines):
+        if await catalog.restore_stock(db, variant_key, quantity):
             stock_restored = True
     return stock_restored
-
-
-async def deduct_stock(db, variant_key, quantity: int) -> None:
-    """Trừ tồn trong transaction của caller (ordering đặt hàng)."""
-    await repository.deduct_variant_stock(db, variant_key, quantity)
-
-
-async def get_cost_price(db, variant_key):
-    return await repository.cost_price_for_variant(db, variant_key)
-
-
-# UC-37 AC-4–AC-6 — Dữ liệu tồn kho hiện tại và tiền nhập theo kỳ.
-async def get_low_stock(db: AsyncSession) -> dict[UUID, int]:
-    return await repository.get_low_stock(db, LOW_STOCK_THRESHOLD)
 
 
 async def get_purchase_totals(

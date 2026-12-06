@@ -2,8 +2,9 @@
 
 from asyncio import timeout
 from collections.abc import Iterable
+from decimal import Decimal
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -23,6 +24,8 @@ __all__ = (
     "product_ids_for_variants", "quick_add_options", "invalidate_product_list", "invalidate_home_vouchers",
     "get_inventory_variants", "list_inventory_variants", "inventory_categories", "bump_catalog_version",
     "get_variants", "get_product_thumbnails", "find_variant_keys_by_product_name",
+    "get_stock", "lock_stock", "deduct_stock", "restore_stock", "get_cost_price", "set_stock", "get_low_stock",
+    "invoice_variant_details",
 )
 
 
@@ -120,3 +123,55 @@ async def get_variants(db: AsyncSession, variant_keys: set[UUID]) -> dict[UUID, 
 
 async def get_product_thumbnails(db: AsyncSession, product_codes: set[str]) -> dict[str, str]:
     return await _get_catalog_service().get_product_thumbnails(db, product_codes)
+
+
+async def get_stock(db: AsyncSession, variant_keys: Iterable[UUID]) -> dict[UUID, int]:
+    from . import service
+
+    return await service.get_stock(db, variant_keys)
+
+
+async def lock_stock(
+    db: AsyncSession, variant_keys: Iterable[UUID], *, mode: Literal["share", "update"],
+) -> dict[UUID, dict]:
+    from . import service
+
+    return await service.lock_stock(db, variant_keys, mode=mode)
+
+
+async def deduct_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> None:
+    from . import service
+
+    await service.deduct_stock(db, variant_key, quantity)
+
+
+async def restore_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> bool:
+    from . import service
+
+    return await service.restore_stock(db, variant_key, quantity)
+
+
+async def get_cost_price(db: AsyncSession, variant_key: UUID) -> Decimal:
+    from . import service
+
+    return await service.get_cost_price(db, variant_key)
+
+
+async def set_stock(
+    db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int | Decimal,
+) -> None:
+    from . import service
+
+    await service.set_stock(db, variant_key, quantity=quantity, cost_price=cost_price)
+
+
+async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
+    from . import service
+
+    return await service.get_low_stock(db, threshold)
+
+
+async def invoice_variant_details(db, variant_keys):
+    from . import service
+
+    return await service.invoice_variant_details(db, variant_keys)

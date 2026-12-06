@@ -172,7 +172,7 @@ sequenceDiagram
   participant Shopping as shopping.service
   participant Config as app.config.settings
   participant Catalog as catalog.facade
-  participant Inventory as inventory.service
+  participant CatalogRepo as catalog.repository
   participant Identity as identity.facade
   participant Promotion as promotion.service
   participant Repo as ordering.repository
@@ -221,9 +221,11 @@ sequenceDiagram
   Service->>ShoppingFacade: list_cart_variant_quantities(for_update=True)
   ShoppingFacade->>Shopping: list_cart_variant_quantities(for_update=True)
   Shopping->>DB: Khóa giỏ rồi đọc số lượng từng dòng
-  Service->>Catalog: get_cart_variants
-  Service->>Inventory: lock_stock_for_order
-  Inventory->>DB: SELECT tồn kho ORDER BY stock_variant_key FOR UPDATE
+  Service->>Catalog: lock_stock(db, variant_keys, mode="update")
+  Catalog->>CatalogRepo: Khóa sản phẩm cha rồi biến thể
+  CatalogRepo->>DB: SELECT catalog.product ORDER BY product_key FOR UPDATE
+  CatalogRepo->>DB: SELECT catalog.variant ORDER BY variant_key FOR UPDATE
+  Service->>Catalog: get_cart_variants (đọc trạng thái và giá sau khi khóa)
   Service->>Promotion: product_promotions_for_products
   Service->>Service: Kiểm tra dòng giỏ và tính tạm tính theo đơn giá sau giảm
   break Dòng ngừng bán hoặc không đủ tồn
@@ -231,6 +233,7 @@ sequenceDiagram
     Service-->>Router: InsufficientStockError với tên sản phẩm và size nếu còn thông tin biến thể
     Router-->>Browser: 409 checkout báo dòng có lỗi
   end
+  Service->>Catalog: get_cost_price(db, variant_key) để chụp giá vốn từng dòng
   Service->>Promotion: confirm_order_discount (previous_quote + product_lines)
   Service->>Service: Kiểm tra voucher và so sánh tạm tính, mức giảm, nguồn
   Note over Service: Chỉ thay đổi lượt còn lại và ưu đãi vẫn hợp lệ thì tiếp tục
@@ -250,7 +253,9 @@ sequenceDiagram
         Router-->>Browser: 409 checkout với báo giá mới và thông tin nhận hàng đã nhập
       end
     end
-    Service->>Inventory: deduct_stock (từng dòng)
+    Service->>Catalog: deduct_stock(db, variant_key, quantity) cho từng dòng
+    Catalog->>CatalogRepo: Trừ tồn có điều kiện
+    CatalogRepo->>DB: UPDATE catalog.variant WHERE variant_quantity >= quantity
     Service->>Repo: create_customer_order, add_order_detail, add_status_history
     Note over Repo: Đơn lưu thông tin nhận hàng cuối cùng trong form; mỗi dòng giữ đơn giá gốc, khóa khuyến mãi sản phẩm và doanh thu ròng
     Service->>ShoppingFacade: remove_ordered_variants

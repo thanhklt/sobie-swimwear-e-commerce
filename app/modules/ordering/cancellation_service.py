@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog_facade
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.inventory import service as inventory_service
+from app.modules.inventory import facade as inventory_facade
 from app.modules.ordering import cancellation_repository as repository
 from app.modules.ordering.schemas import EmployeeCancellation
 from app.modules.ordering.service import ORDER_STATUS_LABELS
@@ -47,6 +47,7 @@ class CancellationReasonError(CancellationError):
     pass
 
 
+# UC-22 Hủy đơn hàng — Hoàn tồn và cập nhật đơn trong cùng transaction (specs/use-cases/ordering/UC-22-cancel-order.md)
 async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSession, reason: str = "") -> None:
     """Hoàn tồn, lượt ưu đãi và ghi lịch sử cùng transaction đổi trạng thái."""
     if actor.role == Role.EMPLOYEE:
@@ -75,7 +76,7 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
                 error_code = f"status_{old_status.lower()}"
                 raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES[error_code], code=error_code)
             lines = await repository.order_stock_lines(db, order.order_key)
-            stock_restored = await inventory_service.restore_failed_delivery_stock(db, lines)
+            stock_restored = await inventory_facade.restore_failed_delivery_stock(db, lines)
             promotion_key = order.order_code_promotion_key or order.order_order_promotion_key
             if promotion_key is not None:
                 await promotion_service.refund_promotion(db, promotion_key)

@@ -13,7 +13,8 @@ Không truy vấn bảng của module khác.
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from typing import Any
+from decimal import Decimal
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import (
@@ -95,6 +96,7 @@ def _inventory_variants_query():
         select(
             variant.variant_key, variant.variant_id, variant.variant_product_key,
             product.product_name, product.product_category_key.label("category_key"), size.size_name,
+            variant.variant_quantity.label("quantity"),
         )
         .join(product, product.product_key == variant.variant_product_key)
         .join(size, size.size_key == variant.variant_size_key)
@@ -224,18 +226,10 @@ class CatalogRepository:
     ) -> list[dict]:
         if not variant_keys:
             return []
-        product = models.Product
         variant = models.Variant
         variants = variant.variant_key.in_(variant_keys)
         if lock:
-            parents = select(variant.variant_product_key).where(variants)
-            await db.exec(
-                select(product.product_key).where(product.product_key.in_(parents))
-                .order_by(product.product_key).with_for_update()
-            )
-            await db.exec(
-                select(variant.variant_key).where(variants).order_by(variant.variant_key).with_for_update()
-            )
+            await lock_stock(db, variant_keys, mode="update")
         rows = await db.exec(_inventory_variants_query().where(variants).order_by(variant.variant_key))
         return [dict(row) for row in rows.mappings()]
 
@@ -535,6 +529,14 @@ class CatalogRepository:
                 "variant_sell_price": int(sell_price) if sell_price is not None else None,
             })
         return variants
+
+    async def existing_variant_ids(self, db: AsyncSession, variant_ids: Iterable[str]) -> set[str]:
+        variant = models.Variant
+        query = select(variant.variant_id).where(variant.variant_id.in_(variant_ids))
+        return set(await db.exec(query))
+
+    async def insert_variants(self, db: AsyncSession, variants: list[models.Variant]) -> None:
+        db.add_all(variants)
 
     async def list_gallery(self, db: AsyncSession, product_key: UUID) -> list[models.Gallery]:
         query = (
@@ -836,6 +838,91 @@ async def invoice_variant_details(db, variant_keys):
         return {}
     result = await db.exec(_INVOICE_VARIANTS, params={"variant_keys": variant_keys})
     return {row["variant_key"]: dict(row) for row in result.mappings().all()}
+
+
+async def get_stock(db: AsyncSession, variant_keys: Iterable[UUID]) -> dict[UUID, int]:
+    keys = list(variant_keys)
+    if not keys:
+        return {}
+    variant = models.Variant
+    query = select(variant.variant_key, variant.variant_quantity).where(variant.variant_key.in_(keys))
+    return dict((await db.exec(query)).all())
+
+
+async def lock_stock(
+    db: AsyncSession, variant_keys: Iterable[UUID], *, mode: Literal["share", "update"],
+) -> dict[UUID, dict]:
+    keys = list(variant_keys)
+    if not keys:
+        return {}
+    variant = models.Variant
+    matches = variant.variant_key.in_(keys)
+    if mode == "update":
+        product = models.Product
+        parents = select(variant.variant_product_key).where(matches)
+        await db.exec(
+            select(product.product_key).where(product.product_key.in_(parents))
+            .order_by(product.product_key).with_for_update()
+        )
+    query = (
+        select(variant.variant_key, variant.variant_quantity, variant.variant_cost_price)
+        .where(matches)
+        .order_by(variant.variant_key)
+        .with_for_update(read=mode == "share")
+    )
+    return {
+        key: {"quantity": quantity, "cost_price": cost_price}
+        for key, quantity, cost_price in await db.exec(query)
+    }
+
+
+async def deduct_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> None:
+    variant = models.Variant
+    query = (
+        update(variant)
+        .where(variant.variant_key == variant_key, variant.variant_quantity >= quantity)
+        .values(variant_quantity=variant.variant_quantity - quantity)
+        .returning(variant.variant_key)
+    )
+    if (await db.exec(query)).first() is None:
+        raise ValueError("Không đủ tồn kho để trừ.")
+
+
+async def restore_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> bool:
+    variant = models.Variant
+    query = (
+        update(variant)
+        .where(variant.variant_key == variant_key)
+        .values(variant_quantity=variant.variant_quantity + quantity)
+        .returning(variant.variant_quantity)
+    )
+    row = (await db.exec(query)).first()
+    if row is None:
+        raise ValueError("Không tìm thấy biến thể cần hoàn tồn kho.")
+    return row[0] == quantity > 0
+
+
+async def get_cost_price(db: AsyncSession, variant_key: UUID) -> Decimal:
+    variant = models.Variant
+    query = select(variant.variant_cost_price).where(variant.variant_key == variant_key)
+    cost_price = (await db.exec(query)).one_or_none()
+    return cost_price if cost_price is not None else Decimal("0")
+
+
+async def set_stock(
+    db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int | Decimal,
+) -> None:
+    variant = models.Variant
+    await db.exec(
+        update(variant).where(variant.variant_key == variant_key)
+        .values(variant_quantity=quantity, variant_cost_price=cost_price)
+    )
+
+
+async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
+    variant = models.Variant
+    query = select(variant.variant_key, variant.variant_quantity).where(variant.variant_quantity <= threshold)
+    return dict((await db.exec(query)).all())
 
 
 async def active_product_key(db, product_id: str):

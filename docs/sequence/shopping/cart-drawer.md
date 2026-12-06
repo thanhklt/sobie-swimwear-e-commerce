@@ -10,7 +10,6 @@ sequenceDiagram
   participant Repo as shopping.repository
   participant Catalog as catalog.facade
   participant Promotion as promotion.service
-  participant Inventory as inventory.service
   participant DB
 
   Browser->>Router: GET /api/v1/shopping/cart
@@ -21,8 +20,8 @@ sequenceDiagram
   Service->>Promotion: product_promotions_for_products(product_keys)
   Promotion->>DB: Đọc khuyến mãi theo sản phẩm đang ENABLED trong một truy vấn
   Promotion-->>Service: Khuyến mãi theo product_key
-  Service->>Inventory: get_stock_for_cart_merge theo danh sách biến thể
-  Inventory->>DB: Đọc tồn hiện hành
+  Service->>Catalog: get_stock(db, variant_keys)
+  Catalog->>DB: SELECT variant_quantity FROM catalog.variant
   Service->>Service: Tính đơn giá sau giảm và thành tiền từng dòng
   Service-->>Router: items có tồn hiện hành, số đếm và các khoản tạm tính trên dòng còn bán và còn hàng
   Router-->>Browser: JSON
@@ -38,7 +37,6 @@ sequenceDiagram
   participant Service as shopping.service
   participant Catalog as catalog.facade
   participant Promotion as promotion.service
-  participant Inventory as inventory.service
 
   Browser->>Browser: Đọc localStorage, lọc UUID và số lượng sai, gộp khóa trùng, giữ tối đa 100 dòng
   Browser->>Router: POST /api/v1/shopping/cart/guest-view (JSON items)
@@ -52,7 +50,7 @@ sequenceDiagram
     opt Có dòng cần đọc
       Service->>Catalog: get_cart_variants
       Service->>Promotion: Đọc khuyến mãi sản phẩm hiện hành
-      Service->>Inventory: Đọc tồn hiện hành
+      Service->>Catalog: get_stock(db, variant_keys)
     end
     Service-->>Router: Dòng tồn tại trong catalog, tạm tính và cart_count
     Router-->>Browser: 200 JSON, Cache-Control no-store
@@ -70,13 +68,13 @@ sequenceDiagram
   participant Browser
   participant Router as shopping.router
   participant Service as shopping.service
-  participant Inventory as inventory.service
+  participant Catalog as catalog.facade
 
   alt Bấm tăng
     Browser->>Router: POST /api/v1/shopping/cart/items (variant_key, quantity=1, guest_quantity)
     Router->>Service: add_cart_item với account_key=None
     Service->>Service: Kiểm trạng thái bán qua catalog.facade
-    Service->>Inventory: Đọc tồn hiện hành
+    Service->>Catalog: lock_stock(db, variant_keys, mode="share")
     alt Tăng được
       Router-->>Browser: 200 và số lượng mới
       Browser->>Browser: Ghi số lượng nếu localStorage vẫn khớp lúc gửi
@@ -99,18 +97,17 @@ sequenceDiagram
   participant Service as shopping.service
   participant Repo as shopping.repository
   participant Catalog as catalog.facade
-  participant Inventory as inventory.service
 
   Browser->>Router: POST /cart/set-qty hoặc /cart/remove
   Router->>Service: set_cart_item_quantity
   Service->>Repo: lock_cart
   Service->>Catalog: get_cart_variants
   opt Tăng số lượng của dòng còn bán
-    Service->>Inventory: get_stock_for_cart_merge
+    Service->>Catalog: lock_stock(db, variant_keys, mode="share")
   end
   alt Cập nhật hợp lệ
     Service->>Repo: set_cart_quantity
-    Service->>Inventory: Đọc tồn hiện hành qua inventory.facade
+    Service->>Catalog: get_stock(db, variant_keys)
     Service-->>Router: cart_count chỉ tính số lượng dòng còn bán và có tồn dương
     Router-->>Browser: JSON
     Browser->>Router: GET /api/v1/shopping/cart

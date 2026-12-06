@@ -21,14 +21,19 @@ sequenceDiagram
     Repo->>DB: SELECT receipt FOR UPDATE; reread details
     participant Catalog as Catalog facade
     participant CatalogRepo as Catalog repository
-    Service->>Catalog: get_inventory_variants(same session, lock=True)
-    Catalog->>CatalogRepo: lock all parents ASC, then all variants ASC
-    CatalogRepo->>DB: ordered FOR UPDATE; reread metadata after waits
-    Service->>Repo: get_stocks(lock=True), ordered variant key ASC
-    Repo->>DB: SELECT stock FOR UPDATE; read current quantity and cost
+    Service->>Catalog: lock_stock(db, variant_keys, mode="update")
+    Catalog->>CatalogRepo: lock all parents, then all variants (same session)
+    CatalogRepo->>DB: SELECT catalog.product ORDER BY product_key FOR UPDATE
+    CatalogRepo->>DB: SELECT quantity and cost FROM catalog.variant ORDER BY variant_key FOR UPDATE
+    Catalog-->>Service: Locked quantities and costs
     Service->>Service: weighted average using Decimal, ROUND_HALF_UP
-    Service->>Repo: update all stock rows and receipt CONFIRMED
-    Repo->>DB: UPDATE stock and receipt
+    loop Each receipt line
+        Service->>Catalog: set_stock(db, variant_key, quantity, cost_price)
+        Catalog->>CatalogRepo: update quantity and cost
+        CatalogRepo->>DB: UPDATE catalog.variant
+    end
+    Service->>Repo: set_receipt_status(CONFIRMED)
+    Repo->>DB: UPDATE inventory.goods_receipt
     Service->>DB: COMMIT all changes
     participant Redis
     Service->>Catalog: bump_catalog_version() AFTER commit
@@ -50,4 +55,4 @@ sequenceDiagram
 
 Input errors: 400; missing entity: 404; business conflict: 409; persistence failure: 503. Destructive/status actions require `confirm=yes`. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
-receipt lock then product locks then variant locks then stock locks; exact weighted cost; one CONFIRMED commit.
+The receipt lock comes first, followed by parent products and variants in ascending key order. The weighted cost and CONFIRMED status commit together.

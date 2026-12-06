@@ -14,7 +14,7 @@ from app.modules.inventory import repository
 
 def stock(inventory, variant_key):
     record = inventory.sql("""
-        SELECT stock_quantity, stock_cost_price FROM inventory.stock WHERE stock_variant_key = $1
+        SELECT variant_quantity, variant_cost_price FROM catalog.variant WHERE variant_key = $1
     """, variant_key)[0]
     return tuple(record)
 
@@ -26,12 +26,14 @@ def status(inventory, path):
 
 
 @pytest.mark.parametrize("cache_failure", [False, True])
+# UC-34 AC-1: Tính giá vốn bình quân gia quyền
+# UC-34 AC-3: Làm tròn ROUND_HALF_UP
 def test_uc34_ac1_ac3_postcommit_cache(inventory, monkeypatch, cache_failure, caplog):
     client = inventory.staff_client()
     supplier_key = inventory.supplier(client)
     product = inventory.product(variants=[("M", 250_000, 1, "ACTIVE")])
     variant_key = product.sizes["M"]
-    inventory.sql("UPDATE inventory.stock SET stock_cost_price = 100000 WHERE stock_variant_key = $1", variant_key)
+    inventory.sql("UPDATE catalog.variant SET variant_cost_price = 100000 WHERE variant_key = $1", variant_key)
     receipt_path = inventory.receipt(client, supplier_key, variant_key, 1, 100_001)
     observed = []
 
@@ -43,7 +45,7 @@ def test_uc34_ac1_ac3_postcommit_cache(inventory, monkeypatch, cache_failure, ca
                 receipt_path.rsplit("/", 1)[-1],
             )
             stock_row = await connection.fetchrow(
-                "SELECT stock_quantity, stock_cost_price FROM inventory.stock WHERE stock_variant_key = $1",
+                "SELECT variant_quantity, variant_cost_price FROM catalog.variant WHERE variant_key = $1",
                 variant_key,
             )
             observed.append((receipt_status, tuple(stock_row)))

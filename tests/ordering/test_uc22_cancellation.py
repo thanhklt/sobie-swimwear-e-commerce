@@ -101,7 +101,7 @@ def orders(pr25, request):
             SELECT order_status, order_payment_status
             FROM ordering."order" WHERE order_key = $1
         """, order.key)[0]
-        stock = pr25.sql("SELECT stock_quantity FROM inventory.stock WHERE stock_variant_key = $1", order.variant)
+        stock = pr25.sql("SELECT variant_quantity FROM catalog.variant WHERE variant_key = $1", order.variant)
         history = pr25.sql("""
             SELECT order_status_history_from_value, order_status_history_to_value,
                 order_status_history_source, order_status_history_changed_by_key, order_status_history_note

@@ -149,7 +149,7 @@ def test_uc18_ac15_cart_badge_excludes_sold_out_and_discontinued_lines(monkeypat
     }
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
     monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
-    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={
         medium: 2, large: 1, sold_out: 0, discontinued: 10,
     }))
     monkeypatch.setattr(shopping_service.repository, "count_wishlist_items", AsyncMock(return_value=0))

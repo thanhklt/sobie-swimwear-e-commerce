@@ -142,10 +142,18 @@
 {% set size_choices = taxa.sizes|map(attribute='key')|map('string')|list %}
 <section class="panel" id="product-variants">
   <div class="panel-heading"><h2>Biến thể theo size</h2><span class="muted">{{ variants|length }} biến thể</span></div>
-  <p>Tạo biến thể cần inventory khởi tạo tồn kho. Chức năng này chưa tích hợp.</p>
+  {% if request.method == 'GET' and 'created' in request.query_params %}
+    {% set created = request.query_params.get('created') | int %}
+    {% set skipped = request.query_params.get('skipped') | int %}
+    <p class="success" role="status">
+      {% if created == 0 %}Tất cả size đã chọn đều có biến thể
+      {% elif skipped %}Đã tạo {{ created }} biến thể mới, bỏ qua {{ skipped }} size đã có biến thể
+      {% else %}Đã tạo thành công {{ created }} biến thể mới{% endif %}
+    </p>
+  {% endif %}
   <form method="post" action="{{ request.url_for('staff_variants_create', product_key=product_key).path }}">
     <div class="form-grid">
-      <fieldset {{ field_attributes(variant_errors, 'size_key', 'variant-size-error') }}>
+      <fieldset {% if locked %}disabled{% endif %} {{ field_attributes(variant_errors, 'size_key', 'variant-size-error') }}>
         <legend>Size</legend>
         {% for row in taxa.sizes %}
           <label><input type="checkbox" name="size_key" value="{{ row.key }}" {% if row.key|string in selected_sizes %}checked{% endif %}>{{ row.name }}</label>
@@ -156,19 +164,19 @@
         {{ field_error(variant_errors, 'size_key', 'variant-size-error') }}
       </fieldset>
     </div>
-    <button>Tạo tổ hợp</button>
+    <button {% if locked %}disabled{% endif %}>Tạo biến thể</button>
   </form>
   <div class="table-scroll">
     <table>
-      <thead><tr><th scope="col">SKU</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+      <thead><tr><th scope="col">SKU</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col" class="numeric">Tồn kho</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
       <tbody>
         {% for variant in variants %}
           <tr>
-            <td class="identifier">{{ variant.variant_id }}</td><td>{{ variant.size_name }}</td><td class="numeric">{{ variant.variant_sell_price or 'Chưa đặt' }}</td><td>{{ status_badge(variant.variant_status) }}</td>
+            <td class="identifier">{{ variant.variant_id }}</td><td>{{ variant.size_name }}</td><td class="numeric">{{ variant.variant_sell_price or 'Chưa có giá' }}</td><td class="numeric">{{ variant.variant_quantity }}</td><td>{{ status_badge(variant.variant_status) }}</td>
             <td>
               <form method="post" action="{{ request.url_for('staff_variant_delete', product_key=product_key, variant_key=variant.variant_key).path }}" onsubmit="return confirm('Xác nhận xóa biến thể?')">
                 <input type="hidden" name="confirm" value="yes">
-                <button class="button-danger">Xóa</button>
+                <button class="button-danger" {% if locked %}disabled{% endif %}>Xóa</button>
                 {% if form_section == 'variant-delete' and form_item_key|string == variant.variant_key|string %}
                   {{ field_error(errors, 'confirm', 'variant-delete-confirm-error') }}
                 {% endif %}
@@ -176,12 +184,11 @@
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="5" class="table-empty">Chưa có biến thể.</td></tr>
+          <tr><td colspan="6" class="table-empty">Chưa có biến thể.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <p>Tồn kho chỉ xem. Chức năng này chưa tích hợp inventory.</p>
 </section>
 {% set price_errors = errors if form_section == 'size-prices' else {} %}
 <section class="panel" id="size-prices">

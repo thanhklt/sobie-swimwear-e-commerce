@@ -7,8 +7,7 @@ sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as Shopping router và middleware
     participant Service as Shopping service
-    participant Catalog as Catalog service
-    participant Inventory as Inventory service
+    participant Catalog as catalog.facade
     participant Repo as Shopping repository
     participant DB as PostgreSQL
     Browser->>Browser: Phát hiện phiên Khách hàng và giỏ local; dùng lại hoặc tạo merge_key
@@ -26,7 +25,7 @@ sequenceDiagram
         Service-->>Route: 409
     else Lượt gộp mới
         Service->>Catalog: Đọc biến thể và trạng thái bán
-        Service->>Inventory: Đọc và giữ khóa tồn qua repository Inventory
+        Service->>Catalog: lock_stock(db, variant_keys, mode="share") trên catalog.variant theo variant_key ASC
         alt Biến thể không tồn tại
             Service->>Service: Trả unavailable, bỏ qua ghi dòng
         else Biến thể còn bán và có tồn

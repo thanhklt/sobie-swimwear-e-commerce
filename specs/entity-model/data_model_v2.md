@@ -1,6 +1,6 @@
 # Data Model v2 — Soobin Swimwear
 
-> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 03/12/2026 — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
+> Bản vẽ Mermaid của [data_model_v2.dbml](data_model_v2.dbml), cập nhật ngày 06/12/2026 (bỏ `inventory.stock`, tồn kho và giá vốn quay lại `catalog.variant`) — **nguồn chính là file DBML**; khi đổi data model, sửa file DBML trước rồi cập nhật file này cho khớp. Changelog và câu hỏi mở nằm ở cuối file DBML.
 
 ## Quy ước
 
@@ -12,7 +12,7 @@
    - Khóa chính (đã chốt):
        * Mọi bảng dùng khóa chính uuid, tên cột có hậu tố _key,
          default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
-       * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
+       * Bảng nối product_collection, product_category dùng PK ghép từ 2 khóa ngoại;
          3 bảng con của promotion dùng promotion_key làm PK + FK.
        * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
    - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
@@ -36,13 +36,13 @@
      = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
        identity  : role, account, session
        catalog   : category, collection, gender, size, product,
-                   product_collection, variant, gallery
+                   product_category, product_collection, variant, gallery
        shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
        ordering  : payment (phương thức), order, order_detail,
                    order_status_history, invoice
        payment   : bank_transaction
        promotion : promotion, product_promotion, order_promotion, code_promotion
-       inventory : supplier, goods_receipt, goods_receipt_detail, stock
+       inventory : supplier, goods_receipt, goods_receipt_detail
        shipping, reporting, notification: không có bảng.
      Khóa ngoại giữa 2 schema vẫn khai báo ở DB để giữ toàn vẹn dữ liệu, nhưng code
      của module chỉ đọc / ghi bảng của chính nó; cần dữ liệu module khác thì gọi
@@ -96,8 +96,11 @@ erDiagram
     PRODUCT {
         uuid product_key PK
         varchar(10) product_id UK "NOT NULL"
-        uuid product_category_key FK "NOT NULL"
         uuid product_gender_key FK "NOT NULL"
+    }
+    PRODUCT_CATEGORY {
+        uuid product_category_product_key PK, FK
+        uuid product_category_category_key PK, FK
     }
     PRODUCT_COLLECTION {
         uuid product_collection_product_key PK, FK
@@ -136,10 +139,6 @@ erDiagram
         uuid goods_receipt_detail_key PK
         uuid goods_receipt_detail_goods_receipt_key FK "NOT NULL"
         uuid goods_receipt_detail_variant_key FK "NOT NULL"
-    }
-    STOCK {
-        uuid stock_key PK
-        uuid stock_variant_key FK, UK "NOT NULL"
     }
     PROMOTION {
         uuid promotion_key PK
@@ -202,7 +201,8 @@ erDiagram
 
     ROLE ||--o{ ACCOUNT : "account_role_key"
     ACCOUNT ||--o{ SESSION : "session_account_key"
-    CATEGORY ||--o{ PRODUCT : "product_category_key"
+    PRODUCT ||--o{ PRODUCT_CATEGORY : "product_category_product_key"
+    CATEGORY ||--o{ PRODUCT_CATEGORY : "product_category_category_key"
     GENDER ||--o{ PRODUCT : "product_gender_key"
     PRODUCT ||--o{ PRODUCT_COLLECTION : "product_collection_product_key"
     COLLECTION ||--o{ PRODUCT_COLLECTION : "product_collection_collection_key"
@@ -216,7 +216,6 @@ erDiagram
     ACCOUNT ||--o{ GOODS_RECEIPT : "goods_receipt_account_key"
     GOODS_RECEIPT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_goods_receipt_key"
     VARIANT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_variant_key"
-    VARIANT ||--o| STOCK : "stock_variant_key"
     PROMOTION |o--o| PRODUCT_PROMOTION : "promotion_key"
     PROMOTION |o--o| ORDER_PROMOTION : "promotion_key"
     PROMOTION |o--o| CODE_PROMOTION : "promotion_key"
@@ -434,8 +433,11 @@ erDiagram
         varchar(20) product_status "NOT NULL - DEFAULT INACTIVE"
         timestamptz product_created_at "NOT NULL - DEFAULT now()"
         timestamptz product_updated_at "NOT NULL - DEFAULT now()"
-        uuid product_category_key FK "NOT NULL"
         uuid product_gender_key FK "NOT NULL"
+    }
+    PRODUCT_CATEGORY {
+        uuid product_category_product_key PK, FK
+        uuid product_category_category_key PK, FK
     }
     PRODUCT_COLLECTION {
         uuid product_collection_product_key PK, FK
@@ -448,6 +450,8 @@ erDiagram
         uuid variant_size_key FK "NOT NULL"
         numeric variant_sell_price "12,0"
         varchar(20) variant_status "NOT NULL - DEFAULT ACTIVE"
+        int variant_quantity "NOT NULL - DEFAULT 0"
+        numeric variant_cost_price "12,0 - NOT NULL - DEFAULT 0"
     }
     GALLERY {
         uuid gallery_key PK
@@ -461,9 +465,6 @@ erDiagram
     GOODS_RECEIPT_DETAIL {
         uuid goods_receipt_detail_key PK "thuộc module inventory"
     }
-    STOCK {
-        uuid stock_key PK "thuộc module inventory"
-    }
     PRODUCT_PROMOTION {
         uuid promotion_key PK "thuộc module promotion"
     }
@@ -474,7 +475,8 @@ erDiagram
         uuid order_detail_key PK "thuộc module ordering"
     }
 
-    CATEGORY ||--o{ PRODUCT : "product_category_key"
+    PRODUCT ||--o{ PRODUCT_CATEGORY : "product_category_product_key"
+    CATEGORY ||--o{ PRODUCT_CATEGORY : "product_category_category_key"
     GENDER ||--o{ PRODUCT : "product_gender_key"
     PRODUCT ||--o{ PRODUCT_COLLECTION : "product_collection_product_key"
     COLLECTION ||--o{ PRODUCT_COLLECTION : "product_collection_collection_key"
@@ -483,7 +485,6 @@ erDiagram
     PRODUCT ||--o{ GALLERY : "gallery_product_key"
     PRODUCT ||--o{ WISHLIST_ITEM : "wishlist_item_product_key"
     VARIANT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_variant_key"
-    VARIANT ||--o| STOCK : "stock_variant_key"
     PRODUCT ||--o{ PRODUCT_PROMOTION : "product_promotion_product_key"
     VARIANT ||--o{ CART_ITEM : "cart_item_variant_key"
     VARIANT ||--o{ ORDER_DETAIL : "order_detail_variant_key"
@@ -512,12 +513,16 @@ erDiagram
 | `gender_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `gender_name` | `varchar(50)` | UK | NOT NULL |  |
 
+Danh sách cố định theo dữ liệu seed, portal không có màn hình thêm/sửa/xóa (developer chốt 06/12/2026). [GD] Thêm giá trị mới chỉ qua seed.
+
 ### `catalog.size`
 
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
 |---|---|---|---|---|
 | `size_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `size_name` | `varchar(50)` | UK | NOT NULL |  |
+
+Danh sách cố định theo dữ liệu seed, portal không có màn hình thêm/sửa/xóa (developer chốt 06/12/2026). [GD] Thêm giá trị mới chỉ qua seed.
 
 ### `catalog.product`
 
@@ -531,7 +536,6 @@ erDiagram
 | `product_status` | `varchar(20)` |  | NOT NULL DEFAULT `INACTIVE` | CHECK IN (ACTIVE, INACTIVE) |
 | `product_created_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [MOI] sắp xếp mặc định "mới nhất" (BR-002, đã chốt Q6); updated_at đổi mỗi lần sửa nên không dùng được |
 | `product_updated_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` |  |
-| `product_category_key` | `uuid` | FK | NOT NULL | → `catalog.category.category_key`. [KEY] |
 | `product_gender_key` | `uuid` | FK | NOT NULL | → `catalog.gender.gender_key`. [KEY] |
 
 **Index / ràng buộc biểu thức**
@@ -550,6 +554,26 @@ Chặn thao tác làm mất điều kiện, yêu cầu chuyển INACTIVE trướ
 UC-14/15/16 cùng khóa dòng product FOR UPDATE trong một transaction từ trước
 kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8, chốt 23/11/2026).
 Đây là bất biến được bảo vệ bởi giao thức transaction, không phải CHECK trên một cột.
+[BO] product_category_key (developer chốt 06/12/2026): sản phẩm thuộc 0..N danh mục
+qua bảng nối product_category, không bắt buộc có danh mục.
+```
+
+### `catalog.product_category`
+
+| Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
+|---|---|---|---|---|
+| `product_category_product_key` | `uuid` | PK, FK | NOT NULL | → `catalog.product.product_key`, ON DELETE CASCADE |
+| `product_category_category_key` | `uuid` | PK, FK | NOT NULL | → `catalog.category.category_key`, ON DELETE RESTRICT. [KEY] |
+
+**Index / ràng buộc nhiều cột**
+
+- PK ghép: (product_category_product_key, product_category_category_key)
+
+**Ghi chú**
+
+```text
+[MOI] Bảng nối sản phẩm - danh mục 0..N (developer chốt 06/12/2026), giống product_collection.
+Chỉ gắn/gỡ tại tab Danh mục (UC-17), không phụ thuộc phiếu nhập.
 ```
 
 ### `catalog.product_collection`
@@ -573,6 +597,8 @@ kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8
 | `variant_size_key` | `uuid` | FK | NOT NULL | → `catalog.size.size_key`. [KEY] |
 | `variant_sell_price` | `numeric(12,0)` |  |  | NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0 |
 | `variant_status` | `varchar(20)` |  | NOT NULL DEFAULT `ACTIVE` | CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này |
+| `variant_quantity` | `int` |  | NOT NULL DEFAULT `0` | Tồn kho. CHECK >= 0 — tồn kho không bao giờ âm (BR-005). Biến thể mới bắt đầu bằng 0 |
+| `variant_cost_price` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | Giá vốn bình quân gia quyền theo biến thể (BR-005, BR-007). CHECK >= 0. Biến thể mới bắt đầu bằng 0 |
 
 **Index / ràng buộc nhiều cột**
 
@@ -581,8 +607,21 @@ kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8
 **Ghi chú**
 
 ```text
-[SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
-inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá trị này.
+[SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) đặt lại trên
+catalog.variant như ERD gốc, bỏ bảng inventory.stock (developer chốt 06/12/2026,
+thay quyết định 20/11/2026). Chỉ module catalog đọc / ghi bảng này; module khác
+gọi service công khai (facade) của catalog trong cùng transaction / session:
+- Xác nhận phiếu nhập (inventory, UC-34): cộng variant_quantity, tính lại
+variant_cost_price = (giá trị tồn hiện tại + tiền nhập lô) / tồn sau nhập;
+tồn = 0 thì bằng giá nhập.
+- Đặt hàng (ordering): trừ tồn trong cùng transaction tạo đơn; đọc
+variant_cost_price để chụp vào order_detail_cost_price.
+- Hủy đơn / giao không thành công (UC-22, UC-24, UC-35): cộng lại tồn, giá vốn không đổi.
+- Trang bán hàng (catalog), giỏ hàng (shopping), xem tồn (inventory, UC-39),
+dashboard (reporting): chỉ đọc tồn.
+Trừ tồn dùng UPDATE ... SET variant_quantity = variant_quantity - :n
+WHERE variant_quantity >= :n để không âm khi nhiều đơn đặt cùng lúc.
+Tạo biến thể (UC-14, UC-15) không tạo dòng tồn kho riêng: tồn và giá vốn = 0 theo DEFAULT.
 [BO] variant_color_key, bảng catalog.color (bỏ thuộc tính màu, chốt 29/11/2026).
 ```
 
@@ -1152,12 +1191,6 @@ erDiagram
         numeric goods_receipt_detail_unit_price "12,0 - NOT NULL"
         numeric goods_receipt_detail_total_price "12,0 - NOT NULL"
     }
-    STOCK {
-        uuid stock_key PK
-        uuid stock_variant_key FK, UK "NOT NULL"
-        int stock_quantity "NOT NULL - DEFAULT 0"
-        numeric stock_cost_price "12,0 - NOT NULL - DEFAULT 0"
-    }
     ACCOUNT {
         uuid account_key PK "thuộc module identity"
     }
@@ -1169,7 +1202,6 @@ erDiagram
     ACCOUNT ||--o{ GOODS_RECEIPT : "goods_receipt_account_key"
     GOODS_RECEIPT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_goods_receipt_key"
     VARIANT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_variant_key"
-    VARIANT ||--o| STOCK : "stock_variant_key"
 ```
 
 ### `inventory.supplier`
@@ -1199,8 +1231,8 @@ erDiagram
 **Ghi chú**
 
 ```text
-Xác nhận phiếu: cộng stock_quantity và tính lại stock_cost_price trong
-cùng 1 transaction (BR-005). Không lưu người / thời điểm xác nhận (đã chốt).
+Xác nhận phiếu: cộng catalog.variant.variant_quantity và tính lại variant_cost_price
+qua service công khai của catalog trong cùng 1 transaction (BR-005). Không lưu người / thời điểm xác nhận (đã chốt).
 ```
 
 ### `inventory.goods_receipt_detail`
@@ -1218,29 +1250,7 @@ cùng 1 transaction (BR-005). Không lưu người / thời điểm xác nhận 
 
 - UNIQUE (goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key) — [MOI] mỗi biến thể 1 dòng / phiếu
 
-### `inventory.stock`
-
-| Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
-|---|---|---|---|---|
-| `stock_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY][MOI] |
-| `stock_variant_key` | `uuid` | FK, UK | NOT NULL | → `catalog.variant.variant_key`. [MOI] 1 biến thể - 1 dòng tồn kho; tạo cùng lúc tạo biến thể (catalog gọi service của inventory) |
-| `stock_quantity` | `int` |  | NOT NULL DEFAULT `0` | [MOI] chuyển từ variant_quantity. CHECK >= 0 — tồn kho không bao giờ âm (BR-005) |
-| `stock_cost_price` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | [MOI] chuyển từ variant_cost_price. Giá vốn bình quân gia quyền theo biến thể (BR-005, BR-007) |
-
-**Ghi chú**
-
-```text
-[MOI] Tồn kho và giá vốn theo biến thể (đã chốt 20/11/2026). Chỉ module inventory
-ghi bảng này; module khác gọi service công khai của inventory:
-- Xác nhận phiếu nhập (UC-34): cộng stock_quantity, tính lại stock_cost_price
-= (giá trị tồn hiện tại + tiền nhập lô) / tồn sau nhập; tồn = 0 thì bằng giá nhập.
-- Đặt hàng (ordering): trừ tồn trong cùng transaction tạo đơn; đọc stock_cost_price
-để chụp vào order_detail_cost_price.
-- Hủy đơn / giao không thành công (UC-22, UC-24, UC-35): cộng lại tồn, giá vốn không đổi.
-- Trang bán hàng (catalog), giỏ hàng (shopping), dashboard (reporting): chỉ đọc tồn.
-Trừ tồn dùng UPDATE ... SET stock_quantity = stock_quantity - :n
-WHERE stock_quantity >= :n để không âm khi nhiều đơn đặt cùng lúc.
-```
+> [BO] `inventory.stock` (developer chốt 06/12/2026): tồn kho và giá vốn quay lại `catalog.variant` (`variant_quantity`, `variant_cost_price`), xem ghi chú của [`catalog.variant`](#catalogvariant).
 
 ## 8. shipping, reporting, notification — không có bảng
 

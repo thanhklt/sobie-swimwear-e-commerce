@@ -18,7 +18,7 @@ Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, thêm nhanh
 ## Main Flow
 1. Khách chọn size và số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
    - **1a. Thêm nhanh từ thẻ sản phẩm:** Khách rê chuột hoặc đưa tiêu điểm bàn phím vào thẻ để hiện khung. Trên thiết bị không có hover, khách chạm nút "+" để mở hoặc đóng khung và chạm ra ngoài để đóng. Khách bấm một nút để thêm 1 sản phẩm của biến thể đó, áp dụng bước 2 và luồng 2a cho khách vãng lai. Khi thành công, hệ thống cập nhật số trên biểu tượng giỏ, mở ngăn giỏ và báo "Đã thêm size …" hoặc "Đã thêm vào giỏ hàng" với thẻ một biến thể.
-2. Hệ thống gọi Service công khai của `catalog` để kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và biến thể có `variant_status = ACTIVE`, rồi gọi Service công khai của `inventory` để lấy tồn kho khả dụng hiện hành; không dùng trạng thái/tồn kho từ cache storefront làm căn cứ. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7; nếu số lượng mới (kể cả cộng dồn với dòng đã có) vượt tồn kho thì áp dụng E1. Chỉ khi hợp lệ mới thêm hoặc cập nhật dòng vào giỏ.
+2. Hệ thống gọi Service công khai của `catalog` để kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và biến thể có `variant_status = ACTIVE`, đồng thời lấy tồn kho khả dụng hiện hành (`catalog.variant.variant_quantity`) qua Service công khai của `catalog`; không dùng trạng thái/tồn kho từ cache storefront làm căn cứ. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7; nếu số lượng mới (kể cả cộng dồn với dòng đã có) vượt tồn kho thì áp dụng E1. Chỉ khi hợp lệ mới thêm hoặc cập nhật dòng vào giỏ.
 3. Khách mở trang giỏ hàng.
 4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
 5. Khách đổi số lượng hoặc xóa dòng; hệ thống cập nhật lại thành tiền và tạm tính.
@@ -116,7 +116,7 @@ And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho không bị tr�
 ### AC-13: Kiểm tra tồn kho hiện hành khi thêm từ giao diện cũ
 Given: biến thể "size M" vẫn ACTIVE, cache storefront hiển thị tồn kho 5 nhưng Database hiện chỉ còn 1; giỏ đang trống
 When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 2 sản phẩm "size M"
-Then: hệ thống lấy tồn kho hiện hành qua Service công khai của inventory và từ chối theo E1 với thông báo "Chỉ còn 1 sản phẩm"
+Then: hệ thống lấy tồn kho hiện hành qua Service công khai của catalog và từ chối theo E1 với thông báo "Chỉ còn 1 sản phẩm"
 And: giỏ trong DB hoặc localStorage giữ nguyên và tồn kho không bị trừ
 
 ### AC-14: Chặn thêm giỏ khi sản phẩm cha ngừng bán nhưng biến thể vẫn ACTIVE
@@ -164,7 +164,7 @@ Then: thẻ trên hai trang có cùng khung thêm nhanh và cùng tùy chọn bi
 ## Dependencies
 - **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
 - **Downstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR
-- **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể từ DB; `inventory` cung cấp tồn kho khả dụng hiện hành. Module shopping không truy cập trực tiếp Repository hoặc bảng của hai module này.
+- **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể từ DB và cung cấp tồn kho khả dụng hiện hành (`catalog.variant.variant_quantity`, bỏ `inventory.stock` theo developer chốt 06/12/2026). Module shopping không truy cập trực tiếp Repository hoặc bảng của catalog.
 - **External Systems:** Không có
 
 ## Notes
@@ -205,3 +205,4 @@ Then: thẻ trên hai trang có cùng khung thêm nhanh và cùng tùy chọn bi
 - v16 (2026-12-03): developer chốt số trên biểu tượng giỏ hàng phải đúng ở mọi trang storefront, cho cả Khách vãng lai và khi bấm Back; bổ sung AC-15, AC-16, AC-17.
 - v17 (2026-12-03): thêm luồng 1a và AC-18–21 cho khung thêm nhanh từ thẻ sản phẩm (E-Q1–E-Q6).
 - v18 (2026-12-04): thêm `POST /api/v1/shopping/cart/guest-view` để ngăn giỏ vãng lai hiển thị giá hiện hành. Cả hai loại giỏ hiển thị nhãn "Hết hàng" và loại các dòng này khỏi tạm tính (AC-7).
+- v19 (2026-12-06): lấy tồn kho khả dụng hiện hành (`catalog.variant.variant_quantity`) qua Service công khai của catalog thay cho inventory (bỏ `inventory.stock`); cập nhật Main 2, AC-13 và Internal Services.

@@ -38,7 +38,7 @@ Người dùng gửi yêu cầu từ ô tìm kiếm trên thanh điều hướng
 6. Người dùng bấm một thẻ sản phẩm để chuyển hướng đến trang chi tiết sản phẩm tương ứng (UC-12).
 
 ## Alternative Flows
-- **5a. Lọc kết quả tìm kiếm (kết hợp bộ lọc):** thay đổi checkbox Danh mục hoặc Bộ sưu tập tự gửi form về cùng trang tìm kiếm, với một `category` hoặc `collection` theo tên cho mỗi mục đã chọn. Giới tính, Size, Nhóm phụ kiện và khoảng giá áp dụng khi bấm "Áp dụng bộ lọc". Các tiêu chí kết hợp theo AND. Bỏ chọn hết mục trong một tiêu chí thì áp dụng các tiêu chí còn lại. Hệ thống giữ `q`, `exclude_accessories`, `best_sellers`, thứ tự sắp xếp và quay về trang 1.
+- **5a. Lọc kết quả tìm kiếm (kết hợp bộ lọc):** thay đổi checkbox Danh mục hoặc Bộ sưu tập tự gửi form về cùng trang tìm kiếm, với một `category` hoặc `collection` theo tên cho mỗi mục đã chọn. Giới tính, Nhóm phụ kiện và khoảng giá áp dụng khi bấm "Áp dụng bộ lọc". Các tiêu chí kết hợp theo AND. Bỏ chọn hết mục trong một tiêu chí thì áp dụng các tiêu chí còn lại. Hệ thống giữ `q`, `exclude_accessories`, `best_sellers`, thứ tự sắp xếp và quay về trang 1.
 - **5b. Lọc theo size:** sản phẩm được hiển thị khi có ít nhất một biến thể thuộc size đã chọn, không xét còn hàng hay hết hàng và không tự thêm điều kiện ACTIVE cho bộ lọc size (Q8 đã chốt 22/11/2026, xác nhận lại ngày 23/11/2026).
 - **5c. Bỏ lọc:** người dùng có thể bỏ từng tiêu chí. Chip "Bán chạy trong tuần" có nút bỏ riêng, giữ các tiêu chí khác và quay về trang 1. "Xóa bộ lọc" giữ `q` và `exclude_accessories`, xóa các tiêu chí khác và quay về trang 1.
 - **5d. Đổi tiêu chí sắp xếp:** người dùng chọn tiêu chí sắp xếp khác ("Giá tăng dần", "Giá giảm dần" hoặc "Mới nhất"):
@@ -289,6 +289,7 @@ Then: HTTP 200 trả đúng kết quả lọc từ danh sách DB và ghi log c�
 - Phân trang cố định 12 sản phẩm/trang; số trang vượt quá tổng số trang (khi có sản phẩm) thì hiển thị trang cuối; không có kết quả hiển thị thông báo "Không có sản phẩm phù hợp" (Q6 đã chốt 22/11/2026).
 - Các tiêu chí sắp xếp đều có `product_id ASC` làm khóa phụ cuối cùng duy nhất: `product_created_at DESC, product_id ASC`; `effective_min_price ASC, product_id ASC`; `effective_min_price DESC, product_id ASC` nhằm đảm bảo dữ liệu cố định không bị lặp hay bỏ sót sản phẩm khi chuyển trang hoặc reload (Q10 đã chốt 23/11/2026, bổ sung tie-breaker ngày 23/11/2026).
 - Danh mục và Bộ sưu tập chọn nhiều giá trị theo OR trong từng tiêu chí và tự gửi khi đổi checkbox. Giới tính, Size và Nhóm phụ kiện chọn tối đa một giá trị. Các tiêu chí kết hợp theo AND (Q7 cập nhật 03/12/2026 theo D13, D15, D16 và Q3 lượt B2).
+- 06/12/2026: bỏ nhóm Size khỏi khung lọc Tìm kiếm nâng cao; tham số `size` trên URL vẫn được hỗ trợ (luồng 5b).
 - Lọc theo size: sản phẩm có ít nhất một biến thể size đó, không xét còn hàng hay hết hàng và không tự thêm điều kiện ACTIVE cho bộ lọc size (Q8 đã chốt 22/11/2026, xác nhận ngày 23/11/2026).
 - Bỏ qua từng giá trị lọc không tồn tại trên URL. Chỉ bỏ cả tiêu chí khi tiêu chí đó không còn giá trị hợp lệ (Q9 đã chốt 22/11/2026).
 

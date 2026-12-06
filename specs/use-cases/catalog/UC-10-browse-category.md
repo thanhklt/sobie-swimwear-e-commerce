@@ -21,7 +21,7 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
 3. Hệ thống truy vấn danh sách sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) thỏa các tiêu chí duyệt hợp lệ. Trong danh sách này, nếu có từng sản phẩm không có bất kỳ biến thể `variant_status = ACTIVE` có giá bán hợp lệ (> 0) nào thì hệ thống tự động loại trừ (tạm ẩn) sản phẩm đó theo Exception E4. Việc loại trừ này được thực hiện TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và lấy dữ liệu phân trang. Nếu sau khi loại trừ không còn sản phẩm Đang bán hợp lệ nào, chuyển sang Alternative Flow 3a.
 4. Hệ thống áp dụng sắp xếp mặc định theo sản phẩm mới nhất (thời gian tạo `product_created_at` giảm dần; trường hợp trùng thời điểm tạo thì sử dụng `product_id` tăng dần làm tiêu chí sắp xếp phụ duy nhất để đảm bảo phân trang tất định).
 5. Hệ thống hiển thị trang 1 với số sản phẩm mỗi trang cố định là 12, kèm điều khiển phân trang (danh sách trang, nút Trước/Sau) và tổng số sản phẩm tìm thấy.
-6. Trang "Tìm kiếm nâng cao" hiển thị Giới tính, Size, Danh mục, Bộ sưu tập và khoảng giá. Các checkbox Danh mục và Bộ sưu tập tương ứng với tên hợp lệ trong `category` và `collection` được chọn sẵn. Khi chỉ chọn danh mục "Phụ kiện", hệ thống hiển thị lựa chọn Nhóm phụ kiện, gồm "Tất cả" và các nhóm theo slug.
+6. Trang "Tìm kiếm nâng cao" hiển thị Giới tính, Danh mục, Bộ sưu tập và khoảng giá. Các checkbox Danh mục và Bộ sưu tập tương ứng với tên hợp lệ trong `category` và `collection` được chọn sẵn. Khi chỉ chọn danh mục "Phụ kiện", hệ thống hiển thị lựa chọn Nhóm phụ kiện, gồm "Tất cả" và các nhóm theo slug.
 7. Mỗi sản phẩm trong danh sách được hiển thị dưới dạng thẻ gồm:
    - Ảnh đại diện của sản phẩm (lấy ảnh có thứ tự `gallery_order_no = 1` trong gallery).
    - Tên sản phẩm.
@@ -45,8 +45,8 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
   - Xử lý: Hệ thống hiển thị danh sách sản phẩm của trang được chọn (tối đa 12 sản phẩm), giữ nguyên các tiêu chí lọc và sắp xếp hiện tại. Tiếp tục bước 6.
 - **6a. Lọc sản phẩm:**
   - Điểm xuất phát: Bước 6 trong Main Flow.
-  - Điều kiện vào: Người dùng chọn Giới tính, Size, Nhóm phụ kiện hoặc khoảng giá rồi bấm "Áp dụng bộ lọc". Đổi Danh mục hoặc Bộ sưu tập theo luồng 6c.
-  - Quy tắc: Danh mục và Bộ sưu tập cho phép chọn nhiều giá trị (OR trong từng tiêu chí). Giới tính, Size và Nhóm phụ kiện mỗi tiêu chí cho phép chọn tối đa một giá trị.
+  - Điều kiện vào: Người dùng chọn Giới tính, Nhóm phụ kiện hoặc khoảng giá rồi bấm "Áp dụng bộ lọc". Đổi Danh mục hoặc Bộ sưu tập theo luồng 6c.
+  - Quy tắc: Danh mục và Bộ sưu tập cho phép chọn nhiều giá trị (OR trong từng tiêu chí). Giới tính và Nhóm phụ kiện mỗi tiêu chí cho phép chọn tối đa một giá trị.
   - Xử lý: Hệ thống lọc danh sách sản phẩm thỏa mãn đồng thời tất cả các tiêu chí đã chọn (phép VÀ - AND), đưa danh sách về trang 1 và cập nhật lại phân trang cùng tổng số sản phẩm khớp bộ lọc. Quay lại bước 5.
 - **6b. Lọc theo size:**
   - Điểm xuất phát: Bước 6 trong Main Flow (trường hợp người dùng chọn tiêu chí Size).
@@ -328,6 +328,7 @@ And: slug nhóm không hợp lệ bị bỏ qua và danh sách vẫn lọc theo 
 - Sắp xếp mặc định theo sản phẩm mới nhất (`product_created_at` giảm dần) (đã chốt 15/11/2026).
 - Hỗ trợ 5 tiêu chí sắp xếp: Mới nhất (mặc định), Giá tăng dần, Giá giảm dần, Tên A–Z và Tên Z–A. Căn cứ sắp xếp theo giá là mức giá bán thực tế thấp nhất hiển thị (giá sau khuyến mãi nếu có) (đã chốt 22/11/2026, UC-10-Q2).
 - Danh mục và Bộ sưu tập chọn nhiều giá trị theo OR trong từng tiêu chí. Giới tính, Size và Nhóm phụ kiện mỗi tiêu chí chọn tối đa một giá trị. Các tiêu chí khác nhau kết hợp theo AND (dev chốt 03/12/2026, D13, D15, D16).
+- 06/12/2026: bỏ nhóm Size khỏi khung lọc Tìm kiếm nâng cao; tham số `size` trên URL vẫn được hỗ trợ (luồng 6b).
 - Lọc theo size: hiển thị sản phẩm có ít nhất một biến thể thuộc size đã chọn, không xét còn hàng hay hết hàng (đã chốt 22/11/2026, UC-10-Q3; giữ nguyên quy tắc lọc size độc lập với tồn kho, không phụ thuộc vào trạng thái ACTIVE của biến thể cho bộ lọc size). Riêng đối với điều kiện hiển thị nhãn "Hết hàng" trên thẻ sản phẩm, quy tắc Q9 (chốt 23/11/2026) thay thế tập xét cũ: nhãn "Hết hàng" hiển thị khi tất cả biến thể Đang bán (`variant_status = ACTIVE`) có giá hợp lệ (> 0) của sản phẩm đều có tồn kho bằng 0.
 - Thẻ sản phẩm hiển thị ảnh đại diện (`gallery_order_no = 1`), tên, giá thấp nhất theo định dạng `Từ <giá thấp nhất>đ` (hoặc `<giá>đ` nếu các size cùng giá). Nếu có khuyến mãi theo sản phẩm thì hiển thị giá gốc gạch ngang và giá sau giảm `Từ <giá thấp nhất sau giảm>đ` làm tròn số nguyên VND theo `ROUND_HALF_UP` (đã chốt 22/11/2026, UC-10-Q1).
 - Phân trang: Mỗi trang cố định 12 sản phẩm (đã chốt 22/11/2026, UC-10-Q7).

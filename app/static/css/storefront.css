@@ -61,7 +61,7 @@ h1, h2, h3, p { margin: 0; }
 
 .store-header {
   position: relative;
-  z-index: 2;
+  z-index: 30;
   background: #fff;
 }
 
@@ -1052,6 +1052,17 @@ body.wishlist-drawer-open { overflow: hidden; }
   display: flex;
   justify-content: space-between;
   font-weight: 600;
+}
+.cart-drawer__subtotal[hidden] { display: none; }
+.cart-drawer__total {
+  font-size: 1.05rem;
+  padding-top: .5rem;
+  border-top: 1px solid #eeeee9;
+}
+.cart-drawer__note {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: .8rem;
 }
 .cart-drawer__checkout {
   display: grid;

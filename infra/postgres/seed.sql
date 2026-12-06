@@ -7,7 +7,7 @@
 --   Nhân viên nhanvien123@gmail.com  / nhanvien123
 --   Khách     khachhang123@gmail.com / khachhang123
 -- Vẫn có thể ghi đè bằng bcrypt hash qua PGOPTIONS: -c sobie.seed_test_password_hash=...
--- (dùng chung cho cả ba), hoặc riêng sobie.seed_employee_password_hash / sobie.seed_customer_password_hash.
+-- (dùng chung cho mọi tài khoản), hoặc riêng sobie.seed_employee_password_hash / sobie.seed_customer_password_hash.
 --
 -- Sản phẩm SP-0001 là sản phẩm demo thanh toán QR giá 2.000đ cho mọi size
 -- (BR-006: đơn demo = 2.000đ + phí vận chuyển 12.000đ = 14.000đ).
@@ -2421,8 +2421,8 @@ CREATE TEMP TABLE sobie_seed_sales_orders (
 INSERT INTO sobie_seed_sales_orders
   (order_code, age_hours, order_status, variant_id, quantity)
 VALUES
-  ('D3M00001',  36, 'DELIVERED',       'SP-0024-M',  4),
-  ('D3M00002',  96, 'DELIVERED',       'SP-0024-L',  5),
+  ('D3M00001',  36, 'DELIVERED',       'SP-0024-M',  5),
+  ('D3M00002',  96, 'DELIVERED',       'SP-0024-L',  6),
   ('D3M00003',  26, 'DELIVERED',       'SP-0048-M',  3),
   ('D3M00004',  72, 'DELIVERED',       'SP-0048-L',  3),
   ('D3M00005',  46, 'DELIVERED',       'SP-0102-M',  3),
@@ -2430,11 +2430,11 @@ VALUES
   ('D3M00007',  22, 'DELIVERY_FAILED', 'SP-0102-L',  8),
   ('D3M00008', 192, 'DELIVERED',       'SP-0102-S', 14),
   ('D3M00009',  52, 'DELIVERED',       'SP-0056-M',  2),
-  ('D3M00010',  60, 'DELIVERED',       'SP-0004-M', 12),
-  ('D3M00011',  84, 'DELIVERED',       'SP-0011-M',  8),
+  ('D3M00010',  60, 'DELIVERED',       'SP-0004-M', 14),
+  ('D3M00011',  84, 'DELIVERED',       'SP-0011-M', 10),
   ('D3M00012', 108, 'DELIVERED',       'SP-0057-M',  5),
   ('D3M00013', 132, 'DELIVERED',       'SP-0080-M',  4),
-  ('D3M00014', 156, 'DELIVERED',       'SP-0005-M',  3),
+  ('D3M00014', 156, 'DELIVERED',       'SP-0005-M',  8),
   ('D3M00015', 150, 'DELIVERED',       'SP-0058-M',  1);
 
 -- Nhập 24 đơn vị mỗi biến thể của 10 sản phẩm bán chạy demo. Giá vốn chỉ dùng
@@ -2525,40 +2525,6 @@ CROSS JOIN LATERAL (VALUES
 ) AS h (from_status, to_status, source, actor_key, offset_time, recorded)
 WHERE h.recorded;
 
--- Một dòng sản phẩm trên mỗi đơn mẫu. Snapshot giữ giá và thông tin nhận hàng
--- ở thời điểm giao thành công để có thể xem hóa đơn mà không đọc giá hiện tại.
-INSERT INTO ordering.invoice
-  (invoice_id, invoice_order_key, invoice_created_date, invoice_snapshot_json)
-SELECT 'HD-' || o.order_code, o.order_key, o.order_updated_date,
-       jsonb_build_object(
-         'order_code', o.order_code,
-         'customer_name', o.order_customer_name,
-         'customer_phone_number', o.order_customer_phone_number,
-         'customer_email', a.account_email,
-         'shipping_address', jsonb_build_object(
-           'house_number', o.order_customer_house_number, 'ward', o.order_customer_ward,
-           'city', o.order_customer_city
-         ),
-         'payment_method', pay.payment_name,
-         'shipping_fee', o.order_shipping_fee,
-         'discount_amount', o.order_discount_amount,
-         'total_price', o.order_total_price,
-         'items', jsonb_build_array(jsonb_build_object(
-           'product_name', p.product_name, 'size', size.size_name,
-           'unit_price', d.order_detail_unit_price, 'discounted_unit_price', d.order_detail_unit_price,
-           'quantity', d.order_detail_quantity
-         ))
-       )
-FROM sobie_seed_sales_orders s
-JOIN ordering."order" o ON o.order_code = s.order_code
-JOIN identity.account a ON a.account_key = o.order_account_key
-JOIN ordering.payment pay ON pay.payment_key = o.order_payment_key
-JOIN ordering.order_detail d ON d.order_detail_order_key = o.order_key
-JOIN catalog.variant v ON v.variant_key = d.order_detail_variant_key
-JOIN catalog.product p ON p.product_key = v.variant_product_key
-JOIN catalog.size size ON size.size_key = v.variant_size_key
-WHERE o.order_status = 'DELIVERED';
-
 -- ---------------------------------------------------------------------
 -- Dữ liệu test cho các lỗi trang khách hàng (docs/plans/storefront-customer-fixes.md)
 -- Chỉ dùng cho dev/demo.
@@ -2625,5 +2591,485 @@ FROM (VALUES
   ('KM-0005', 'HETHAN5', 5.00, 0)
 ) AS x (promotion_id, code, percentage, threshold)
 JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id;
+
+-- ---------------------------------------------------------------------
+-- Dữ liệu mở rộng cho storefront và portal
+-- ---------------------------------------------------------------------
+
+SET LOCAL TIME ZONE 'UTC';
+
+INSERT INTO identity.account (
+  account_id, account_role_key, account_email, account_phone_number, account_hash_password,
+  account_name, account_house_number, account_ward, account_city, account_status, account_created_at
+)
+SELECT 'KH-' || to_char(x.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDD') || '-' ||
+         identity.next_account_suffix('KH'),
+       r.role_key, 'khachhang' || x.n || '@example.com', x.phone,
+       COALESCE(
+         NULLIF(current_setting('sobie.seed_customer_password_hash', true), ''),
+         NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
+         crypt('khachhang' || x.n, gen_salt('bf', 10))
+       ),
+       x.name, x.house_number, 'Phường Chợ Quán', 'TP. Hồ Chí Minh', x.status, x.created_at
+FROM (VALUES
+  (2, '0900000004', 'Khách Hàng Demo 2', '12 An Dương Vương', 'ACTIVE',
+    date_trunc('year', now()) - interval '2 years'),
+  (3, '0900000005', 'Khách Hàng Demo 3', '34 An Dương Vương', 'ACTIVE',
+    date_trunc('year', now()) - interval '2 years' + interval '1 month'),
+  (4, '0900000006', 'Khách Hàng Demo 4', '56 An Dương Vương', 'LOCKED',
+    date_trunc('year', now()) - interval '1 year')
+) AS x (n, phone, name, house_number, status, created_at)
+CROSS JOIN identity.role r
+WHERE r.role_code = 'customer'
+ORDER BY x.n;
+
+INSERT INTO shopping.cart (cart_account_key)
+SELECT account_key FROM identity.account
+WHERE account_email IN ('khachhang2@example.com', 'khachhang3@example.com', 'khachhang4@example.com');
+
+INSERT INTO shopping.wishlist (wishlist_account_key)
+SELECT account_key FROM identity.account
+WHERE account_email IN ('khachhang2@example.com', 'khachhang3@example.com', 'khachhang4@example.com');
+
+INSERT INTO inventory.supplier
+  (supplier_id, supplier_name, supplier_phone_number, supplier_email, supplier_address, supplier_status)
+VALUES
+  ('NCC-0002', 'Xưởng may đồ bơi Mẫu 2', '0280000002', 'ncc2@example.com', 'TP. Hồ Chí Minh', 'ACTIVE'),
+  ('NCC-0003', 'Xưởng may đồ bơi Mẫu 3', '0280000003', 'ncc3@example.com', 'TP. Hồ Chí Minh', 'INACTIVE');
+
+-- Chỉ phân tầng sản phẩm chưa có tồn. Thứ tự size giống catalog.repository._variant_size_order.
+CREATE TEMP TABLE sobie_seed_stock_tiers ON COMMIT DROP AS
+SELECT v.variant_key, p.product_id, v.variant_sell_price AS sell_price,
+       right(p.product_id, 4)::int AS n,
+       row_number() OVER (
+         PARTITION BY p.product_key
+         ORDER BY CASE split_part(s.size_name, ' ', 1)
+                    WHEN 'XXS' THEN 1 WHEN 'XS' THEN 2 WHEN 'S' THEN 3 WHEN 'M' THEN 4 WHEN 'L' THEN 5
+                    WHEN 'XL' THEN 6 WHEN '2XL' THEN 7 WHEN 'XXL' THEN 7 WHEN '3XL' THEN 8 ELSE 9
+                  END, length(s.size_name), s.size_name, v.variant_id
+       ) AS size_order
+FROM catalog.product p
+JOIN catalog.variant v ON v.variant_product_key = p.product_key
+JOIN catalog.size s ON s.size_key = v.variant_size_key
+WHERE p.product_status = 'ACTIVE' AND v.variant_status = 'ACTIVE' AND v.variant_sell_price > 0
+  AND p.product_id NOT IN ('SP-0003', 'SP-0015', 'SP-0043', 'SP-0192')
+  AND NOT EXISTS (
+    SELECT 1 FROM catalog.variant prior
+    JOIN inventory.stock stock ON stock.stock_variant_key = prior.variant_key
+    WHERE prior.variant_product_key = p.product_key AND stock.stock_quantity > 0
+  );
+
+CREATE TEMP TABLE sobie_seed_receipt_lines ON COMMIT DROP AS
+SELECT receipt.receipt_id, t.variant_key, receipt.quantity,
+       round(t.sell_price * receipt.unit_cost_pct / 100, -3) AS unit_price
+FROM sobie_seed_stock_tiers t
+CROSS JOIN LATERAL (VALUES
+  ('PN-0003', CASE
+    WHEN t.n % 10 IN (0, 1, 2) THEN 0
+    WHEN t.n % 10 = 3 THEN CASE WHEN t.size_order = 1 THEN 2 ELSE 0 END
+    WHEN t.n % 10 = 4 THEN 2 + (t.size_order::int - 1) % 3
+    ELSE 8 + (t.n * 7) % 33 END, 55 + t.n % 11),
+  ('PN-0004', CASE WHEN t.n % 10 >= 5 AND t.n % 2 = 0 THEN 5 ELSE 0 END, 65),
+  ('PN-0005', CASE WHEN t.product_id IN ('SP-0006', 'SP-0007') AND t.size_order = 1 THEN 6 ELSE 0 END, 60),
+  ('PN-0006', CASE WHEN t.product_id = 'SP-0008' AND t.size_order = 1 THEN 7 ELSE 0 END, 60)
+) AS receipt (receipt_id, quantity, unit_cost_pct)
+WHERE receipt.quantity > 0;
+
+INSERT INTO inventory.goods_receipt (
+  goods_receipt_id, goods_receipt_final_price, goods_receipt_status, goods_receipt_created_date,
+  goods_receipt_supplier_key, goods_receipt_account_key
+)
+SELECT r.receipt_id, totals.amount, r.status, r.created_at, s.supplier_key, a.account_key
+FROM (VALUES
+  ('PN-0003', 'NCC-0002', 'CONFIRMED', date_trunc('year', now()) - interval '1 year' + interval '2 months 14 days'),
+  ('PN-0004', 'NCC-0001', 'CONFIRMED', now() - interval '45 days'),
+  ('PN-0005', 'NCC-0002', 'DRAFT', now() - interval '2 days'),
+  ('PN-0006', 'NCC-0001', 'CANCELLED', now() - interval '7 days')
+) AS r (receipt_id, supplier_id, status, created_at)
+JOIN inventory.supplier s ON s.supplier_id = r.supplier_id
+JOIN identity.account a ON a.account_email = 'nhanvien123@gmail.com'
+CROSS JOIN LATERAL (
+  SELECT sum(li.quantity * li.unit_price) AS amount
+  FROM sobie_seed_receipt_lines li WHERE li.receipt_id = r.receipt_id
+) totals;
+
+INSERT INTO inventory.goods_receipt_detail (
+  goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key,
+  goods_receipt_detail_quantity, goods_receipt_detail_unit_price, goods_receipt_detail_total_price
+)
+SELECT r.goods_receipt_key, li.variant_key, li.quantity, li.unit_price, li.quantity * li.unit_price
+FROM sobie_seed_receipt_lines li
+JOIN inventory.goods_receipt r ON r.goods_receipt_id = li.receipt_id;
+
+-- PN-0004 bổ sung trước khi trừ đơn của nhóm hàng mới. Giá vốn được làm tròn theo UC-34.
+INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
+SELECT li.variant_key, sum(li.quantity), round(sum(li.quantity * li.unit_price) / sum(li.quantity))
+FROM sobie_seed_receipt_lines li
+JOIN inventory.goods_receipt r ON r.goods_receipt_id = li.receipt_id
+WHERE r.goods_receipt_status = 'CONFIRMED'
+GROUP BY li.variant_key;
+
+-- Portal tồn kho cần cả dòng của biến thể chưa từng nhập.
+INSERT INTO inventory.stock (stock_variant_key)
+SELECT variant_key FROM catalog.variant
+ON CONFLICT (stock_variant_key) DO NOTHING;
+
+INSERT INTO promotion.promotion (promotion_id, promotion_type, promotion_status)
+VALUES
+  ('KM-0006', 'PRODUCT', 'ENABLED'), ('KM-0007', 'PRODUCT', 'ENABLED'),
+  ('KM-0008', 'PRODUCT', 'ENABLED'), ('KM-0009', 'PRODUCT', 'ENABLED'),
+  ('KM-0010', 'PRODUCT', 'ENABLED'), ('KM-0011', 'PRODUCT', 'ENABLED'),
+  ('KM-0012', 'PRODUCT', 'ENABLED'), ('KM-0013', 'PRODUCT', 'DISABLED');
+
+INSERT INTO promotion.product_promotion
+  (promotion_key, product_promotion_product_key, product_promotion_discount_percentage, product_promotion_status)
+SELECT pr.promotion_key, p.product_key, x.percentage, pr.promotion_status
+FROM (VALUES
+  ('KM-0006', 'SP-0007', 15.00), ('KM-0007', 'SP-0003', 25.00),
+  ('KM-0008', 'SP-0014', 30.00), ('KM-0009', 'SP-0115', 50.00),
+  ('KM-0010', 'SP-0045', 15.00), ('KM-0011', 'SP-0020', 25.00),
+  ('KM-0012', 'SP-0154', 30.00), ('KM-0013', 'SP-0024', 50.00)
+) AS x (promotion_id, product_id, percentage)
+JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id
+JOIN catalog.product p ON p.product_id = x.product_id;
+
+INSERT INTO promotion.promotion (
+  promotion_id, promotion_type, promotion_quantity, promotion_start_date, promotion_end_date,
+  promotion_status, promotion_home_order_no
+)
+VALUES
+  ('KM-0014', 'ORDER', 100, now() - interval '7 days',  now() + interval '30 days', 'ENABLED', NULL),
+  ('KM-0015', 'ORDER', 100, now() - interval '7 days',  now() + interval '30 days', 'ENABLED', NULL),
+  ('KM-0016', 'ORDER', 100, now() + interval '3 days',  now() + interval '14 days', 'ENABLED', NULL),
+  ('KM-0017', 'ORDER', 100, now() - interval '60 days', now() - interval '40 days', 'ENABLED', NULL),
+  ('KM-0018', 'ORDER', 100, now() - interval '2 days',  now() + interval '30 days', 'DISABLED', NULL),
+  ('KM-0019', 'ORDER',   1, now() - interval '9 days',  now() + interval '30 days', 'ENABLED', NULL),
+  ('KM-0020', 'CODE',   50, now() + interval '3 days',  now() + interval '14 days', 'ENABLED', NULL),
+  ('KM-0021', 'CODE',    1, now() - interval '10 days', now() + interval '30 days', 'ENABLED', NULL),
+  ('KM-0022', 'CODE',   50, now() - interval '2 days',  now() + interval '30 days', 'DISABLED', NULL),
+  ('KM-0023', 'CODE',   50, now() - interval '2 days',  now() + interval '30 days', 'ENABLED', 3);
+
+UPDATE promotion.promotion SET promotion_home_order_no = 2 WHERE promotion_id = 'KM-0004';
+
+INSERT INTO promotion.order_promotion
+  (promotion_key, order_promotion_discount_percentage, order_promotion_thresh_price)
+SELECT pr.promotion_key, x.percentage, x.threshold
+FROM (VALUES
+  ('KM-0014', 5.00, 1000000), ('KM-0015', 8.00, 2000000),
+  ('KM-0016', 10.00, 1500000), ('KM-0017', 7.00, 1500000),
+  ('KM-0018', 15.00, 1000000), ('KM-0019', 3.33, 1000000)
+) AS x (promotion_id, percentage, threshold)
+JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id;
+
+INSERT INTO promotion.code_promotion
+  (promotion_key, code_promotion_code, code_promotion_discount_percentage, code_promotion_thresh_price)
+SELECT pr.promotion_key, x.code, x.percentage, x.threshold
+FROM (VALUES
+  ('KM-0020', 'SAPMO12', 12.00, 500000), ('KM-0021', 'HETLUOT4', 4.00, 300000),
+  ('KM-0022', 'TAMDUNG20', 20.00, 500000), ('KM-0023', 'Sobie15', 15.00, 500000)
+) AS x (promotion_id, code, percentage, threshold)
+JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id;
+
+CREATE TEMP TABLE sobie_seed_order_headers (
+  order_code varchar(8) PRIMARY KEY,
+  account_email varchar(255) NOT NULL,
+  age_hours int NOT NULL,
+  order_status varchar(20) NOT NULL,
+  payment_method varchar(3) NOT NULL,
+  voucher_code varchar(50),
+  order_promotion_id varchar(10),
+  cancellation_source varchar(20),
+  cancellation_note text
+) ON COMMIT DROP;
+
+INSERT INTO sobie_seed_order_headers
+SELECT x.order_code, 'khachhang123@gmail.com', x.age_hours, x.order_status, x.payment_method,
+       x.voucher_code, x.order_promotion_id, x.cancellation_source, x.cancellation_note
+FROM (VALUES
+  ('S5D00001',  12, 'PENDING',         'COD', NULL,     'KM-0014', NULL,       NULL),
+  ('S5D00002',  10, 'PENDING',         'COD', NULL,     'KM-0015', NULL,       NULL),
+  ('S5D00003',  36, 'CONFIRMED',       'COD', NULL,     NULL,      NULL,       NULL),
+  ('S5D00004',  32, 'AWAITING_PICKUP', 'COD', NULL,     NULL,      NULL,       NULL),
+  ('S5D00005',  28, 'SHIPPING',        'COD', NULL,     'KM-0014', NULL,       NULL),
+  ('S5D00006',  21, 'CANCELLED',       'COD', 'HE2026', NULL,      'CUSTOMER', NULL),
+  ('S5D00007',  44, 'CANCELLED',       'COD', NULL,     NULL,      'EMPLOYEE', 'Khách báo đã đặt trùng đơn.'),
+  ('S5D00008',  20, 'DELIVERED',       'COD', 'HE2026', NULL,      NULL,       NULL),
+  ('S5D00009', 120, 'DELIVERED',       'COD', NULL,     'KM-0015', NULL,       NULL),
+  ('S5D00010', 216, 'DELIVERED',       'COD', NULL,     'KM-0019', NULL,       NULL),
+  ('S5D00011',  76, 'DELIVERED',       'QR',  NULL,     'KM-0015', NULL,       NULL),
+  ('S5D00012',  72, 'CANCELLED',       'QR',  NULL,     NULL,      'SYSTEM',   'Quá hạn thanh toán')
+) AS x (order_code, age_hours, order_status, payment_method, voucher_code, order_promotion_id,
+        cancellation_source, cancellation_note);
+
+-- Mốc theo quý UTC, giới hạn các đơn lịch sử nằm ngoài cửa sổ bán chạy 168 giờ.
+INSERT INTO sobie_seed_order_headers
+  (order_code, account_email, age_hours, order_status, payment_method, voucher_code)
+SELECT 'S5D' || lpad(x.order_no::text, 5, '0'), 'khachhang' || x.customer_no || '@example.com',
+       ceil(extract(epoch FROM now() - dates.created_at) / 3600)::int,
+       'DELIVERED', 'COD', x.voucher_code
+FROM (VALUES
+  (13, 2, 2, 1, 14, NULL), (14, 3, 2, 4, 14, NULL), (15, 2, 2, 4, 20, NULL),
+  (16, 3, 2, 7, 14, NULL), (17, 2, 2, 10, 14, NULL), (18, 3, 2, 10, 20, NULL),
+  (19, 4, 1, 1, 14, NULL), (20, 2, 1, 4, 14, NULL), (21, 3, 1, 4, 20, NULL),
+  (22, 4, 1, 7, 14, NULL), (23, 2, 1, 10, 14, NULL), (24, 3, 1, 10, 20, NULL),
+  (25, 3, 0, 1, 14, NULL), (26, 4, 0, 4, 14, NULL), (27, 2, 0, 4, 20, NULL),
+  (28, 3, 0, 7, 14, NULL), (29, 4, 0, 10, 14, NULL), (30, 2, 0, 10, 20, 'HETLUOT4')
+) AS x (order_no, customer_no, years_ago, month_offset, day_offset, voucher_code)
+CROSS JOIN LATERAL (
+  SELECT CASE WHEN x.voucher_code IS NOT NULL THEN now() - interval '240 hours'
+              ELSE least(
+                now() - interval '264 hours',
+                date_trunc('year', now()) + make_interval(years => -x.years_ago,
+                  months => x.month_offset, days => x.day_offset)
+              )
+         END AS created_at
+) dates;
+
+CREATE TEMP TABLE sobie_seed_order_lines (
+  order_code varchar(8) REFERENCES sobie_seed_order_headers (order_code),
+  variant_id varchar(60),
+  quantity int NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (order_code, variant_id)
+) ON COMMIT DROP;
+
+INSERT INTO sobie_seed_order_lines VALUES
+  ('S5D00001', 'SP-0006-M', 1), ('S5D00001', 'SP-0008-L', 1), ('S5D00001', 'SP-0045-M', 1),
+  ('S5D00002', 'SP-0007-M', 1), ('S5D00002', 'SP-0009-M', 1), ('S5D00002', 'SP-0044-M', 1),
+  ('S5D00002', 'SP-0046-M', 1), ('S5D00002', 'SP-0002-L', 1),
+  ('S5D00003', 'SP-0002-L', 1),
+  ('S5D00004', 'SP-0001-L', 1), ('S5D00004', 'SP-0045-S', 1),
+  ('S5D00005', 'SP-0006-S', 1), ('S5D00005', 'SP-0044-L', 1), ('S5D00005', 'SP-0047-M', 1),
+  ('S5D00006', 'SP-0002-M', 1), ('S5D00006', 'SP-0006-L', 1),
+  ('S5D00007', 'SP-0005-S', 1),
+  ('S5D00008', 'SP-0038-M', 7), ('S5D00008', 'SP-0038-L', 5),
+  ('S5D00009', 'SP-0029-M', 6), ('S5D00009', 'SP-0029-L', 3),
+  ('S5D00010', 'SP-0024-M', 1), ('S5D00010', 'SP-0055-M', 3),
+  ('S5D00011', 'SP-0019-M', 7),
+  ('S5D00012', 'SP-0001-M', 1),
+  ('S5D00013', 'SP-0002-M', 1), ('S5D00014', 'SP-0002-S', 2), ('S5D00015', 'SP-0001-M', 2),
+  ('S5D00016', 'SP-0002-L', 2), ('S5D00017', 'SP-0002-M', 3), ('S5D00018', 'SP-0002-S', 2),
+  ('S5D00019', 'SP-0002-M', 2), ('S5D00020', 'SP-0006-M', 2), ('S5D00021', 'SP-0007-S', 1),
+  ('S5D00022', 'SP-0008-L', 2), ('S5D00023', 'SP-0009-M', 1), ('S5D00024', 'SP-0029-S', 2),
+  ('S5D00025', 'SP-0014-M', 1), ('S5D00026', 'SP-0017-M', 1), ('S5D00027', 'SP-0045-M', 2),
+  ('S5D00028', 'SP-0048-L', 1), ('S5D00029', 'SP-0049-M', 1), ('S5D00030', 'SP-0002-L', 2);
+
+CREATE TEMP TABLE sobie_seed_order_prices ON COMMIT DROP AS
+SELECT li.order_code, v.variant_key, li.quantity, v.variant_sell_price AS unit_price,
+       stock.stock_cost_price AS cost_price, pp.promotion_key AS product_promotion_key,
+       li.quantity * round(v.variant_sell_price * (100 - coalesce(pp.product_promotion_discount_percentage, 0)) / 100)
+         AS line_subtotal
+FROM sobie_seed_order_lines li
+JOIN catalog.variant v ON v.variant_id = li.variant_id
+JOIN inventory.stock stock ON stock.stock_variant_key = v.variant_key
+LEFT JOIN promotion.product_promotion pp
+  ON pp.product_promotion_product_key = v.variant_product_key AND pp.product_promotion_status = 'ENABLED';
+
+CREATE TEMP TABLE sobie_seed_order_totals ON COMMIT DROP AS
+WITH subtotals AS (
+  SELECT order_code, sum(line_subtotal) AS subtotal
+  FROM sobie_seed_order_prices GROUP BY order_code
+)
+SELECT h.order_code, dates.created_at, s.subtotal,
+       applied.code_key, applied.order_promotion_key, coalesce(applied.discount_amount, 0) AS discount_amount
+FROM sobie_seed_order_headers h
+JOIN subtotals s ON s.order_code = h.order_code
+CROSS JOIN LATERAL (SELECT now() - h.age_hours * interval '1 hour' AS created_at) dates
+LEFT JOIN LATERAL (
+  SELECT cp.promotion_key AS code_key, op.promotion_key AS order_promotion_key,
+         round(s.subtotal * coalesce(cp.code_promotion_discount_percentage, op.order_promotion_discount_percentage) / 100)
+           AS discount_amount
+  FROM promotion.promotion pr
+  LEFT JOIN promotion.code_promotion cp ON cp.promotion_key = pr.promotion_key
+  LEFT JOIN promotion.order_promotion op ON op.promotion_key = pr.promotion_key
+  WHERE (cp.code_promotion_code = h.voucher_code
+         OR (op.promotion_key IS NOT NULL AND pr.promotion_id = h.order_promotion_id))
+    AND pr.promotion_status = 'ENABLED'
+    AND dates.created_at >= pr.promotion_start_date AND dates.created_at < pr.promotion_end_date
+    AND s.subtotal >= coalesce(cp.code_promotion_thresh_price, op.order_promotion_thresh_price)
+) applied ON true;
+
+CREATE TEMP TABLE sobie_seed_order_history ON COMMIT DROP AS
+SELECT h.order_code, x.from_status, x.to_status, x.source, x.note,
+       CASE x.source WHEN 'CUSTOMER' THEN customer.account_key WHEN 'EMPLOYEE' THEN employee.account_key END AS actor_key,
+       t.created_at + x.offset_hours * interval '1 hour' AS changed_at
+FROM sobie_seed_order_headers h
+JOIN sobie_seed_order_totals t ON t.order_code = h.order_code
+JOIN identity.account customer ON customer.account_email = h.account_email
+JOIN identity.account employee ON employee.account_email = 'nhanvien123@gmail.com'
+CROSS JOIN LATERAL (VALUES
+  (NULL,              'PENDING',         'CUSTOMER',           NULL, 0, true),
+  ('PENDING',         'CONFIRMED',       'EMPLOYEE',           NULL, 1,
+    h.order_status NOT IN ('PENDING', 'CANCELLED') OR h.cancellation_source = 'EMPLOYEE'),
+  ('CONFIRMED',       'AWAITING_PICKUP', 'EMPLOYEE',           NULL, 2,
+    h.order_status IN ('AWAITING_PICKUP', 'SHIPPING', 'DELIVERED')),
+  ('AWAITING_PICKUP', 'SHIPPING',        'SHIPPING_SIMULATOR', NULL, 3,
+    h.order_status IN ('SHIPPING', 'DELIVERED')),
+  ('SHIPPING',        'DELIVERED',       'SHIPPING_SIMULATOR', NULL, 5, h.order_status = 'DELIVERED'),
+  (CASE WHEN h.cancellation_source = 'EMPLOYEE' THEN 'CONFIRMED' ELSE 'PENDING' END,
+    'CANCELLED', h.cancellation_source, h.cancellation_note,
+    CASE h.cancellation_source WHEN 'EMPLOYEE' THEN 2 WHEN 'SYSTEM' THEN 25 ELSE 1 END,
+    h.order_status = 'CANCELLED')
+) AS x (from_status, to_status, source, note, offset_hours, recorded)
+WHERE x.recorded;
+
+INSERT INTO ordering."order" (
+  order_code, order_account_key, order_payment_key, order_order_promotion_key, order_code_promotion_key,
+  order_customer_name, order_customer_phone_number, order_customer_house_number, order_customer_ward,
+  order_customer_city, order_discount_amount, order_shipping_fee, order_total_price,
+  order_payment_status, order_status, order_created_date, order_updated_date
+)
+SELECT h.order_code, a.account_key, pay.payment_key, t.order_promotion_key, t.code_key,
+       a.account_name, a.account_phone_number, a.account_house_number, a.account_ward, a.account_city,
+       t.discount_amount, 12000, t.subtotal - t.discount_amount + 12000,
+       CASE WHEN h.order_status = 'DELIVERED' THEN 'PAID' ELSE 'UNPAID' END,
+       h.order_status, t.created_at, last_transition.changed_at
+FROM sobie_seed_order_headers h
+JOIN sobie_seed_order_totals t ON t.order_code = h.order_code
+JOIN identity.account a ON a.account_email = h.account_email
+JOIN ordering.payment pay ON pay.payment_name = h.payment_method
+JOIN (
+  SELECT order_code, max(changed_at) AS changed_at FROM sobie_seed_order_history GROUP BY order_code
+) last_transition ON last_transition.order_code = h.order_code;
+
+-- _allocate_net_amounts: chia nguyên trước, bù từng đồng theo phần dư giảm dần và variant_key.
+WITH shares AS (
+  SELECT p.*, t.discount_amount,
+         div(p.line_subtotal * t.discount_amount, t.subtotal) AS integer_share,
+         mod(p.line_subtotal * t.discount_amount, t.subtotal) AS remainder
+  FROM sobie_seed_order_prices p
+  JOIN sobie_seed_order_totals t ON t.order_code = p.order_code
+), ranked AS (
+  SELECT shares.*,
+         sum(integer_share) OVER (PARTITION BY order_code) AS allocated,
+         row_number() OVER (PARTITION BY order_code ORDER BY remainder DESC, variant_key) AS share_rank
+  FROM shares
+)
+INSERT INTO ordering.order_detail (
+  order_detail_order_key, order_detail_variant_key, order_detail_quantity, order_detail_unit_price,
+  order_detail_cost_price, order_detail_product_promotion_key, order_detail_net_amount
+)
+SELECT o.order_key, r.variant_key, r.quantity, r.unit_price, r.cost_price, r.product_promotion_key,
+       r.line_subtotal - r.integer_share - CASE WHEN r.share_rank <= r.discount_amount - r.allocated THEN 1 ELSE 0 END
+FROM ranked r
+JOIN ordering."order" o ON o.order_code = r.order_code;
+
+WITH reserved AS (
+  SELECT d.order_detail_variant_key AS variant_key, sum(d.order_detail_quantity) AS quantity
+  FROM ordering.order_detail d
+  JOIN ordering."order" o ON o.order_key = d.order_detail_order_key
+  JOIN sobie_seed_order_headers h ON h.order_code = o.order_code
+  WHERE o.order_status IN ('PENDING', 'CONFIRMED', 'AWAITING_PICKUP', 'SHIPPING', 'DELIVERED')
+  GROUP BY d.order_detail_variant_key
+)
+UPDATE inventory.stock stock
+SET stock_quantity = stock.stock_quantity - r.quantity
+FROM reserved r WHERE r.variant_key = stock.stock_variant_key;
+
+-- Đơn hủy trả lượt; KM theo sản phẩm không có lượt sử dụng.
+WITH used AS (
+  SELECT coalesce(order_code_promotion_key, order_order_promotion_key) AS promotion_key, count(*) AS amount
+  FROM ordering."order"
+  WHERE order_status <> 'CANCELLED'
+  GROUP BY coalesce(order_code_promotion_key, order_order_promotion_key)
+)
+UPDATE promotion.promotion pr SET promotion_used_amount = used.amount
+FROM used WHERE used.promotion_key = pr.promotion_key;
+
+INSERT INTO ordering.order_status_history (
+  order_status_history_order_key, order_status_history_from_value, order_status_history_to_value,
+  order_status_history_source, order_status_history_note, order_status_history_changed_by_key,
+  order_status_history_changed_time
+)
+SELECT o.order_key, h.from_status, h.to_status, h.source, h.note, h.actor_key, h.changed_at
+FROM sobie_seed_order_history h
+JOIN ordering."order" o ON o.order_code = h.order_code;
+
+INSERT INTO payment.bank_transaction (
+  bank_transaction_provider_id, bank_transaction_amount, bank_transaction_content,
+  bank_transaction_time, bank_transaction_received_time, bank_transaction_match_status, bank_transaction_order_key
+)
+SELECT 'SEED-' || o.order_code, o.order_total_price, 'SOBIE' || o.order_code,
+       o.order_created_date + interval '15 minutes', o.order_created_date + interval '15 minutes', 'MATCHED', o.order_key
+FROM ordering."order" o WHERE o.order_code = 'S5D00011';
+
+-- Snapshot theo ordering.service, dùng chung cho các đơn DELIVERED của cả hai bộ dữ liệu.
+WITH invoice_items AS (
+  SELECT d.order_detail_order_key AS order_key, d.order_detail_variant_key AS variant_key,
+         p.product_name, v.variant_id, s.size_name, d.order_detail_quantity AS quantity,
+         d.order_detail_unit_price AS unit_price,
+         round(d.order_detail_unit_price * (100 - coalesce(pp.product_promotion_discount_percentage, 0)) / 100)
+           AS discounted_unit_price
+  FROM ordering.order_detail d
+  JOIN catalog.variant v ON v.variant_key = d.order_detail_variant_key
+  JOIN catalog.product p ON p.product_key = v.variant_product_key
+  JOIN catalog.size s ON s.size_key = v.variant_size_key
+  LEFT JOIN promotion.product_promotion pp ON pp.promotion_key = d.order_detail_product_promotion_key
+), invoice_totals AS (
+  SELECT order_key, sum(unit_price * quantity) AS subtotal,
+         sum((unit_price - discounted_unit_price) * quantity) AS product_discount,
+         jsonb_agg(jsonb_build_object(
+           'product_name', product_name, 'variant_id', variant_id, 'color', NULL, 'size', size_name,
+           'unit_price', unit_price, 'discounted_unit_price', discounted_unit_price,
+           'quantity', quantity, 'discount_amount', (unit_price - discounted_unit_price) * quantity
+         ) ORDER BY variant_key) AS items
+  FROM invoice_items GROUP BY order_key
+)
+INSERT INTO ordering.invoice (invoice_id, invoice_order_key, invoice_created_date, invoice_snapshot_json)
+SELECT 'HD-' || o.order_code, o.order_key, o.order_updated_date,
+       jsonb_build_object(
+         'order_code', o.order_code,
+         'created_at', to_char(o.order_updated_date AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') || '+00:00',
+         'items', t.items, 'subtotal', t.subtotal, 'product_discount', t.product_discount,
+         'order_discount', o.order_discount_amount, 'shipping_fee', o.order_shipping_fee,
+         'total_payment', o.order_total_price, 'payment_method', pay.payment_name,
+         'customer', jsonb_build_object(
+           'name', o.order_customer_name, 'phone', o.order_customer_phone_number, 'email', a.account_email,
+           'address', concat_ws(', ', o.order_customer_house_number, o.order_customer_ward, o.order_customer_city)
+         )
+       )
+FROM ordering."order" o
+JOIN invoice_totals t ON t.order_key = o.order_key
+JOIN identity.account a ON a.account_key = o.order_account_key
+JOIN ordering.payment pay ON pay.payment_key = o.order_payment_key
+WHERE o.order_status = 'DELIVERED';
+
+INSERT INTO catalog.collection
+  (collection_name, collection_banner_image_url, collection_banner_description, collection_home_order_no)
+VALUES
+  ('Seaside Holidays', '/static/images/collections/seaside-holidays.webp',
+    'Đồ bơi kín đáo, chống nắng cho những ngày nghỉ dưỡng bên biển.', 1),
+  ('So Hot', '/static/images/collections/so-hot.jpg',
+    'Bikini và monokini họa tiết caro rực rỡ cho mùa hè sôi động.', 2),
+  ('LANE', '/static/images/collections/lane.jpg',
+    'Đồ bơi tập luyện chuyên nghiệp, ôm gọn và bền màu trong hồ bơi.', 3),
+  ('Ocean', '/static/images/collections/ocean.jpg',
+    'Wetsuit giữ nhiệt cho lặn biển và chèo SUP ngày gió lạnh.', 4),
+  ('Sibling', '/static/images/collections/sibling.png',
+    'Đồ bơi cho bé và cả nhà cùng vui đùa dưới nước.', 5),
+  ('Chubby', '/static/images/collections/chubby.png',
+    'Thiết kế tôn dáng, thoải mái cho mọi vóc người.', NULL),
+  ('Phụ kiện đi biển', '/static/images/collections/phu-kien-di-bien.png',
+    'Kính bơi, nón bơi và phụ kiện cần có cho mỗi chuyến đi biển.', NULL);
+
+INSERT INTO catalog.product_collection (product_collection_product_key, product_collection_collection_key)
+SELECT p.product_key, c.collection_key
+FROM catalog.product p
+JOIN catalog.gender g ON g.gender_key = p.product_gender_key
+JOIN catalog.category cat ON cat.category_key = p.product_category_key
+JOIN catalog.collection c ON CASE c.collection_name
+  WHEN 'Seaside Holidays' THEN g.gender_name IN ('Nữ', 'Nam') AND p.product_name ILIKE '% Sea %'
+  WHEN 'So Hot' THEN p.product_name ILIKE '%Hot%'
+  WHEN 'LANE' THEN p.product_name ILIKE '%LANE%'
+  WHEN 'Ocean' THEN cat.category_name IN ('Wetsuit Nữ', 'Wetsuit Nam') AND p.product_name ILIKE '%Ocean%'
+  WHEN 'Sibling' THEN cat.category_name IN ('Water sport Kids', 'Wetsuit kids')
+  WHEN 'Phụ kiện đi biển' THEN cat.category_name = 'Phụ kiện'
+    AND p.product_name ILIKE ANY (ARRAY['%nón%', '%kính%', '%túi%'])
+  WHEN 'Hè 2026' THEN g.gender_name = 'Nữ'
+    AND p.product_name ILIKE ANY (ARRAY['%bikini%', '%monokini%'])
+  WHEN 'Demo' THEN p.product_id IN ('SP-0045', 'SP-0046', 'SP-0047', 'SP-0048', 'SP-0049', 'SP-0054', 'SP-0059')
+  ELSE false
+END
+WHERE p.product_status = 'ACTIVE'
+ON CONFLICT DO NOTHING;
 
 COMMIT;

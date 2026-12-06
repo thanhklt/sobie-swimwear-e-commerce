@@ -24,8 +24,16 @@ Do [infra/postgres/seed.sql](infra/postgres/seed.sql) tạo khi khởi tạo dat
 | Admin | `admin123@gmail.com` | `admin123` | Portal nội bộ |
 | Nhân viên | `nhanvien123@gmail.com` | `nhanvien123` | Portal nội bộ |
 | Khách hàng | `khachhang123@gmail.com` | `khachhang123` | Storefront |
+| Khách hàng | `khachhang2@example.com` | `khachhang2` | Storefront |
+| Khách hàng | `khachhang3@example.com` | `khachhang3` | Storefront |
+| Khách hàng (đã khóa) | `khachhang4@example.com` | `khachhang4` | Storefront |
 
-Khách hàng test có sẵn giỏ hàng, 15 sản phẩm yêu thích (gồm còn hàng, hết hàng, ngừng bán) và đơn hàng mẫu. Seed cũng có khuyến mãi theo sản phẩm (SP-0024 giảm 20%, SP-0057 giảm 10%) và voucher `HE2026` (15%, đơn từ 300.000₫), `SOBIE10` (10%, đơn từ 500.000₫), `HETHAN5` (đã hết hạn).
+Tài khoản `khachhang123@gmail.com` có sẵn giỏ hàng (SP-0001 và SP-0002), 15 sản phẩm yêu thích và 27 đơn hàng, gồm 15 đơn `D3M…` và 12 đơn `S5D…`. Danh sách yêu thích có đủ sản phẩm còn hàng, hết hàng và ngừng bán (SP-0200). Ba khách mới có giỏ và danh sách yêu thích rỗng, cùng 18 đơn đã giao để xem báo cáo theo quý trong ba năm.
+
+- Tồn kho có sản phẩm hết hàng, còn một size, tồn thấp và tồn thường. Có phiếu nhập đã xác nhận, nháp và đã hủy, cùng nhà cung cấp đang hợp tác và đã ngừng hợp tác. SP-0001 vẫn có giá 2.000₫ cho mọi size để demo QR.
+- Đơn mẫu bao phủ bảy trạng thái. Hai đơn chờ xác nhận của khách demo có ba và năm dòng. Đơn QR mẫu gồm một đơn đã thanh toán và giao thành công, một đơn bị hệ thống hủy do quá hạn. Mọi đơn giao thành công đều có hóa đơn.
+- Khuyến mãi mẫu gồm giảm theo sản phẩm (SP-0024 giảm 20%, SP-0057 giảm 10%), giảm theo đơn (5% từ 1.000.000₫, 8% từ 2.000.000₫) và voucher. `HE2026` (15%, từ 300.000₫), `SOBIE10` (10%, từ 500.000₫), `Sobie15` (15%, từ 500.000₫) có thứ tự trang chủ 1–3. `HETHAN5` đã hết hạn. Seed có thêm ví dụ sắp diễn ra, hết lượt và đã tắt.
+- Cả chín bộ sưu tập đều có ảnh. Seed đặt vị trí trang chủ lần lượt cho Seaside Holidays, So Hot, LANE, Ocean và Sibling. Hè 2026, Demo, Chubby và Phụ kiện đi biển để trống vị trí. Chubby có ảnh và chưa có sản phẩm.
 
 Nạp lại dữ liệu mẫu (xóa toàn bộ dữ liệu local):
 

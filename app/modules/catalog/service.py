@@ -270,7 +270,7 @@ class CatalogService:
             return {}
         return await self._repository.get_product_thumbnails(db, product_codes)
 
-    # UC-09 Xem trang chủ — Tải thẻ sản phẩm, banner và mã giảm giá (specs/use-cases/catalog/UC-09-view-home-page.md)
+    # UC-09 Xem trang chủ — Bước 3, ưu tiên sản phẩm còn hàng và hiển thị banner theo vị trí (specs/use-cases/catalog/UC-09-view-home-page.md)
     # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
     async def get_home_page(self) -> HomePage:
         from app.modules.promotion import facade as promotion
@@ -279,12 +279,18 @@ class CatalogService:
         async with self._read_session() as db:
             ranked = await reporting.get_top_sellers(db)
             best_rows = await self._repository.home_product_rows(
-                db, 4, product_ids=[seller.product_id for seller in ranked[:15]],
+                db, 15, product_ids=[seller.product_id for seller in ranked[:15]],
             )
             products = await self._storefront_products(db)
             cards = await self._home_cards(db, best_rows, products)
+            best_cards = [cards[row.product_key] for row in best_rows]
+            best_cards.sort(key=lambda card: card.out_of_stock)
             new_rows = _sort_products(products, "newest")[:8]
             taxa = await self._storefront_taxa(db)
+            home_collections = sorted(
+                (item for item in taxa.collections if item.home_order_no is not None),
+                key=lambda item: item.home_order_no,
+            )
             vouchers = await cache.read(cache.HOME_VOUCHERS, cache.VOUCHERS)
             if vouchers is None:
                 rows, boundary = await promotion.home_vouchers(db, datetime.now(UTC))
@@ -292,7 +298,7 @@ class CatalogService:
                 ttl = cache.voucher_ttl(boundary - datetime.now(UTC) if boundary is not None else None)
                 await cache.write(cache.HOME_VOUCHERS, cache.VOUCHERS, vouchers, ttl=ttl)
             return HomePage(
-                best_sellers=tuple(cards[row.product_key] for row in best_rows),
+                best_sellers=tuple(best_cards[:4]),
                 new_arrivals=tuple(
                     _listing_card(row)
                     for row in new_rows
@@ -303,7 +309,7 @@ class CatalogService:
                         item.name, item.banner_description, item.banner_image, item.name,
                         f"/api/v1/catalog/search?{urlencode({'collection': item.name})}",
                     )
-                    for item in taxa.collections if item.banner_image is not None
+                    for item in home_collections
                 ),
                 coupons=vouchers,
             )
@@ -504,8 +510,8 @@ class CatalogService:
         titles = {"about": "Giới thiệu", "policy": "Chính sách", "faq": "Câu hỏi thường gặp"}
         return {"title": titles[slug], "template": f"catalog/info/{slug}.html"}
 
-    # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc theo tên hoặc hạng tuần, sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
-    # UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục, bộ sưu tập và nhóm phụ kiện qua query (specs/use-cases/catalog/UC-10-browse-category.md)
+    # UC-11 Tìm kiếm sản phẩm — Bước 4 và 5d, ưu tiên còn hàng trước tiêu chí sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
+    # UC-10 Xem sản phẩm theo danh mục — Bước 4, ưu tiên còn hàng trước tiêu chí sắp xếp (specs/use-cases/catalog/UC-10-browse-category.md)
     # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
     async def search_products(self, query: schemas.SearchQuery) -> dict:
         filters = {}
@@ -584,6 +590,7 @@ class CatalogService:
                         sorted(items, key=lambda item: item.product_id),
                         key=_card_price, reverse=query.sort == "price_desc",
                     )
+                items.sort(key=lambda item: item.out_of_stock)
             else:
                 products = await self._storefront_products(db)
                 items = [
@@ -702,7 +709,7 @@ class CatalogService:
     async def _taxonomy_write(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm):
         _validate_taxonomy_name(kind, body.name)
         image_url = None
-        if kind == "collections" and isinstance(body, schemas.CollectionForm) and not body.remove_banner and body.banner_image:
+        if kind == "collections" and isinstance(body, schemas.CollectionForm) and body.banner_image:
             image_url = await _store_banner(body.banner_image)
         try:
             async with self._write_transaction() as db:
@@ -724,18 +731,19 @@ class CatalogService:
             return
         await _unlink_banner(image_url)
 
-    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Thêm phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Bước 3–5, thêm phân loại và lưu ảnh bắt buộc cho bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def create_taxonomy(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm) -> None:
+        if kind == "collections" and (not isinstance(body, schemas.CollectionForm) or body.banner_image is None):
+            raise schemas.CatalogError("Vui lòng chọn ảnh banner")
         async with self._taxonomy_write(kind, body) as (db, image_url):
             await self._require_unique_taxonomy_name(db, kind, body.name)
             if kind == "collections" and isinstance(body, schemas.CollectionForm):
-                description = None if body.remove_banner else body.banner_description
-                await self._repository.insert_collection(db, body.name, image_url, description)
+                await self._repository.insert_collection(db, body.name, image_url, body.banner_description)
             else:
                 await self._repository.insert_taxonomy(db, kind, body.name)
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
 
-    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa phân loại và banner (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Luồng 3a, giữ ảnh banner khi không chọn tệp mới (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def rename_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.TaxonomyNameForm) -> None:
         unused_image = None
         async with self._taxonomy_write(kind, body) as (db, image_url):
@@ -751,10 +759,7 @@ class CatalogService:
                 description = item.collection_banner_description
                 if "banner_description" in body.model_fields_set:
                     description = body.banner_description
-                if body.remove_banner:
-                    description = None
-                else:
-                    image_url = image_url or old_image
+                image_url = image_url or old_image
                 await self._repository.update_collection(db, item, body.name, image_url, description)
                 if old_image != image_url:
                     unused_image = old_image
@@ -762,6 +767,19 @@ class CatalogService:
                 await self._repository.update_taxonomy(db, kind, item_key, body.name)
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         await self._remove_unused_banner(unused_image)
+
+    # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Luồng 2a, khóa và lưu toàn bộ thứ tự trang chủ (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    async def set_collection_home_order(self, keys: list[UUID]) -> None:
+        if len(keys) > 5 or len(keys) != len(set(keys)):
+            raise schemas.CatalogError("Chỉ chọn tối đa 5 bộ sưu tập khác nhau")
+        async with self._write_transaction() as db:
+            await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES['collections']}")
+            collections = await self._repository.lock_collections_for_home_order(db, keys)
+            by_key = {item.collection_key: item for item in collections}
+            if any(key not in by_key for key in keys):
+                raise schemas.CatalogError("Không tìm thấy bộ sưu tập đã chọn", 404)
+            await self._repository.replace_collection_home_order(db, collections, [by_key[key] for key in keys])
+        await cache.invalidate(cache.TAXA)
 
     # UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Xóa phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def delete_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.ConfirmForm) -> None:
@@ -1035,12 +1053,15 @@ def _effective_price(row: cache.Product) -> int:
 
 
 def _sort_products(products: Iterable[cache.Product], sort: str) -> list[cache.Product]:
-    by_id = sorted(products, key=lambda row: row.product_id)
+    ordered = sorted(products, key=lambda row: row.product_id)
     if sort == "newest":
-        return sorted(by_id, key=lambda row: row.product_created_at, reverse=True)
-    if sort in ("price_asc", "price_desc"):
-        return sorted(by_id, key=_effective_price, reverse=sort == "price_desc")
-    return sorted(by_id, key=lambda row: _fold_accents(row.product_name), reverse=sort == "name_desc")
+        ordered.sort(key=lambda row: row.product_created_at, reverse=True)
+    elif sort in ("price_asc", "price_desc"):
+        ordered.sort(key=_effective_price, reverse=sort == "price_desc")
+    else:
+        ordered.sort(key=lambda row: _fold_accents(row.product_name), reverse=sort == "name_desc")
+    ordered.sort(key=lambda row: row.out_of_stock)
+    return ordered
 
 
 def _filter_products(products: list[cache.Product], filters: dict) -> list[cache.Product]:

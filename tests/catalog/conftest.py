@@ -7,10 +7,15 @@ import pytest
 def catalog_product(pr25):
     with ExitStack() as cleanup:
         def taxonomy_key(table, name):
+            columns, placeholders, values = f"{table}_name", "$1", (name,)
+            if table == "collection":
+                columns += ", collection_banner_image_url"
+                placeholders += ", $2"
+                values += ("/static/images/collections/he-2026.jpg",)
             inserted = pr25.sql(f"""
-                INSERT INTO catalog.{table} ({table}_name) VALUES ($1)
+                INSERT INTO catalog.{table} ({columns}) VALUES ({placeholders})
                 ON CONFLICT ({table}_name) DO NOTHING RETURNING {table}_key
-            """, name)
+            """, *values)
             if inserted:
                 key = inserted[0][0]
                 cleanup.callback(pr25.sql, f"DELETE FROM catalog.{table} WHERE {table}_key = $1", key)
@@ -49,3 +54,23 @@ def catalog_product(pr25):
             return item
 
         yield product
+
+
+@pytest.fixture
+def empty_home_collection_slots(pr25):
+    existing = pr25.sql("""
+        UPDATE catalog.collection SET collection_home_order_no = NULL
+        FROM (
+            SELECT collection_key, collection_home_order_no AS position FROM catalog.collection
+            WHERE collection_home_order_no IS NOT NULL
+        ) AS selected
+        WHERE catalog.collection.collection_key = selected.collection_key
+        RETURNING selected.collection_key, selected.position
+    """)
+    try:
+        yield
+    finally:
+        for key, position in existing:
+            pr25.sql("""
+                UPDATE catalog.collection SET collection_home_order_no = $2 WHERE collection_key = $1
+            """, key, position)

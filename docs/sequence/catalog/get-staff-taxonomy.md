@@ -24,7 +24,7 @@ sequenceDiagram
     Route->>Service: get_taxonomy_page(kind)
     alt Tab Bộ sưu tập
         Service->>Repo: list_staff_collections(db)
-        Repo->>DB: SELECT tên, ảnh và mô tả banner
+        Repo->>DB: SELECT tên, ảnh, mô tả banner và collection_home_order_no
     else Tab khác
         Service->>Repo: list_taxonomy(db, kind)
         Repo->>DB: SELECT mục phân loại theo tên
@@ -33,5 +33,6 @@ sequenceDiagram
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Danh sách của loại được chọn
     Route-->>Client: HTML 200, staff/taxonomy.html
-    Note over Client: Tab Bộ sưu tập có ảnh xem trước và form multipart
+    Note over Client: Tab Bộ sưu tập có ảnh xem trước, form multipart và khối Hiển thị trên trang chủ (n/5)
+    Note over Client: Kéo thả hoặc dùng Lên/Xuống/Gỡ/Thêm, chỉnh toàn bộ danh sách trước khi lưu
 ```

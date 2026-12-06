@@ -42,7 +42,11 @@ def storefront_app(monkeypatch):
     repo = SimpleNamespace(
         list_taxonomy=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Phụ kiện"}]),
         list_staff_collections=AsyncMock(return_value=[
-            {"key": CATALOG_KEY, "name": "Mùa hè", "banner_image": None, "banner_description": None},
+            {
+                "key": CATALOG_KEY, "name": "Mùa hè",
+                "banner_image": "/static/images/collections/he-2026.jpg",
+                "banner_description": None, "home_order_no": None,
+            },
         ]),
         storefront_product_rows=AsyncMock(return_value=[]),
         list_navigation_groups=AsyncMock(return_value=()),

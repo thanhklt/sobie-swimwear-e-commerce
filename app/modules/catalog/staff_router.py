@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from itertools import zip_longest
 from typing import Annotated, Any, TypeVar
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -156,7 +157,7 @@ async def _submit(
                 key: form.getlist(key) for key in repeated
             })
             uploads = [(key, value) for key, value in submitted.multi_items() if not isinstance(value, str)]
-            if model is schemas.CollectionForm:
+            if issubclass(model, schemas.CollectionForm):
                 if values.get("banner_image") == "":
                     values.pop("banner_image")
                 if uploads:
@@ -345,7 +346,7 @@ async def staff_size_prices(
 
 
 @router.get("/taxonomy/{kind}")
-# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Xem danh sách (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Bước 2, xem danh sách và khối sắp xếp trang chủ (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
@@ -353,11 +354,11 @@ async def staff_taxonomy(
 
 
 @router.post("/taxonomy/{kind}")
-# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Thêm mục phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Bước 3–5, thêm mục phân loại và kiểm tra ảnh bắt buộc (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_create(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
-    model = schemas.CollectionForm if params.kind == "collections" else schemas.TaxonomyNameForm
+    model = schemas.CollectionCreateForm if params.kind == "collections" else schemas.TaxonomyNameForm
     return await _submit(
         request, model, partial(catalog.create_taxonomy, params.kind),
         request.url_for("staff_taxonomy", kind=params.kind).path,
@@ -365,8 +366,33 @@ async def staff_taxonomy_create(
     )
 
 
+@router.post("/taxonomy/collections/home-order", name="staff_collection_home_order")
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Luồng 2a, nhận danh sách và chuyển về tab Bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+async def staff_collection_home_order(request: Request, catalog: CatalogServiceDep) -> Response:
+    destination = request.url_for("staff_taxonomy", kind="collections").path
+    feedback = {"saved": "1"}
+    try:
+        media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media_type not in {"", "application/x-www-form-urlencoded", "multipart/form-data"}:
+            raise schemas.CatalogError("Dữ liệu biểu mẫu không hợp lệ")
+        async with request.form() as form:
+            body = schemas.CollectionHomeOrderForm.model_validate({"collection_key": form.getlist("collection_key")})
+        await catalog.set_collection_home_order(body.collection_key)
+    except ValidationError as exc:
+        kinds = {error["type"] for error in exc.errors()}
+        code = "too_many" if "too_long" in kinds else "duplicate" if "catalog_collection_home_duplicate" in kinds else "invalid"
+        feedback = {"home_order_error": code}
+    except HTTPException as exc:
+        if exc.status_code != 400:
+            raise
+        feedback = {"home_order_error": "invalid"}
+    except schemas.CatalogError as exc:
+        feedback = {"home_order_error": "not_found" if exc.status == 404 else "invalid"}
+    return RedirectResponse(f"{destination}?{urlencode(feedback)}", status_code=303, headers=_STAFF_HEADERS)
+
+
 @router.post("/taxonomy/{kind}/{key}/edit")
-# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Sửa mục phân loại và banner (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính — Luồng 3a, sửa mục phân loại và giữ ảnh nếu không có tệp mới (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_edit(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:

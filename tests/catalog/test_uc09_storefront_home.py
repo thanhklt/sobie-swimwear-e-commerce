@@ -23,6 +23,8 @@ from app.modules.reporting import service as reporting
 HOME_HEADERS = {"Accept": "text/html"}
 SEARCH = "/api/v1/catalog/search"
 ACTIVE_VARIANT = (("M", 300_000, 0, "ACTIVE"),)
+STOCKED_VARIANT = (("M", 300_000, 5, "ACTIVE"),)
+BANNER_IMAGE = "/static/images/collections/he-2026.jpg"
 
 
 @pytest.fixture
@@ -64,8 +66,8 @@ def deliveries(pr25):
             pr25.sql("""
                 INSERT INTO ordering.order_detail (
                     order_detail_order_key, order_detail_variant_key, order_detail_quantity,
-                    order_detail_unit_price, order_detail_cost_price
-                ) VALUES ($1, $2, $3, 300000, 100000)
+                    order_detail_unit_price, order_detail_cost_price, order_detail_net_amount
+                ) VALUES ($1, $2, $3, 300000, 100000, 300000 * $3::int)
             """, order_key, variant_key, quantity)
             pr25.sql("""
                 INSERT INTO ordering.order_status_history (
@@ -173,7 +175,7 @@ def test_uc09_ac9_uses_delivery_time_not_placement_time(pr25, home_db, deliverie
 
 # UC-09 AC-10: Tối đa 4 sản phẩm cho khối bán chạy
 def test_uc09_ac10_limits_best_seller_cards(pr25, home_db):
-    products = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(6)]
+    products = [pr25.product(variants=STOCKED_VARIANT) for _ in range(7)]
     home_db.cache(products)
     assert [card.product_id for card in home_db.home().context["home"].best_sellers] == [
         product.id for product in products[:4]
@@ -220,15 +222,17 @@ def test_uc09_ac14_shows_three_eligible_cards(pr25, home_db):
     ]
 
 
-# UC-09 AC-15: Khối hàng mới hiển thị tối đa 8 sản phẩm mới nhất
-def test_uc09_ac15_newest_cards_by_creation_time(pr25, home_db):
-    products = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(10)]
+# UC-09 AC-15: Khối Hàng mới ưu tiên còn hàng trước khi lấy tối đa 8
+def test_uc09_ac15_newest_cards_put_in_stock_first(pr25, home_db):
+    stocked = [pr25.product(variants=STOCKED_VARIANT) for _ in range(7)]
+    sold_out = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)]
+    products = stocked + sold_out
     now = datetime.now(UTC)
     for index, product in enumerate(products):
         pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = $1",
                  product.key, now + timedelta(hours=index + 1))
     assert [card.product_id for card in home_db.home().context["home"].new_arrivals] == [
-        product.id for product in reversed(products[-8:])
+        product.id for product in [*reversed(stocked), sold_out[-1]]
     ]
 
 
@@ -292,7 +296,7 @@ def test_uc09_ac24_new_arrivals_fill_from_eligible_products(pr25, home_db):
 
 # UC-09 AC-25: Kiểm tra trạng thái hiện hành từ Database khi render khối Bán chạy và giới hạn Top 15
 def test_uc09_ac25_backfills_only_within_top_fifteen(pr25, home_db):
-    top = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(15)]
+    top = [pr25.product(variants=STOCKED_VARIANT) for _ in range(15)]
     outside = pr25.product(variants=ACTIVE_VARIANT)
     home_db.cache(top)
     pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = $1", top[0].key)
@@ -306,19 +310,51 @@ def test_uc09_ac25_backfills_only_within_top_fifteen(pr25, home_db):
     assert 'id="ban-chay"' not in response.text
 
 
-# UC-09 AC-26: Banner bộ sưu tập là tùy chọn
-def test_uc09_ac26_collection_banner_optional(pr25, home_db, catalog_product):
+# UC-09 AC-16: Hiển thị tối đa 5 banner theo vị trí trang chủ
+def test_uc09_ac16_collection_banners_follow_five_home_positions(pr25, home_db, empty_home_collection_slots):
     suffix = uuid4().hex
-    banner, no_banner = f"Hè & biển {suffix}", f"Demo {suffix}"
-    catalog_product(suffix, "Bikini", "Nữ", collections=(no_banner,))
-    key = pr25.sql("""
-        INSERT INTO catalog.collection (collection_name, collection_banner_image_url)
-        VALUES ($1, '/static/images/collections/he-2026.jpg') RETURNING collection_key
-    """, banner)[0][0]
+    names = [f"{name} {suffix}" for name in ("Hè 2026", "Demo", "C", "B", "A", "Bộ khác")]
+    keys = []
     try:
-        banners = {item.name: item.url for item in home_db.home().context["home"].collections}
-        assert no_banner not in banners
-        assert parse_qs(urlsplit(banners[banner]).query) == {"collection": [banner]}
+        for index, name in reversed(list(enumerate(names, 1))):
+            key = pr25.sql("""
+                INSERT INTO catalog.collection (
+                    collection_name, collection_banner_image_url, collection_home_order_no
+                ) VALUES ($1, $2, $3) RETURNING collection_key
+            """, name, BANNER_IMAGE, index if index <= 5 else None)[0][0]
+            keys.append(key)
+        response = home_db.home()
+        banners = response.context["home"].collections
+        assert [banner.name for banner in banners] == names[:5]
+        assert [parse_qs(urlsplit(banner.url).query) for banner in banners] == [
+            {"collection": [name]} for name in names[:5]
+        ]
+        assert response.text.count("data-carousel-dot") == 5
+        assert "data-carousel-prev" in response.text and "data-carousel-next" in response.text
+    finally:
+        pr25.sql("DELETE FROM catalog.collection WHERE collection_key = ANY($1::uuid[])", keys)
+
+
+# UC-09 AC-26: Bộ sưu tập không được chọn không hiển thị banner
+def test_uc09_ac26_only_selected_collections_have_banners(pr25, home_db, catalog_product, empty_home_collection_slots):
+    suffix = uuid4().hex
+    banner, unselected = f"Hè & biển {suffix}", f"Demo {suffix}"
+    catalog_product(suffix, "Bikini", "Nữ", collections=(unselected,))
+    key = pr25.sql("""
+        INSERT INTO catalog.collection (collection_name, collection_banner_image_url, collection_home_order_no)
+        VALUES ($1, $2, 1) RETURNING collection_key
+    """, banner, BANNER_IMAGE)[0][0]
+    try:
+        response = home_db.home()
+        only, = response.context["home"].collections
+        assert only.name == banner
+        assert parse_qs(urlsplit(only.url).query) == {"collection": [banner]}
+        assert "data-carousel-controls" not in response.text
+
+        pr25.sql("UPDATE catalog.collection SET collection_home_order_no = NULL WHERE collection_key = $1", key)
+        response = home_db.home()
+        assert not response.context["home"].collections
+        assert 'id="bo-suu-tap"' not in response.text
     finally:
         pr25.sql("DELETE FROM catalog.collection WHERE collection_key = $1", key)
 
@@ -327,6 +363,21 @@ def test_uc09_ac26_collection_banner_optional(pr25, home_db, catalog_product):
 def test_uc09_ac28_links_to_weekly_best_sellers(pr25, home_db):
     home_db.cache([pr25.product(variants=ACTIVE_VARIANT)])
     assert f'href="{SEARCH}?best_sellers=week">Xem tất cả sản phẩm' in unescape(home_db.home().text)
+
+
+# UC-09 AC-29: Khối Bán chạy ưu tiên còn hàng trước khi chọn 4 trong top 15
+def test_uc09_ac29_best_sellers_prioritize_stock_within_top_fifteen(pr25, home_db):
+    stocked = {2, 7, 15, 16}
+    sold_out = {1, 3, 4, 5, 6}
+    ranked = [
+        pr25.product(variants=STOCKED_VARIANT if rank in stocked else ACTIVE_VARIANT if rank in sold_out else ())
+        for rank in range(1, 17)
+    ]
+    home_db.cache(ranked[:15])
+    cards = home_db.home().context["home"].best_sellers
+    assert [(card.product_id, card.out_of_stock) for card in cards] == [
+        (ranked[1].id, False), (ranked[6].id, False), (ranked[14].id, False), (ranked[0].id, True),
+    ]
 
 
 # UC-11 AC-25: Lọc sản phẩm bán chạy trong tuần
@@ -340,3 +391,25 @@ def test_uc11_ac25_best_sellers_week_top10(pr25, home_db):
     excluded = home_db.client.get(SEARCH, params={"best_sellers": "week", "q": eligible[10].name, "sort": "name_asc"})
     assert excluded.context["total"] == 0
     assert 'name="best_sellers" value="week"' in excluded.text
+
+
+# UC-11 AC-30: Bán chạy trong tuần ưu tiên còn hàng trong tập 10 đã chọn
+def test_uc11_ac30_weekly_stock_order_stays_within_top_ten(pr25, home_db):
+    ranked = [
+        pr25.product(variants=(("M", price, stock, "ACTIVE"),))
+        for price, stock in [
+            (100_000, 0), (300_000, 5), (200_000, 5), (150_000, 0),
+            *[(400_000, 0)] * 6, (180_000, 5),
+        ]
+    ]
+    home_db.cache(ranked)
+    for sort, positions in [
+        (None, [2, 3, 1, 4, 5, 6, 7, 8, 9, 10]),
+        ("price_asc", [3, 2, 1, 4, 10, 9, 8, 7, 6, 5]),
+    ]:
+        params = {"best_sellers": "week"} if sort is None else {"best_sellers": "week", "sort": sort}
+        response = home_db.client.get(SEARCH, params=params)
+        assert response.status_code == 200
+        assert [card.product_id for card in response.context["items"]] == [
+            ranked[position - 1].id for position in positions
+        ]

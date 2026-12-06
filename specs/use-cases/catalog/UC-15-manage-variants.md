@@ -15,7 +15,8 @@ Nhân viên mở mục Quản lý Biến thể của một sản phẩm trong po
 ## Preconditions
 - Nhân viên đã đăng nhập hệ thống với vai trò Nhân viên (UC-02).
 - Sản phẩm đã tồn tại trong hệ thống (UC-14).
-- Đã có ít nhất một giá trị Size trong danh mục thuộc tính sản phẩm (UC-17).
+- Hệ thống đã có danh sách Size cố định theo dữ liệu seed (không có màn hình quản lý size).
+- Các biến thể ban đầu được tạo cùng sản phẩm tại UC-14 theo các size Nhân viên chọn; UC-15 dùng để thêm, xóa hoặc đổi trạng thái biến thể sau đó.
 
 ## Main Flow
 Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ áp dụng khi sản phẩm chưa có bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`. Nếu đã có, màn hình chỉ xem, vô hiệu hóa Tạo/Xóa/Đổi trạng thái và server bắt buộc kiểm tra lại theo E7; điều kiện tồn kho bằng 0 không gỡ khóa.
@@ -24,15 +25,15 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
    - Mã biến thể tự nhiên SKU (`variant_id`, định dạng `<mã SP>-<SIZE>`).
    - Tên size (`size_name`).
    - Giá bán (`variant_sell_price`): hiển thị số tiền VND hoặc "Chưa có giá".
-   - Tồn kho (`stock_quantity`): lấy từ module `inventory` qua Service công khai. Tồn kho chỉ hiển thị để xem, không cho chỉnh sửa trực tiếp trên màn hình này.
+   - Tồn kho (`variant_quantity`): đọc từ `catalog.variant` của chính module catalog. Tồn kho chỉ hiển thị để xem, không cho chỉnh sửa trực tiếp trên màn hình này.
    - Trạng thái (`variant_status`): Đang bán (`ACTIVE`) hoặc Ngừng bán (`INACTIVE`).
    - Các nút thao tác trên từng dòng biến thể: Đổi trạng thái (chuyển sang Alternative Flow 1a), Xóa biến thể (chuyển sang Alternative Flow 1b).
-2. Hệ thống hiển thị khu vực tạo biến thể với danh sách các size có sẵn (từ UC-17) dưới dạng các ô tích chọn (checkbox).
+2. Hệ thống hiển thị khu vực tạo biến thể với danh sách size cố định (dữ liệu seed) dưới dạng các ô tích chọn (checkbox).
 3. Nhân viên tích chọn một hoặc nhiều size cần tạo, sau đó bấm nút "Tạo biến thể".
 4. Nếu chưa chọn size, hệ thống chuyển sang Exception E1.
 5. Hệ thống đối chiếu sơ bộ các size đã chọn với biến thể hiện có trên màn hình. Hệ thống chỉ quyết định size nào cần tạo trong Database Transaction sau khi khóa dòng sản phẩm ở bước 6, không kết thúc sớm dựa trên dữ liệu đọc trước khi có khóa.
-6. Hệ thống mở MỘT Database Transaction duy nhất bao trùm toàn bộ quá trình kiểm tra, tạo lô các biến thể mới và khởi tạo tồn kho tương ứng:
-   - Trước khóa sản phẩm, lấy `FOR KEY SHARE` trên toàn bộ Size được chọn, theo thứ tự UUID tăng dần và giữ đến commit/rollback. Nếu đang chờ taxonomy thì chưa giữ khóa sản phẩm. Sau khi được cấp khóa phải đọc tên Size hiện hành để sinh SKU. Nếu mục không còn tồn tại thì rollback và yêu cầu tải lại lựa chọn. Không lấy thêm khóa taxonomy sau khóa sản phẩm.
+6. Hệ thống mở MỘT Database Transaction duy nhất bao trùm toàn bộ quá trình kiểm tra và tạo lô các biến thể mới:
+   - Không khóa dòng Size: danh sách cố định theo seed, không có màn hình sửa hoặc xóa (dev chốt 06/12/2026). Đọc tên Size để sinh SKU; size không tồn tại (form cũ) thì rollback và yêu cầu tải lại lựa chọn.
    - Hệ thống thực hiện khóa dòng sản phẩm cha trong cơ sở dữ liệu (`SELECT * FROM catalog.product WHERE product_key = :product_key FOR UPDATE`) và giữ khóa này cho tới khi transaction kết thúc (commit hoặc rollback) nhằm ngăn chặn xung đột cạnh tranh đồng thời (race condition) với các thao tác cập nhật giá (UC-16), quản lý sản phẩm (UC-14) hoặc tạo biến thể khác.
    - Sau khi có được khóa, gọi Service công khai `inventory` trong cùng transaction kiểm tra phiếu `CONFIRMED` của mọi biến thể thuộc sản phẩm. Nếu có thì chuyển E7 trước khi phân loại hoặc ghi bất kỳ biến thể nào. Nếu chưa có, hệ thống đọc lại trạng thái sản phẩm (`product_status`) và đối chiếu lại các size đã chọn với biến thể hiện có trong cơ sở dữ liệu:
      + Nếu tất cả size đã chọn đều đã có biến thể (kể cả biến thể vừa được giao dịch khác tạo trong lúc chờ khóa), chuyển sang Alternative Flow 5b.
@@ -41,12 +42,11 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
    - Nếu sản phẩm đang Ngừng bán (`product_status = INACTIVE`), hệ thống cho phép tạo biến thể cho size mới với `variant_sell_price = NULL`.
    - Với mỗi size mới hợp lệ cần tạo:
      + Tự động sinh mã biến thể tự nhiên SKU (`variant_id`) theo quy tắc `<mã SP>-<SIZE>`. Chuẩn hóa tên size bằng cách bỏ dấu tiếng Việt, viết hoa và bỏ khoảng trắng. Ví dụ sản phẩm `SP-0001`, size "M" có SKU `SP-0001-M`.
-     + Kiểm tra hợp lệ của SKU sinh ra: Nếu có bất kỳ SKU nào bị trùng với biến thể đã tồn tại trong hệ thống hoặc vượt quá độ dài 60 ký tự (`varchar(60)`), hệ thống hủy bỏ quá trình tạo lô và chuyển sang Exception E4 (toàn bộ transaction bị rollback, không một biến thể hay dòng tồn kho mới nào trong lô được lưu).
+     + Kiểm tra hợp lệ của SKU sinh ra: Nếu có bất kỳ SKU nào bị trùng với biến thể đã tồn tại trong hệ thống hoặc vượt quá độ dài 60 ký tự (`varchar(60)`), hệ thống hủy bỏ quá trình tạo lô và chuyển sang Exception E4 (toàn bộ transaction bị rollback, không một biến thể mới nào trong lô được lưu).
      + Thiết lập trạng thái mặc định: `variant_status = ACTIVE` (Đang bán).
-     + Tạo bản ghi biến thể mới trong bảng `catalog.variant`.
-     + Module `catalog` gọi Service công khai của module `inventory` để khởi tạo bản ghi tồn kho tương ứng trong bảng `inventory.stock` với `stock_quantity = 0` và `stock_cost_price = 0`.
+     + Tạo bản ghi biến thể mới trong bảng `catalog.variant`; tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026).
    - Nếu xảy ra lỗi kỹ thuật, lỗi mạng liên module hoặc vi phạm ràng buộc dữ liệu tại bất kỳ biến thể nào trong lô: chuyển sang Exception E3 (toàn bộ transaction bị rollback, các biến thể đã tồn tại từ trước giữ nguyên không đổi).
-7. Sau khi tất cả các biến thể mới và các bản ghi tồn kho tương ứng trong lô đều được tạo thành công, hệ thống commit Database Transaction duy nhất này. Ngay sau khi commit thành công, hệ thống thực hiện gửi `DEL catalog:products` tới Redis để làm mới dữ liệu storefront (nếu giao dịch DB thất bại/rollback thì tuyệt đối không gửi `DEL`; nếu Redis gặp sự cố khi gửi `DEL`, hệ thống ghi log cảnh báo warning và vẫn trả kết quả thành công cho Nhân viên, dữ liệu storefront sẽ tự làm mới sau TTL dự phòng 1 giờ). Hệ thống làm mới danh sách biến thể trên giao diện và hiển thị thông báo thành công: "Đã tạo thành công {N} biến thể mới".
+7. Sau khi tất cả các biến thể mới trong lô đều được tạo thành công, hệ thống commit Database Transaction duy nhất này. Ngay sau khi commit thành công, hệ thống thực hiện gửi `DEL catalog:products` tới Redis để làm mới dữ liệu storefront (nếu giao dịch DB thất bại/rollback thì tuyệt đối không gửi `DEL`; nếu Redis gặp sự cố khi gửi `DEL`, hệ thống ghi log cảnh báo warning và vẫn trả kết quả thành công cho Nhân viên, dữ liệu storefront sẽ tự làm mới sau TTL dự phòng 1 giờ). Hệ thống làm mới danh sách biến thể trên giao diện và hiển thị thông báo thành công: "Đã tạo thành công {N} biến thể mới".
 
 ## Alternative Flows
 
@@ -70,20 +70,19 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
        - Sau khi giữ khóa, hệ thống kiểm tra các điều kiện ràng buộc:
          + Nếu bất kỳ biến thể nào của sản phẩm cha thuộc phiếu nhập `CONFIRMED`, từ chối theo E7, kể cả biến thể đang yêu cầu xóa chưa từng nhập kho.
          + **Kiểm tra bất biến sản phẩm Đang bán (đồng bộ UC-14):** Nếu sản phẩm cha đang ở trạng thái Đang bán (`product_status = ACTIVE`), hệ thống đếm tổng số biến thể hiện có của sản phẩm. Nếu biến thể yêu cầu xóa là biến thể duy nhất còn lại của sản phẩm (xóa xong sản phẩm sẽ có 0 biến thể, vi phạm điều kiện duy trì ACTIVE của UC-14), hệ thống từ chối xóa và chuyển sang Exception E6.
-         + Biến thể còn tồn kho (`stock_quantity > 0` từ module `inventory` qua Service công khai)? -> Chuyển sang Exception E2.
+         + Biến thể còn tồn kho (`variant_quantity > 0` trên dòng `catalog.variant`)? -> Chuyển sang Exception E2.
          + Biến thể đã từng có trong ít nhất một phiếu nhập (`inventory.goods_receipt_detail` qua Service công khai)? -> Chuyển sang Exception E2.
          + Biến thể đã từng có trong ít nhất một đơn hàng (`ordering.order_detail` qua Service công khai)? -> Chuyển sang Exception E2.
        - Khi thỏa mãn tất cả các điều kiện trên:
-         + Module `catalog` gọi Service công khai của module `inventory` để xóa bản ghi `stock` liên kết của biến thể.
          + Module `catalog` xóa bản ghi biến thể trong bảng `catalog.variant` (các dòng trong `shopping.cart_item` nếu có sẽ tự động xóa theo ràng buộc cascade).
-    3. Nếu quá trình xóa gặp lỗi kỹ thuật hoặc lỗi liên module: chuyển sang Exception E3 (toàn bộ transaction bị rollback, dữ liệu `stock` và `variant` được bảo toàn nguyên trạng).
+    3. Nếu quá trình xóa gặp lỗi kỹ thuật hoặc lỗi liên module: chuyển sang Exception E3 (toàn bộ transaction bị rollback, dữ liệu `variant` (gồm tồn kho, giá vốn) được bảo toàn nguyên trạng).
     4. Hệ thống commit hoàn tất transaction. Ngay sau khi commit thành công, hệ thống gửi `DEL catalog:products` tới Redis để làm mới cache storefront (nếu Redis gặp lỗi thì ghi log warning và tiếp tục; storefront tự làm mới sau TTL 1 giờ). Hệ thống cập nhật lại danh sách biến thể trên giao diện và hiển thị thông báo: "Xóa biến thể thành công".
 
 - **5a. Một số size đã có biến thể:**
   - Điểm rẽ: Bắt đầu từ bước 5 (đánh giá sơ bộ) và được quyết định chính thức tại bước 6 của Main Flow sau khi có khóa sản phẩm cha.
   - Điều kiện vào: Danh sách size chọn ở bước 3 có cả size mới và size đã có biến thể trong sản phẩm.
   - Xử lý:
-    1. Trong Database Transaction tại bước 6, hệ thống bỏ qua các size đã có biến thể và giữ nguyên các biến thể đó. Chỉ tạo biến thể cho size mới theo quy trình kiểm tra bất biến, sinh SKU và tạo bản ghi tồn kho.
+    1. Trong Database Transaction tại bước 6, hệ thống bỏ qua các size đã có biến thể và giữ nguyên các biến thể đó. Chỉ tạo biến thể cho size mới theo quy trình kiểm tra bất biến, sinh SKU và tạo bản ghi biến thể (tồn kho 0 theo DEFAULT).
     2. Chuyển sang bước 7 của Main Flow nhưng hiển thị thông báo kết hợp: "Đã tạo {X} biến thể mới, bỏ qua {Y} size đã có biến thể".
 
 - **5b. Toàn bộ size đã chọn đều có biến thể:**
@@ -95,7 +94,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
 
 ## Exceptions
 
-- **E7. Sản phẩm đã nhập kho chỉ được sửa Mô tả:** Sau khóa sản phẩm, Service inventory xác nhận có phiếu `CONFIRMED` thì chặn tạo cả lô, xóa hoặc đổi trạng thái bất kỳ biến thể nào của sản phẩm; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Rollback toàn bộ request, giữ nguyên variant/stock và không gửi `DEL catalog:products`, kể cả request trực tiếp hoặc form đã mở trước lúc xác nhận nhập kho (UC-14-Q11).
+- **E7. Sản phẩm đã nhập kho chỉ được sửa Mô tả:** Sau khóa sản phẩm, Service inventory xác nhận có phiếu `CONFIRMED` thì chặn tạo cả lô, xóa hoặc đổi trạng thái bất kỳ biến thể nào của sản phẩm; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Rollback toàn bộ request, giữ nguyên variant (gồm tồn kho) và không gửi `DEL catalog:products`, kể cả request trực tiếp hoặc form đã mở trước lúc xác nhận nhập kho (UC-14-Q11).
 
 - **E1. Không chọn size:**
   - Điểm rẽ: Bắt đầu từ bước 4 của Main Flow.
@@ -106,27 +105,27 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
   - Điểm rẽ: Bắt đầu từ bước 2 của Alternative Flow 1b.
   - Điều kiện: Nhân viên yêu cầu xóa biến thể nhưng biến thể không thỏa mãn điều kiện xóa.
   - Xử lý: Hệ thống từ chối xóa, rollback transaction nếu đang mở, giữ nguyên dữ liệu và hiển thị thông báo lỗi cụ thể:
-    - Nếu biến thể còn tồn kho (`stock_quantity > 0`): "Không thể xóa biến thể còn tồn kho (số lượng tồn: {stock_quantity})".
+    - Nếu biến thể còn tồn kho (`variant_quantity > 0`): "Không thể xóa biến thể còn tồn kho (số lượng tồn: {variant_quantity})".
     - Nếu biến thể đã phát sinh đơn hàng hoặc phiếu nhập: "Không thể xóa biến thể đã phát sinh đơn hàng hoặc phiếu nhập". Nếu đã có phiếu CONFIRMED thì ưu tiên E7, không gợi ý đổi trạng thái.
 
 - **E3. Lỗi giao dịch hệ thống hoặc lỗi liên module:**
-  - Điểm rẽ: Xảy ra tại bước 6 của Main Flow (khi tạo lô biến thể và gọi `inventory` tạo `stock`), hoặc bước 2/3 của Alternative Flow 1b (khi gọi `inventory` xóa `stock` và xóa `variant`).
-  - Điều kiện: Xảy ra sự cố kết nối giữa các module, timeout, lỗi cơ sở dữ liệu hoặc một trong các thao tác (`stock` hoặc `variant`) trong transaction thất bại.
+  - Điểm rẽ: Xảy ra tại bước 6 của Main Flow (khi tạo lô biến thể), hoặc bước 2/3 của Alternative Flow 1b (khi gọi Service kiểm tra của `inventory`/`ordering` và xóa `variant`).
+  - Điều kiện: Xảy ra sự cố kết nối giữa các module, timeout, lỗi cơ sở dữ liệu hoặc một thao tác ghi `variant` trong transaction thất bại.
   - Xử lý:
     1. Toàn bộ Database Transaction bị rollback ngay lập tức.
-    2. Đảm bảo dữ liệu không bị sai lệch hoặc mồ côi một phía (không có `variant` mà thiếu `stock`, và ngược lại; không lưu một phần lô khi tạo hàng loạt).
+    2. Đảm bảo dữ liệu không bị sai lệch (không lưu một phần lô khi tạo hàng loạt, không xóa dở biến thể).
     3. Hệ thống hiển thị thông báo lỗi: "Thao tác không thành công do lỗi hệ thống. Dữ liệu đã được khôi phục, vui lòng thử lại sau".
 
 - **E4. Trùng mã SKU hoặc mã SKU vượt độ dài quy định:**
   - Điểm rẽ: Bắt đầu từ bước 6 của Main Flow.
   - Điều kiện: Ít nhất một SKU `<mã SP>-<SIZE>` trong lô trùng SKU đã tồn tại (ví dụ hai tên size trùng sau chuẩn hóa), hoặc vượt quá 60 ký tự (`varchar(60)`).
-  - Xử lý: Hệ thống rollback toàn bộ Database Transaction của cả lô tạo biến thể (không lưu bất kỳ biến thể hay bản ghi stock mới nào trong lô; các biến thể đã tồn tại từ trước giữ nguyên), không tự ý cắt ngắn hoặc thêm hậu tố ngẫu nhiên, và hiển thị thông báo lỗi: "Mã SKU sinh ra ({variant_id}) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại tên thuộc tính tại Quản lý thuộc tính (UC-17)".
+  - Xử lý: Hệ thống rollback toàn bộ Database Transaction của cả lô tạo biến thể (không lưu bất kỳ biến thể mới nào trong lô; các biến thể đã tồn tại từ trước giữ nguyên), không tự ý cắt ngắn hoặc thêm hậu tố ngẫu nhiên, và hiển thị thông báo lỗi: "Mã SKU sinh ra ({variant_id}) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại danh sách size" [GD].
   - [GD] Q20 quy định bỏ dấu, viết hoa và bỏ khoảng trắng. DB chỉ nhận hậu tố `[A-Z0-9]+`. Cần chốt cách xử lý tên size có ký tự khác, ví dụ "2-XL".
 
 - **E5. Chặn tạo biến thể thuộc size chưa có giá khi sản phẩm Đang bán (đồng bộ UC-14):**
   - Điểm rẽ: Bắt đầu từ bước 6 của Main Flow.
   - Điều kiện: Sản phẩm cha đang ở trạng thái Đang bán (`product_status = ACTIVE`), nhưng trong lô cần tạo có ít nhất một size chưa có giá bán tại sản phẩm.
-  - Xử lý: Hệ thống từ chối tạo biến thể, rollback toàn bộ transaction của cả lô (không lưu bất kỳ biến thể hay bản ghi tồn kho nào trong lô; các biến thể đã tồn tại giữ nguyên), và hiển thị thông báo lỗi: "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới".
+  - Xử lý: Hệ thống từ chối tạo biến thể, rollback toàn bộ transaction của cả lô (không lưu bất kỳ biến thể nào trong lô; các biến thể đã tồn tại giữ nguyên), và hiển thị thông báo lỗi: "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới".
   - [GD] Giá lưu trên biến thể nên size mới chưa có giá. Cần chốt có bổ sung luồng thêm size khi sản phẩm vẫn Đang bán không.
 
 - **E6. Chặn xóa biến thể cuối cùng khi sản phẩm Đang bán (đồng bộ UC-14):**
@@ -136,7 +135,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
 
 ## Postconditions
 - Danh sách biến thể của sản phẩm được cập nhật theo thao tác tương ứng (thêm mới cả lô, đổi trạng thái, hoặc xóa).
-- Biến thể mới được lưu vào `catalog.variant` với mã SKU tự nhiên chuẩn hóa, trạng thái `ACTIVE`, `variant_sell_price = NULL`, và bản ghi tồn kho tương ứng trong `inventory.stock` với `stock_quantity = 0`, `stock_cost_price = 0`.
+- Biến thể mới được lưu vào `catalog.variant` với mã SKU tự nhiên chuẩn hóa, trạng thái `ACTIVE`, `variant_sell_price = NULL`, tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` (DEFAULT cột).
 - Mỗi size chỉ có một biến thể trong phạm vi sản phẩm (`UNIQUE (variant_product_key, variant_size_key)`).
 
 ## Acceptance Criteria
@@ -146,7 +145,7 @@ Given: sản phẩm "SP-0001" đang ở trạng thái Ngừng bán (`INACTIVE`) 
 When: Nhân viên chọn size "S", "M" rồi bấm "Tạo biến thể"
 Then: hệ thống mở một transaction, khóa sản phẩm cha và tạo 2 biến thể mới cho size S và M
 And: trạng thái mỗi biến thể là "ACTIVE" (Đang bán)
-And: trong module inventory, hệ thống khởi tạo bản ghi tồn kho cho mỗi biến thể với số lượng tồn = 0 và giá vốn = 0
+And: mỗi biến thể có số lượng tồn = 0 và giá vốn = 0 (DEFAULT cột `variant_quantity`, `variant_cost_price` của `catalog.variant`)
 And: transaction được commit và hệ thống thông báo "Đã tạo thành công 2 biến thể mới"
 
 ### AC-2: Sinh mã SKU tự nhiên chuẩn hóa
@@ -183,7 +182,7 @@ Then: hệ thống không tạo biến thể và hiển thị thông báo lỗi 
 ### AC-8: Tồn kho hiển thị chỉ xem, không cho sửa tay
 Given: Nhân viên xem danh sách biến thể của sản phẩm "SP-0001"
 When: Nhân viên xem cột tồn kho của biến thể size M
-Then: hệ thống hiển thị số lượng tồn kho hiện tại (đọc từ module inventory) dưới dạng văn bản chỉ xem (read-only)
+Then: hệ thống hiển thị số lượng tồn kho hiện tại (đọc từ `catalog.variant.variant_quantity`) dưới dạng văn bản chỉ xem (read-only)
 And: không có ô nhập liệu hoặc điều khiển nào cho phép sửa trực tiếp tồn kho tại màn hình này
 
 ### AC-9: Chuyển trạng thái biến thể sang Ngừng bán (INACTIVE - Flow 1a)
@@ -201,7 +200,7 @@ And: hệ thống thông báo "Cập nhật trạng thái biến thể thành c�
 And: trên trang chi tiết sản phẩm của storefront (UC-12), tùy chọn size M được kích hoạt lại cho phép người dùng lựa chọn theo điều kiện giá và tồn kho hiện hành (trạng thái ACTIVE không tự bảo đảm còn hàng)
 
 ### AC-11: Chặn xóa biến thể đã nhập còn tồn kho (Exception E7)
-Given: biến thể size M thuộc phiếu CONFIRMED và có tồn kho = 5 (lấy từ module inventory)
+Given: biến thể size M thuộc phiếu CONFIRMED và có tồn kho = 5 (`variant_quantity`)
 When: Nhân viên bấm xóa biến thể size M và xác nhận
 Then: hệ thống từ chối xóa và hiển thị thông báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả"
 And: biến thể size M vẫn tồn tại trong danh sách
@@ -218,26 +217,26 @@ When: Nhân viên bấm xóa biến thể size L và xác nhận
 Then: hệ thống từ chối xóa và hiển thị thông báo lỗi "Không thể xóa biến thể đã phát sinh đơn hàng hoặc phiếu nhập"
 And: biến thể size L vẫn tồn tại trong danh sách
 
-### AC-14: Xóa biến thể hợp lệ và dọn bản ghi tồn kho liên kết (Flow 1b)
+### AC-14: Xóa biến thể hợp lệ (Flow 1b)
 Given: sản phẩm "SP-0001" có nhiều biến thể; biến thể size S có tồn kho = 0, chưa từng có trong đơn hàng và chưa từng có trong phiếu nhập nào
 When: Nhân viên bấm xóa biến thể size S và xác nhận
-Then: trong cùng một Database Transaction có khóa sản phẩm cha, hệ thống xóa bản ghi tồn kho liên kết trong bảng `inventory.stock` qua Service của inventory, sau đó xóa bản ghi biến thể size S khỏi bảng `catalog.variant`
+Then: trong cùng một Database Transaction có khóa sản phẩm cha, hệ thống xóa bản ghi biến thể size S (gồm tồn kho, giá vốn trên dòng) khỏi bảng `catalog.variant`
 And: nếu có dòng chứa biến thể size S trong giỏ hàng (`shopping.cart_item`), dòng đó tự động bị xóa theo cascade
 And: hệ thống hiển thị thông báo "Xóa biến thể thành công"
 
-### AC-15: Toàn vẹn Transaction khi khởi tạo biến thể thất bại ở module inventory (Exception E3)
+### AC-15: Toàn vẹn Transaction khi tạo biến thể thất bại (Exception E3)
 Given: Nhân viên thực hiện tạo biến thể mới cho size XL
-When: quá trình ghi bản ghi biến thể `catalog.variant` hoàn tất nhưng cuộc gọi khởi tạo tồn kho sang module `inventory` gặp lỗi
+When: quá trình ghi bản ghi biến thể `catalog.variant` gặp lỗi cơ sở dữ liệu trước khi commit
 Then: toàn bộ transaction bị rollback ngay lập tức
 And: biến thể size XL không được lưu trong bảng `catalog.variant`
 And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Thao tác không thành công do lỗi hệ thống. Dữ liệu đã được khôi phục, vui lòng thử lại sau"
 
-### AC-16: Toàn vẹn Transaction khi xóa biến thể gặp lỗi dọn tồn kho (Exception E3)
+### AC-16: Toàn vẹn Transaction khi xóa biến thể gặp lỗi (Exception E3)
 Given: biến thể size S đủ điều kiện xóa (tồn kho = 0, không có đơn hàng hay phiếu nhập, không phải biến thể cuối cùng khi sản phẩm ACTIVE)
-When: Nhân viên xác nhận xóa nhưng cuộc gọi xóa bản ghi `stock` tại module inventory gặp sự cố
+When: Nhân viên xác nhận xóa nhưng cuộc gọi Service kiểm tra của module inventory/ordering hoặc lệnh xóa bản ghi `catalog.variant` gặp sự cố
 Then: toàn bộ transaction bị rollback ngay lập tức
-And: bản ghi biến thể size S trong `catalog.variant` và bản ghi tồn kho trong `inventory.stock` đều được giữ nguyên
+And: bản ghi biến thể size S trong `catalog.variant` (gồm tồn kho, giá vốn) được giữ nguyên
 And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Thao tác không thành công do lỗi hệ thống. Dữ liệu đã được khôi phục, vui lòng thử lại sau"
 
@@ -245,10 +244,10 @@ And: hệ thống hiển thị thông báo lỗi "Thao tác không thành công 
 Given: sản phẩm "SP-0001" đang INACTIVE và đã có biến thể size "M Dài" (SKU "SP-0001-MDAI")
 When: Nhân viên chọn size "L" và "MDai" rồi bấm "Tạo biến thể". Size L hợp lệ, còn "MDai" sinh SKU trùng với "M Dài" sau khi chuẩn hóa
 Then: hệ thống từ chối tạo biến thể và rollback toàn bộ Database Transaction của cả lô
-And: không có bất kỳ biến thể hay bản ghi stock mới nào được lưu vào hệ thống (biến thể hợp lệ size L cũng không được tạo)
+And: không có bất kỳ biến thể mới nào được lưu vào hệ thống (biến thể hợp lệ size L cũng không được tạo)
 And: biến thể đã tồn tại từ trước (size "M Dài") giữ nguyên dữ liệu
 And: hệ thống không gửi `DEL catalog:products`
-And: hệ thống hiển thị thông báo lỗi "Mã SKU sinh ra (SP-0001-MDAI) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại tên thuộc tính tại Quản lý thuộc tính (UC-17)"
+And: hệ thống hiển thị thông báo lỗi "Mã SKU sinh ra (SP-0001-MDAI) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại danh sách size"
 
 [GD] Tên size hợp lệ dài tối đa 50 ký tự. SKU có tiền tố 8 ký tự. Cần chốt dữ liệu kiểm nhánh vượt 60 ký tự của E4.
 
@@ -261,7 +260,7 @@ Then: hệ thống từ chối truy cập và chuyển hướng về trang phù 
 Given: sản phẩm "SP-0001" đang ở trạng thái Đang bán (`product_status = ACTIVE`), đã có size M (giá 320.000đ), chưa có size XL (chưa có giá)
 When: Nhân viên chọn size "M", "XL" rồi bấm "Tạo biến thể". Size M đã có biến thể, size XL chưa có giá
 Then: hệ thống từ chối tạo biến thể và rollback toàn bộ Database Transaction của cả lô
-And: không có bất kỳ biến thể hay bản ghi tồn kho mới nào được lưu vào hệ thống
+And: không có bất kỳ biến thể mới nào được lưu vào hệ thống
 And: biến thể size M giữ nguyên dữ liệu
 And: hệ thống không gửi `DEL catalog:products`
 And: hệ thống hiển thị thông báo lỗi "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới"
@@ -302,14 +301,14 @@ And: dữ liệu cache cũ trên storefront chỉ được làm mới ở lần 
 Given: A có biến thể size M thuộc phiếu CONFIRMED và biến thể size L chưa từng nhập; tồn kho cả hai đã về 0, các điều kiện tạo/xóa/đổi trạng thái khác đều hợp lệ
 When: Nhân viên lần lượt gửi request tạo cả lô gồm size mới, xóa biến thể size L, ngừng bán hoặc bán lại một biến thể
 Then: mọi request đều bị từ chối theo E7 sau kiểm tra lại dưới khóa sản phẩm, không có lô được tạo một phần
-And: toàn bộ variant, giá, trạng thái và stock giữ nguyên, không gửi `DEL catalog:products`; nút ghi trên màn hình bị vô hiệu hóa
+And: toàn bộ variant, giá, trạng thái và tồn kho giữ nguyên, không gửi `DEL catalog:products`; nút ghi trên màn hình bị vô hiệu hóa
 And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện chặn xóa do từng liên kết phiếu nhập vẫn áp dụng
 
 ## Dependencies
 - **Upstream UC:**
   - UC-02 Đăng nhập (xác thực quyền Nhân viên vận hành).
-  - UC-14 Quản lý sản phẩm (sản phẩm cha chứa các biến thể; đồng bộ điều kiện duy trì trạng thái ACTIVE).
-  - UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính (cung cấp danh sách size).
+  - UC-14 Quản lý sản phẩm (sản phẩm cha chứa các biến thể; tạo biến thể ban đầu theo size đã chọn khi tạo sản phẩm; đồng bộ điều kiện duy trì trạng thái ACTIVE).
+  - Dữ liệu seed danh sách Size cố định (không còn lấy từ UC-17, developer chốt 06/12/2026).
 - **Downstream UC:**
   - UC-10 Xem sản phẩm theo danh mục (lọc sản phẩm theo size biến thể).
   - UC-12 Xem chi tiết sản phẩm (hiển thị size, tình trạng còn/hết hàng và vô hiệu hóa tùy chọn của size `INACTIVE`).
@@ -318,34 +317,35 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
   - UC-18 Quản lý giỏ hàng (khách hàng chọn biến thể thêm vào giỏ; kiểm tra trực tiếp trạng thái và tồn kho từ Database chống stale cache, đã đồng bộ đặc tả ngày 23/11/2026 theo phê duyệt Codex).
   - UC-19 / UC-20 Đặt hàng và thanh toán (kiểm tra trực tiếp trạng thái biến thể ACTIVE và tồn kho từ Database chống stale cache, đã đồng bộ đặc tả ngày 23/11/2026 theo phê duyệt Codex).
   - UC-33 Lập phiếu nhập (chọn biến thể để tạo dòng phiếu nhập).
-  - UC-34 Xác nhận phiếu nhập (cộng tồn kho theo biến thể trong `inventory.stock`).
+  - UC-34 Xác nhận phiếu nhập (cộng tồn kho và tính lại giá vốn trên `catalog.variant` qua facade catalog).
   - UC-39 Xem tồn kho (xem số lượng tồn kho theo từng biến thể).
 - **Internal Services:**
-  - Module `inventory`: Service khởi tạo bản ghi tồn kho `stock` khi tạo biến thể; Service xóa bản ghi `stock` khi xóa biến thể; Service đọc số lượng tồn kho `stock_quantity`.
+  - Module `inventory`: Service kiểm tra biến thể đã có trong phiếu nhập (`goods_receipt_detail`) và phiếu `CONFIRMED`. Tồn kho nằm trên `catalog.variant` nên không gọi inventory để khởi tạo, xóa hay đọc tồn kho (06/12/2026).
   - Module `ordering`: Service kiểm tra biến thể đã phát sinh trong chi tiết đơn hàng (`order_detail`) hay chưa khi thực hiện xóa biến thể.
 - **External Systems:** Redis (lưu trữ và xóa key `catalog:products`).
 
 ## Notes
 - Quy tắc ưu tiên UC-14-Q11 (developer chốt 23/11/2026): có phiếu `CONFIRMED` ở bất kỳ biến thể nào thì sản phẩm chỉ sửa Mô tả; không còn được tạo/xóa/đổi trạng thái biến thể, dù tồn kho bằng 0. Quy tắc này thay thế quyền chuyển INACTIVE cho biến thể đã nhập trong Q4 cũ. Kiểm tra qua Service inventory sau khóa cha; hợp đồng tuần tự hóa với xác nhận nhập kho theo Notes UC-14.
-- **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp bảng `inventory.stock`, `inventory.goods_receipt_detail` hay `ordering.order_detail`. Mọi thao tác kiểm tra giao dịch, khởi tạo hoặc xóa bản ghi tồn kho đều thông qua Service công khai của module tương ứng.
-- **Tồn kho biến thể (BR-005, Data Model v2):** Tồn kho và giá vốn chuyển sang bảng `inventory.stock` (không còn cột tồn kho ở `catalog.variant`). Tồn kho chỉ thay đổi qua module inventory (xác nhận phiếu nhập, đặt/hủy đơn hàng, giao hàng không thành công). Tồn kho không bao giờ âm.
+- **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp bảng `inventory.goods_receipt_detail` hay `ordering.order_detail`. Mọi thao tác kiểm tra giao dịch đều thông qua Service công khai của module tương ứng. Tồn kho và giá vốn nằm trên `catalog.variant` do catalog sở hữu; module khác đọc/ghi qua facade của catalog.
+- **Tồn kho biến thể (BR-005, Data Model v2):** Tồn kho và giá vốn nằm trên `catalog.variant` (`variant_quantity`, `variant_cost_price`), bỏ bảng `inventory.stock` (developer chốt 06/12/2026). Tồn kho chỉ thay đổi qua các nghiệp vụ xác nhận phiếu nhập, đặt/hủy đơn hàng, giao hàng không thành công, do inventory/ordering gọi facade của catalog trong cùng transaction. Tồn kho không bao giờ âm.
 - **Mã tự nhiên SKU (Data Model v2):** Cấp tự động theo định dạng `<mã SP>-<SIZE>` (bỏ dấu tiếng Việt, viết hoa, bỏ khoảng trắng), NOT NULL, UNIQUE, không cho phép chỉnh sửa.
 - **Toàn vẹn Transaction & Cơ chế khóa đồng bộ (AGENTS.md, đã chốt 23/11/2026):**
-  - Mọi thao tác ghi dữ liệu biến thể chạy trong MỘT Database Transaction, khóa sản phẩm cha `FOR UPDATE` trước khi đọc trạng thái, đối chiếu size hoặc ghi dữ liệu và giữ đến commit/rollback. Riêng tạo lô phải lấy đủ khóa taxonomy `FOR KEY SHARE` trước khóa cha theo Main 6; xóa/đổi trạng thái không tạo tham chiếu taxonomy mới nên không cần khóa taxonomy. Thứ tự này thống nhất UC-14/17, không giữ khóa cha rồi chờ taxonomy.
+  - Mọi thao tác ghi dữ liệu biến thể chạy trong MỘT Database Transaction, khóa sản phẩm cha `FOR UPDATE` trước khi đọc trạng thái, đối chiếu size hoặc ghi dữ liệu và giữ đến commit/rollback. Không khóa dòng Size khi tạo lô vì danh sách size cố định (dev chốt 06/12/2026).
   - Sau khi có được khóa `FOR UPDATE`, hệ thống bắt buộc phải truy vấn kiểm tra lại biến thể hiện có theo size.
-  - Thao tác kiểm tra điều kiện xóa (tồn kho, đơn hàng, phiếu nhập, điều kiện biến thể cuối cùng) và xóa biến thể kèm dọn bản ghi `stock` phải chạy trong cùng transaction có khóa này. Nếu có lỗi ở bất kỳ bước nào, toàn bộ transaction bị rollback.
+  - Thao tác kiểm tra điều kiện xóa (tồn kho, đơn hàng, phiếu nhập, điều kiện biến thể cuối cùng) và xóa biến thể phải chạy trong cùng transaction có khóa này. Nếu có lỗi ở bất kỳ bước nào, toàn bộ transaction bị rollback.
 
 ### Quyết định đã chốt
 - UC-14-Q11 (developer chốt tại Codex 23/11/2026): có bất kỳ phiếu CONFIRMED của sản phẩm thì chặn mọi ghi biến thể; quyền tạo/xóa/đổi trạng thái trong các quyết định bên dưới chỉ áp dụng trước mốc này.
 - Quản lý biến thể là quyền vận hành cửa hàng của Nhân viên (đã chốt 15/11/2026).
-- Tồn kho và giá vốn chuyển sang bảng `inventory.stock`; bảng `catalog.variant` không còn cột tồn kho (đã chốt 20/11/2026).
-- Tồn kho ban đầu của biến thể mới tạo = 0, giá vốn = 0; được khởi tạo trong `inventory.stock` qua Service công khai của module inventory trong cùng một transaction khi tạo biến thể; tồn kho không cho sửa tay (đã chốt 22/11/2026, UC-15-Q1).
+- Size lấy từ danh sách cố định theo seed, không có màn hình quản lý size. Biến thể ban đầu tạo cùng sản phẩm ở UC-14 trong cùng transaction, theo cùng quy tắc SKU, giá NULL và trạng thái mặc định của UC-15 (developer chốt 06/12/2026).
+- Tồn kho và giá vốn nằm trên `catalog.variant` (`variant_quantity`, `variant_cost_price`), bỏ bảng `inventory.stock` (developer chốt 06/12/2026, thay quyết định 20/11/2026).
+- Tồn kho ban đầu của biến thể mới tạo = 0, giá vốn = 0 theo DEFAULT cột của `catalog.variant` (cách lưu đổi 06/12/2026); tồn kho không cho sửa tay (đã chốt 22/11/2026, UC-15-Q1).
 - Mã biến thể tự nhiên SKU (`variant_id`) cấp tự động theo quy tắc `<mã SP>-<SIZE>` (bỏ dấu, viết hoa, bỏ khoảng trắng), không cho sửa (Q20, chốt lại 30/11/2026).
 - Mỗi size chỉ có một biến thể trong một sản phẩm (đã chốt bỏ màu 29/11/2026). Biến thể mới có `variant_sell_price = NULL` chờ định giá ở UC-16.
-- Biến thể chỉ được xóa khi thỏa mãn đồng thời: chưa từng có trong đơn hàng, chưa từng có trong phiếu nhập, và tồn kho hiện tại = 0; kiểm tra và xóa được thực hiện nguyên tử trong cùng một transaction; khi xóa hợp lệ, hệ thống dọn bản ghi tồn kho liên kết trong `inventory.stock` qua Service của inventory (đã chốt 22/11/2026, UC-15-Q3).
+- Biến thể chỉ được xóa khi thỏa mãn đồng thời: chưa từng có trong đơn hàng, chưa từng có trong phiếu nhập, và tồn kho hiện tại = 0; kiểm tra và xóa được thực hiện nguyên tử trong cùng một transaction (đã chốt 22/11/2026, UC-15-Q3). Từ 06/12/2026 tồn kho nằm trên dòng biến thể nên không còn dọn bản ghi tồn kho riêng.
 - Hỗ trợ chuyển trạng thái biến thể giữa `ACTIVE` và `INACTIVE` chỉ trước khi sản phẩm có phiếu CONFIRMED (UC-14-Q11, 23/11/2026, thay thế phạm vi Q4 ngày 22/11/2026). Không gợi ý ngừng bán biến thể đã nhập xác nhận. Biến thể `INACTIVE` vẫn hiển thị tùy chọn disabled trên storefront theo UC-12.
 - Khi chỉ một số size đã có biến thể, hệ thống bỏ qua các size đó, chỉ tạo biến thể cho size mới và thông báo số lượng tạo mới cũng như số lượng bỏ qua (UC-15-Q5).
-- Xử lý mã SKU trùng do chuẩn hóa hoặc vượt quá 60 ký tự (`varchar(60)`): hệ thống từ chối tạo biến thể đó (rollback toàn bộ lô tạo biến thể nếu tạo hàng loạt), hiển thị thông báo lỗi rõ ràng để Nhân viên kiểm tra và điều chỉnh lại tên thuộc tính tại UC-17; không tự ý cắt ngắn chuỗi hay sinh hậu tố ngẫu nhiên (đã chốt 22/11/2026, UC-15-Q6).
+- Xử lý mã SKU trùng do chuẩn hóa hoặc vượt quá 60 ký tự (`varchar(60)`): hệ thống từ chối tạo biến thể đó (rollback toàn bộ lô tạo biến thể nếu tạo hàng loạt), hiển thị thông báo lỗi rõ ràng để kiểm tra lại danh sách size (sửa qua dữ liệu seed, 06/12/2026); không tự ý cắt ngắn chuỗi hay sinh hậu tố ngẫu nhiên (đã chốt 22/11/2026, UC-15-Q6).
 - **Quy tắc bất biến sản phẩm Đang bán và cơ chế khóa đồng bộ (đã chốt 23/11/2026, đồng bộ UC-14, UC-16):**
   + CHẶN xóa biến thể cuối cùng khi sản phẩm cha đang `ACTIVE` (yêu cầu chuyển Ngừng bán trước ở UC-14, không tự động chuyển `product_status = INACTIVE`).
   + CHẶN tạo lô biến thể có size chưa có giá khi sản phẩm cha đang `ACTIVE` (yêu cầu chuyển Ngừng bán trước ở UC-14). Sản phẩm `INACTIVE` được phép tạo size chưa có giá (`variant_sell_price = NULL`).
@@ -358,6 +358,8 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
 ### Câu hỏi mở & Giả định `[GD]` đang chờ chốt
 - [GD] E4 và AC-17: cách xử lý ký tự ngoài `[A-Z0-9]` và dữ liệu kiểm SKU vượt 60 ký tự.
 - [GD] E5: luồng thêm size khi sản phẩm vẫn Đang bán.
+- [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
+- [GD] E4 và AC-17: đổi câu gợi ý cuối thông báo thành "Vui lòng kiểm tra lại danh sách size" vì không còn màn hình quản lý size ở UC-17.
 
 ## History
 - v1 (2026-11-15): initial
@@ -377,3 +379,6 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7, nhưng điều kiện 
 - v15 (2026-11-23): thống nhất thứ tự khóa với UC-14/17: tạo lô lấy đủ Màu/Size KEY SHARE trước khóa cha, đọc tên mới sau chờ để sinh SKU; không giữ sản phẩm rồi chờ taxonomy. Xóa/đổi trạng thái không thêm tham chiếu nên giữ giao thức khóa cha hiện có.
 - v16 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v17 (2026-12-03): thay luồng làm mới cache biến thể bằng DEL catalog:products sau commit, TTL 1 giờ.
+- v18 (2026-12-06): size lấy từ danh sách cố định theo seed thay UC-17; biến thể ban đầu tạo cùng sản phẩm ở UC-14; cập nhật Preconditions, Main 2, E4, AC-17, Dependencies, Notes.
+- v19 (2026-12-06): bỏ khóa `FOR KEY SHARE` trên Size khi tạo biến thể (danh sách cố định, dev chốt GD-16); cập nhật Main 6 và Notes.
+- v20 (2026-12-06): bỏ `inventory.stock`; tồn kho/giá vốn nằm trên `catalog.variant` (DEFAULT 0 khi tạo), không gọi inventory khởi tạo/xóa/đọc tồn kho. Sửa Main 1, 6, 7, Alt 1b, 5a, E2, E3, E4, E5, E7, Postconditions, AC-1, AC-8, AC-11, AC-14, AC-15, AC-16 (điểm lỗi đổi sang ghi/xóa `catalog.variant` hoặc Service kiểm tra), AC-17, AC-19, AC-25, Dependencies, Notes, Quyết định đã chốt.

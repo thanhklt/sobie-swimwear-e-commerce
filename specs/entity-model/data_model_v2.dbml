@@ -19,7 +19,7 @@
 //   - Khóa chính (đã chốt):
 //       * Mọi bảng dùng khóa chính uuid, tên cột có hậu tố _key,
 //         default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
-//       * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
+//       * Bảng nối product_collection, product_category dùng PK ghép từ 2 khóa ngoại;
 //         3 bảng con của promotion dùng promotion_key làm PK + FK.
 //       * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
 //   - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
@@ -43,13 +43,13 @@
 //     = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
 //       identity  : role, account, session
 //       catalog   : category, collection, gender, size, product,
-//                   product_collection, variant, gallery
+//                   product_category, product_collection, variant, gallery
 //       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
 //       ordering  : payment (phương thức), order, order_detail,
 //                   order_status_history, invoice
 //       payment   : bank_transaction
 //       promotion : promotion, product_promotion, order_promotion, code_promotion
-//       inventory : supplier, goods_receipt, goods_receipt_detail, stock
+//       inventory : supplier, goods_receipt, goods_receipt_detail
 //       shipping, reporting: không có bảng.
 //     Khóa ngoại giữa 2 schema vẫn khai báo ở DB để giữ toàn vẹn dữ liệu, nhưng code
 //     của module chỉ đọc / ghi bảng của chính nó; cần dữ liệu module khác thì gọi
@@ -203,11 +203,21 @@ Table catalog.collection {
 Table catalog.gender {
   gender_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   gender_name varchar(50) [not null, unique]
+
+  Note: '''
+  Danh sách cố định theo dữ liệu seed, portal không có màn hình thêm/sửa/xóa
+  (developer chốt 06/12/2026). [GD] Thêm giá trị mới chỉ qua seed.
+  '''
 }
 
 Table catalog.size {
   size_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   size_name varchar(50) [not null, unique]
+
+  Note: '''
+  Danh sách cố định theo dữ liệu seed, portal không có màn hình thêm/sửa/xóa
+  (developer chốt 06/12/2026). [GD] Thêm giá trị mới chỉ qua seed.
+  '''
 }
 
 Table catalog.product {
@@ -219,7 +229,6 @@ Table catalog.product {
   product_status             varchar(20) [not null, default: 'INACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE)']
   product_created_at         timestamptz [not null, default: `now()`, note: '[MOI] sắp xếp mặc định "mới nhất" (BR-002, đã chốt Q6); updated_at đổi mỗi lần sửa nên không dùng được']
   product_updated_at         timestamptz [not null, default: `now()`]
-  product_category_key       uuid [not null, note: '[KEY]']
   product_gender_key         uuid [not null, note: '[KEY]']
 
   indexes {
@@ -236,11 +245,28 @@ Table catalog.product {
   UC-14/15/16 cùng khóa dòng product FOR UPDATE trong một transaction từ trước
   kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8, chốt 23/11/2026).
   Đây là bất biến được bảo vệ bởi giao thức transaction, không phải CHECK trên một cột.
+  [BO] product_category_key (developer chốt 06/12/2026): sản phẩm thuộc 0..N danh mục
+  qua bảng nối product_category, không bắt buộc có danh mục.
   '''
 }
 
-Ref: catalog.product.product_category_key > catalog.category.category_key [delete: restrict]
 Ref: catalog.product.product_gender_key > catalog.gender.gender_key [delete: restrict]
+
+Table catalog.product_category {
+  product_category_product_key  uuid [not null]
+  product_category_category_key uuid [not null, note: '[KEY]']
+
+  indexes {
+    (product_category_product_key, product_category_category_key) [pk]
+  }
+  Note: '''
+  [MOI] Bảng nối sản phẩm - danh mục 0..N (developer chốt 06/12/2026), giống product_collection.
+  Chỉ gắn/gỡ tại tab Danh mục (UC-17), không phụ thuộc phiếu nhập.
+  '''
+}
+
+Ref: catalog.product_category.product_category_product_key > catalog.product.product_key [delete: cascade]
+Ref: catalog.product_category.product_category_category_key > catalog.category.category_key [delete: restrict]
 
 Table catalog.product_collection {
   product_collection_product_key    uuid [not null]
@@ -261,13 +287,28 @@ Table catalog.variant {
   variant_size_key    uuid [not null, note: '[KEY]']
   variant_sell_price  numeric(12,0) [note: 'NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0']
   variant_status      varchar(20) [not null, default: 'ACTIVE', note: 'CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này']
+  variant_quantity    int  [not null, default: 0, note: 'Tồn kho. CHECK >= 0 — tồn kho không bao giờ âm (BR-005). Biến thể mới bắt đầu bằng 0']
+  variant_cost_price  numeric(12,0) [not null, default: 0, note: 'Giá vốn bình quân gia quyền theo biến thể (BR-005, BR-007). CHECK >= 0. Biến thể mới bắt đầu bằng 0']
 
   indexes {
     (variant_product_key, variant_size_key) [unique, note: '[MOI] mỗi size 1 biến thể']
   }
   Note: '''
-  [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) chuyển sang
-  inventory.stock (đã chốt 20/11/2026): chỉ module inventory ghi 2 giá trị này.
+  [SUA] Tồn kho và giá vốn (variant_quantity, variant_cost_price) đặt lại trên
+  catalog.variant như ERD gốc, bỏ bảng inventory.stock (developer chốt 06/12/2026,
+  thay quyết định 20/11/2026). Chỉ module catalog đọc / ghi bảng này; module khác
+  gọi service công khai (facade) của catalog trong cùng transaction / session:
+    - Xác nhận phiếu nhập (inventory, UC-34): cộng variant_quantity, tính lại
+      variant_cost_price = (giá trị tồn hiện tại + tiền nhập lô) / tồn sau nhập;
+      tồn = 0 thì bằng giá nhập.
+    - Đặt hàng (ordering): trừ tồn trong cùng transaction tạo đơn; đọc
+      variant_cost_price để chụp vào order_detail_cost_price.
+    - Hủy đơn / giao không thành công (UC-22, UC-24, UC-35): cộng lại tồn, giá vốn không đổi.
+    - Trang bán hàng (catalog), giỏ hàng (shopping), xem tồn (inventory, UC-39),
+      dashboard (reporting): chỉ đọc tồn.
+  Trừ tồn dùng UPDATE ... SET variant_quantity = variant_quantity - :n
+  WHERE variant_quantity >= :n để không âm khi nhiều đơn đặt cùng lúc.
+  Tạo biến thể (UC-14, UC-15) không tạo dòng tồn kho riêng: tồn và giá vốn = 0 theo DEFAULT.
   [BO] variant_color_key, bảng catalog.color (bỏ thuộc tính màu, chốt 29/11/2026).
   '''
 }
@@ -336,8 +377,8 @@ Table inventory.goods_receipt {
   goods_receipt_account_key  uuid [not null, note: '[SUA] Nhân viên lập phiếu — trỏ tới account thay vì employee (đã chốt Q13), đổi vai trò không mất liên kết']
 
   Note: '''
-  Xác nhận phiếu: cộng stock_quantity và tính lại stock_cost_price trong
-  cùng 1 transaction (BR-005). Không lưu người / thời điểm xác nhận (đã chốt).
+  Xác nhận phiếu: cộng catalog.variant.variant_quantity và tính lại variant_cost_price
+  qua service công khai của catalog trong cùng 1 transaction (BR-005). Không lưu người / thời điểm xác nhận (đã chốt).
   '''
 }
 
@@ -360,27 +401,8 @@ Table inventory.goods_receipt_detail {
 Ref: inventory.goods_receipt_detail.goods_receipt_detail_goods_receipt_key > inventory.goods_receipt.goods_receipt_key [delete: cascade]
 Ref: inventory.goods_receipt_detail.goods_receipt_detail_variant_key > catalog.variant.variant_key [delete: restrict]
 
-Table inventory.stock {
-  stock_key         uuid [pk, default: `gen_random_uuid()`, note: '[KEY][MOI]']
-  stock_variant_key uuid [not null, unique, note: '[MOI] 1 biến thể - 1 dòng tồn kho; tạo cùng lúc tạo biến thể (catalog gọi service của inventory)']
-  stock_quantity    int  [not null, default: 0, note: '[MOI] chuyển từ variant_quantity. CHECK >= 0 — tồn kho không bao giờ âm (BR-005)']
-  stock_cost_price  numeric(12,0) [not null, default: 0, note: '[MOI] chuyển từ variant_cost_price. Giá vốn bình quân gia quyền theo biến thể (BR-005, BR-007)']
-
-  Note: '''
-  [MOI] Tồn kho và giá vốn theo biến thể (đã chốt 20/11/2026). Chỉ module inventory
-  ghi bảng này; module khác gọi service công khai của inventory:
-    - Xác nhận phiếu nhập (UC-34): cộng stock_quantity, tính lại stock_cost_price
-      = (giá trị tồn hiện tại + tiền nhập lô) / tồn sau nhập; tồn = 0 thì bằng giá nhập.
-    - Đặt hàng (ordering): trừ tồn trong cùng transaction tạo đơn; đọc stock_cost_price
-      để chụp vào order_detail_cost_price.
-    - Hủy đơn / giao không thành công (UC-22, UC-24, UC-35): cộng lại tồn, giá vốn không đổi.
-    - Trang bán hàng (catalog), giỏ hàng (shopping), dashboard (reporting): chỉ đọc tồn.
-  Trừ tồn dùng UPDATE ... SET stock_quantity = stock_quantity - :n
-  WHERE stock_quantity >= :n để không âm khi nhiều đơn đặt cùng lúc.
-  '''
-}
-
-Ref: inventory.stock.stock_variant_key - catalog.variant.variant_key [delete: restrict]
+// [BO] inventory.stock (developer chốt 06/12/2026): tồn kho và giá vốn quay lại
+// catalog.variant (variant_quantity, variant_cost_price), xem note của catalog.variant.
 
 // ---------------------------------------------------------------------
 // 4. PROMOTION — khuyến mãi (BR-004)
@@ -648,6 +670,7 @@ TableGroup catalog {
   catalog.gender
   catalog.size
   catalog.product
+  catalog.product_category
   catalog.product_collection
   catalog.variant
   catalog.gallery
@@ -684,7 +707,6 @@ TableGroup inventory {
   inventory.supplier
   inventory.goods_receipt
   inventory.goods_receipt_detail
-  inventory.stock
 }
 
 // =====================================================================
@@ -894,6 +916,20 @@ TableGroup inventory {
 //
 // v2.20 — Đồng bộ bản ghi gộp giỏ với PostgreSQL (30/11/2026)
 // 109 | shopping.cart_merge | Lưu mã gộp, hàm băm và kết quả theo khóa ghép (cart_key, merge_key).
+//
+// v2.21 — Sản phẩm nhiều danh mục, giới tính/size cố định (developer chốt 06/12/2026)
+// 111 | catalog.product               | Bỏ product_category_key và Ref tới catalog.category.
+// 112 | catalog.product_category      | Thêm bảng nối, PK ghép (product, category); FK product cascade, FK category restrict.
+// 113 | catalog.gender, catalog.size  | Danh sách cố định theo seed, không có màn hình quản lý.
+// 114 | TableGroup catalog            | Thêm catalog.product_category.
+//
+// v2.22 — Tồn kho và giá vốn quay lại catalog.variant (developer chốt 06/12/2026, thay mục 83, 84)
+// 115 | inventory.stock               | Xóa bảng và Ref tới catalog.variant.
+// 116 | catalog.variant               | Thêm lại variant_quantity int NOT NULL DEFAULT 0 CHECK >= 0,
+//     |                               | variant_cost_price numeric(12,0) NOT NULL DEFAULT 0 CHECK >= 0.
+// 117 | catalog.variant (note)        | Chỉ catalog đọc / ghi; inventory, ordering gọi service công khai
+//     |                               | (facade) của catalog trong cùng transaction; tạo biến thể không tạo dòng tồn riêng.
+// 118 | TableGroup inventory          | Bỏ inventory.stock.
 //
 // OPEN QUESTIONS [GD]
 //  Q1. [ĐÃ CHỐT] Bỏ product_supplier_id.

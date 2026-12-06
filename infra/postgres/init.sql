@@ -156,10 +156,15 @@ CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regex
 CREATE TABLE catalog.collection (
   collection_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   collection_name varchar(255) NOT NULL UNIQUE,
-  collection_banner_image_url varchar(500) NULL,
-  collection_banner_description varchar(300) NULL
+  collection_banner_image_url varchar(500) NOT NULL,
+  collection_banner_description varchar(300) NULL,
+  collection_home_order_no smallint NULL,
+  CONSTRAINT collection_home_order_no_ck CHECK (collection_home_order_no BETWEEN 1 AND 5)
 );
 CREATE UNIQUE INDEX collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
+CREATE UNIQUE INDEX collection_home_order_no_uq
+  ON catalog.collection (collection_home_order_no)
+  WHERE collection_home_order_no IS NOT NULL;
 
 CREATE TABLE catalog.gender (
   gender_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),

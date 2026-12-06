@@ -11,6 +11,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
+from app.modules.catalog import service
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import SearchQuery
 from app.modules.catalog.service import CatalogService
@@ -182,6 +183,36 @@ async def check_sale_price_order(catalog):
     cheap = await catalog.search_products(SearchQuery(q="Đồ bơi", max_price=150_000))
     assert [item.product_id for item in cheap["items"]] == ["SP-0002"]
     assert cheap["price_filter"] == {"min": 150_000, "max": 250_000}
+
+
+@pytest.mark.parametrize("sort", [None, "price_asc"])
+# UC-10 AC-35: Sản phẩm còn hàng đứng trước trong danh mục
+# UC-11 AC-29: Sản phẩm còn hàng đứng trước khi tìm kiếm
+def test_uc10_ac35_uc11_ac29_in_stock_first(monkeypatch, sort):
+    from app.modules.promotion import facade as promotion
+
+    repository = DiscountFixtureRepository(uuid4(), {"SP-0001": 300_000, "SP-0002": 100_000})
+    in_stock, sold_out = repository.rows
+    in_stock.product_created_at = datetime(2026, 11, 1, tzinfo=UTC)
+    sold_out.product_created_at = datetime(2026, 11, 10, tzinfo=UTC)
+    for row in repository.rows:
+        row.variant_keys = (uuid4(),)
+        row.variant_size_names = ("M",)
+
+    async def stock(db, keys):
+        return {in_stock.variant_keys[0]: 1, sold_out.variant_keys[0]: 0}
+
+    async def no_promotions(db, keys):
+        return {}
+
+    monkeypatch.setattr(service, "get_stock", stock)
+    monkeypatch.setattr(promotion, "product_promotions_for_products", no_promotions)
+    catalog = CatalogService(session, repository)
+    for filters in ({"category": ["Đồ bơi"]}, {"q": "Đồ bơi"}):
+        page = asyncio.run(catalog.search_products(SearchQuery(sort=sort, **filters)))
+        assert [(row.product_id, row.out_of_stock) for row in page["items"]] == [
+            ("SP-0001", False), ("SP-0002", True),
+        ]
 
 
 @pytest.mark.parametrize("page", ["0", "-3", "abc", "1.5", ""])

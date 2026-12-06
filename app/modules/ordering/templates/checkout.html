@@ -5,7 +5,7 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261206">
 {% endblock %}
 
 {% block storefront_content %}
@@ -126,15 +126,13 @@
               <span class="muted">Thanh toán bằng tiền mặt khi nhận hàng</span>
             </span>
           </label>
-          {% if qr_payment_enabled %}
-          <label class="co-option">
-            <input type="radio" name="pay_method" value="qr"{% if payment_method == "qr" %} checked{% endif %}>
+          <label class="co-option{% if not qr_payment_enabled %} co-option--disabled{% endif %}">
+            <input type="radio" name="pay_method" value="qr"{% if not qr_payment_enabled %} disabled{% elif payment_method == "qr" %} checked{% endif %}>
             <span class="co-option__body">
               <strong>Thanh toán online</strong>
-              <span class="muted">Chuyển khoản QR / ví điện tử</span>
+              <span class="muted">{{ "Chuyển khoản QR / ví điện tử" if qr_payment_enabled else "Sắp ra mắt" }}</span>
             </span>
           </label>
-          {% endif %}
         </form>
       </section>
     </div>

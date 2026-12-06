@@ -306,7 +306,21 @@ class TaxonomyNameForm(BaseModel):
 class CollectionForm(TaxonomyNameForm):
     banner_image: UploadFile | None = None
     banner_description: Annotated[str | None, Field(max_length=300), BeforeValidator(_blank_to_none)] = None
-    remove_banner: bool = False
+
+
+class CollectionCreateForm(CollectionForm):
+    banner_image: UploadFile
+
+
+class CollectionHomeOrderForm(BaseModel):
+    collection_key: list[UUID] = Field(default_factory=list, max_length=5)
+
+    @field_validator("collection_key")
+    @classmethod
+    def unique_keys(cls, keys: list[UUID]) -> list[UUID]:
+        if len(keys) != len(set(keys)):
+            raise PydanticCustomError("catalog_collection_home_duplicate", "Không chọn trùng bộ sưu tập")
+        return keys
 
 
 class ConfirmForm(BaseModel):
@@ -424,6 +438,10 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
             message = error["msg"]
         elif field == "page" and code == "greater_than_equal":
             message = "Trang phải là số nguyên dương"
+        elif field == "banner_image" and code == "missing":
+            message = "Vui lòng chọn ảnh banner"
+        elif field == "collection_key" and code == "too_long":
+            message = "Chỉ chọn tối đa 5 bộ sưu tập"
         elif field == "size_key" and code in {"missing", "too_short"}:
             message = "Vui lòng chọn size"
         elif field in _FIELD_MESSAGES:

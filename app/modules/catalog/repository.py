@@ -414,11 +414,32 @@ class CatalogRepository:
         query = select(
             collection.collection_key, collection.collection_name,
             collection.collection_banner_image_url, collection.collection_banner_description,
+            collection.collection_home_order_no,
         ).order_by(collection.collection_name, collection.collection_key)
         return [
-            {"key": key, "name": name, "banner_image": image, "banner_description": description}
-            for key, name, image, description in await db.exec(query)
+            {"key": key, "name": name, "banner_image": image, "banner_description": description,
+             "home_order_no": home_order_no}
+            for key, name, image, description, home_order_no in await db.exec(query)
         ]
+
+    async def lock_collections_for_home_order(self, db: AsyncSession, keys: list[UUID]) -> list[models.Collection]:
+        collection = models.Collection
+        query = (
+            select(collection)
+            .where(or_(collection.collection_home_order_no.is_not(None), collection.collection_key.in_(keys)))
+            .order_by(collection.collection_key)
+            .with_for_update()
+        )
+        return list(await db.exec(query))
+
+    async def replace_collection_home_order(
+        self, db: AsyncSession, locked: list[models.Collection], ordered: list[models.Collection],
+    ) -> None:
+        for item in locked:
+            item.collection_home_order_no = None
+        await db.flush()
+        for position, item in enumerate(ordered, 1):
+            item.collection_home_order_no = position
 
     async def collection_banner_is_referenced(self, db: AsyncSession, image_url: str) -> bool:
         collection = models.Collection

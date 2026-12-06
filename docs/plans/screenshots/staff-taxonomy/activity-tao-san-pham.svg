@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 1740" width="1260" height="1740" font-family="'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif">
+  <title>Sơ đồ activity — Tạo sản phẩm (UC-14, cập nhật 06/12/2026)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0b202b"/>
+    </marker>
+    <marker id="arrow-db" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52646d"/>
+    </marker>
+    <marker id="arrow-err" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9b2535"/>
+    </marker>
+    <style>
+      .lane-head { font-size: 15px; font-weight: 700; fill: #ffffff; }
+      .act { fill: #ffffff; stroke: #0b202b; stroke-width: 1.6; }
+      .act-hl { fill: #f3fbd0; stroke: #0b202b; stroke-width: 1.6; }
+      .db { fill: #eef2f3; stroke: #8aa0a8; stroke-width: 1.2; }
+      .err { fill: #fbeaed; stroke: #9b2535; stroke-width: 1.6; }
+      .dec { fill: #fff8e1; stroke: #0b202b; stroke-width: 1.6; }
+      .t { font-size: 14px; fill: #0b202b; font-weight: 600; text-anchor: middle; }
+      .s { font-size: 12px; fill: #33454d; text-anchor: middle; }
+      .sdb { font-size: 12px; fill: #33454d; text-anchor: middle; font-family: Consolas, 'Courier New', monospace; }
+      .lbl { font-size: 12px; font-weight: 700; fill: #0b202b; }
+      .lbl-err { font-size: 12px; font-weight: 700; fill: #9b2535; }
+      .flow { fill: none; stroke: #0b202b; stroke-width: 1.6; marker-end: url(#arrow); }
+      .flow-db { fill: none; stroke: #52646d; stroke-width: 1.2; stroke-dasharray: 5 4; marker-end: url(#arrow-db); }
+      .flow-err { fill: none; stroke: #9b2535; stroke-width: 1.6; marker-end: url(#arrow-err); }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1260" height="1740" fill="#f6f5ef"/>
+
+  <!-- Tiêu đề và chú giải -->
+  <text x="20" y="38" font-size="22" font-weight="800" fill="#0b202b">Activity — Tạo sản phẩm</text>
+  <text x="20" y="60" font-size="13" fill="#52646d">UC-14 theo luồng dev chốt 06/12/2026: chọn giới tính + size khi tạo, hệ thống tạo biến thể; danh mục và bộ sưu tập gắn sau tại UC-17.</text>
+  <g transform="translate(830,18)">
+    <circle cx="8" cy="10" r="7" fill="#0b202b"/><text x="22" y="14" font-size="11" fill="#33454d">Bắt đầu</text>
+    <rect x="80" y="3" width="26" height="14" rx="5" class="act"/><text x="112" y="14" font-size="11" fill="#33454d">Hành động</text>
+    <path d="M190,2 L202,10 L190,18 L178,10 z" class="dec"/><text x="208" y="14" font-size="11" fill="#33454d">Rẽ nhánh</text>
+    <line x1="270" y1="10" x2="300" y2="10" class="flow-db"/><text x="306" y="14" font-size="11" fill="#33454d">Đọc/ghi CSDL</text>
+    <rect x="0" y="28" width="26" height="14" rx="5" class="err"/><text x="32" y="39" font-size="11" fill="#33454d">Lỗi, rollback</text>
+    <rect x="110" y="32" width="40" height="6" fill="#0b202b"/><text x="156" y="39" font-size="11" fill="#33454d">Tách/gộp nhánh song song</text>
+  </g>
+
+  <!-- Làn -->
+  <rect x="20" y="80" width="340" height="1330" fill="#ffffff" stroke="#c9d3d0"/>
+  <rect x="360" y="80" width="600" height="1330" fill="#fbfbf8" stroke="#c9d3d0"/>
+  <rect x="960" y="80" width="280" height="1330" fill="#ffffff" stroke="#c9d3d0"/>
+  <rect x="20" y="80" width="340" height="38" fill="#0b202b"/>
+  <rect x="360" y="80" width="600" height="38" fill="#173643"/>
+  <rect x="960" y="80" width="280" height="38" fill="#294954"/>
+  <text x="190" y="105" class="lane-head" text-anchor="middle">Nhân viên</text>
+  <text x="660" y="105" class="lane-head" text-anchor="middle">Hệ thống — module catalog (portal)</text>
+  <text x="1100" y="105" class="lane-head" text-anchor="middle">CSDL PostgreSQL</text>
+
+  <!-- Bắt đầu -->
+  <circle cx="190" cy="145" r="12" fill="#0b202b"/>
+  <path class="flow" d="M190,157 V176"/>
+
+  <!-- A1 -->
+  <rect x="70" y="178" width="240" height="46" rx="10" class="act"/>
+  <text x="190" y="198" class="t">Chọn “Thêm sản phẩm”</text>
+  <text x="190" y="215" class="s">tại tab Sản phẩm</text>
+  <path class="flow" d="M190,224 V280 H518"/>
+
+  <!-- A2 -->
+  <rect x="520" y="246" width="320" height="70" rx="10" class="act"/>
+  <text x="680" y="267" class="t">Hiển thị form tạo sản phẩm</text>
+  <text x="680" y="285" class="s">Tên, Mô tả, Giới tính (chọn 1), Size (chọn ≥ 1), Ảnh</text>
+  <text x="680" y="303" class="s">Không có ô Danh mục, Bộ sưu tập</text>
+  <path class="flow-db" d="M840,281 H973"/>
+  <rect x="975" y="256" width="250" height="50" rx="8" class="db"/>
+  <text x="1100" y="276" class="s">Đọc danh sách cố định</text>
+  <text x="1100" y="294" class="sdb">catalog.gender, catalog.size</text>
+  <path class="flow" d="M680,316 V395 H342"/>
+
+  <!-- A3 -->
+  <rect x="40" y="345" width="300" height="82" rx="10" class="act-hl"/>
+  <text x="190" y="368" class="t">Nhập thông tin sản phẩm</text>
+  <text x="190" y="387" class="s">Tên, mô tả (tùy chọn)</text>
+  <text x="190" y="403" class="s">Chọn 1 giới tính và một hoặc nhiều size</text>
+  <text x="190" y="419" class="s">Tải ảnh gallery (tùy chọn)</text>
+  <path class="flow" d="M190,427 V461"/>
+
+  <!-- A4 -->
+  <rect x="70" y="463" width="240" height="44" rx="10" class="act"/>
+  <text x="190" y="490" class="t">Bấm “Lưu sản phẩm”</text>
+  <path class="flow" d="M190,507 V575 H518"/>
+
+  <!-- A5 -->
+  <rect x="520" y="547" width="320" height="56" rx="10" class="act"/>
+  <text x="680" y="569" class="t">Mở transaction</text>
+  <text x="680" y="588" class="s">Không khóa giới tính, size (danh sách cố định)</text>
+  <path class="flow-db" d="M840,575 H973"/>
+  <rect x="975" y="553" width="250" height="44" rx="8" class="db"/>
+  <text x="1100" y="580" class="sdb">BEGIN</text>
+  <path class="flow" d="M680,603 V635"/>
+
+  <!-- A6 -->
+  <rect x="520" y="637" width="320" height="64" rx="10" class="act"/>
+  <text x="680" y="659" class="t">Kiểm tra dữ liệu</text>
+  <text x="680" y="677" class="s">Trim tên; bắt buộc tên, giới tính, ≥ 1 size; ≤ 255 ký tự;</text>
+  <text x="680" y="693" class="s">tên không trùng (không phân biệt hoa/thường)</text>
+  <path class="flow" d="M680,701 V729"/>
+
+  <!-- D1 -->
+  <path d="M680,731 L760,765 L680,799 L600,765 z" class="dec"/>
+  <text x="680" y="770" class="t">Hợp lệ?</text>
+  <path class="flow-err" d="M600,765 H445 V803"/>
+  <text x="560" y="757" class="lbl-err" text-anchor="end">Không</text>
+  <path class="flow" d="M680,799 V830"/>
+  <text x="690" y="820" class="lbl">Có</text>
+
+  <!-- Lỗi -->
+  <rect x="375" y="805" width="140" height="90" rx="10" class="err"/>
+  <text x="445" y="830" class="t" fill="#9b2535">Rollback</text>
+  <text x="445" y="850" class="s">Báo lỗi E1 / E4</text>
+  <text x="445" y="866" class="s">Giữ dữ liệu</text>
+  <text x="445" y="882" class="s">đã nhập</text>
+  <path class="flow-err" d="M375,850 H352 V357 H342"/>
+  <text x="344" y="720" class="lbl-err" text-anchor="end">Sửa lại và lưu</text>
+
+  <!-- A7 -->
+  <rect x="520" y="832" width="320" height="56" rx="10" class="act"/>
+  <text x="680" y="854" class="t">Cấp mã SP-xxxx, tạo sản phẩm</text>
+  <text x="680" y="873" class="s">Trạng thái mặc định: Ngừng bán (INACTIVE)</text>
+  <path class="flow-db" d="M840,860 H973"/>
+  <rect x="975" y="838" width="250" height="44" rx="8" class="db"/>
+  <text x="1100" y="865" class="sdb">INSERT catalog.product</text>
+  <path class="flow" d="M680,888 V922"/>
+
+  <!-- A8 -->
+  <rect x="520" y="924" width="320" height="74" rx="10" class="act-hl"/>
+  <text x="680" y="946" class="t">Với mỗi size đã chọn: tạo biến thể</text>
+  <text x="680" y="965" class="s">SKU &lt;mã SP&gt;-&lt;SIZE&gt;, ví dụ SP-0201-M</text>
+  <text x="680" y="983" class="s">Giá NULL, trạng thái ACTIVE, tồn kho 0</text>
+  <path class="flow-db" d="M840,961 H973"/>
+  <rect x="975" y="930" width="250" height="62" rx="8" class="db"/>
+  <text x="1100" y="952" class="sdb">INSERT catalog.variant</text>
+  <text x="1100" y="970" class="sdb">variant_quantity = 0</text>
+  <text x="1100" y="986" class="sdb">variant_cost_price = 0</text>
+  <path class="flow" d="M680,998 V1034"/>
+
+  <!-- D2 -->
+  <path d="M680,1036 L760,1070 L680,1104 L600,1070 z" class="dec"/>
+  <text x="680" y="1075" class="t">SKU hợp lệ?</text>
+  <path class="flow-err" d="M600,1070 H445 V897"/>
+  <text x="560" y="1062" class="lbl-err" text-anchor="end">Không</text>
+  <path class="flow" d="M680,1104 V1138"/>
+  <text x="690" y="1126" class="lbl">Có</text>
+
+  <!-- A9 -->
+  <rect x="520" y="1140" width="320" height="50" rx="10" class="act"/>
+  <text x="680" y="1170" class="t">Lưu ảnh gallery (nếu có)</text>
+  <path class="flow-db" d="M840,1165 H973"/>
+  <rect x="975" y="1143" width="250" height="44" rx="8" class="db"/>
+  <text x="1100" y="1170" class="sdb">INSERT catalog.gallery</text>
+  <path class="flow" d="M680,1190 V1225"/>
+
+  <!-- A10 -->
+  <rect x="520" y="1227" width="320" height="58" rx="10" class="act"/>
+  <text x="680" y="1250" class="t">Commit transaction</text>
+  <text x="680" y="1269" class="s">Không ghi danh mục, bộ sưu tập</text>
+  <path class="flow-db" d="M840,1256 H973"/>
+  <rect x="975" y="1228" width="250" height="56" rx="8" class="db"/>
+  <text x="1100" y="1250" class="sdb">COMMIT</text>
+  <text x="1100" y="1270" class="s">SP mới: 0 danh mục, 0 bộ sưu tập</text>
+  <path class="flow" d="M680,1285 V1315"/>
+
+  <!-- A11 -->
+  <rect x="520" y="1317" width="320" height="58" rx="10" class="act"/>
+  <text x="680" y="1340" class="t">Báo “Thêm sản phẩm thành công”</text>
+  <text x="680" y="1359" class="s">Mở trang chi tiết sản phẩm vừa tạo</text>
+  <path class="flow" d="M680,1375 V1450"/>
+
+  <!-- Sau khi tạo -->
+  <rect x="20" y="1420" width="1220" height="300" fill="#ffffff" stroke="#c9d3d0" stroke-dasharray="6 4"/>
+  <text x="36" y="1442" font-size="13" font-weight="700" fill="#0b202b">Sau khi tạo — Nhân viên, hai việc độc lập, không phụ thuộc nhau</text>
+  <rect x="300" y="1452" width="760" height="7" fill="#0b202b"/>
+  <path class="flow" d="M400,1459 V1494"/>
+  <path class="flow" d="M960,1459 V1494"/>
+
+  <rect x="190" y="1496" width="420" height="96" rx="10" class="act-hl"/>
+  <text x="400" y="1520" class="t">Gắn sản phẩm vào Danh mục / Bộ sưu tập</text>
+  <text x="400" y="1540" class="s">Tại tab Danh mục, Bộ sưu tập → “Thêm sản phẩm” (UC-17)</text>
+  <text x="400" y="1557" class="s">Một sản phẩm thuộc được nhiều danh mục, nhiều bộ sưu tập</text>
+  <text x="400" y="1574" class="s">Không bắt buộc; làm được cả sau khi đã nhập kho</text>
+
+  <rect x="750" y="1496" width="420" height="96" rx="10" class="act"/>
+  <text x="960" y="1520" class="t">Lập và xác nhận phiếu nhập (UC-33, UC-34)</text>
+  <text x="960" y="1540" class="s">Phiếu chỉ có: nhà cung cấp, biến thể (SP × size),</text>
+  <text x="960" y="1557" class="s">số lượng, giá nhập</text>
+  <text x="960" y="1574" class="s">Không có danh mục, bộ sưu tập</text>
+
+  <path class="flow" d="M400,1592 V1626"/>
+  <path class="flow" d="M960,1592 V1626"/>
+  <rect x="300" y="1628" width="760" height="7" fill="#0b202b"/>
+  <path class="flow" d="M680,1635 V1670"/>
+  <circle cx="680" cy="1686" r="14" fill="#ffffff" stroke="#0b202b" stroke-width="2"/>
+  <circle cx="680" cy="1686" r="8" fill="#0b202b"/>
+  <text x="704" y="1691" font-size="12" fill="#52646d">Kết thúc</text>
+  <text x="1224" y="1712" font-size="11" fill="#52646d" text-anchor="end">Giá bán theo size (UC-16) và chuyển “Đang bán” không vẽ trong sơ đồ này.</text>
+</svg>

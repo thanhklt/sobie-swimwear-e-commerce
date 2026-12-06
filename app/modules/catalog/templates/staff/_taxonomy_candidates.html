@@ -1,0 +1,21 @@
+{% from "catalog/staff/_taxonomy_components.html" import product_image %}
+{% if message %}
+<p class="error" role="alert">{{ message }}</p>
+{% else %}
+<ul class="taxonomy-candidate-list">
+  {% for row in items %}
+  <li><label class="taxonomy-candidate">
+    <input type="checkbox" value="{{ row.product_key }}" data-candidate-code="{{ row.product_id }}">
+    {{ product_image(row) }}
+    <span><strong>{{ row.product_name }}</strong><small class="muted">{{ row.product_id }}</small></span>
+    <small class="taxonomy-candidate-categories muted">
+      {% if row.categories %}Đang thuộc: {{ row.categories|map(attribute='name')|join(', ') }}
+      {% else %}Chưa thuộc danh mục nào{% endif %}
+    </small>
+  </label></li>
+  {% else %}
+  <li class="empty-state">Không tìm thấy sản phẩm phù hợp</li>
+  {% endfor %}
+</ul>
+{% if items|length == 50 %}<p class="muted">Hiển thị tối đa 50 sản phẩm. Tìm kiếm để thu hẹp kết quả.</p>{% endif %}
+{% endif %}

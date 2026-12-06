@@ -1,6 +1,6 @@
 # C18 — POST /api/v1/catalog/staff/taxonomy/{kind}
 
-Bộ sưu tập nhận `name`, ảnh `banner_image` bắt buộc và `banner_description` tùy chọn qua multipart. Các loại khác nhận `name`. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Bộ sưu tập nhận `name`, ảnh `banner_image` bắt buộc và `banner_description` tùy chọn qua multipart. Danh mục nhận `name`. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -24,7 +24,7 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
-    Route->>Route: CollectionCreateForm cho Bộ sưu tập multipart, TaxonomyNameForm cho loại khác
+    Route->>Route: CollectionCreateForm cho Bộ sưu tập multipart, TaxonomyNameForm cho Danh mục
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
         Route-->>Client: HTML 400, giữ tên đã nhập; thiếu ảnh báo Vui lòng chọn ảnh banner tại ô ảnh
@@ -39,12 +39,12 @@ sequenceDiagram
     Service->>Repo: Khóa tên theo loại và tìm trùng tên
     Repo->>DB: pg_advisory_xact_lock và SELECT tên
     Service->>Repo: insert_collection với URL ảnh hoặc insert_taxonomy khi tên chưa tồn tại
-    Repo->>DB: INSERT mục phân loại
+    Repo->>DB: INSERT mục phân loại và trả khóa
     alt Thành công
         Service->>Service: Commit transaction
         Service->>Redis: DEL catalog:taxa catalog:products
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới danh sách phân loại cùng loại?saved=1
+        Route-->>Client: 303 tới trang chi tiết mục vừa tạo?created=1
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         opt Đã ghi ảnh mới

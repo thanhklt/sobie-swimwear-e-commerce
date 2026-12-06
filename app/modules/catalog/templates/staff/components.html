@@ -16,14 +16,6 @@
 </span>
 {%- endmacro %}
 
-{% macro taxonomy_nav(request, active) -%}
-<nav class="taxonomy-tabs" aria-label="Loại phân loại">
-  {% for kind, label in [('categories', 'Danh mục'), ('collections', 'Bộ sưu tập'), ('genders', 'Giới tính'), ('sizes', 'Size')] %}
-    <a href="{{ request.url_for('staff_taxonomy', kind=kind).path }}" {% if active == kind %}aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
-</nav>
-{%- endmacro %}
-
 {% macro field_error(errors, field, identifier) -%}
   {% if errors.get(field) %}<small class="field-error" id="{{ identifier }}" role="alert">{{ errors[field] }}</small>{% endif %}
 {%- endmacro %}

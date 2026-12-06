@@ -1,37 +1,20 @@
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bàn giao vận chuyển | Sobie</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="/static/css/shipping.css">
-</head>
-<body>
-  <header class="site-header">
-    <div class="wrap site-header__inner">
-      <div class="brand-group">
-        <a class="brand-logo" href="/api/v1/identity/portal">SOBIE</a>
-        <span class="brand-badge">Portal Nhân viên</span>
-      </div>
-      <nav class="portal-nav" aria-label="Điều hướng quản trị">
-        <a href="/api/v1/identity/portal">Tổng quan</a>
-        <a href="/admin/shipping" aria-current="page">Bàn giao vận chuyển</a>
-        <a href="/api/v1/identity/portal/customers">Khách hàng</a>
-        <a href="/api/v1/identity/portal/password">Đổi mật khẩu</a>
-      </nav>
-    </div>
-  </header>
-
+{% extends "identity/_layouts/portal.html" %}
+{% set active_nav = 'shipping' %}
+{% set portal_heading_id = 'handoff-heading' %}
+{% block title %}Bàn giao vận chuyển | Sobie{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/shipping.css').path }}">
+{{ super() }}
+{% endblock %}
+{% block account_content %}
+<div class="shipping-handoff">
   <section class="ship-hero">
     <img class="ship-hero__bg" src="/static/images/home/collection-resort.jpg" alt="">
     <div class="ship-hero__scrim"></div>
     <div class="wrap ship-hero__grid">
       <div>
         <p class="eyebrow">Module Shipping · UC-40 Bàn Giao Đơn</p>
-        <h1 class="hero-title">Bàn giao<br>Vận chuyển.</h1>
+        <h1 id="handoff-heading" class="hero-title">Bàn giao<br>Vận chuyển.</h1>
         <p class="hero-desc">Bàn giao từng đơn «Đã xác nhận» sang «Chờ lấy hàng». Sau khi bàn giao, đơn sẽ xuất hiện ngay trên Website Vận Chuyển Độc Lập.</p>
       </div>
       <div class="hero-kpis">
@@ -55,7 +38,7 @@
     </div>
   </div>
 
-  <main class="wrap main-body">
+  <section class="wrap main-body">
     {% if error %}
       <p class="alert-banner" role="alert">{{ error }}</p>
     {% endif %}
@@ -107,7 +90,7 @@
         </tbody>
       </table>
     </div>
-  </main>
+  </section>
 
   <div id="handoff-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
     <div class="modal-box">
@@ -153,5 +136,5 @@
       if (activeForm) activeForm.submit();
     });
   </script>
-</body>
-</html>
+</div>
+{% endblock %}

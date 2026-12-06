@@ -1,8 +1,14 @@
-{% extends "ordering/employee_layout.html" %}
+{% extends "identity/_layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
 {% set active_nav = 'orders' %}
 {% block title %}Đơn hàng · Sobie{% endblock %}
-{% block employee_content %}
-<h1>Đơn hàng</h1>
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{{ super() }}
+{% endblock %}
+{% block account_content %}
+<div class="staff-content">
+<h1 id="staff-heading">Đơn hàng</h1>
 <div class="table-scroll">
   <table>
     <thead>
@@ -30,4 +36,5 @@
   {% if page < pages %}<a href="?page={{ page + 1 }}">Trang sau</a>{% endif %}
 </nav>
 {% endif %}
+</div>
 {% endblock %}

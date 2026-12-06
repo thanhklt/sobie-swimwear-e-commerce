@@ -1,0 +1,30 @@
+{% from "catalog/staff/components.html" import field_error, field_attributes %}
+{% macro banner_fields(description, errors, field_prefix, required=false) %}
+  <label>Ảnh banner{% if required %} <span class="required" aria-hidden="true">*</span>{% endif %}
+    <input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp"{% if required %} required{% endif %} {{ field_attributes(errors, 'banner_image', field_prefix ~ '-image-error') }}>
+    {{ field_error(errors, 'banner_image', field_prefix ~ '-image-error') }}
+    <small class="muted">JPEG, PNG hoặc WebP, tối đa 5 MB.</small>
+  </label>
+  <label>Mô tả banner
+    <input name="banner_description" maxlength="300" value="{{ description or '' }}" {{ field_attributes(errors, 'banner_description', field_prefix ~ '-description-error') }}>
+    {{ field_error(errors, 'banner_description', field_prefix ~ '-description-error') }}
+    <small class="muted">Tối đa 300 ký tự.</small>
+  </label>
+{% endmacro %}
+{% macro edit_form(action, name, description, errors, is_collection, error_prefix) %}
+<form class="taxonomy-edit actions" method="post" novalidate action="{{ action }}"{% if is_collection %} enctype="multipart/form-data"{% endif %}>
+  <label>Tên
+    <input name="name" required maxlength="255" value="{{ name }}" {{ field_attributes(errors, 'name', error_prefix ~ '-name-error') }}>
+    {{ field_error(errors, 'name', error_prefix ~ '-name-error') }}
+  </label>
+  {% if is_collection %}{{ banner_fields(description, errors, error_prefix) }}{% endif %}
+  <button class="button button-primary" type="submit">Lưu</button>
+  <button class="button button-secondary" type="button" data-taxonomy-close>Hủy</button>
+</form>
+{% endmacro %}
+{% macro product_image(item) %}
+<span class="taxonomy-thumb taxonomy-thumb-placeholder" aria-hidden="true">
+  {{ item.product_id[3:] }}
+  {% if item.image %}<img data-taxonomy-image src="{{ item.image }}" alt="" loading="lazy">{% endif %}
+</span>
+{% endmacro %}

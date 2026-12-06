@@ -128,11 +128,11 @@ def test_uc34_ac16_confirm_and_catalog_edit_share_product_lock(inventory, monkey
     product = inventory.product(variants=[("M", 250_000, 0, "ACTIVE")])
     receipt_path = inventory.receipt(confirm_client, supplier_key, product.sizes["M"], 1, 100_000)
     catalog_path = f"/api/v1/catalog/staff/products/{product.key}/edit"
-    category, gender = inventory.sql("""
-        SELECT product_category_key, product_gender_key FROM catalog.product WHERE product_key = $1
-    """, product.key)[0]
+    gender = inventory.sql("""
+        SELECT product_gender_key FROM catalog.product WHERE product_key = $1
+    """, product.key)[0][0]
     data = {"name": "Inventory concurrency edit", "description": "Mô tả mới",
-            "category_key": str(category), "gender_key": str(gender)}
+            "gender_key": str(gender)}
     barrier = Barrier(2, timeout=10)
 
     async def bump():

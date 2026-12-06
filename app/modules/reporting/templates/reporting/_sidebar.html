@@ -19,6 +19,9 @@
         {{ portal_link('employee_orders', 'orders', '≡', 'Đơn hàng') }}
         {{ portal_link('staff_invoices', 'invoices', '▤', 'Hóa đơn') }}
         {{ portal_link('staff_products', 'products', '▦', 'Sản phẩm') }}
+        {% for kind, label in [('categories', 'Danh mục'), ('collections', 'Bộ sưu tập')] %}
+          <li><a class="portal-item portal-sub" href="{{ request.url_for('staff_taxonomy', kind=kind).path }}"{% if active_nav == kind %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">▸</span>{{ label }}</a></li>
+        {% endfor %}
         {{ portal_link('promotion_admin', 'promotions', '◇', 'Khuyến mãi') }}
         {{ portal_link('shipping_handoff', 'shipping', '↗', 'Bàn giao vận chuyển') }}
       </ul>

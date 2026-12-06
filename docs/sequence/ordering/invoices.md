@@ -47,7 +47,7 @@ sequenceDiagram
     DB-->>Repository: Mã hóa đơn, mã đơn và ngày phát hành
     Repository-->>Service: Dữ liệu và phân trang
     Service-->>Route: Danh sách hóa đơn
-    Route-->>Employee: Trang danh sách, no-store
+    Route-->>Employee: HTML staff_invoices.html trong portal chung, active_nav=invoices, no-store
 ```
 
 ## GET /admin/invoices/{invoice_id}
@@ -68,7 +68,7 @@ sequenceDiagram
     Repository-->>Service: Hóa đơn nếu có
     alt Hóa đơn tồn tại
         Service-->>Route: Snapshot trên hóa đơn
-        Route-->>Employee: Trang hóa đơn chỉ đọc, no-store
+        Route-->>Employee: HTML staff_invoice.html trong portal chung, active_nav=invoices, no-store
     else Hóa đơn không tồn tại
         Route-->>Employee: 404, Không tìm thấy hóa đơn
     end

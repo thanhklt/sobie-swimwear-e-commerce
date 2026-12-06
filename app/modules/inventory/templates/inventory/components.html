@@ -50,14 +50,6 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro navigation(prefix, area) -%}
-<nav class="portal-nav" aria-label="Kho hàng">
-  {% for target, label, symbol in [('stock','Tồn kho','stock'),('suppliers','Nhà cung cấp','suppliers'),('goods-receipts','Phiếu nhập hàng','receipts')] %}
-  <a href="{{ prefix }}/{{ target }}" {% if area == target %}aria-current="page"{% endif %}>{{ icon(symbol) }} {{ label }}</a>
-  {% endfor %}
-</nav>
-{%- endmacro %}
-
 {% macro receipt_line(line, variants, index, errors) -%}
 <fieldset class="receipt-line" data-line>
   <legend>{{ 'Dòng nhập' if index == 'new' else 'Dòng ' ~ (index + 1) }}</legend>

@@ -45,9 +45,9 @@ def test_uc17_ac3_ac5_ac29_collection_banner_create_edit(pr25, monkeypatch, tmp_
         page = client.get(COLLECTIONS)
         assert f'src="{image_url}"' in page.text
         assert 'enctype="multipart/form-data"' in page.text
-        product_form = client.get("/api/v1/catalog/staff/products/new")
-        assert product_form.status_code == 200
-        assert f'name="collection_key" value="{key}"' in product_form.text
+        assert urlsplit(response.headers["location"]).path == f"{COLLECTIONS}/{key}"
+        detail = client.get(response.headers["location"])
+        assert detail.status_code == 200 and "Thêm bộ sưu tập thành công" in detail.text
 
         edit_url = f"{COLLECTIONS}/{key}/edit"
         for invalid in (b"not an image", JPEG + b"x" * (5 * 1024 * 1024)):
@@ -101,7 +101,7 @@ def test_uc17_ac31_creation_requires_banner_and_keeps_name(monkeypatch):
     monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     catalog = SimpleNamespace(
         create_taxonomy=AsyncMock(),
-        get_taxonomy_page=AsyncMock(return_value={"kind": "collections", "items": []}),
+        get_taxonomy_page=AsyncMock(return_value={"kind": "collections", "items": [], "home_collections": [], "q": ""}),
     )
     monkeypatch.setitem(app.state._state, "catalog", catalog)
     with TestClient(app, base_url="https://testserver", follow_redirects=False) as client:
@@ -151,7 +151,7 @@ def test_uc17_ac32_home_order_commits_before_taxa_invalidation(pr25, collection_
     expected = [(key, position) for position, key in enumerate(new_order, 1)]
 
     async def delete_after_commit(*keys):
-        assert keys == (cache.TAXA,)
+        assert keys == (cache.TAXA, cache.PRODUCTS)
         async with pr25.sessions() as db:
             rows = await db.exec(
                 select(collection.collection_key, collection.collection_home_order_no)
@@ -165,7 +165,7 @@ def test_uc17_ac32_home_order_commits_before_taxa_invalidation(pr25, collection_
     response = submit_home_order(pr25, new_order)
     assert response.status_code == 303 and response.headers["location"] == f"{COLLECTIONS}?saved=1"
     assert saved_home_keys(pr25) == new_order
-    delete.assert_awaited_once_with(cache.TAXA)
+    delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)
 
     expected.clear()
     response = submit_home_order(pr25, [])

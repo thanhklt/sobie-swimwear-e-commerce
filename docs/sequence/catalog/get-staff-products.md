@@ -1,6 +1,6 @@
 # C06 — GET /api/v1/catalog/staff/products
 
-Danh sách lọc theo từ khóa hoặc trạng thái, 20 sản phẩm mỗi trang. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Danh sách lọc theo từ khóa, danh mục và trạng thái, 20 sản phẩm mỗi trang. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -23,9 +23,9 @@ sequenceDiagram
     end
     Route->>Service: list_staff_products(StaffProductListQuery)
     Service->>Repo: search_products với staff=True
-    Repo->>DB: SELECT sản phẩm theo tên hoặc mã, trạng thái và ảnh đại diện
+    Repo->>DB: SELECT sản phẩm theo từ khóa, trạng thái và EXISTS trên product_category
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Danh sách phân trang và bộ lọc
-    Route-->>Client: HTML 200, staff/products.html
+    Route-->>Client: HTML 200, staff/products.html trong portal chung
 ```

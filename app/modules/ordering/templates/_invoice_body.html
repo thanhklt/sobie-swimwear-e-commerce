@@ -5,7 +5,7 @@
 <article class="invoice">
   <header class="invoice-header">
     <div>
-      <h1>Hóa đơn {{ invoice.invoice_id }}</h1>
+      <h1{% if active_nav == "invoices" %} id="staff-heading"{% endif %}>Hóa đơn {{ invoice.invoice_id }}</h1>
       <p>Đơn #{{ invoice.order_code }}</p>
     </div>
     <p>Ngày phát hành <time datetime="{{ invoice.created_at.isoformat() }}">{{ invoice.created_at | vntime }}</time></p>

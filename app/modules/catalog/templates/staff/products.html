@@ -1,12 +1,28 @@
-{% extends "catalog/staff/layout.html" %}
+{% extends "identity/_layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
+{% block title %}Quản lý catalog · Sobie{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{{ super() }}
+{% endblock %}
 {% from "catalog/staff/components.html" import status_badge %}
-{% block catalog %}
+{% block account_content %}
+<div class="staff-content">
+{% include "catalog/staff/_feedback.html" %}
 <div class="page-heading">
-  <div><p class="eyebrow">QUẢN LÝ CỬA HÀNG</p><h1>Sản phẩm</h1></div>
-  <a class="button" href="{{ request.url_for('staff_product_new').path }}"><span aria-hidden="true">+</span> Thêm sản phẩm</a>
+  <div><p class="eyebrow">QUẢN LÝ CỬA HÀNG</p><h1 id="staff-heading">Sản phẩm</h1></div>
+  <a class="button button-primary" href="{{ request.url_for('staff_product_new').path }}"><span aria-hidden="true">+</span> Thêm sản phẩm</a>
 </div>
 <form class="filters" method="get" action="{{ request.url_for('staff_products').path }}">
   <label>Tìm tên hoặc mã<input name="q" maxlength="100" value="{{ filters.q or '' }}" placeholder="Tên sản phẩm, SP-…"></label>
+  <label>Danh mục
+    <select name="category_key">
+      <option value="">Tất cả danh mục</option>
+      {% for category in categories %}
+        <option value="{{ category.key }}"{% if filters.category_key == category.key %} selected{% endif %}>{{ category.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <label>Trạng thái
     <select name="status">
       <option value="">Tất cả</option>
@@ -30,7 +46,7 @@
           <tr>
             <td class="identifier">{{ item.product_id }}</td>
             <td><div class="table-product">{% if item.image %}<img src="{{ item.image }}" alt="" loading="lazy">{% endif %}<a href="{{ edit_path }}">{{ item.product_name }}</a></div></td>
-            <td>{{ item.category_name }}</td>
+            <td>{{ item.categories|map(attribute='name')|join(', ') or '—' }}</td>
             <td>{{ item.gender_name }}</td>
             <td>{{ status_badge(item.product_status) }}</td>
             <td>{{ item.product_created_at|vntime }}</td>
@@ -50,4 +66,5 @@
     {% if page < pages %}<a href="{{ request.url.include_query_params(page=page+1) }}">Sau →</a>{% endif %}
   </nav>
 {% endif %}
+</div>
 {% endblock %}

@@ -2,6 +2,8 @@
 
 Coverage: UC-39 AC-1–20. Authority: Inventory Todoist endpoint N15 and specs/use-cases/inventory/.
 
+Full pages render `inventory/page.html` in the shared employee portal (`active_nav=stock`). HTMX responses render `inventory/content.html`.
+
 ```mermaid
 sequenceDiagram
     actor Staff
@@ -19,7 +21,7 @@ sequenceDiagram
     participant CatalogRepo as Catalog repository
     Service->>Catalog: inventory_categories and list_inventory_variants (same session)
     Catalog->>CatalogRepo: read Catalog-owned tables
-    CatalogRepo->>DB: SELECT product name, size, SKU and catalog.variant.variant_quantity
+    CatalogRepo->>DB: SELECT product name, size, SKU and variant_quantity, using EXISTS on product_category when filtered
     Catalog-->>Service: Page of variants with current quantities
     Service->>Service: Flag quantities at or below 5
     Service->>DB: COMMIT
@@ -31,4 +33,4 @@ sequenceDiagram
 
 Invalid filters/page/UUID: 400 where applicable; missing entity: 404; data-access failure: 503. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
-Catalog filters variants of any status by literal name or category and returns 20 per page, sorted by product name then SKU.
+Catalog filters variants of any status by literal name or membership in a category and returns 20 per page, sorted by product name then SKU.

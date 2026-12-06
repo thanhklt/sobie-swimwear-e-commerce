@@ -37,20 +37,18 @@ def catalog_product(pr25):
                     DELETE FROM catalog.product_collection
                     WHERE product_collection_product_key = $1 AND product_collection_collection_key = $2
                 """, item.key, collection_key)
-            old_category, old_gender = pr25.sql("""
-                SELECT product_category_key, product_gender_key
-                FROM catalog.product WHERE product_key = $1
-            """, item.key)[0]
-            cleanup.callback(pr25.sql, """
-                UPDATE catalog.product
-                SET product_category_key = $2, product_gender_key = $3
-                WHERE product_key = $1
-            """, item.key, old_category, old_gender)
+            pr25.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", item.key)
             pr25.sql("""
-                UPDATE catalog.product
-                SET product_name = $2, product_category_key = $3, product_gender_key = $4
-                WHERE product_key = $1
-            """, item.key, name, item.category_key, item.gender_key)
+                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+                VALUES ($1, $2)
+            """, item.key, item.category_key)
+            cleanup.callback(pr25.sql, """
+                DELETE FROM catalog.product_category
+                WHERE product_category_product_key = $1 AND product_category_category_key = $2
+            """, item.key, item.category_key)
+            pr25.sql("""
+                UPDATE catalog.product SET product_name = $2, product_gender_key = $3 WHERE product_key = $1
+            """, item.key, name, item.gender_key)
             return item
 
         yield product

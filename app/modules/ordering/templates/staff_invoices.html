@@ -1,17 +1,19 @@
-{% extends "ordering/employee_layout.html" %}
+{% extends "identity/_layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
 {% set active_nav = "invoices" %}
 
 {% block title %}Hóa đơn · Sobie{% endblock %}
 
 {% block head %}
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
   {{ super() }}
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/invoice.css').path }}">
 {% endblock %}
 
-{% block employee_content %}
-<main class="invoice-page" hx-history="false">
+{% block account_content %}
+<div class="invoice-page" hx-history="false">
   <section class="invoice">
-    <h1>Hóa đơn</h1>
+    <h1 id="staff-heading">Hóa đơn</h1>
     {% set list_url = request.url_for('staff_invoices').path %}
     <form class="invoice-search" method="get" action="{{ list_url }}">
       <label for="invoice-q">Mã đơn hoặc mã hóa đơn</label>
@@ -50,5 +52,5 @@
     </nav>
     {% endif %}
   </section>
-</main>
+</div>
 {% endblock %}

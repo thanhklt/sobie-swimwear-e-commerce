@@ -2,7 +2,7 @@
 
 Trang chủ UC-09 ưu tiên còn hàng trước khi lấy tối đa 4 sản phẩm hợp lệ trong top 15 bán chạy và tối đa 8 sản phẩm mới. Nhân viên chọn tối đa 5 banner bộ sưu tập trong [tab Bộ sưu tập](post-staff-collection-home-order.md). Trang chủ cũng hiển thị voucher được chọn. Bốn ô điều hướng cố định lấy từ `catalog/home_sample.py`.
 
-Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Ô Phụ kiện mở [trang tìm kiếm](get-search.md) với `category=Phụ kiện` đã mã hóa. Các ô Đồ bơi mở tìm kiếm theo `gender` và `exclude_accessories=true`. Khối Bán chạy liên kết tới `?best_sellers=week`, khối Khám phá thêm liên kết tới tìm kiếm không tham số. Banner liên kết tới tìm kiếm theo tên bộ sưu tập đã mã hóa.
+Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Ô Phụ kiện mở [trang tìm kiếm](get-search.md) với `category=Phụ kiện` đã mã hóa. Mỗi sản phẩm khớp nếu có liên kết tới danh mục đó. Các ô Đồ bơi mở tìm kiếm theo `gender` và `exclude_accessories=true`. Tìm kiếm loại mọi sản phẩm có liên kết tới “Phụ kiện”. Khối Bán chạy liên kết tới `?best_sellers=week`, khối Khám phá thêm liên kết tới tìm kiếm không tham số. Banner liên kết tới tìm kiếm theo tên bộ sưu tập đã mã hóa.
 
 Khi mở menu Sản phẩm hoặc Bộ sưu tập, trình duyệt gọi [API điều hướng Catalog](get-navigation.md).
 
@@ -43,11 +43,11 @@ sequenceDiagram
         Service->>Redis: GET catalog:products
         opt Thiếu key, thiếu variants, payload hỏng hoặc GET lỗi
             Service->>CatalogRepo: Dựng toàn bộ danh sách đang bán hợp lệ
-            CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh và bộ sưu tập
+            CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh, các danh mục và bộ sưu tập
             Service->>Promotion: Lấy giảm giá theo sản phẩm
             Service->>CatalogRepo: get_stock(db, variant_keys)
             CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
-            Service->>Redis: SET catalog:products gồm variants EX 3600
+            Service->>Redis: SET catalog:products gồm categories và variants EX 3600
         end
         Service->>Promotion: product_promotions_for_products(db, keys bán chạy)
         Service->>CatalogRepo: get_stock(db, variant_keys bán chạy)

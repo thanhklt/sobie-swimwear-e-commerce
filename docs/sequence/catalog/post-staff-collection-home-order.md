@@ -1,6 +1,6 @@
 # POST /api/v1/catalog/staff/taxonomy/collections/home-order
 
-Luồng 2a của UC-17. Form gửi `collection_key` lặp lại theo thứ tự hiển thị. Danh sách có từ 0 đến 5 khóa.
+Luồng 2b của UC-17. Form gửi `collection_key` lặp lại theo thứ tự hiển thị. Danh sách có từ 0 đến 5 khóa.
 Mã lỗi `home_order_error` (`too_many`, `duplicate`, `not_found`, `invalid`) được tab Bộ sưu tập đổi sang câu thông báo cố định,
 không in nguyên văn chuỗi trên URL.
 
@@ -34,7 +34,7 @@ sequenceDiagram
         Service->>Repo: Đặt vị trí cũ thành NULL, flush rồi gán 1..n theo thứ tự gửi
         Repo->>DB: UPDATE collection_home_order_no
         Service->>DB: Commit
-        Service->>Redis: DEL catalog:taxa
+        Service->>Redis: DEL catalog:taxa catalog:products
         Note over Service,Redis: DEL lỗi ghi cảnh báo, dữ liệu đã commit được giữ
         Service-->>Route: Hoàn tất
         Route-->>Client: 303 về tab Bộ sưu tập?saved=1

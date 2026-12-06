@@ -54,7 +54,7 @@ class Product(BaseModel):
     product_description: str | None
     product_created_at: AwareDatetime
     image: str | None
-    category: Taxon
+    categories: list[Taxon]
     gender: Taxon
     collections: list[Taxon]
     size_keys: frozenset[UUID]

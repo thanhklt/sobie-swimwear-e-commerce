@@ -1,0 +1,137 @@
+{% extends "identity/_layouts/portal.html" %}
+{% from "catalog/staff/components.html" import status_badge %}
+{% from "catalog/staff/_taxonomy_components.html" import edit_form, product_image %}
+{% set portal_heading_id = "staff-heading" %}
+{% set is_collection = kind == 'collections' %}
+{% set kind_label = 'Bộ sưu tập' if is_collection else 'Danh mục' %}
+{% set label = kind_label|lower %}
+{% set name = item.collection_name if is_collection else item.category_name %}
+{% set detail_url = request.url_for('staff_taxonomy_detail', kind=kind, key=key).path %}
+{% set filters = {'q': q, 'page': page}|urlencode %}
+{% set remove_url = request.url_for('staff_taxonomy_products_remove', kind=kind, key=key).path ~ '?' ~ filters %}
+{% block title %}{{ name }} · {{ kind_label }} · Sobie{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{{ super() }}
+<script defer src="{{ request.url_for('static_js', path='/staff-taxonomy.js').path }}"></script>
+{% endblock %}
+{% block account_content %}
+<div class="staff-content taxonomy-content">
+  <a class="taxonomy-back" href="{{ request.url_for('staff_taxonomy', kind=kind).path }}">← {{ kind_label }}</a>
+  <div class="page-heading{% if is_collection %} taxonomy-collection-heading{% endif %}">
+    {% if is_collection and item.collection_banner_image_url %}
+      <img class="taxonomy-detail-banner" src="{{ item.collection_banner_image_url }}" alt="">
+    {% endif %}
+    <div class="taxonomy-heading-name">
+      <p class="eyebrow">{{ kind_label|upper }}</p>
+      <h1 id="staff-heading">{{ name }}</h1>
+      {% if is_collection and item.collection_banner_description %}<p class="muted">{{ item.collection_banner_description }}</p>{% endif %}
+      <span class="muted">{{ total }} sản phẩm</span>
+      {% if is_collection and item.collection_home_order_no %}<span class="taxonomy-chip">Trang chủ #{{ item.collection_home_order_no }}</span>{% endif %}
+    </div>
+    <div class="taxonomy-row-actions">
+      <button class="button button-secondary" type="button" data-taxonomy-toggle aria-controls="taxonomy-edit" aria-expanded="{{ 'true' if form_section == 'edit' else 'false' }}">{{ 'Sửa thông tin' if is_collection else 'Đổi tên' }}</button>
+      <button class="button button-primary" type="button" data-taxonomy-drawer-open>+ Thêm sản phẩm</button>
+    </div>
+  </div>
+  {% include "catalog/staff/_feedback.html" %}
+  {% if request.query_params.get('created') == '1' %}<p class="success" role="status">Thêm {{ label }} thành công.</p>{% endif %}
+  {% set added = request.query_params.get('added') %}
+  {% set removed = request.query_params.get('removed') %}
+  {% if added is not none %}<p class="success" role="status">Đã thêm {{ added|int }} sản phẩm vào {{ label }} “{{ name }}”.</p>{% endif %}
+  {% if removed is not none %}<p class="success" role="status">Đã gỡ {{ removed|int }} sản phẩm khỏi {{ label }} “{{ name }}”.</p>{% endif %}
+  {% if form_section == 'membership' and errors %}<p class="error" role="alert">{{ errors.values()|join(' ') }}</p>{% endif %}
+  {% set editing = form_section == 'edit' %}
+  <section class="panel taxonomy-panel" id="taxonomy-edit"{% if not editing %} hidden{% endif %}>
+    <div class="panel-heading"><h2>{{ 'Sửa thông tin' if is_collection else 'Đổi tên' }}</h2></div>
+    {% set edit_url = request.url_for('staff_taxonomy_edit', kind=kind, key=key).path ~ '?source=detail&' ~ filters %}
+    {{ edit_form(edit_url, form.get('name', '') if editing else name,
+                 form.get('banner_description') if editing else item.collection_banner_description,
+                 errors if editing else {}, is_collection, 'taxonomy-detail') }}
+  </section>
+  <section class="panel taxonomy-panel">
+    <div class="panel-heading"><h2>Sản phẩm trong {{ label }}</h2><span class="muted">Hiển thị {{ items|length }} / {{ total }}</span></div>
+    {% if total %}
+    <form method="get" action="{{ detail_url }}" class="search-form taxonomy-search">
+      <div class="search-field"><label for="taxonomy-product-q">Tìm theo tên hoặc mã sản phẩm</label>
+        <input id="taxonomy-product-q" name="q" type="search" value="{{ q }}" placeholder="Nhập tên hoặc mã SP-xxxx…">
+      </div>
+      <button class="button button-dark">Tìm kiếm</button>
+      {% if q %}<a class="button button-secondary" href="{{ detail_url }}">Xóa tìm kiếm</a>{% endif %}
+    </form>
+    {% endif %}
+    {% if items %}
+    <div class="table-scroll">
+      <table>
+        <thead><tr>
+          <th scope="col"><span class="sr-only">Chọn</span></th><th scope="col">Ảnh</th><th scope="col">Sản phẩm</th>
+          <th scope="col">Các danh mục</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th>
+        </tr></thead>
+        <tbody>
+          {% for row in items %}
+          <tr>
+            <td><input form="taxonomy-remove-selected" type="checkbox" name="product_key" value="{{ row.product_key }}" aria-label="Chọn {{ row.product_id }}"></td>
+            <td>{{ product_image(row) }}</td>
+            <td><a class="taxonomy-name" href="{{ request.url_for('staff_product_edit', product_key=row.product_key).path }}">{{ row.product_name }}</a><small class="muted">{{ row.product_id }}</small></td>
+            <td>{{ row.categories|map(attribute='name')|join(', ') or 'Chưa thuộc danh mục nào' }}</td>
+            <td>{{ status_badge(row.product_status) }}</td>
+            <td><form method="post" action="{{ remove_url }}" onsubmit="return confirm('Gỡ sản phẩm này khỏi mục?')">
+              <input type="hidden" name="product_key" value="{{ row.product_key }}">
+              <button class="button button-danger" type="submit" name="confirm" value="yes" aria-label="Gỡ {{ row.product_id }}">Gỡ</button>
+            </form></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form id="taxonomy-remove-selected" class="taxonomy-footer" method="post" action="{{ remove_url }}" onsubmit="return confirm('Gỡ các sản phẩm đã chọn khỏi mục?')">
+      <span class="muted">Chọn nhiều dòng để gỡ cùng lúc</span>
+      <button class="button button-danger" type="submit" name="confirm" value="yes" disabled>Gỡ các sản phẩm đã chọn</button>
+    </form>
+    {% if pages > 1 %}
+    <nav class="pagination taxonomy-pagination" aria-label="Phân trang">
+      <span>Trang {{ page }} / {{ pages }}</span>
+      <div>
+        {% if page > 1 %}<a href="{{ detail_url }}?{{ {'q': q, 'page': page - 1}|urlencode }}">← Trước</a>{% endif %}
+        {% if page < pages %}<a href="{{ detail_url }}?{{ {'q': q, 'page': page + 1}|urlencode }}">Sau →</a>{% endif %}
+      </div>
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="empty-state">
+      <h3>{{ 'Không tìm thấy sản phẩm phù hợp' if q and total else kind_label ~ ' chưa có sản phẩm' }}</h3>
+      {% if not total %}<button class="button button-primary" type="button" data-taxonomy-drawer-open>Thêm sản phẩm</button>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% set candidate_url = request.url_for('staff_taxonomy_candidates', kind=kind, key=key).path %}
+  <dialog id="taxonomy-drawer" class="taxonomy-drawer" aria-labelledby="taxonomy-drawer-title">
+    <header>
+      <p class="eyebrow">{{ kind_label|upper }} · {{ name|upper }}</p>
+      <h2 id="taxonomy-drawer-title">Thêm sản phẩm</h2>
+      <p class="muted">Chọn một hoặc nhiều sản phẩm chưa thuộc {{ label }}.</p>
+    </header>
+    <form id="taxonomy-candidate-search" class="taxonomy-drawer-search" method="get" action="{{ candidate_url }}"
+          hx-get="{{ candidate_url }}" hx-target="#taxonomy-candidates"
+          hx-trigger="submit, input changed delay:300ms from:#candidate-q, change from:#candidate-category"
+          hx-sync="this:replace">
+      <label class="sr-only" for="candidate-q">Tìm theo tên hoặc mã sản phẩm</label>
+      <input id="candidate-q" name="q" type="search" placeholder="Tìm theo tên hoặc mã sản phẩm">
+      <label class="sr-only" for="candidate-category">Lọc theo danh mục</label>
+      <select id="candidate-category" name="category_key">
+        <option value="">Tất cả danh mục</option>
+        {% for category in categories %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}
+      </select>
+    </form>
+    <div class="taxonomy-selection" id="taxonomy-selection" aria-label="Sản phẩm đã chọn"></div>
+    <div id="taxonomy-candidates" aria-live="polite"></div>
+    <form id="taxonomy-add-products" class="taxonomy-footer" method="post" action="{{ request.url_for('staff_taxonomy_products_add', kind=kind, key=key).path }}?{{ filters }}">
+      <span class="muted" id="taxonomy-selection-count" aria-live="polite">Đã chọn 0 sản phẩm</span>
+      <div class="taxonomy-row-actions">
+        <button class="button button-secondary" type="button" data-taxonomy-drawer-close>Hủy</button>
+        <button class="button button-primary" type="submit" disabled>Thêm sản phẩm</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+{% endblock %}

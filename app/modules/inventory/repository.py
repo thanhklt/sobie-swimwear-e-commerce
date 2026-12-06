@@ -2,97 +2,19 @@
 - inventory.supplier
 - inventory.goods_receipt
 - inventory.goods_receipt_detail
-- inventory.stock
 """
 
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Sequence, delete, func, text, update
+from sqlalchemy import Sequence, delete, func, update
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.inventory import models
 from app.modules.inventory.schemas import PurchaseTotal
-
-
-async def find_stock_quantities(db, variant_keys):
-    if not variant_keys:
-        return {}
-    rows = await db.execute(text("""
-        SELECT stock_variant_key, stock_quantity
-        FROM inventory.stock
-        WHERE stock_variant_key = ANY(:variant_keys)
-    """), {"variant_keys": list(variant_keys)})
-    return {row.stock_variant_key: row.stock_quantity for row in rows}
-
-
-async def lock_stock_quantities(db, variant_keys):
-    rows = await db.execute(
-        text("""
-            SELECT stock_variant_key, stock_quantity
-            FROM inventory.stock WHERE stock_variant_key = ANY(:variant_keys)
-            ORDER BY stock_variant_key FOR SHARE
-        """),
-        {"variant_keys": list(variant_keys)},
-    )
-    return {row.stock_variant_key: row.stock_quantity for row in rows}
-
-
-async def lock_stock_for_update(db, variant_keys):
-    if not variant_keys:
-        return {}
-    rows = await db.execute(
-        text("""
-            SELECT stock_variant_key, stock_quantity
-            FROM inventory.stock WHERE stock_variant_key = ANY(:variant_keys)
-            ORDER BY stock_variant_key FOR UPDATE
-        """),
-        {"variant_keys": list(variant_keys)},
-    )
-    return {row.stock_variant_key: row.stock_quantity for row in rows}
-
-
-async def restore_variant_stock(db, variant_key, quantity: int) -> bool:
-    stock = models.Stock
-    query = (
-        update(stock)
-        .where(stock.stock_variant_key == variant_key)
-        .values(stock_quantity=stock.stock_quantity + quantity)
-        .returning(stock.stock_quantity)
-    )
-    row = (await db.exec(query)).first()
-    if row is None:
-        raise ValueError("Không tìm thấy dòng tồn kho của biến thể cần hoàn.")
-    return row[0] == quantity > 0
-
-
-async def deduct_variant_stock(db, variant_key, quantity: int) -> None:
-    result = await db.exec(
-        text("""
-            UPDATE inventory.stock
-            SET stock_quantity = stock_quantity - :quantity
-            WHERE stock_variant_key = :variant_key AND stock_quantity >= :quantity
-            RETURNING stock_key
-        """),
-        params={"variant_key": variant_key, "quantity": quantity},
-    )
-    if result.first() is None:
-        raise ValueError("Không đủ tồn kho để trừ.")
-
-
-async def cost_price_for_variant(db, variant_key):
-    result = await db.exec(
-        text("""
-            SELECT stock_cost_price FROM inventory.stock
-            WHERE stock_variant_key = :variant_key
-        """),
-        params={"variant_key": variant_key},
-    )
-    row = result.first()
-    return row[0] if row else 0
 
 
 _SUPPLIER_NUMBER = Sequence("supplier_number_seq", schema="inventory")
@@ -277,25 +199,6 @@ async def set_receipt_status(db: AsyncSession, receipt_key: UUID, status: str) -
     await db.exec(update(receipt).where(receipt.goods_receipt_key == receipt_key).values(goods_receipt_status=status))
 
 
-async def get_stocks(db: AsyncSession, variant_keys: list[UUID], *, lock: bool = False) -> list[dict]:
-    if not variant_keys:
-        return []
-    stock = models.Stock
-    query = select(stock).where(stock.stock_variant_key.in_(variant_keys)).order_by(stock.stock_variant_key)
-    if lock:
-        query = query.with_for_update()
-    return [row.model_dump() for row in await db.exec(query)]
-
-
-async def update_stock(db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int) -> None:
-    stock = models.Stock
-    await db.exec(
-        update(stock).where(stock.stock_variant_key == variant_key).values(
-            stock_quantity=quantity, stock_cost_price=cost_price,
-        )
-    )
-
-
 async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> bool:
     if not variant_keys:
         return False
@@ -307,14 +210,6 @@ async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> b
         .where(detail.goods_receipt_detail_variant_key.in_(variant_keys), receipt.goods_receipt_status == "CONFIRMED")
     )
     return (await db.exec(query.limit(1))).first() is not None
-
-
-async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
-    statement = select(models.Stock.stock_variant_key, models.Stock.stock_quantity).where(
-        models.Stock.stock_quantity <= threshold
-    )
-    result = await db.exec(statement)
-    return {variant_key: quantity for variant_key, quantity in result}
 
 
 async def get_purchase_totals(

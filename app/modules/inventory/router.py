@@ -221,11 +221,13 @@ async def receipt_cancel(request: Request, receipt_key: str):
 
 
 @router.post("/goods-receipts/{receipt_key}/confirm", name="inventory_receipt_confirm")
+# UC-34 Xác nhận phiếu nhập — Nhận yêu cầu xác nhận (specs/use-cases/inventory/UC-34-confirm-goods-receipt.md)
 async def receipt_confirm(request: Request, receipt_key: str):
     return await _receipt_action(request, receipt_key, service.confirm_receipt)
 
 
 @router.get("/stock", name="inventory_stock")
+# UC-39 Xem tồn kho — Tải danh sách tồn kho theo bộ lọc (specs/use-cases/inventory/UC-39-view-stock.md)
 async def stock(request: Request):
     try:
         category_key = request.query_params.get("category_key")

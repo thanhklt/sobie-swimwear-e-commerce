@@ -23,11 +23,9 @@ from app.config.settings import Config
 from app.config.store import STORE_SHIPPING_FEE
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog_facade
-from app.modules.catalog import service as catalog_service
 from app.modules.catalog.facade import get_cart_variants
 from app.modules.identity import facade as identity_service
 from app.modules.inventory import facade as inventory_facade
-from app.modules.inventory import service as inventory_service
 from app.modules.ordering import repository
 from app.modules.promotion import facade as promotion_facade
 from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo
@@ -249,8 +247,8 @@ async def _place_order(
         if not quantities:
             raise EmptyCartError("Giỏ hàng trống.")
 
+        stock = await catalog_facade.lock_stock(db, quantities, mode="update")
         variants = await get_cart_variants(db, quantities)
-        stock = await inventory_service.lock_stock_for_order(db, quantities)
         product_promotions = await promotion_service.product_promotions_for_products(
             db, {variant.variant_product_key for variant in variants.values() if variant.sellable},
         )
@@ -261,14 +259,15 @@ async def _place_order(
             variant = variants.get(variant_key)
             if variant is None:
                 raise InsufficientStockError("Có sản phẩm không còn bán.")
-            available = stock.get(variant_key, 0)
+            locked = stock.get(variant_key)
+            available = locked["quantity"] if locked is not None else 0
             if not variant.sellable or quantity > available:
                 label = f"{variant.product_name} (size {variant.size_name})"
                 if not variant.sellable:
                     raise InsufficientStockError(f"{label} không còn được bán.")
                 raise InsufficientStockError(f"Không đủ tồn cho {label}.")
             unit_price = int(variant.variant_sell_price or 0)
-            cost_price = int(await inventory_service.get_cost_price(db, variant_key) or 0)
+            cost_price = int(await catalog_facade.get_cost_price(db, variant_key) or 0)
             product_promotion = product_promotions.get(variant.variant_product_key)
             product_promotion_key = None
             sale_price = unit_price
@@ -338,10 +337,10 @@ async def _place_order(
         stock_exhausted = False
         for line in lines:
             try:
-                await inventory_service.deduct_stock(db, line.variant_key, line.quantity)
+                await catalog_facade.deduct_stock(db, line.variant_key, line.quantity)
             except ValueError as exc:
                 raise InsufficientStockError(str(exc)) from exc
-            if stock[line.variant_key] == line.quantity > 0:
+            if stock[line.variant_key]["quantity"] == line.quantity > 0:
                 stock_exhausted = True
 
         order = await repository.create_customer_order(
@@ -610,6 +609,7 @@ async def list_shipping_orders(db):
 
 
 # UC-36 Cập nhật trạng thái giao hàng — Xóa cache sau khi cộng tồn thành công (specs/use-cases/shipping/UC-36-update-shipment-status.md)
+# UC-35 Tự cộng lại tồn kho khi giao không thành công — Hoàn tồn cùng transaction cập nhật đơn (specs/use-cases/inventory/UC-35-restock-failed-delivery.md)
 async def update_shipping_status(db, order_code: str, action: str) -> str:
     transitions = {
         "received": ("AWAITING_PICKUP", "SHIPPING"),
@@ -634,7 +634,7 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
                 db, [(line["order_detail_variant_key"], line["order_detail_quantity"]) for line in lines]
             )
         if new_status == "DELIVERED":
-            variants = await catalog_service.invoice_variant_details(
+            variants = await catalog_facade.invoice_variant_details(
                 db, [line["order_detail_variant_key"] for line in lines]
             )
             items = []

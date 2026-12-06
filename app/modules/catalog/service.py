@@ -42,7 +42,6 @@ from app.modules.catalog.schemas import (
     VariantSummary,
 )
 from app.modules.inventory import facade as inventory
-from app.modules.inventory.facade import get_stock
 from app.utils import discounted_price
 
 _UNAVAILABLE = "Chưa hỗ trợ trong phạm vi demo: cần service inventory/ordering/promotion để kiểm tra ràng buộc."
@@ -426,7 +425,7 @@ class CatalogService:
                 return None
             images = await self._repository.find_product_images(db, product.product_key)
             rows = await self._repository.find_product_variants(db, product.product_key)
-            stock = await inventory.get_stock(db, [row.variant_key for row in rows])
+            stock = await get_stock(db, [row.variant_key for row in rows])
             has_price = any(row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0 for row in rows)
             discounts = await promotion.product_promotions_for_products(db, [product.product_key]) if has_price else {}
             discount = discounts.get(product.product_key)
@@ -804,10 +803,11 @@ class CatalogService:
             raise schemas.CatalogError("Không tìm thấy sản phẩm", 404)
         return product
 
-    async def _require_editable(self, db: AsyncSession, product_key: UUID) -> None:
+    async def _require_editable(self, db: AsyncSession, product_key: UUID) -> list[dict]:
         variants = await self._repository.list_variants_by_product_key(db, product_key)
         if await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]):
             raise schemas.CatalogError("Sản phẩm đã có phiếu nhập xác nhận, chỉ được sửa mô tả", 409)
+        return variants
 
     async def get_inventory_variants(
         self, db: AsyncSession, variant_keys: list[UUID], *, lock: bool = False,
@@ -949,16 +949,44 @@ class CatalogService:
         await cache.invalidate(cache.PRODUCTS)
 
     # UC-15 Quản lý biến thể theo size — Tạo biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
-    async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> None:
+    async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> tuple[int, int]:
         async with self._write_transaction() as db:
-            await self._require_product(db, product_key, lock=True)
-            sizes = await self._repository.list_taxonomy(db, "sizes")
-            if not set(body.size_key).issubset(size["key"] for size in sizes):
-                raise schemas.CatalogError("Không tìm thấy size", 404)
-            raise schemas.CatalogError(
-                "Chưa hỗ trợ tạo biến thể: cần inventory tạo tồn kho trong cùng transaction.", 503,
-            )
+            product = await self._require_product(db, product_key, lock=True)
+            current = await self._require_editable(db, product_key)
+            sizes = {size["key"]: size["name"] for size in await self._repository.list_taxonomy(db, "sizes")}
+            selected = set(body.size_key)
+            if not selected.issubset(sizes):
+                raise schemas.CatalogError("Không tìm thấy size. Vui lòng tải lại lựa chọn.", 404)
+            new_sizes = selected - {variant["variant_size_key"] for variant in current}
+            skipped = len(selected) - len(new_sizes)
+            if not new_sizes:
+                return 0, skipped
+            if product.product_status == "ACTIVE":
+                raise schemas.CatalogError(
+                    "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. "
+                    "Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới.",
+                    409,
+                )
+            variants = []
+            for size_key in sorted(new_sizes):
+                size_code = "".join(_fold_accents(sizes[size_key]).upper().split())
+                sku = f"{product.product_id}-{size_code}"
+                variants.append(models.Variant(
+                    variant_id=sku, variant_product_key=product_key, variant_size_key=size_key,
+                ))
+            variant_ids = [variant.variant_id for variant in variants]
+            seen = await self._repository.existing_variant_ids(db, variant_ids)
+            for sku in variant_ids:
+                if sku in seen or len(sku) > 60 or not re.fullmatch(r"SP-[0-9]{4}-[A-Z0-9]+", sku):
+                    raise schemas.CatalogError(
+                        f"Mã SKU sinh ra ({sku}) đã tồn tại, không hợp lệ hoặc vượt quá độ dài tối đa "
+                        "60 ký tự. Vui lòng kiểm tra lại danh sách size.",
+                        409,
+                    )
+                seen.add(sku)
+            await self._repository.insert_variants(db, variants)
         await cache.invalidate(cache.PRODUCTS)
+        return len(variants), skipped
 
     # UC-15 Quản lý biến thể theo size — Xóa biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
     async def delete_variant(self, product_key: UUID, variant_key: UUID, body: schemas.ConfirmForm) -> None:
@@ -1218,6 +1246,38 @@ def _apparel_size_guide(gender: str, variants: tuple[ProductVariant, ...]) -> Si
 async def invoice_variant_details(db, variant_keys):
     """Lấy thông tin catalog cần chụp vào hóa đơn cho các dòng đơn."""
     return await repository.invoice_variant_details(db, variant_keys)
+
+
+async def get_stock(db: AsyncSession, variant_keys: Iterable[UUID]) -> dict[UUID, int]:
+    return await repository.get_stock(db, variant_keys)
+
+
+async def lock_stock(
+    db: AsyncSession, variant_keys: Iterable[UUID], *, mode: Literal["share", "update"],
+) -> dict[UUID, dict]:
+    return await repository.lock_stock(db, variant_keys, mode=mode)
+
+
+async def deduct_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> None:
+    await repository.deduct_stock(db, variant_key, quantity)
+
+
+async def restore_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> bool:
+    return await repository.restore_stock(db, variant_key, quantity)
+
+
+async def get_cost_price(db: AsyncSession, variant_key: UUID) -> Decimal:
+    return await repository.get_cost_price(db, variant_key)
+
+
+async def set_stock(
+    db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int | Decimal,
+) -> None:
+    await repository.set_stock(db, variant_key, quantity=quantity, cost_price=cost_price)
+
+
+async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
+    return await repository.get_low_stock(db, threshold)
 
 
 async def active_product_key(db, product_id: str):

@@ -119,3 +119,39 @@ Prompt giao Codex phải ghi rõ: **không dùng skill superpowers và gitnexus;
 - **[GD-S1]** Làm plan này trước plan danh mục `staff-taxonomy-nn.md`.
 - **[GD-S2]** Hàm facade đặt tên và gom như bảng mục 2 (7 hàm). Logic tính giá vốn bình quân giữ ở inventory, catalog chỉ ghi giá trị.
 - ~~[GD-S3]~~ Không còn là câu hỏi: UC-15 Main 1 (từ trước) đã yêu cầu bảng biến thể hiện tồn kho chỉ xem. Code hiện để chữ "chưa tích hợp" ở `catalog/templates/staff/edit.html` dòng 145 ("Tạo biến thể cần inventory khởi tạo tồn kho") và 184 ("Tồn kho chỉ xem"). Plan này **bổ sung**: hiện `variant_quantity` chỉ xem trong bảng biến thể và bật lại chức năng tạo biến thể (không cần khởi tạo dòng tồn kho nữa).
+
+## Kết quả (Codex thực thi 06/12/2026, Claude kiểm chứng)
+
+**Đã làm:** tồn kho và giá vốn nằm trên `catalog.variant`, bỏ `inventory.stock`. 7 hàm facade catalog (`get_stock`, `lock_stock`, `deduct_stock`, `restore_stock`, `get_cost_price`, `set_stock`, `get_low_stock`) cùng `invoice_variant_details`. Inventory, ordering, shopping, reporting gọi qua facade. Trang sửa sản phẩm hiện cột Tồn kho và tạo được biến thể. 15 sequence và `specs/diagrams/module-table-service.svg` đã cập nhật. AGENTS.md §6 còn 3 import chéo: `ordering → promotion.service`, `shipping → ordering.service`, `shopping → promotion.service`.
+
+**Claude kiểm chứng:**
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `poetry run python -c "import app.main"` | OK |
+| `poetry run pytest -q -p no:cacheprovider tests` | `151 passed, 31 skipped, 216 errors` — bằng baseline; 216 lỗi do thiếu DB `uc01test` |
+| `.artifact/tests/test_stock_into_variant.py` (chạy với `PYTHONPATH=.`) | 3 passed |
+| Không còn `inventory.stock`, `stock_quantity`, `stock_cost_price`, `models.Stock` trong `.py`, `.sql`, `.html` | 0 kết quả |
+| Nạp `init.sql` + `seed.sql` vào DB tạm rồi xóa | Chạy hết không lỗi; 509 biến thể (332 còn hàng, 177 hết hàng, 61 tồn 1–5); mọi biến thể còn hàng có giá vốn > 0; không còn bảng `inventory.stock` |
+| Import chéo module | Không còn import `inventory.service`, `catalog.service` từ module khác |
+| `pyproject.toml`, `poetry.lock` | Không đổi |
+
+**Lệch plan / ghi chú:**
+- Sửa thêm ngoài danh sách: `infra/postgres/seed_catalog_demo.py` (seed demo còn ghi bảng cũ), `inventory/router.py`, template tồn kho, một số sequence và test promotion/shipping/shopping (mock chuyển sang facade mới).
+- `lock_stock(mode="update")` khóa sản phẩm cha `FOR UPDATE` theo `product_key` rồi mới khóa biến thể, nên đặt hàng (UC-19/20) giờ cũng khóa sản phẩm cha, đúng specs UC-19.
+- UC-34 vẫn xóa cache bằng `bump_catalog_version()` như trước, trong khi spec ghi `invalidate_product_list()` (lệch có sẵn, không thuộc plan này).
+- [GD] UC-15 Q20 (chuẩn hóa tên size có ký tự ngoài chữ/số) vẫn mở; SKU không hợp lệ bị từ chối 409.
+
+**Kiểm trên trình duyệt (06/12/2026, sau khi dev cho nạp lại DB dev từ `init.sql` + `seed.sql` + `inventory-support.sql`):**
+
+| Luồng | Kết quả |
+|---|---|
+| UC-39 trang Tồn kho | 200, 20 dòng/trang (trước đây 503 "Thiếu dòng tồn kho") |
+| UC-34 xác nhận PN-0005 | SP-0007-S 23 → 29, giá vốn 347.000 → 344.724; SP-0006-S 21 → 27, giá vốn → 344.556 (đúng bình quân gia quyền, ROUND_HALF_UP) |
+| UC-19 đặt đơn COD `216T7CWD` | SP-0001-M 48 → 47, SP-0002-M 94 → 92; `order_detail_cost_price` chốt 1.000 và 150.000 |
+| UC-22 khách hủy đơn | Tồn cộng lại 47 → 48, 92 → 94; đơn `CANCELLED` |
+| UC-15 bảng biến thể | Có cột Tồn kho chỉ xem. SP-0001 (đã nhập kho) khóa form tạo biến thể (E7). SP-0003 Đang bán thêm size chưa giá bị chặn 409 đúng quy tắc. SP-0200 Ngừng bán tạo XS thành công, tồn 0 |
+| UC-37 dashboard | "SKU tồn kho thấp" = 239 (177 hết hàng + 61 tồn 1–5 + 1 biến thể vừa tạo) |
+| Log server | Không có lỗi |
+
+**Chưa kiểm chứng:** test cần DB (`uc01test` chưa có trên máy); khóa đồng thời khi hai giao dịch cùng ghi một biến thể.

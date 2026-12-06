@@ -144,19 +144,18 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
                                 google_sub="google-sub" if branch == "google" else None, password=branch != "google")
     cart = world.sql("INSERT INTO shopping.cart (cart_account_key) VALUES ($1) RETURNING cart_key", account)[0][0]
     variants = world.sql("""
-        SELECT variant_key, product_name, size_name, stock_quantity
+        SELECT variant_key, product_name, size_name, variant_quantity
         FROM catalog.variant JOIN catalog.product ON product_key = variant_product_key
         JOIN catalog.size ON size_key = variant_size_key
-        JOIN inventory.stock ON stock_variant_key = variant_key
         WHERE variant_status = 'ACTIVE' AND product_status = 'ACTIVE'
-          AND variant_sell_price IS NOT NULL AND stock_quantity >= 3
+          AND variant_sell_price IS NOT NULL AND variant_quantity >= 3
         ORDER BY variant_id LIMIT 2
     """)
     capped, other = variants
     world.sql("""
         INSERT INTO shopping.cart_item (cart_item_cart_key, cart_item_variant_key, cart_item_quantity)
         VALUES ($1, $2, $3)
-    """, cart, capped["variant_key"], capped["stock_quantity"] - 1, fetch=False)
+    """, cart, capped["variant_key"], capped["variant_quantity"] - 1, fetch=False)
     client = world.client
     start = client.get(CHECKOUT, follow_redirects=False)
     assert start.status_code == 303
@@ -186,7 +185,7 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
     assert post(client, MERGE, **(data | {"quantity": ["2", "2"]})).status_code == 409
     assert dict(world.sql("""
         SELECT cart_item_variant_key, cart_item_quantity FROM shopping.cart_item WHERE cart_item_cart_key = $1
-    """, cart)) == {capped["variant_key"]: capped["stock_quantity"], other["variant_key"]: 1}
+    """, cart)) == {capped["variant_key"]: capped["variant_quantity"], other["variant_key"]: 1}
     checkout = client.get(CHECKOUT)
     assert checkout.status_code == 200
     checkout_items = {
@@ -196,7 +195,7 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
             checkout.text,
         )
     }
-    for variant, quantity in ((capped, capped["stock_quantity"]), (other, 1)):
+    for variant, quantity in ((capped, capped["variant_quantity"]), (other, 1)):
         size = "Một cỡ (OSFA)" if variant["size_name"] == "OSFA" else variant["size_name"]
         assert (variant["product_name"], size, quantity) in checkout_items
 

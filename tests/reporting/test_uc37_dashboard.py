@@ -138,10 +138,10 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
         IN_NOVEMBER,
     )
     assert data._value(
-        "SELECT stock_quantity FROM inventory.stock WHERE stock_variant_key = $1", variant
+        "SELECT variant_quantity FROM catalog.variant WHERE variant_key = $1", variant
     ) == stock + incoming
     assert data._value(
-        "SELECT stock_cost_price FROM inventory.stock WHERE stock_variant_key = $1", variant
+        "SELECT variant_cost_price FROM catalog.variant WHERE variant_key = $1", variant
     ) > expected_cost
     assert data._value(
         "SELECT order_detail_cost_price FROM ordering.order_detail WHERE order_detail_order_key = $1", order

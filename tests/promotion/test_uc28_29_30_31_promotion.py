@@ -127,7 +127,7 @@ def product_promotion_cart(monkeypatch):
 
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", cart_quantities)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
-    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", stock)
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", stock)
     monkeypatch.setattr(promotion_service.repository, "product_promotions_for_products", product_promotions)
     return account_key, promotion_key
 
@@ -229,11 +229,11 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     monkeypatch.setattr(
         shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
     )
-    inventory = ordering_service.inventory_service
-    monkeypatch.setattr(inventory, "lock_stock_for_order", AsyncMock(return_value={"variant-key": 1}))
-    monkeypatch.setattr(inventory, "get_cost_price", AsyncMock(return_value=200_000))
+    catalog = ordering_service.catalog_facade
+    monkeypatch.setattr(catalog, "lock_stock", AsyncMock(return_value={"variant-key": {"quantity": 1}}))
+    monkeypatch.setattr(catalog, "get_cost_price", AsyncMock(return_value=200_000))
     deduct_stock = AsyncMock()
-    monkeypatch.setattr(inventory, "deduct_stock", deduct_stock)
+    monkeypatch.setattr(catalog, "deduct_stock", deduct_stock)
 
     orders = ordering_service.repository
     monkeypatch.setattr(orders, "payment_key_by_name", AsyncMock(return_value="cod-key"))

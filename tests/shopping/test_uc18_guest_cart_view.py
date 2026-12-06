@@ -45,7 +45,7 @@ def cart(monkeypatch):
     monkeypatch.setattr(service, "get_cart_variants", AsyncMock(
         side_effect=lambda db, keys: {key: variants[key] for key in keys if key in variants},
     ))
-    monkeypatch.setattr(service.inventory_facade, "get_stock", AsyncMock(return_value=stock))
+    monkeypatch.setattr(service.catalog, "get_stock", AsyncMock(return_value=stock))
     monkeypatch.setattr(service.promotion_service.repository, "product_promotions_for_products", AsyncMock(
         return_value=promotions,
     ))

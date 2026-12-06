@@ -168,10 +168,12 @@ async def _submit(
             elif uploads:
                 raise schemas.CatalogError("Chỉ nhận trường văn bản; gallery nhận URL ảnh")
             result = await save(model.model_validate(values))
-        target = destination(result) if callable(destination) else destination
-        return _redirect(request, target + "?saved=1")
+        target = destination(result) if callable(destination) else destination + "?saved=1"
+        return _redirect(request, target)
     except ValidationError as exc:
         errors = schemas.field_errors(exc)
+        if model is schemas.VariantBatchForm and not values["size_key"]:
+            errors["size_key"] = "Vui lòng chọn ít nhất một size"
         if model is schemas.TaxonomyNameForm and "name" in errors:
             if request.path_params["kind"] in {"genders", "sizes"}:
                 errors["name"] = "Tên bắt buộc, tối đa 50 ký tự"
@@ -251,7 +253,8 @@ async def staff_product_new(request: Request, catalog: CatalogServiceDep) -> Res
 # UC-14 Quản lý sản phẩm — Thêm sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_create(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _submit(
-        request, schemas.ProductCreate, catalog.create_product, partial(_edit_url, request),
+        request, schemas.ProductCreate, catalog.create_product,
+        lambda key: _edit_url(request, key) + "?saved=1",
         page="edit", load=catalog.get_new_product_page, section="product",
         repeated=("collection_key", "image_url"),
     )
@@ -315,9 +318,18 @@ async def staff_product_gallery(
 async def staff_variants_create(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
-    return await _submit_editor(
-        request, catalog, params.product_key, schemas.VariantBatchForm,
-        partial(catalog.create_variants, params.product_key), "variants", repeated=("size_key",),
+    product_key = params.product_key
+    edit_url = _edit_url(request, product_key)
+
+    def destination(counts: tuple[int, int]) -> str:
+        created, skipped = counts
+        query = urlencode({"created": created, "skipped": skipped})
+        return f"{edit_url}?{query}#product-variants"
+
+    return await _submit(
+        request, schemas.VariantBatchForm, partial(catalog.create_variants, product_key), destination,
+        page="edit", load=partial(catalog.get_product_editor, product_key), section="variants",
+        repeated=("size_key",),
     )
 
 

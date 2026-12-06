@@ -67,6 +67,15 @@ class Variant(SQLModel, table=True):
         default=None, max_digits=12, decimal_places=0,
         sa_column_args=(CheckConstraint("variant_sell_price > 0"),),
     )
+    variant_quantity: int = Field(
+        default=0, sa_column_kwargs={"server_default": literal(0)},
+        sa_column_args=(CheckConstraint("variant_quantity >= 0"),),
+    )
+    variant_cost_price: Decimal = Field(
+        default=Decimal("0"), max_digits=12, decimal_places=0,
+        sa_column_kwargs={"server_default": literal(0)},
+        sa_column_args=(CheckConstraint("variant_cost_price >= 0"),),
+    )
     variant_status: str = Field(
         max_length=20, sa_column_kwargs={"server_default": "ACTIVE"},
         sa_column_args=(CheckConstraint("variant_status IN ('ACTIVE', 'INACTIVE')"),),

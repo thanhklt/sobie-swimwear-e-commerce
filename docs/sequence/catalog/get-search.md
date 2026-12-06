@@ -45,7 +45,9 @@ sequenceDiagram
         Repo->>DB: Lọc sản phẩm và biến thể hợp lệ rồi cắt 10 theo hạng
         Service->>Repo: Đọc phân loại và tìm trong tối đa 10 sản phẩm
         Repo->>DB: Lọc và sắp xếp bằng SQL theo tiêu chí nhận được
-        Service->>Service: Dựng thẻ với giá sau giảm và tồn qua promotion.facade và inventory.facade
+        Service->>Repo: get_stock(db, variant_keys)
+        Repo->>DB: SELECT variant_quantity FROM catalog.variant
+        Service->>Service: Dựng thẻ với giá sau giảm và tồn hiện tại
         opt Có sản phẩm bán chạy hợp lệ
             Service->>Redis: GET catalog:products (cùng luồng dựng lại bên dưới)
             Service->>Service: Tra tùy chọn thêm nhanh theo product_id
@@ -74,7 +76,9 @@ sequenceDiagram
                 Service->>Repo: Dựng toàn bộ danh sách sản phẩm đang bán hợp lệ
                 Repo->>DB: SELECT tập sản phẩm, biến thể hợp lệ theo thứ tự size, giá, ảnh và bộ sưu tập
                 Repo-->>Service: Danh sách vừa đọc
-                Service->>Service: Bổ sung khuyến mãi và tồn qua promotion.facade và inventory.facade
+                Service->>Repo: get_stock(db, variant_keys)
+                Repo->>DB: SELECT variant_quantity FROM catalog.variant
+                Service->>Service: Bổ sung khuyến mãi và tồn hiện tại
                 Service->>Redis: SET catalog:products gồm variants EX 3600
             end
             Service->>Service: Lọc và xếp bằng Python, còn hàng trước rồi tiêu chí đang chọn, khóa phụ product_id ASC

@@ -158,9 +158,11 @@ SET goods_receipt_final_price = (
 WHERE gr.goods_receipt_id = 'PN-0001';
 
 -- Tồn kho = số lượng phiếu nhập; giá vốn = giá nhập (tồn trước đó = 0)
-INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
-SELECT d.goods_receipt_detail_variant_key, d.goods_receipt_detail_quantity, d.goods_receipt_detail_unit_price
-FROM inventory.goods_receipt_detail d;
+UPDATE catalog.variant v
+SET variant_quantity = d.goods_receipt_detail_quantity,
+    variant_cost_price = d.goods_receipt_detail_unit_price
+FROM inventory.goods_receipt_detail d
+WHERE v.variant_key = d.goods_receipt_detail_variant_key;
 
 -- ---------------------------------------------------------------------
 -- shopping: giỏ hàng và danh sách yêu thích của khách demo
@@ -2503,10 +2505,12 @@ WITH sold AS (
   WHERE o.order_status = 'DELIVERED'
   GROUP BY d.order_detail_variant_key
 )
-INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
-SELECT s.variant_key, s.quantity - coalesce(sold.quantity, 0), s.cost_price
+UPDATE catalog.variant v
+SET variant_quantity = s.quantity - coalesce(sold.quantity, 0),
+    variant_cost_price = s.cost_price
 FROM sobie_seed_sales_stock s
-LEFT JOIN sold ON sold.variant_key = s.variant_key;
+LEFT JOIN sold ON sold.variant_key = s.variant_key
+WHERE v.variant_key = s.variant_key;
 
 INSERT INTO ordering.order_status_history
   (order_status_history_order_key, order_status_history_from_value, order_status_history_to_value,
@@ -2655,8 +2659,7 @@ WHERE p.product_status = 'ACTIVE' AND v.variant_status = 'ACTIVE' AND v.variant_
   AND p.product_id NOT IN ('SP-0003', 'SP-0015', 'SP-0043', 'SP-0192')
   AND NOT EXISTS (
     SELECT 1 FROM catalog.variant prior
-    JOIN inventory.stock stock ON stock.stock_variant_key = prior.variant_key
-    WHERE prior.variant_product_key = p.product_key AND stock.stock_quantity > 0
+    WHERE prior.variant_product_key = p.product_key AND prior.variant_quantity > 0
   );
 
 CREATE TEMP TABLE sobie_seed_receipt_lines ON COMMIT DROP AS
@@ -2702,17 +2705,17 @@ FROM sobie_seed_receipt_lines li
 JOIN inventory.goods_receipt r ON r.goods_receipt_id = li.receipt_id;
 
 -- PN-0004 bổ sung trước khi trừ đơn của nhóm hàng mới. Giá vốn được làm tròn theo UC-34.
-INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
-SELECT li.variant_key, sum(li.quantity), round(sum(li.quantity * li.unit_price) / sum(li.quantity))
-FROM sobie_seed_receipt_lines li
-JOIN inventory.goods_receipt r ON r.goods_receipt_id = li.receipt_id
-WHERE r.goods_receipt_status = 'CONFIRMED'
-GROUP BY li.variant_key;
-
--- Portal tồn kho cần cả dòng của biến thể chưa từng nhập.
-INSERT INTO inventory.stock (stock_variant_key)
-SELECT variant_key FROM catalog.variant
-ON CONFLICT (stock_variant_key) DO NOTHING;
+WITH received AS (
+  SELECT li.variant_key, sum(li.quantity) AS quantity,
+         round(sum(li.quantity * li.unit_price) / sum(li.quantity)) AS cost_price
+  FROM sobie_seed_receipt_lines li
+  JOIN inventory.goods_receipt r ON r.goods_receipt_id = li.receipt_id
+  WHERE r.goods_receipt_status = 'CONFIRMED'
+  GROUP BY li.variant_key
+)
+UPDATE catalog.variant v
+SET variant_quantity = received.quantity, variant_cost_price = received.cost_price
+FROM received WHERE v.variant_key = received.variant_key;
 
 INSERT INTO promotion.promotion (promotion_id, promotion_type, promotion_status)
 VALUES
@@ -2855,12 +2858,11 @@ INSERT INTO sobie_seed_order_lines VALUES
 
 CREATE TEMP TABLE sobie_seed_order_prices ON COMMIT DROP AS
 SELECT li.order_code, v.variant_key, li.quantity, v.variant_sell_price AS unit_price,
-       stock.stock_cost_price AS cost_price, pp.promotion_key AS product_promotion_key,
+       v.variant_cost_price AS cost_price, pp.promotion_key AS product_promotion_key,
        li.quantity * round(v.variant_sell_price * (100 - coalesce(pp.product_promotion_discount_percentage, 0)) / 100)
          AS line_subtotal
 FROM sobie_seed_order_lines li
 JOIN catalog.variant v ON v.variant_id = li.variant_id
-JOIN inventory.stock stock ON stock.stock_variant_key = v.variant_key
 LEFT JOIN promotion.product_promotion pp
   ON pp.product_promotion_product_key = v.variant_product_key AND pp.product_promotion_status = 'ENABLED';
 
@@ -2961,9 +2963,9 @@ WITH reserved AS (
   WHERE o.order_status IN ('PENDING', 'CONFIRMED', 'AWAITING_PICKUP', 'SHIPPING', 'DELIVERED')
   GROUP BY d.order_detail_variant_key
 )
-UPDATE inventory.stock stock
-SET stock_quantity = stock.stock_quantity - r.quantity
-FROM reserved r WHERE r.variant_key = stock.stock_variant_key;
+UPDATE catalog.variant v
+SET variant_quantity = v.variant_quantity - r.quantity
+FROM reserved r WHERE r.variant_key = v.variant_key;
 
 -- Đơn hủy trả lượt; KM theo sản phẩm không có lượt sử dụng.
 WITH used AS (

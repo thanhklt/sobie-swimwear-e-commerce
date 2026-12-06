@@ -1,6 +1,6 @@
 # GET /products/{product_id}
 
-Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Số lượng tồn lấy qua service công khai của Inventory. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
+Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Catalog đọc số lượng tồn từ `catalog.variant.variant_quantity`. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
 Breadcrumb danh mục mở [trang tìm kiếm](get-search.md) với `category` là tên danh mục đã mã hóa.
 
@@ -29,10 +29,7 @@ sequenceDiagram
     participant Service as Catalog service
     participant SizeData as _hard_code_value.py
     participant Repo as Catalog repository
-    participant InventoryFacade as inventory.facade
     participant Promotion as promotion.facade
-    participant Inventory as Inventory service
-    participant Stock as Inventory repository
     participant Shopping as shopping.service
     participant DB as PostgreSQL
     participant Redis
@@ -70,10 +67,8 @@ sequenceDiagram
     else Sản phẩm ACTIVE
         Service->>Repo: Đọc ảnh, biến thể và danh sách phụ kiện nếu cần
         Repo->>DB: Đọc bảng Catalog
-        Service->>InventoryFacade: get_stock(variant_keys)
-        InventoryFacade->>Inventory: get_stock(variant_keys)
-        Inventory->>Stock: find_stock_quantities(variant_keys)
-        Stock->>DB: Đọc tồn kho
+        Service->>Repo: get_stock(variant_keys)
+        Repo->>DB: SELECT variant_quantity FROM catalog.variant
         opt Có biến thể ACTIVE giá dương
             Service->>Promotion: product_promotions_for_products(product_key)
             Service->>Service: Tính giá giảm từng size và khoảng giá bằng ROUND_HALF_UP, kể cả size ACTIVE đã hết hàng

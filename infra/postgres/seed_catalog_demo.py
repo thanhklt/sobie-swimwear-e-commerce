@@ -47,8 +47,6 @@ JOIN catalog.size s ON s.size_name=i.size_name;
 INSERT INTO catalog.collection(collection_name) VALUES ('Catalog demo');
 INSERT INTO catalog.product_collection
 SELECT p.product_key, c.collection_key FROM catalog.product p CROSS JOIN catalog.collection c;
-INSERT INTO inventory.stock(stock_variant_key, stock_quantity, stock_cost_price)
-SELECT variant_key, 0, 0 FROM catalog.variant;
 
 DO $check$
 BEGIN
@@ -59,9 +57,6 @@ BEGIN
       NOT EXISTS (SELECT 1 FROM catalog.gallery g WHERE g.gallery_product_key=p.product_key AND g.gallery_order_no=1)
       OR NOT EXISTS (SELECT 1 FROM catalog.variant v WHERE v.variant_product_key=p.product_key AND v.variant_status='ACTIVE' AND v.variant_sell_price>0)) THEN
     RAISE EXCEPTION 'Every demo product must have a cover image and a priced ACTIVE variant';
-  END IF;
-  IF (SELECT count(*) FROM inventory.stock) <> (SELECT count(*) FROM catalog.variant) THEN
-    RAISE EXCEPTION 'Missing initial stock row';
   END IF;
 END $check$;
 COMMIT;

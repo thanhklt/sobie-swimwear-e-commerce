@@ -31,7 +31,7 @@ _SHIPPING = {
 
 @pytest.fixture
 def checkout(monkeypatch):
-    stock_service = ordering_service.inventory_service
+    catalog = ordering_service.catalog_facade
     order_repository = ordering_service.repository
     promotion_repository = promotion_service.repository
     transaction_outcomes = []
@@ -63,15 +63,15 @@ def checkout(monkeypatch):
     monkeypatch.setattr(ordering_service, "STORE_SHIPPING_FEE", 12_000)
     monkeypatch.setattr(ordering_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
-    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 1}))
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service.repository, "lock_cart", AsyncMock(return_value="cart-key"))
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service, "remove_ordered_variants", AsyncMock())
     monkeypatch.setattr(ordering_service.identity_service, "account_checkout_profile", AsyncMock(return_value=_SHIPPING))
-    monkeypatch.setattr(stock_service, "lock_stock_for_order", AsyncMock(return_value={_VARIANT_KEY: 1}))
-    monkeypatch.setattr(stock_service, "get_cost_price", AsyncMock(return_value=200_000))
+    monkeypatch.setattr(catalog, "lock_stock", AsyncMock(return_value={_VARIANT_KEY: {"quantity": 1}}))
+    monkeypatch.setattr(catalog, "get_cost_price", AsyncMock(return_value=200_000))
     deduct = AsyncMock()
-    monkeypatch.setattr(stock_service, "deduct_stock", deduct)
+    monkeypatch.setattr(catalog, "deduct_stock", deduct)
 
     order = {"order_key": "new-order-key", "order_code": "8XYZ2345"}
     create_order = AsyncMock(return_value=order)
@@ -409,8 +409,8 @@ def test_uc19_ac5_blocks_checkout_with_insufficient_stock(
     checkout, checkout_browser, monkeypatch, quantity, stock, reason,
 ):
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: quantity}))
-    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: stock}))
-    monkeypatch.setattr(ordering_service.inventory_service, "lock_stock_for_order", AsyncMock(return_value={_VARIANT_KEY: stock}))
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={_VARIANT_KEY: stock}))
+    monkeypatch.setattr(ordering_service.catalog_facade, "lock_stock", AsyncMock(return_value={_VARIANT_KEY: {"quantity": stock}}))
 
     response = checkout_browser.get("/api/v1/ordering/checkout")
     assert response.status_code == 200
@@ -430,8 +430,8 @@ def test_uc19_ac5_blocks_checkout_with_insufficient_stock(
 
 # UC-20 AC-6: Hết hàng lúc xác nhận
 def test_uc20_ac6_blocks_qr_order_when_stock_runs_out(checkout, checkout_browser, monkeypatch, qr_enabled):
-    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 0}))
-    monkeypatch.setattr(ordering_service.inventory_service, "lock_stock_for_order", AsyncMock(return_value={_VARIANT_KEY: 0}))
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 0}))
+    monkeypatch.setattr(ordering_service.catalog_facade, "lock_stock", AsyncMock(return_value={_VARIANT_KEY: {"quantity": 0}}))
     response = checkout_browser.post(
         "/api/v1/ordering/checkout/qr", headers={"Origin": "https://sobie.test"}, data=_SHIPPING,
     )

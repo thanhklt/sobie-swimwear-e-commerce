@@ -81,16 +81,20 @@ INSERT INTO catalog.collection (collection_name, collection_banner_image_url, co
 -- ---------------------------------------------------------------------
 
 INSERT INTO catalog.product
-  (product_id, product_name, product_description, product_status, product_category_key, product_gender_key)
+  (product_id, product_name, product_description, product_status, product_gender_key)
 VALUES
   ('SP-0001', 'Sản phẩm demo thanh toán QR',
    'Sản phẩm dùng để demo luồng chuyển khoản QR với số tiền nhỏ (BR-006).', 'ACTIVE',
-   (SELECT category_key FROM catalog.category WHERE category_name = 'Đồ bơi một mảnh'),
    (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ')),
   ('SP-0002', 'Bikini Hoa Nhí',
    'Bikini hai mảnh họa tiết hoa nhí.', 'ACTIVE',
-   (SELECT category_key FROM catalog.category WHERE category_name = 'Bikini'),
    (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'));
+
+INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+SELECT p.product_key, c.category_key
+FROM (VALUES ('SP-0001', 'Đồ bơi một mảnh'), ('SP-0002', 'Bikini')) AS i (product_id, category_name)
+JOIN catalog.product p ON p.product_id = i.product_id
+JOIN catalog.category c ON c.category_name = i.category_name;
 
 INSERT INTO catalog.product_collection (product_collection_product_key, product_collection_collection_key)
 SELECT p.product_key, c.collection_key
@@ -422,11 +426,16 @@ FROM sobie_import_products
 ON CONFLICT (category_name) DO NOTHING;
 
 INSERT INTO catalog.product
-  (product_id, product_name, product_status, product_category_key, product_gender_key)
-SELECT i.product_id, i.product_name, 'ACTIVE', c.category_key, g.gender_key
+  (product_id, product_name, product_status, product_gender_key)
+SELECT i.product_id, i.product_name, 'ACTIVE', g.gender_key
 FROM sobie_import_products i
-JOIN catalog.category c ON c.category_name = i.category_name
 JOIN catalog.gender g ON g.gender_name = i.gender_name;
+
+INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+SELECT p.product_key, c.category_key
+FROM sobie_import_products i
+JOIN catalog.product p ON p.product_id = i.product_id
+JOIN catalog.category c ON c.category_name = i.category_name;
 
 UPDATE catalog.product AS p
 SET product_description = v.description
@@ -2536,11 +2545,16 @@ WHERE h.recorded;
 
 -- Sản phẩm ngừng bán để kiểm tra nhãn "Ngừng bán" trong danh sách yêu thích (UC-38 4b).
 INSERT INTO catalog.product
-  (product_id, product_name, product_description, product_status, product_category_key, product_gender_key)
+  (product_id, product_name, product_description, product_status, product_gender_key)
 VALUES
   ('SP-0200', 'Bikini demo đã ngừng bán', 'Sản phẩm test cho trạng thái Ngừng bán.', 'INACTIVE',
-   (SELECT category_key FROM catalog.category WHERE category_name = 'Bikini'),
    (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'));
+
+INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+SELECT p.product_key, c.category_key
+FROM catalog.product p
+JOIN catalog.category c ON c.category_name = 'Bikini'
+WHERE p.product_id = 'SP-0200';
 
 INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)
 SELECT product_key, 1, '/static/images/products/sp-0002-2.jpg'
@@ -3057,7 +3071,8 @@ INSERT INTO catalog.product_collection (product_collection_product_key, product_
 SELECT p.product_key, c.collection_key
 FROM catalog.product p
 JOIN catalog.gender g ON g.gender_key = p.product_gender_key
-JOIN catalog.category cat ON cat.category_key = p.product_category_key
+JOIN catalog.product_category pc ON pc.product_category_product_key = p.product_key
+JOIN catalog.category cat ON cat.category_key = pc.product_category_category_key
 JOIN catalog.collection c ON CASE c.collection_name
   WHEN 'Seaside Holidays' THEN g.gender_name IN ('Nữ', 'Nam') AND p.product_name ILIKE '% Sea %'
   WHEN 'So Hot' THEN p.product_name ILIKE '%Hot%'

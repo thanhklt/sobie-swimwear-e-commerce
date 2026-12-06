@@ -22,15 +22,15 @@ sequenceDiagram
         Route-->>Client: HTML 400
     end
     Route->>Service: get_product_editor(product_key)
-    Service->>Repo: Đọc sản phẩm, biến thể kèm variant_quantity, gallery và phân loại
-    Repo->>DB: SELECT theo product_key và tải các lựa chọn của form
+    Service->>Repo: Đọc sản phẩm, biến thể kèm variant_quantity, gallery và liên kết danh mục/bộ sưu tập
+    Repo->>DB: SELECT theo product_key, product_category và product_collection
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     participant Inventory as inventory.facade
     Service->>Inventory: Kiểm tra phiếu CONFIRMED theo các biến thể trong cùng session
     alt Sản phẩm tồn tại
         Service-->>Route: Context của form
-        Route-->>Client: HTML 200, staff/edit.html
+        Route-->>Client: HTML 200, staff/edit.html trong portal chung, danh mục và bộ sưu tập có link chỉ đọc
     else Sản phẩm không tồn tại
         Service-->>Route: CatalogError 404
         Route-->>Client: HTML 404

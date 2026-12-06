@@ -1,6 +1,6 @@
 # C08 — POST /api/v1/catalog/staff/products/new
 
-Tạo sản phẩm INACTIVE. Form nhận `name`, `description`, `category_key`, `gender_key`, các `collection_key` và URL ảnh tùy chọn. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Tạo sản phẩm INACTIVE và một biến thể ACTIVE cho mỗi size trong cùng transaction. Giá bán để NULL, tồn kho và giá vốn mặc định 0. Form nhận `name`, `description`, `gender_key`, các `size_key` bắt buộc và URL ảnh tùy chọn. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -30,17 +30,19 @@ sequenceDiagram
     end
     Route->>Service: create_product(body)
     Service->>Service: Mở transaction
-    Service->>Repo: Khóa tham chiếu, khóa tên và cấp mã
-    Repo->>DB: SELECT FOR KEY SHARE và pg_advisory_xact_lock
-    Service->>Repo: insert_product, replace_collections và replace_gallery nếu có ảnh
-    Repo->>DB: INSERT sản phẩm và lưu liên kết trong cùng transaction
-    DB-->>Repo: product_key hoặc lỗi ràng buộc
+    Service->>Repo: Khóa tên, kiểm tra trùng và cấp mã sản phẩm
+    Repo->>DB: pg_advisory_xact_lock và SELECT
+    Service->>Repo: insert_product rồi đọc size và kiểm tra SKU
+    Repo->>DB: INSERT sản phẩm, SELECT size cố định và SKU
+    Service->>Repo: insert_variants và replace_gallery nếu có ảnh
+    Repo->>DB: INSERT một variant cho mỗi size, SKU mã SP-size, và gallery
+    DB-->>Repo: Kết quả hoặc lỗi ràng buộc
     Repo-->>Service: product_key, lỗi trùng trả 409
     alt Thành công
         Service->>Service: Commit transaction
         Service->>Redis: DEL catalog:products
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa sản phẩm?saved=1
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa sản phẩm?product_created=1
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         Service-->>Route: CatalogError với status tương ứng

@@ -20,9 +20,9 @@ sequenceDiagram
     end
     Route->>Service: get_new_product_page()
     Service->>Repo: list_taxonomy
-    Repo->>DB: SELECT thuộc tính để điền form
+    Repo->>DB: SELECT giới tính và size đã seed
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
-    Service-->>Route: Các lựa chọn danh mục, giới tính, bộ sưu tập và size
-    Route-->>Client: HTML 200, staff/edit.html
+    Service-->>Route: Một giới tính bắt buộc và ít nhất một size
+    Route-->>Client: HTML 200, staff/edit.html trong portal chung
 ```

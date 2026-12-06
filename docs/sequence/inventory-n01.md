@@ -2,6 +2,8 @@
 
 Coverage: UC-32 AC-1,4,6,8,10–12. Authority: Inventory Todoist endpoint N01 and specs/use-cases/inventory/.
 
+Full pages render `inventory/page.html` in the shared employee portal (`active_nav=suppliers`). HTMX responses render `inventory/content.html`.
+
 ```mermaid
 sequenceDiagram
     actor Staff

@@ -20,7 +20,7 @@
         </nav>
       </header>
       {% block portal_content %}
-      <section class="content" id="portal-content" aria-labelledby="identity-title" tabindex="-1">
+      <section class="content" id="portal-content" aria-labelledby="{{ portal_heading_id | default('identity-title') }}" tabindex="-1">
         {% block account_content %}{% endblock %}
       </section>
       {% endblock %}

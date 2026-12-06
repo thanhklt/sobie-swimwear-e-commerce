@@ -105,10 +105,14 @@ def pr25(monkeypatch):
             key = create_row("""
                 INSERT INTO catalog.product (
                     product_id, product_name, product_description, product_status,
-                    product_category_key, product_gender_key
-                ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING product_key
-            """, (product_id, name, description, status, category, gender),
+                    product_gender_key
+                ) VALUES ($1, $2, $3, $4, $5) RETURNING product_key
+            """, (product_id, name, description, status, gender),
                 "DELETE FROM catalog.product WHERE product_key = $1")
+            sql("""
+                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+                VALUES ($1, $2)
+            """, key, category)
             for order, url in images:
                 sql("""
                     INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)

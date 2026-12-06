@@ -33,7 +33,7 @@ sequenceDiagram
     Repo->>DB: SELECT catalog.product FOR UPDATE, SELECT catalog.variant
     participant Inventory as inventory.facade
     Service->>Inventory: has_confirmed_receipt(db, variant_keys)
-    Service->>Repo: Đọc tên size và kiểm tra trùng SKU
+    Service->>Repo: Đọc tên size cố định và kiểm tra trùng SKU
     alt Sản phẩm đã nhập kho, size sai, SKU lỗi, hoặc đang bán và có size mới chưa có giá
         Service->>DB: ROLLBACK
         Service-->>Route: CatalogError

@@ -43,7 +43,7 @@ def storefront(monkeypatch):
         ]
         row = cache.Product(
             product_key=uuid4(), product_id="SP-0002", product_name="Đồ bơi", product_description=None,
-            product_created_at=datetime.now(UTC), image=None, category=category, gender=gender,
+            product_created_at=datetime.now(UTC), image=None, categories=[category], gender=gender,
             collections=[], size_keys=set(), sellable_size_keys=set(), variants=variants,
             min_price=300_000, max_price=300_000, discount_percent=None, out_of_stock=not any(v.in_stock for v in variants),
         )
@@ -104,10 +104,11 @@ def test_uc18_ac21_quick_add_on_wishlist_and_related(storefront, monkeypatch):
     row = product(("M", True), ("L", False))
     parent = SimpleNamespace(
         product_key=uuid4(), product_id="SP-0001", product_name="Đồ bơi khác", product_description=None,
-        category_name=row.category.name, category_key=row.category.key, gender_name=row.gender.name,
+        gender_name=row.gender.name,
         product_gender_key=row.gender.key,
     )
     repo.find_product = AsyncMock(return_value=parent)
+    repo.product_taxa = AsyncMock(return_value={parent.product_key: [row.categories[0].model_dump()]})
     repo.find_product_images = AsyncMock(return_value=())
     repo.find_product_variants = AsyncMock(return_value=[])
     repo.list_related_products = AsyncMock(return_value=[

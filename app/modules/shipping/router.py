@@ -1,19 +1,17 @@
 """Thao tác bàn giao UC-40 dành cho nhân viên."""
 
-from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 from app.modules.identity.facade import Role
 from app.modules.shipping import service
 from app.security.origin import has_allowed_origin
 from app.security.session import require_roles
+from app.shared.web.rendering import templates
 
 router = APIRouter(tags=["shipping"])
-templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
 employee_only = require_roles(Role.EMPLOYEE, login_route="portal_login")
 _NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"}
 
@@ -30,6 +28,7 @@ def _same_origin(request: Request) -> bool:
 
 
 @router.get("/admin/shipping", response_class=HTMLResponse, name="shipping_handoff")
+# UC-40 Bàn giao đơn vận chuyển — Xem danh sách đơn chờ bàn giao (specs/use-cases/shipping/UC-40-hand-over-to-shipping.md)
 async def shipping_handoff(
     request: Request,
     error: str | None = None,
@@ -40,7 +39,7 @@ async def shipping_handoff(
     orders = await service.list_orders_ready_for_handoff(db, q=q)
     return templates.TemplateResponse(
         request,
-        "handoff.html",
+        "shipping/handoff.html",
         {"orders": orders, "error": error, "q": q or ""},
         headers=_NO_STORE,
     )

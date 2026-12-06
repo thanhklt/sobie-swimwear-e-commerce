@@ -70,7 +70,16 @@ Mockup dùng đúng giá trị của `identity/css/portal.css` và `reporting/_s
   - "Bộ sưu tập" → `staff_taxonomy(kind='collections')`, `active_nav='collections'`.
   - Mục con thụt vào bằng class mới `.portal-sub` trong `reporting/_sidebar.css` (thụt 22px, chữ 12.5px, biểu tượng ▸), như mockup.
 - Trang catalog staff (Sản phẩm, sửa SP, Danh mục, Bộ sưu tập) chuyển sang `identity/_layouts/portal.html` để có sidebar này. [GD-6] Bỏ `catalog/staff/layout.html` sau khi không còn template nào dùng.
-- Không đụng các trang Đơn hàng, Hóa đơn, Kho, Bàn giao trong plan này. [GD-7]
+- **Gộp toàn bộ sidebar nhân viên thành một** (dev nhắc 06/12/2026, đổi GD-7): mọi trang của vai trò Nhân viên dùng `identity/_layouts/portal.html` (có `reporting/_sidebar.html`), đặt `active_nav` đúng mục:
+  | Kiểu cũ | Trang | `active_nav` | Việc làm |
+  |---|---|---|---|
+  | `catalog/staff/layout.html` | Sản phẩm, sửa SP, Danh mục, Bộ sưu tập | `products`, `categories`, `collections` | Chuyển sang `portal.html`, xóa layout cũ khi không còn template dùng |
+  | `ordering/employee_layout.html` | Đơn hàng, chi tiết đơn, Hóa đơn, chi tiết hóa đơn | `orders`, `invoices` | Chuyển sang `portal.html`, xóa layout cũ |
+  | `inventory/page.html` + `inventory/content.html` | Tồn kho, Nhà cung cấp, Phiếu nhập (mọi màn) | `stock`, `suppliers`, `receipts` | Bỏ sidebar tự vẽ và menu mobile riêng; nội dung đặt trong `portal.html`; giữ CSS nội dung của inventory |
+  | `shipping/handoff.html` (trang HTML đứng riêng, thanh ngang) | Bàn giao vận chuyển | `shipping` | Kế thừa `portal.html`, bỏ header/thanh điều hướng ngang; giữ phần nội dung, hộp thoại và `shipping.css` cho nội dung |
+- Thanh trên cùng (`PORTAL NHÂN VIÊN`, Đổi mật khẩu, Đăng xuất) và breadcrumb của từng trang: dùng thanh của `portal.html`; breadcrumb riêng của trang (nếu có) đặt trong vùng nội dung. [GD-17]
+- Trang Admin (`identity/_layouts/admin.html`) là vai trò khác, giữ nguyên.
+- Sửa kèm lỗi đã thấy: hộp thoại bàn giao `#handoff-modal` hiện sẵn khi mở trang vì CSS `.modal-backdrop { display: grid }` đè thuộc tính `hidden`; thêm `.modal-backdrop[hidden] { display: none }`. [GD-18]
 
 ### 3. Tab Danh mục, Bộ sưu tập (UC-17)
 
@@ -129,7 +138,7 @@ Prompt giao Codex phải ghi rõ: **không dùng skill superpowers và gitnexus;
 2. Dữ liệu: `init.sql`, `seed.sql`, ORM `ProductCategory`; tạo lại DB dev.
 3. Repository/service catalog: đổi mọi truy vấn danh mục sang bảng liên kết (mục 5), cache `categories`, facade cho inventory.
 4. UC-17: schema `TaxonomyKind`, route danh sách có `q`, chi tiết, candidates, thêm, gỡ; bỏ kiểm tra inventory khi đổi tên.
-5. Template: chuyển trang catalog staff sang `portal.html`; sửa `reporting/_sidebar.html` + CSS; viết `taxonomy.html` (danh sách), `taxonomy_detail.html`, fragment candidates + `<dialog>`.
+5. Template: gộp sidebar cho mọi trang nhân viên theo bảng ở mục 2 (catalog, ordering, inventory, shipping), cập nhật sequence nếu đổi template trả về; sửa `reporting/_sidebar.html` + CSS; viết `taxonomy.html` (danh sách), `taxonomy_detail.html`, fragment candidates + `<dialog>`.
 6. UC-14/15: form tạo SP với giới tính + size, tạo biến thể trong cùng transaction; bỏ ô danh mục/bộ sưu tập.
 7. Sequence diagram theo mục 6.
 8. Test theo mục 7; chạy toàn bộ `pytest`.
@@ -139,7 +148,9 @@ Prompt giao Codex phải ghi rõ: **không dùng skill superpowers và gitnexus;
 
 - **[GD-1]–[GD-5]**: xem mục "Giả định [GD]" trong UC-17 v14 (chuyển tới trang chi tiết sau khi tạo; cách tìm theo tên; ô tìm không lọc khối trang chủ; thêm/gỡ nhiều là một transaction; ngăn chọn liệt kê cả SP Ngừng bán).
 - **[GD-6]** Trang Sản phẩm và sửa sản phẩm cũng chuyển sang sidebar chung, bỏ layout catalog cũ?
-- **[GD-7]** Các trang Đơn hàng, Hóa đơn, Kho, Bàn giao vẫn giữ sidebar riêng, để plan sau?
+- ~~[GD-7]~~ **Dev chốt 06/12/2026: gộp toàn bộ** — mọi trang nhân viên (catalog, Đơn hàng, Hóa đơn, Kho, Bàn giao) dùng một sidebar chung, xem mục 2.
+- **[GD-17]** Dùng thanh trên cùng của `portal.html` cho mọi trang; breadcrumb riêng đưa vào vùng nội dung.
+- **[GD-18]** Sửa luôn lỗi hộp thoại bàn giao hiện sẵn khi mở trang (CSS đè `hidden`).
 - **[GD-8]** Đổi tên ngay tại dòng của bảng, không mở trang riêng.
 - **[GD-9]** Ngăn kéo chọn sản phẩm làm bằng `<dialog>` + htmx (không thêm thư viện JS).
 - **[GD-10]** Ngăn chọn hiện tối đa 50 sản phẩm mỗi lần, tìm để thu hẹp; không phân trang trong ngăn.
@@ -162,3 +173,34 @@ Prompt giao Codex phải ghi rõ: **không dùng skill superpowers và gitnexus;
 - ~~[GD-15]~~ **Dev chốt 06/12/2026:** không thêm cột Danh mục ở trang Tồn kho. Đồng thời dev quyết định bỏ bảng `inventory.stock`, đưa tồn kho và giá vốn về `catalog.variant` — làm theo plan riêng `docs/plans/stock-into-variant.md`, **trước** plan này. Biến thể tạo cùng sản phẩm (mục 4) chỉ cần INSERT `catalog.variant`, tồn và giá vốn mặc định 0.
 - ~~[GD-16]~~ **Dev chốt 06/12/2026: bỏ khóa** `FOR KEY SHARE` trên Giới tính/Size khi tạo/sửa sản phẩm và tạo biến thể. Đã sửa UC-14 v18, UC-15 v19, BR-GIAIDOAN1 v50, README. Code: bỏ `lock_references` cho giới tính/size (`catalog/repository.py` dòng 692–695, `service.py` dòng 847); chỉ dựa vào khóa ngoại.
 - Sơ đồ activity tạo sản phẩm: `docs/plans/screenshots/staff-taxonomy/activity-tao-san-pham.svg`.
+
+## Kết quả (Codex thực thi 06/12/2026, Claude kiểm chứng)
+
+**Đã làm:** bảng `catalog.product_category` (sản phẩm thuộc 0..N danh mục), bỏ `product_category_key`; tab Danh mục / Bộ sưu tập có tìm theo tên, trang chi tiết, ngăn kéo chọn sản phẩm (`<dialog>` + htmx), thêm/gỡ (gỡ nhiều có xác nhận); `genders`, `sizes` trả 404; form tạo sản phẩm chọn giới tính + size, sinh biến thể cùng transaction, bỏ ô danh mục/bộ sưu tập, bỏ khóa giới tính/size; storefront lọc/đề xuất/breadcrumb theo bảng liên kết; **mọi trang nhân viên dùng chung sidebar** (xóa `catalog/staff/layout.html`, `ordering/employee_layout.html`; bỏ sidebar riêng của kho và thanh ngang của bàn giao); sửa hộp thoại bàn giao hiện sẵn; 4 sequence mới + cập nhật sequence liên quan; test `tests/catalog/test_uc17_taxonomy.py`, `tests/catalog/test_uc14_create_product.py`.
+
+**Claude kiểm chứng:**
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `import app.main` | OK |
+| `pytest tests` | `152 passed, 31 skipped, 232 errors` — 0 failed; errors đều do thiếu DB `uc01test` (tăng 16 ca DB mới) |
+| `grep product_category_key`, `grep` 2 layout cũ, raw SQL mới, import chéo mới | 0 |
+| Nạp `init.sql` + `seed.sql` + `inventory-support.sql` vào DB tạm `taxonomy_check_tmp`, chạy app ở cổng 8010 | OK; 200 dòng `product_category` |
+| 11 trang nhân viên (Tổng quan, Sản phẩm, Danh mục, Bộ sưu tập, Đơn hàng, Hóa đơn, Tồn kho, Nhà cung cấp, Phiếu nhập, Bàn giao, Khuyến mãi) | Đều 200, đúng 1 sidebar chung, tô đúng mục; không còn sidebar cũ; hộp thoại bàn giao ẩn khi mở trang |
+| Tạo danh mục "  Kính   bơi  " | Lưu "Kính bơi", chuyển tới trang chi tiết |
+| Ngăn kéo: tìm "balo" → thêm 2 sản phẩm | 2 sản phẩm thuộc cả "Kính bơi, Phụ kiện" |
+| Gỡ 1 sản phẩm | Còn 1 sản phẩm; sản phẩm bị gỡ vẫn thuộc Phụ kiện |
+| Tạo sản phẩm, giới tính Nam, size S/M/L | SP-0202 có 3 biến thể, chưa có giá, tồn 0 |
+| Storefront: trang chủ, lọc Bikini, `exclude_accessories`, chi tiết sản phẩm, trang thông tin | 200; breadcrumb lấy danh mục |
+| Log server | Không lỗi |
+
+**Claude sửa thêm:** trang sửa sản phẩm dùng chung tham số `created` cho "vừa tạo sản phẩm" và "số biến thể vừa tạo", nên tạo sản phẩm có 2 size lại báo "Đã tạo thành công 1 biến thể mới". Đổi redirect tạo sản phẩm sang `?product_created=1` (`staff_router.py`, `staff/edit.html`, sequence `post-staff-product-new.md`).
+
+**Lệch plan / ghi chú:**
+- Lưu thứ tự bộ sưu tập trang chủ giờ xóa cả `catalog:taxa` và `catalog:products` (spec 2b chỉ ghi `catalog:taxa`); thừa một lần xóa cache, không sai dữ liệu.
+- Codex báo lỗi UC-09, UC-13, tạo nhà cung cấp/phiếu nhập khi chạy trên DB tạm của nó: do DB đó thiếu `inventory-support.sql` (2 sequence). Trên DB tạm đủ 3 script, các trang này đều 200.
+
+**Chưa kiểm chứng / còn lại:**
+- Test cần DB (`uc01test` chưa có).
+- DB dev `sobieDB` vẫn schema cũ (còn `inventory.stock`, chưa có `variant_quantity`, `product_category`): phải nạp lại từ `infra/` trước khi chạy app ở cổng 8000.
+- Specs trên Drive chưa đồng bộ.

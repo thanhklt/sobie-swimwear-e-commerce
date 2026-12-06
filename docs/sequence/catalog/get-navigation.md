@@ -1,6 +1,6 @@
 # GET /api/v1/catalog/navigation
 
-Menu Sản phẩm và Bộ sưu tập tải lựa chọn trong lần mở đầu tiên trên mỗi trang. Catalog chỉ đưa vào menu những danh mục và bộ sưu tập có sản phẩm Đang bán.
+Menu Sản phẩm và Bộ sưu tập tải lựa chọn trong lần mở đầu tiên trên mỗi trang. Catalog dùng product_category và product_collection để tìm các nhóm có sản phẩm Đang bán.
 
 Trường `url` của nhóm `danh-muc` dẫn đến `/api/v1/catalog/search?category=<tên>`. Với nhóm `bo-suu-tap`, URL dùng `collection=<tên>`. Tên được mã hóa trước khi đưa vào JSON.
 

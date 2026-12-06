@@ -2,9 +2,9 @@
 
 Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Catalog đọc số lượng tồn từ `catalog.variant.variant_quantity`. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
-Breadcrumb danh mục mở [trang tìm kiếm](get-search.md) với `category` là tên danh mục đã mã hóa.
+Breadcrumb dùng danh mục đầu tiên theo tên để mở [trang tìm kiếm](get-search.md) với `category` là tên danh mục đã mã hóa. Sản phẩm chưa có danh mục hiển thị “Trang chủ / Tên sản phẩm”.
 
-Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Thứ tự ưu tiên là có chung ít nhất một bộ sưu tập với sản phẩm đang xem, cùng giới tính và cùng danh mục, rồi cùng giới tính ở danh mục khác. Mỗi mức chỉ bổ sung số lượng còn thiếu và sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể ACTIVE có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
+Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Thứ tự ưu tiên là có chung ít nhất một bộ sưu tập với sản phẩm đang xem, cùng giới tính và chung ít nhất một danh mục, rồi các sản phẩm cùng giới tính còn lại. Mỗi mức chỉ bổ sung số lượng còn thiếu và sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể ACTIVE có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
 
 Trang đồ bơi chọn bảng size theo giới tính từ `app/modules/catalog/_hard_code_value.py`, cùng nguồn với [trang Bảng size](get-size-guide.md). Toàn bộ đồ bơi nữ dùng bảng số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
@@ -49,7 +49,7 @@ sequenceDiagram
         Error-->>Browser: 404 theo định dạng request
     end
     Route->>Service: get_product_detail(product_id)
-    Service->>Repo: find_product(product_id)
+    Service->>Repo: find_product(product_id) và đọc danh mục qua product_category
     Repo->>DB: Đọc sản phẩm ACTIVE
     alt Sản phẩm không tồn tại hoặc INACTIVE
         Service-->>Route: Không có sản phẩm
@@ -73,9 +73,9 @@ sequenceDiagram
             Service->>Promotion: product_promotions_for_products(product_key)
             Service->>Service: Tính giá giảm từng size và khoảng giá bằng ROUND_HALF_UP, kể cả size ACTIVE đã hết hàng
         end
-        Service->>Repo: list_related_products(product_key, category_key, gender_key)
+        Service->>Repo: list_related_products(product_key, gender_key)
         Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể ACTIVE có giá
-        Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và danh mục, rồi cùng giới tính ở danh mục khác
+        Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và chung danh mục, rồi cùng giới tính còn lại
         DB-->>Repo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
         Repo-->>Service: Các dòng dữ liệu cho thẻ đề xuất
         opt Có sản phẩm liên quan

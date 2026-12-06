@@ -1,12 +1,18 @@
-{% extends "ordering/employee_layout.html" %}
+{% extends "identity/_layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
 {% set active_nav = 'orders' %}
 {% block title %}Đơn {{ order.code }} · Sobie{% endblock %}
-{% block employee_content %}
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{{ super() }}
+{% endblock %}
+{% block account_content %}
+<div class="staff-content">
 <nav class="breadcrumbs" aria-label="Vị trí trang">
   <a href="{{ request.url_for('employee_orders').path }}">Đơn hàng</a>
   <span aria-current="page">{{ order.code }}</span>
 </nav>
-<h1>Đơn {{ order.code }}</h1>
+<h1 id="staff-heading">Đơn {{ order.code }}</h1>
 {% if cancelled %}<p class="success" role="status">Đã hủy đơn hàng.</p>{% endif %}
 {% if cancel_error %}<p class="error" role="alert">{{ cancel_error }}</p>{% endif %}
 <section aria-labelledby="order-info">
@@ -56,4 +62,5 @@
   })();
 </script>
 {% endif %}
+</div>
 {% endblock %}

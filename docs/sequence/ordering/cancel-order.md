@@ -16,7 +16,7 @@ sequenceDiagram
     Service->>Repo: Đếm và đọc đơn theo trang
     Repo->>DB: SELECT ordering.order
     DB-->>Route: Dữ liệu danh sách qua Repository và Service
-    Route-->>NV: HTML danh sách đơn (no-store)
+    Route-->>NV: HTML employee_orders.html trong portal chung, active_nav=orders (no-store)
 ```
 
 ## GET `/admin/orders/{order_code}`
@@ -41,7 +41,7 @@ sequenceDiagram
         opt Đơn đã giao thành công
             Route->>Invoice: staff_invoice_id_for_order
         end
-        Route-->>NV: HTML chi tiết, thao tác hủy theo trạng thái (no-store)
+        Route-->>NV: HTML employee_order_detail.html trong portal chung, active_nav=orders (no-store)
     end
 ```
 

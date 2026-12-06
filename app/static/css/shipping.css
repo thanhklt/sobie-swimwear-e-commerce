@@ -99,7 +99,7 @@ button, input, select {
   color: var(--sobie-navy);
 }
 
-.portal-nav {
+.site-header .portal-nav {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -107,17 +107,17 @@ button, input, select {
   font: 600 1.05rem/1.2 var(--sobie-display);
 }
 
-.portal-nav a {
+.site-header .portal-nav a {
   position: relative;
   padding-block: 8px;
   color: var(--sobie-muted);
 }
 
-.portal-nav a[aria-current="page"] {
+.site-header .portal-nav a[aria-current="page"] {
   color: var(--sobie-ink);
 }
 
-.portal-nav a[aria-current="page"]::after {
+.site-header .portal-nav a[aria-current="page"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -464,6 +464,8 @@ input:focus, select:focus {
 }
 
 /* Modal */
+.modal-backdrop[hidden] { display: none }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

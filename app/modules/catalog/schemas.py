@@ -332,6 +332,10 @@ class TaxonomyNameForm(BaseModel):
         return " ".join(value.split()) if isinstance(value, str) else value
 
 
+class CategoryCreateForm(TaxonomyNameForm):
+    product_key: list[UUID] = Field(default_factory=list)
+
+
 class CollectionForm(TaxonomyNameForm):
     banner_image: UploadFile | None = None
     banner_description: Annotated[str | None, Field(max_length=300), BeforeValidator(_blank_to_none)] = None

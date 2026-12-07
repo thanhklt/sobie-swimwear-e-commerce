@@ -9,6 +9,49 @@
   document.addEventListener('error', event => showImage(event.target), true);
   document.querySelectorAll('[data-taxonomy-image]').forEach(showImage);
 
+  const createDialog = document.getElementById('category-create-dialog');
+  if (createDialog) {
+    const form = document.getElementById('category-create-form');
+    const name = document.getElementById('category-create-name');
+    const search = document.getElementById('category-product-search');
+    const category = document.getElementById('category-product-filter');
+    const collection = document.getElementById('category-collection-filter');
+    const rows = Array.from(createDialog.querySelectorAll('[data-category-product]'));
+    const fold = value => value.toLowerCase().replaceAll('đ', 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const searchable = rows.map(row => ({ row, text: fold(row.dataset.search), categories: row.dataset.categories.split(',').filter(Boolean), collections: row.dataset.collections.split(',').filter(Boolean) }));
+    const matchesTaxonomy = (keys, value) => value === '' || (value === 'none' ? keys.length === 0 : keys.includes(value));
+    const refresh = () => {
+      const keyword = fold(search.value.trim());
+      let matches = 0;
+      for (const { row, text, categories, collections } of searchable) {
+        row.hidden = !text.includes(keyword)
+          || !matchesTaxonomy(categories, category.value)
+          || !matchesTaxonomy(collections, collection.value);
+        if (!row.hidden) matches++;
+      }
+      document.getElementById('category-product-matches').textContent = matches + ' sản phẩm';
+      document.getElementById('category-products-empty').hidden = matches !== 0;
+      document.getElementById('category-selection-count').textContent = 'Đã chọn ' + form.querySelectorAll('[name="product_key"]:checked').length + ' sản phẩm';
+    };
+    const open = () => {
+      createDialog.showModal();
+      name.focus();
+    };
+    document.querySelector('[data-category-create-open]').addEventListener('click', open);
+    createDialog.querySelectorAll('[data-category-create-close]').forEach(button => {
+      button.addEventListener('click', () => createDialog.close());
+    });
+    search.addEventListener('input', refresh);
+    search.addEventListener('keydown', event => {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+    category.addEventListener('change', refresh);
+    collection.addEventListener('change', refresh);
+    form.addEventListener('change', refresh);
+    refresh();
+    if (createDialog.dataset.reopen === 'true') open();
+  }
+
   for (const button of document.querySelectorAll('[data-taxonomy-toggle]')) {
     const panel = document.getElementById(button.getAttribute('aria-controls'));
     const row = button.closest('[data-taxonomy-row]');

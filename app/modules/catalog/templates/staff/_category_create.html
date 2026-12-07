@@ -1,0 +1,45 @@
+{% from "catalog/staff/_taxonomy_components.html" import product_image %}
+{% from "catalog/staff/components.html" import field_error, field_attributes, status_badge %}
+{% set selected_keys = create_form.getlist('product_key') if form_section == 'create' else [] %}
+<dialog id="category-create-dialog" class="category-create-dialog" aria-labelledby="category-create-title" data-reopen="{{ 'true' if form_section == 'create' else 'false' }}">
+  <form method="post" action="{{ index_url }}" id="category-create-form" novalidate>
+    <header class="category-create-header">
+      <h2 id="category-create-title">Thêm danh mục</h2>
+      <button class="button button-secondary" type="button" data-category-create-close aria-label="Đóng popup thêm danh mục">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </header>
+    <div class="category-create-fields">
+      {% if form_section == 'create' and message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+      <label for="category-create-name">Tên danh mục <span class="required" aria-hidden="true">*</span></label>
+      <input id="category-create-name" name="name" required maxlength="255" placeholder="Nhập tên danh mục" value="{{ create_form.get('name', '') }}" {{ field_attributes(create_errors, 'name', 'taxonomy-create-name-error') }}>
+      {{ field_error(create_errors, 'name', 'taxonomy-create-name-error') }}
+      {{ field_error(create_errors, 'product_key', 'taxonomy-create-products-error') }}
+      <div class="category-create-product-heading"><h3>Chọn sản phẩm</h3><span class="muted" id="category-product-matches">{{ creation_products|default([])|length }} sản phẩm</span></div>
+      <div class="category-create-filters">
+        <div><label for="category-product-search">Tìm sản phẩm</label><input id="category-product-search" type="search" placeholder="Tên hoặc mã SP-xxxx" aria-controls="category-create-products"></div>
+        <div><label for="category-product-filter">Danh mục hiện tại</label><select id="category-product-filter" aria-controls="category-create-products"><option value="">Tất cả danh mục</option><option value="none">Chưa thuộc danh mục nào</option>{% for category in creation_categories|default([]) %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}</select></div>
+        <div><label for="category-collection-filter">Bộ sưu tập</label><select id="category-collection-filter" aria-controls="category-create-products"><option value="">Tất cả bộ sưu tập</option><option value="none">Chưa thuộc bộ sưu tập nào</option>{% for collection in creation_collections|default([]) %}<option value="{{ collection.key }}">{{ collection.name }}</option>{% endfor %}</select></div>
+      </div>
+    </div>
+    <div class="category-create-products" id="category-create-products">
+      <ul class="taxonomy-candidate-list">
+        {% for product in creation_products|default([]) %}
+        <li data-category-product data-search="{{ product.product_name }} {{ product.product_id }}" data-categories="{{ product.categories|map(attribute='key')|join(',') }}" data-collections="{{ product.collections|default([])|map(attribute='key')|join(',') }}">
+          <label class="taxonomy-candidate">
+            <input type="checkbox" name="product_key" value="{{ product.product_key }}" aria-label="Chọn {{ product.product_id }}"{% if product.product_key|string in selected_keys %} checked{% endif %}>
+            {{ product_image(product) }}
+            <span><strong>{{ product.product_name }}</strong><small class="muted">{{ product.product_id }} · {{ product.categories|map(attribute='name')|join(', ') or 'Chưa thuộc danh mục nào' }}</small></span>
+            {{ status_badge(product.product_status) }}
+          </label>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="empty-state" id="category-products-empty"{% if creation_products|default([]) %} hidden{% endif %}>Không tìm thấy sản phẩm phù hợp.</p>
+    </div>
+    <footer class="taxonomy-footer">
+      <span class="muted" id="category-selection-count" role="status">Đã chọn {{ selected_keys|length }} sản phẩm</span>
+      <div class="taxonomy-row-actions"><button class="button button-secondary" type="button" data-category-create-close>Hủy</button><button class="button button-primary" type="submit">Tạo danh mục</button></div>
+    </footer>
+  </form>
+</dialog>

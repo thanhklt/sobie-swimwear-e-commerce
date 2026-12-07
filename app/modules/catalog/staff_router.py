@@ -389,11 +389,12 @@ async def staff_taxonomy(
 async def staff_taxonomy_create(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
-    model = schemas.CollectionCreateForm if params.kind == "collections" else schemas.TaxonomyNameForm
+    model = schemas.CollectionCreateForm if params.kind == "collections" else schemas.CategoryCreateForm
     return await _submit(
         request, model, partial(catalog.create_taxonomy, params.kind),
         lambda key: request.url_for("staff_taxonomy_detail", kind=params.kind, key=key).path + "?created=1",
         page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind), section="create", redirect_303=True,
+        repeated=("product_key",) if params.kind == "categories" else (),
     )
 
 

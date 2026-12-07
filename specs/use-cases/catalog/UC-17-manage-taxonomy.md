@@ -19,6 +19,9 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 1. Nhân viên chọn loại cần quản lý: Danh mục hoặc Bộ sưu tập.
 2. Hệ thống hiển thị danh sách hiện có của loại đó: tên mục và số lượng sản phẩm đang liên kết. Tab Bộ sưu tập hiển thị thêm ảnh banner xem trước, mô tả banner, vị trí trên trang chủ và khối "Hiển thị trên trang chủ (n/5)".
 3. Nhân viên chọn thêm mới và nhập tên mục.
+   - Tại tab Danh mục, nút "Thêm danh mục" mở popup: ô Tên danh mục ở trên, bên dưới là danh sách sản phẩm để tick chọn, có tìm theo tên/mã sản phẩm và lọc theo danh mục hiện tại. Danh sách gồm cả Đang bán và Ngừng bán; lựa chọn được giữ khi thay đổi bộ lọc. Có thể không chọn sản phẩm để tạo danh mục rỗng như trước.
+   - Bộ lọc "Bộ sưu tập" chỉ hiển thị các sản phẩm thuộc bộ đã chọn, kết hợp với từ khóa và bộ lọc danh mục hiện tại. Mặc định "Tất cả bộ sưu tập". Nhân viên tự tick từng sản phẩm; đổi bộ lọc không tự tick hay bỏ tick sản phẩm. Bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp." Khi lưu, gắn tất cả sản phẩm đang được tick, kể cả sản phẩm đang bị bộ lọc ẩn.
+   - Hai bộ lọc có lựa chọn "Chưa thuộc danh mục nào" và "Chưa thuộc bộ sưu tập nào". Chọn cả hai chỉ hiện sản phẩm không có liên kết với cả hai loại; có thể kết hợp với từ khóa. "Tất cả" vẫn bao gồm cả sản phẩm đã được gắn và chưa được gắn.
    - Khi thêm bộ sưu tập, Nhân viên phải chọn tệp "Ảnh banner" và có thể nhập "Mô tả banner" tối đa 300 ký tự trong biểu mẫu multipart.
 4. Hệ thống chuẩn hóa tên (cắt khoảng trắng đầu/cuối - trim, gom nhiều khoảng trắng liên tiếp bên trong thành một khoảng trắng đơn) và kiểm tra dữ liệu:
    - Tên không được để trống (xem E1).
@@ -27,9 +30,11 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
    - Ảnh banner tối đa 5 MB, được nhận diện JPEG, PNG hoặc WebP bằng chữ ký tệp. Ảnh hợp lệ được lưu với tên UUID do hệ thống sinh.
    - Tên không trùng lặp (so sánh không phân biệt hoa/thường - case-insensitive) với các mục đã có trong cùng loại (xem E1).
 5. Hệ thống lưu bản ghi mới vào cơ sở dữ liệu PostgreSQL trong một transaction:
+   - Khi tạo danh mục, kiểm tra mọi sản phẩm đã chọn còn tồn tại, tạo danh mục và ghi các liên kết `catalog.product_category` trong cùng transaction. Khóa sản phẩm trùng trong request chỉ tạo một liên kết. Nếu một sản phẩm không còn tồn tại hoặc ghi liên kết thất bại, rollback toàn bộ, không tạo danh mục hay liên kết nào và không gửi `DEL`.
    - Việc kiểm tra trùng tên trên chuỗi đã chuẩn hóa (không phân biệt hoa/thường) phải được đảm bảo nguyên tử khi ghi (kể cả khi có thao tác đồng thời tạo mục cùng tên). Nếu trùng tên hoặc lỗi kết nối, transaction rollback, hệ thống dừng xử lý, không gửi `DEL`, chuyển sang E1 hoặc báo lỗi hệ thống.
    - Sau khi cơ sở dữ liệu commit thành công: hệ thống xóa hai key `catalog:taxa` và `catalog:products` bằng `DEL` để làm mới cache storefront. Nếu Redis gặp sự cố, hệ thống xử lý theo E4.
 6. Hệ thống báo thêm thành công và chuyển tới trang chi tiết của mục vừa tạo để Nhân viên thêm sản phẩm (luồng 2c). [GD-1]
+   - Với Danh mục, trang chi tiết đã có sẵn các sản phẩm tick trong popup. Khi tên hoặc lựa chọn không hợp lệ, popup tự mở lại với thông báo lỗi, giữ tên và các sản phẩm đã chọn còn tồn tại. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
 
 ## Alternative Flows
 - **2a. Tìm theo tên:**
@@ -321,6 +326,41 @@ When: Nhân viên bấm "Bỏ lọc"
 Then: từ khóa được xóa, sắp xếp trở về "Tên A–Z", toàn bộ danh sách hiển thị lại và nút "Bỏ lọc" được ẩn
 And: thứ tự Bộ sưu tập trên trang chủ giữ nguyên
 
+### AC-48: Popup thêm danh mục có tìm kiếm và bộ lọc sản phẩm
+Given: Nhân viên đang ở tab Danh mục
+When: bấm "Thêm danh mục"
+Then: popup hiện ô tên ở trên, danh sách sản phẩm có checkbox bên dưới và bộ lọc theo tên/mã, danh mục hiện tại
+And: có thể chọn sản phẩm thuộc nhiều danh mục, gồm cả Đang bán và Ngừng bán; thay bộ lọc không làm mất lựa chọn; Hủy hoặc Escape đóng popup và không lưu dữ liệu
+
+### AC-49: Tạo danh mục cùng các sản phẩm đã chọn
+Given: popup có tên hợp lệ và nhiều sản phẩm đã tick, kể cả sản phẩm đã nhập kho
+When: Nhân viên bấm "Tạo danh mục"
+Then: danh mục và tất cả liên kết được lưu trong cùng transaction, mỗi sản phẩm chỉ có một liên kết; các danh mục cũ của sản phẩm được giữ nguyên
+And: sau commit mới xóa cache và chuyển đến trang chi tiết có sẵn các sản phẩm; không tick sản phẩm vẫn tạo được danh mục rỗng
+
+### AC-50: Rollback toàn bộ khi sản phẩm hoặc liên kết không hợp lệ
+Given: Nhân viên đã chọn nhiều sản phẩm trong popup thêm danh mục
+When: một khóa không còn tồn tại hoặc có lỗi khi ghi liên kết
+Then: không tạo danh mục, không lưu liên kết nào, không gửi DEL và hiển thị thông báo lỗi trong popup
+
+### AC-51: Giữ dữ liệu khi popup tạo danh mục báo lỗi
+Given: Nhân viên đã nhập tên và tick sản phẩm
+When: gửi tên trùng, trống hoặc quá dài
+Then: không ghi dữ liệu; popup tự mở lại, hiển thị lỗi theo trường và giữ tên cùng các sản phẩm đã chọn còn tồn tại
+
+### AC-52: Lọc sản phẩm theo bộ sưu tập trong popup thêm danh mục
+Given: popup có sản phẩm đã tick và nhiều bộ sưu tập, trong đó có bộ trùng sản phẩm hoặc chưa có sản phẩm
+When: Nhân viên chọn một bộ tại bộ lọc "Bộ sưu tập"
+Then: danh sách chỉ hiện sản phẩm của bộ đã chọn, kết hợp với từ khóa và bộ lọc danh mục; không tự tick hay bỏ tick sản phẩm
+And: lựa chọn hiện có và tổng số đã chọn được giữ nguyên khi đổi bộ lọc; chọn bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp."; chọn "Tất cả bộ sưu tập" bỏ điều kiện lọc theo bộ
+And: bấm "Tạo danh mục" lưu đúng các sản phẩm đang tick, kể cả sản phẩm đang bị ẩn, và giữ các liên kết bộ sưu tập hiện có
+
+### AC-53: Lọc sản phẩm chưa thuộc danh mục hoặc bộ sưu tập
+Given: popup có sản phẩm thuộc cả hai loại, chỉ thuộc danh mục, chỉ thuộc bộ sưu tập hoặc chưa thuộc cả hai
+When: Nhân viên chọn "Chưa thuộc danh mục nào" hoặc "Chưa thuộc bộ sưu tập nào"
+Then: danh sách chỉ hiện sản phẩm chưa có liên kết tương ứng, kết hợp với từ khóa và điều kiện lọc còn lại
+And: chọn đồng thời cả hai chỉ hiện sản phẩm chưa thuộc cả hai loại; chuyển về "Tất cả" bỏ điều kiện tương ứng; các checkbox đã chọn vẫn được giữ, không tự tick thêm
+
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-14 Quản lý sản phẩm (cung cấp danh sách sản phẩm để chọn)
 - **Downstream UC:** UC-09 Xem trang chủ, UC-10 Xem sản phẩm theo danh mục, UC-11 Tìm kiếm sản phẩm, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm (bộ lọc danh mục), UC-39 Xem tồn kho (bộ lọc danh mục)
@@ -336,6 +376,9 @@ And: thứ tự Bộ sưu tập trên trang chủ giữ nguyên
 - Out of Scope (BR-GIAIDOAN1): Mega menu, danh mục phân cấp nhiều tầng (chỉ dùng danh mục 1 cấp).
 
 ### Quyết định đã chốt
+- Dev yêu cầu 07/12/2026: thêm lọc sản phẩm chưa thuộc danh mục hoặc bộ sưu tập trong popup Thêm danh mục.
+- Dev chốt 07/12/2026: trong popup Thêm danh mục, thay chọn cả bộ bằng bộ lọc Bộ sưu tập; Nhân viên tự tick sản phẩm.
+- Dev yêu cầu 07/12/2026: thay khối thêm Danh mục bằng nút mở popup nhập tên và chọn sản phẩm, có tìm kiếm và bộ lọc.
 - Dev yêu cầu 07/12/2026: thêm sắp xếp danh sách theo tên A–Z/Z–A và số sản phẩm tăng/giảm dần.
 - Dev yêu cầu 07/12/2026: tự cập nhật khi đổi sắp xếp; nút "Bỏ lọc" xóa từ khóa và đặt lại "Tên A–Z".
 - Dev chốt 06/12/2026:
@@ -377,3 +420,7 @@ And: thứ tự Bộ sưu tập trên trang chủ giữ nguyên
 - v14 (2026-12-06): theo dev chốt — đổi tên UC thành "Quản lý danh mục và bộ sưu tập"; bỏ quản lý Giới tính/Size (AC-7, 8, 11, 14, 16, 22, 26, 28 bỏ); sản phẩm thuộc nhiều danh mục; thêm luồng tìm theo tên (2a), xem/thêm/gỡ sản phẩm của mục (2c–2e); bỏ khóa đổi tên theo phiếu nhập (E5 cũ, AC-25, 27); E5 mới cho mục/sản phẩm không còn tồn tại; sửa AC-4, 5, 9, 10, 12, 23; thêm AC-35–42; chuyển Status về draft chờ dev duyệt [GD-1..5].
 - v15 (2026-12-07): thêm sắp xếp bảng danh sách theo tên và số sản phẩm, kết hợp tìm kiếm; bổ sung AC-43–45.
 - v16 (2026-12-07): tự gửi biểu mẫu khi đổi sắp xếp; thay "Xóa tìm kiếm" bằng "Bỏ lọc" để xóa từ khóa và khôi phục Tên A–Z; bổ sung AC-46–47.
+- v17 (2026-12-07): popup tạo danh mục kèm tick sản phẩm và bộ lọc; tạo danh mục cùng liên kết trong một transaction; bổ sung AC-48–51.
+- v18 (2026-12-07): thêm chọn cả bộ sưu tập để tick các sản phẩm trong popup Danh mục; bổ sung AC-52.
+- v19 (2026-12-07): theo yêu cầu mới, thay chọn cả bộ bằng bộ lọc Bộ sưu tập và cập nhật AC-52; đổi bộ lọc chỉ thay danh sách hiển thị, giữ nguyên checkbox.
+- v20 (2026-12-07): thêm lựa chọn Chưa thuộc danh mục nào/Chưa thuộc bộ sưu tập nào và AC-53.

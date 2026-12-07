@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
 from app.config.settings import Config
@@ -191,7 +192,8 @@ def test_uc17_ac35_searches_category_names(taxonomy):
         taxonomy.create(name)
     response = taxonomy.client.get(CATEGORIES, params={"q": f"   swim   {taxonomy.suffix}  "})
     assert response.status_code == 200
-    assert all(name in response.text for name in names[:2]) and names[2] not in response.text
+    displayed = re.findall(r'class="taxonomy-name"[^>]*>([^<]+)</a>', response.text)
+    assert displayed == names[:2]
     empty = taxonomy.client.get(CATEGORIES, params={"q": f"Kính lặn {taxonomy.suffix}"})
     assert "Không tìm thấy mục phù hợp" in empty.text and "Bỏ lọc" in empty.text
 
@@ -386,3 +388,123 @@ def test_uc17_ac47_clears_search_and_resets_sort(taxonomy, collection, params):
     assert 'value="name_asc" selected' in reset.text
     assert 'name="q" type="search" value=""' in reset.text
     assert '>Bỏ lọc</a>' not in reset.text
+
+
+# UC-17 AC-48: Popup thêm danh mục có sản phẩm ở cả hai trạng thái
+def test_uc17_ac48_category_creation_popup(pr25, taxonomy):
+    products = [pr25.product(status=status) for status in ("ACTIVE", "INACTIVE")]
+    response = taxonomy.client.get(CATEGORIES)
+    assert response.status_code == 200
+    assert 'data-category-create-open>+ Thêm danh mục</button>' in response.text
+    assert 'id="category-create-dialog"' in response.text
+    assert 'id="category-product-search"' in response.text and 'id="category-product-filter"' in response.text
+    assert all(f'aria-label="Chọn {product.id}"' in response.text for product in products)
+
+
+# UC-17 AC-49: Tạo danh mục và liên kết trong cùng transaction, hoặc danh mục rỗng
+@pytest.mark.parametrize("with_products", [False, True])
+def test_uc17_ac49_creates_category_with_initial_products(pr25, taxonomy, received_product, monkeypatch, with_products):
+    first, _ = received_product
+    second = pr25.product(status="INACTIVE")
+    previous = {product.key: pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1", product.key) for product in (first, second)}
+    name = f"Popup {taxonomy.suffix}"
+    delete = AsyncMock()
+    monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
+    try:
+        data = {"name": name, "product_key": [str(first.key), str(second.key), str(first.key)] if with_products else []}
+        response = taxonomy.post(CATEGORIES, **data)
+        assert response.status_code == 303
+        key = pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = $1", name)[0][0]
+        assert category_members(pr25, key) == ({first.key, second.key} if with_products else set())
+        for product in (first, second):
+            current = pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1 AND product_category_category_key != $2", product.key, key)
+            assert set(map(tuple, current)) == set(map(tuple, previous[product.key]))
+        delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)
+        assert 'created=1' in response.headers['location']
+    finally:
+        pr25.sql("DELETE FROM catalog.product_category WHERE product_category_category_key IN (SELECT category_key FROM catalog.category WHERE category_name = $1)", name)
+        pr25.sql("DELETE FROM catalog.category WHERE category_name = $1", name)
+
+
+# UC-17 AC-50: Lỗi sau khi ghi liên kết phải rollback cả danh mục và liên kết
+@pytest.mark.parametrize("missing_product", [False, True])
+def test_uc17_ac50_creation_rolls_back_all(pr25, taxonomy, monkeypatch, missing_product):
+    from app.modules.catalog.repository import CatalogRepository
+
+    product = pr25.product()
+    name = f"Rollback popup {taxonomy.suffix}"
+    delete = AsyncMock()
+    monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
+    if not missing_product:
+        original = CatalogRepository.add_taxonomy_products
+
+        async def fail_after_insert(repo, db, kind, key, keys):
+            await original(repo, db, kind, key, keys)
+            raise SQLAlchemyError("Simulated membership write failure")
+
+        monkeypatch.setattr(CatalogRepository, "add_taxonomy_products", fail_after_insert)
+    keys = [str(product.key), str(uuid4())] if missing_product else [str(product.key)]
+    before = pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1", product.key)
+    response = taxonomy.post(CATEGORIES, name=name, product_key=keys)
+    assert response.status_code == (404 if missing_product else 503)
+    assert not pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = $1", name)
+    after = pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1", product.key)
+    assert after == before
+    assert 'data-reopen="true"' in response.text
+    delete.assert_not_awaited()
+
+
+# UC-17 AC-51: Giữ tên và checkbox đã chọn khi tên không hợp lệ
+@pytest.mark.parametrize("invalid", ["blank", "duplicate", "long"])
+def test_uc17_ac51_creation_error_keeps_selection(pr25, taxonomy, invalid):
+    existing = f"Popup {taxonomy.suffix}"
+    taxonomy.create(existing)
+    product = pr25.product()
+    name = {"blank": "", "duplicate": existing, "long": "x" * 256}[invalid]
+    response = taxonomy.post(CATEGORIES, name=name, product_key=[str(product.key)])
+    assert response.status_code == (409 if invalid == "duplicate" else 400)
+    assert 'data-reopen="true"' in response.text
+    assert f'value="{name}"' in response.text
+    assert f'value="{product.key}" aria-label="Chọn {product.id}" checked' in response.text
+    assert 'id="taxonomy-create-name-error" role="alert"' in response.text
+
+
+# UC-17 AC-52: Popup có đầy đủ bộ sưu tập và thành viên để lọc sản phẩm
+def test_uc17_ac52_popup_exposes_collection_memberships(pr25, taxonomy):
+    names = [f"{label} {taxonomy.suffix}" for label in ("Bộ thứ nhất", "Bộ thứ hai", "Bộ rỗng")]
+    keys = [taxonomy.create(name, collection=True) for name in names]
+    first, shared, second, outside = [pr25.product(status="INACTIVE" if index == 1 else "ACTIVE") for index in range(4)]
+    assert taxonomy.add(keys[0], first, shared, collection=True).status_code == 303
+    assert taxonomy.add(keys[1], shared, second, collection=True).status_code == 303
+    response = taxonomy.client.get(CATEGORIES)
+    assert response.status_code == 200
+    assert 'id="category-collection-filter"' in response.text
+    assert '<option value="">Tất cả bộ sưu tập</option>' in response.text
+    assert all(f'<option value="{key}">{name}</option>' in response.text for key, name in zip(keys, names))
+    memberships = {}
+    for match in re.finditer(r'<li data-category-product\b([^>]*)>.*?<input[^>]*name="product_key"[^>]*value="([^"]+)"', response.text, re.S):
+        attrs, product_key = match.groups()
+        members = re.search(r'data-collections="([^"]*)"', attrs).group(1)
+        memberships[product_key] = set(filter(None, members.split(',')))
+    assert memberships[str(first.key)] == {str(keys[0])}
+    assert memberships[str(shared.key)] == {str(keys[0]), str(keys[1])}
+    assert memberships[str(second.key)] == {str(keys[1])}
+    assert memberships[str(outside.key)] == set()
+
+
+# UC-17 AC-53: Popup giữ đúng dữ liệu liên kết rỗng cho hai bộ lọc
+@pytest.mark.parametrize("has_category,has_collection", [(False, False), (True, False), (False, True), (True, True)])
+def test_uc17_ac53_unassigned_taxonomy_filters(pr25, taxonomy, has_category, has_collection):
+    product = pr25.product()
+    if not has_category:
+        pr25.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", product.key)
+    if has_collection:
+        key = taxonomy.create(f"Bộ {taxonomy.suffix}", collection=True)
+        assert taxonomy.add(key, product, collection=True).status_code == 303
+    response = taxonomy.client.get(CATEGORIES)
+    assert response.status_code == 200
+    assert '<option value="none">Chưa thuộc danh mục nào</option>' in response.text
+    assert '<option value="none">Chưa thuộc bộ sưu tập nào</option>' in response.text
+    row = next(match for match in re.finditer(r'<li data-category-product\b([^>]*)>.*?<input[^>]*name="product_key"[^>]*value="([^"]+)"', response.text, re.S) if match.group(2) == str(product.key))
+    assert bool(re.search(r'data-categories="([^"]*)"', row.group(1)).group(1)) is has_category
+    assert bool(re.search(r'data-collections="([^"]*)"', row.group(1)).group(1)) is has_collection

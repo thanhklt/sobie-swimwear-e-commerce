@@ -35,6 +35,15 @@ sequenceDiagram
         Service->>Repo: list_taxonomy(db, kind, q)
         Repo->>DB: SELECT tên mục, lọc ILIKE nếu có q
     end
+    opt Tab Danh mục
+        Service->>Repo: Danh mục đầy đủ và search_products(db, sort=name_asc, staff=True)
+        Repo->>DB: SELECT sản phẩm mọi trạng thái, ảnh và danh mục đang liên kết
+        Service->>Repo: list_taxonomy(db, collections) và product_taxa(db, collections, product_keys)
+        Repo->>DB: SELECT bộ sưu tập và các liên kết product_collection
+        Note over Client: Nút Thêm danh mục mở dialog nhập tên và tick sản phẩm. Tìm tên/mã và lọc danh mục ngay trong popup, giữ các checkbox đã chọn.
+        Note over Client: Bộ lọc Bộ sưu tập kết hợp tìm tên/mã và Danh mục, chỉ thay các dòng hiển thị. Nhân viên tự tick; đổi bộ lọc giữ lựa chọn kể cả dòng ẩn. Gửi các product_key đang tick khi lưu.
+        Note over Client: Hai lựa chọn Chưa thuộc... kiểm tra danh sách liên kết rỗng của từng loại; chọn cả hai lấy giao các sản phẩm chưa được gắn. Tất cả vẫn gồm cả sản phẩm có và không có liên kết.
+    end
     Service->>Repo: list_taxonomy_product_counts(db, kind)
     Repo->>DB: COUNT liên kết theo mục từ product_category hoặc product_collection
     DB-->>Repo: Kết quả

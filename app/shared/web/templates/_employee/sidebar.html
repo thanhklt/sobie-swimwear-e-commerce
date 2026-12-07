@@ -6,7 +6,7 @@
 {% macro portal_link(route, tab, icon, label) -%}
   <li><a class="portal-item" href="{{ request.url_for(route).path }}"{% if active_nav == tab %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon }}</span>{{ label }}</a></li>
 {%- endmacro %}
-<aside class="sidebar" id="portal-sidebar"{% if oob_sidebar %} hx-swap-oob="outerHTML"{% endif %}>
+<aside class="sidebar" id="side-bar"{% if oob_sidebar %} hx-swap-oob="outerHTML"{% endif %}>
   <a class="brand" href="{{ dashboard_url }}" aria-label="Sobie Swimwear, tổng quan">SOBIE</a>
   <nav class="portal-nav" aria-label="Điều hướng quản trị">
     <div class="portal-primary">

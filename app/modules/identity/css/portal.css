@@ -2,6 +2,7 @@
   --paper: #f6f5ef;
   --lime: #d7f25a;
   --ink: #0b202b;
+  --navy: #0b202b;
   --muted: #52646d;
   --line: #dde3df;
   --display-font: "Barlow Condensed", "Arial Narrow", sans-serif;
@@ -85,4 +86,20 @@ td:nth-child(2) { min-width: 220px; }
   .pagination { flex-wrap: wrap; padding: 16px; }
   .profile-details { grid-template-columns: 1fr; gap: 6px; }
   .profile-details dd { margin-bottom: 10px; }
+}
+
+.skip-link { position: absolute; left: 16px; top: -70px; z-index: 5; padding: 10px 16px; background: var(--paper); color: var(--navy); }
+.skip-link:focus { top: 12px; }
+.workspace { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.main { min-width: 0; }
+.content { max-width: 1540px; margin-inline: auto; padding: 26px 30px 40px; }
+
+@media (max-width: 1150px) {
+  .workspace { grid-template-columns: 187px minmax(0, 1fr); }
+  .content { padding-inline: 20px; }
+}
+
+@media (max-width: 635px) {
+  .workspace { display: block; }
+  .content { padding: 16px 12px 24px; }
 }

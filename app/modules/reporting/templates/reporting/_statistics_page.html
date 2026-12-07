@@ -1,8 +1,6 @@
-{% set dashboard_url = request.url_for('reporting_dashboard').path %}
-{% set statistics_url = request.url_for('reporting_statistics').path %}
 {% if oob_sidebar %}
 <title>Thống kê · Sobie Swimwear</title>
-{% include 'reporting/reporting/_sidebar.html' %}
+{% include '_employee/sidebar.html' %}
 {% endif %}
 <div id="main-content" tabindex="-1">
   <div class="content" id="thong-ke">

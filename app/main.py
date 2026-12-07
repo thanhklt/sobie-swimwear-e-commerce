@@ -112,6 +112,7 @@ app.mount("/static/css", StaticFiles(directory=app_dir / "static" / "css"), name
 app.mount("/static/js", StaticFiles(directory=app_dir / "static" / "js"), name="static_js")
 app.mount("/static/images", StaticFiles(directory=app_dir / "static" / "images"), name="static_images")
 app.mount("/static/identity", StaticFiles(directory=identity_dir / "css"), name="identity_css")
+app.mount("/static/shared", StaticFiles(directory=app_dir / "shared" / "static"), name="shared_static")
 app.include_router(identity_router)
 app.include_router(catalog_router)
 app.include_router(catalog_staff_router)

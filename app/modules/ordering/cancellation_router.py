@@ -33,7 +33,7 @@ async def customer_cancel_order(
     try:
         await service.cancel_order(request.app.state.shopping_session_factory, params.order_code, actor=actor)
     except service.OrderNotFound:
-        return render_not_found_page(request, *_ORDER_NOT_FOUND)
+        return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     except service.CancellationError as exc:
         return _order_redirect(
             request, "customer_order_detail", params.order_code, {"cancel_error": exc.code},
@@ -57,7 +57,7 @@ async def _employee_detail(
     session_factory = request.app.state.shopping_session_factory
     order = await service.get_employee_order(session_factory, code)
     if order is None:
-        return render_not_found_page(request, *_ORDER_NOT_FOUND)
+        return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     invoice_id = await invoice_service.staff_invoice_id_for_order(session_factory, code) if order["delivered"] else None
     return templates.TemplateResponse(
         request,
@@ -92,7 +92,7 @@ async def employee_cancel_order(
             request.app.state.shopping_session_factory, params.order_code, actor=actor, reason=reason,
         )
     except service.OrderNotFound:
-        return render_not_found_page(request, *_ORDER_NOT_FOUND)
+        return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     except service.CancellationReasonError as exc:
         return await _employee_detail(request, params.order_code, reason=reason[:500], reason_error=str(exc))
     except service.CancellationError as exc:

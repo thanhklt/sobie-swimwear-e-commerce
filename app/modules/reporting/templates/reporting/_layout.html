@@ -1,9 +1,10 @@
 {% extends "identity/_layouts/portal.html" %}
 {% block head %}
   {{ super() }}
-  <style>{% include 'reporting/reporting/dashboard.css' %}{% include 'reporting/reporting/statistics.css' %}</style>
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/reporting-dashboard.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/reporting-statistics.css').path }}">
 {% endblock %}
 {% block portal_scripts %}
-  <script>{% include 'reporting/reporting/dashboard.js' %}</script>
-  <script>{% include 'reporting/reporting/status-chart.js' %}</script>
+  <script src="{{ request.url_for('static_js', path='/reporting-dashboard.js').path }}"></script>
+  <script src="{{ request.url_for('static_js', path='/reporting-status-chart.js').path }}"></script>
 {% endblock %}

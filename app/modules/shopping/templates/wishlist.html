@@ -6,7 +6,8 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_customer/sidebar.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/wishlist.css').path }}">
 {% endblock %}
@@ -27,7 +28,7 @@
 
       <div class="profile-layout">
         {% set account_current = "wishlist" %}
-        {% include "_storefront/account_sidebar.html" %}
+        {% include "_customer/sidebar.html" %}
 
         <div class="profile-content catalog-listing" data-wishlist-page>
           <p class="profile-form-error" role="alert" data-wishlist-error hidden>Không thể bỏ yêu thích. Vui lòng thử lại.</p>

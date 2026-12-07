@@ -5,7 +5,8 @@
 
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_customer/sidebar.css').path }}">
 {% endblock %}
 
 {% macro view_row(label, value, field) %}
@@ -47,7 +48,7 @@
 
       <div class="profile-layout">
         {% set account_current = "profile" %}
-        {% include "_storefront/account_sidebar.html" %}
+        {% include "_customer/sidebar.html" %}
 
         <div class="profile-content">
           {% if saved %}<p class="profile-status" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}

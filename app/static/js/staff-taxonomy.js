@@ -100,8 +100,72 @@
     });
   }
 
+  const categoryWorkspace = document.querySelector('.category-workspace');
+  const categoryMenu = categoryWorkspace?.querySelector('.category-menu');
+  if (categoryMenu) {
+    const summary = categoryMenu.querySelector('summary');
+    document.addEventListener('click', event => {
+      if (!categoryMenu.contains(event.target)) categoryMenu.open = false;
+    });
+    categoryMenu.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && categoryMenu.open) {
+        event.preventDefault();
+        categoryMenu.open = false;
+        summary.focus();
+      }
+    });
+    for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-open]')) {
+      const dialog = document.getElementById(button.dataset.categoryDialogOpen);
+      button.addEventListener('click', () => {
+        if (categoryMenu.contains(button)) {
+          categoryMenu.open = false;
+          summary.focus();
+        }
+        dialog.showModal();
+      });
+    }
+    for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-close], .category-action-dialog [data-taxonomy-close]')) {
+      button.addEventListener('click', () => button.closest('dialog').close());
+    }
+    categoryWorkspace.querySelector('[data-category-dialog-reopen]')?.showModal();
+  }
+
   const removeForm = document.getElementById('taxonomy-remove-selected');
-  if (removeForm) {
+  const selectAll = categoryWorkspace?.querySelector('[data-category-select-all]');
+  if (removeForm && selectAll) {
+    const checkboxes = Array.from(removeForm.elements).filter(input => input.matches('[name="product_key"]'));
+    const selectionBar = categoryWorkspace.querySelector('.category-selection-bar');
+    const count = selectionBar.querySelector('[data-category-selection-count]');
+    const removeButton = removeForm.querySelector('button[type="submit"]');
+    const refreshRemove = () => {
+      let selected = 0;
+      for (const checkbox of checkboxes) {
+        checkbox.closest('tr').classList.toggle('is-selected', checkbox.checked);
+        if (checkbox.checked) selected++;
+      }
+      count.textContent = selected;
+      selectAll.checked = selected === checkboxes.length;
+      selectAll.indeterminate = selected > 0 && !selectAll.checked;
+      selectionBar.hidden = removeButton.disabled = selected === 0;
+    };
+    const clearSelection = () => {
+      for (const checkbox of checkboxes) checkbox.checked = false;
+      refreshRemove();
+    };
+    selectAll.addEventListener('change', () => {
+      for (const checkbox of checkboxes) checkbox.checked = selectAll.checked;
+      refreshRemove();
+    });
+    for (const checkbox of checkboxes) checkbox.addEventListener('change', refreshRemove);
+    selectionBar.querySelector('[data-category-clear-selection]').addEventListener('click', () => {
+      clearSelection();
+      selectAll.focus();
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) clearSelection();
+    });
+    clearSelection();
+  } else if (removeForm) {
     const removeButton = removeForm.querySelector('button[type="submit"]');
     const refreshRemove = () => {
       removeButton.disabled = !Array.from(removeForm.elements).some(input => input.checked);

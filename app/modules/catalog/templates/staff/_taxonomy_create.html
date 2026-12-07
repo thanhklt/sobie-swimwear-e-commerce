@@ -2,7 +2,7 @@
 {% from "catalog/staff/components.html" import field_error, field_attributes, status_badge %}
 {% set selected_keys = create_form.getlist('product_key') if form_section == 'create' else [] %}
 <dialog id="category-create-dialog" class="category-create-dialog{% if is_collection %} collection-create-dialog{% endif %}" aria-labelledby="category-create-title" data-reopen="{{ 'true' if form_section == 'create' else 'false' }}">
-  <form method="post" action="{{ index_url }}" id="category-create-form" novalidate{% if is_collection %} enctype="multipart/form-data"{% endif %}>
+  <form method="post" action="{{ create_url|default(index_url) }}" id="category-create-form" novalidate{% if is_collection %} enctype="multipart/form-data"{% endif %}>
     <header class="category-create-header">
       <h2 id="category-create-title">Thêm {{ label }}</h2>
       <button class="button button-secondary" type="button" data-category-create-close aria-label="Đóng popup thêm {{ label }}">

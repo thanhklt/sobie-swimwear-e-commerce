@@ -195,7 +195,7 @@ CREATE UNIQUE INDEX product_normalized_name_uq ON catalog.product (lower(trim(pr
 
 CREATE TABLE catalog.product_category (
   product_category_product_key  uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
-  product_category_category_key uuid NOT NULL REFERENCES catalog.category (category_key) ON DELETE RESTRICT,
+  product_category_category_key uuid NOT NULL REFERENCES catalog.category (category_key) ON DELETE CASCADE,
   PRIMARY KEY (product_category_product_key, product_category_category_key)
 );
 

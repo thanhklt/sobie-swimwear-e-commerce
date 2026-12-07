@@ -30,6 +30,11 @@
 {% set index_url = request.url_for('staff_taxonomy', kind=kind).path %}
 {% set create_form = form if form_section == 'create' else {} %}
 {% set create_errors = errors if form_section == 'create' else {} %}
+{% if not is_collection %}
+<div class="category-content">
+{% include "catalog/staff/_taxonomy_category_workspace.html" %}
+</div>
+{% else %}
 {% set sort = sort|default('name_asc') %}
 <div class="page-heading">
   <div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1 id="staff-heading">{{ kind_label }}</h1>
@@ -263,6 +268,7 @@
   refresh();
 })();
 </script>
+{% endif %}
 {% endif %}
 </div>
 {% endblock %}

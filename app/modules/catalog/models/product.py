@@ -45,7 +45,7 @@ class ProductCategory(SQLModel, table=True):
         primary_key=True, foreign_key="catalog.product.product_key", ondelete="CASCADE",
     )
     product_category_category_key: UUID = Field(
-        primary_key=True, foreign_key="catalog.category.category_key", ondelete="RESTRICT",
+        primary_key=True, foreign_key="catalog.category.category_key", ondelete="CASCADE",
     )
 
 

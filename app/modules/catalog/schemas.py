@@ -270,17 +270,25 @@ class TaxonomySearchQuery(BaseModel):
         return " ".join(value.split())
 
 
-class TaxonomyListQuery(TaxonomySearchQuery):
-    sort: TaxonomySort = "name_asc"
-
-
 class TaxonomyDetailQuery(TaxonomySearchQuery):
     page: _page_number = 1
 
 
-class TaxonomyEditQuery(TaxonomyDetailQuery):
+class TaxonomyListQuery(TaxonomyDetailQuery):
+    availability: Literal["all", "with_products", "empty"] = "all"
+    sort: TaxonomySort | None = None
+    category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
+    product_q: str = ""
+    product_status: Literal["all", "active", "inactive"] = "all"
+
+    @field_validator("product_q")
+    @classmethod
+    def normalize_product_query(cls, value: str) -> str:
+        return cls.normalize_query(value)
+
+
+class TaxonomyEditQuery(TaxonomyListQuery):
     source: Literal["list", "detail"] = "list"
-    sort: TaxonomySort = "name_asc"
 
 
 class TaxonomyCandidatesQuery(TaxonomySearchQuery):

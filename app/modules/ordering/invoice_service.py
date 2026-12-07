@@ -5,7 +5,6 @@ from uuid import UUID
 
 from app.modules.ordering import invoice_repository, models
 
-_PAGE_SIZE = 20
 _PAYMENT_LABELS = {"COD": "Thanh toán khi nhận hàng (COD)", "QR": "Chuyển khoản QR"}
 
 
@@ -70,11 +69,6 @@ async def customer_invoice_id_for_order(session_factory, account_key: UUID, orde
         return await invoice_repository.customer_invoice_id(db, account_key, order_code.upper())
 
 
-async def staff_invoice_id_for_order(session_factory, order_code: str) -> str | None:
-    async with session_factory() as db:
-        return await invoice_repository.staff_invoice_id(db, order_code.upper())
-
-
 async def get_customer_invoice(session_factory, account_key: UUID, order_code: str) -> dict | None:
     order_code = order_code.upper()
     async with session_factory() as db:
@@ -94,11 +88,3 @@ async def get_staff_invoice(session_factory, invoice_id: str) -> dict | None:
             return None
         invoice, order_code = row
         return _invoice_view(invoice, order_code)
-
-
-async def list_staff_invoices(session_factory, *, q: str, page: int) -> dict:
-    async with session_factory() as db:
-        entries, page, last_page = await invoice_repository.list_staff_invoices(
-            db, search=q.strip().upper(), page=page, page_size=_PAGE_SIZE,
-        )
-        return {"invoices": entries, "page": page, "last_page": last_page, "q": q.strip()}

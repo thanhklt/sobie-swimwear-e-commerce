@@ -1,5 +1,6 @@
-"""UC-03 acceptance tests using the PostgreSQL and Redis services in .env."""
+"""UC-03 acceptance tests using the dedicated test database and configured Redis service."""
 
+import os
 from asyncio import Runner
 from contextlib import AsyncExitStack
 from hashlib import sha256
@@ -10,10 +11,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from dotenv import dotenv_values
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
-from app.config.settings import Config
 from app.database.engine import engine
 from app.main import app
 from app.redis.engine import close_redis, get_redis
@@ -126,13 +127,21 @@ class LiveLogout:
 
 @pytest.fixture(scope="module")
 def live_logout():
-    dotenv = dotenv_values(".env")
-    assert Config.DATABASE_URL == dotenv["DATABASE_URL"] and Config.REDIS_URL == dotenv["REDIS_URL"]
+    try:
+        test_url = make_url(os.environ.get("UC01_TEST_DATABASE_URL", ""))
+    except (ArgumentError, ValueError):
+        pytest.fail("UC01_TEST_DATABASE_URL must be a valid PostgreSQL URL for uc01test.", pytrace=False)
+    if test_url.get_backend_name() != "postgresql" or test_url.database != "uc01test":
+        pytest.fail("UC01_TEST_DATABASE_URL must point to the dedicated uc01test database.", pytrace=False)
+    if engine.url != test_url.set(drivername="postgresql+asyncpg"):
+        pytest.fail("The app must use the database configured by UC01_TEST_DATABASE_URL.", pytrace=False)
+
     with Runner() as runner:
         live = LiveLogout()
         try:
             [server] = runner.run(sql("SELECT current_database() AS name"))
-            assert server["name"] == "sobieDB" and runner.run(live.redis.ping())
+            assert server["name"] == "uc01test"
+            assert runner.run(live.redis.ping())
             baseline = runner.run(seed_snapshot())
             try:
                 runner.run(live.seed())

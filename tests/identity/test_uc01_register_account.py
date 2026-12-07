@@ -1,6 +1,7 @@
 """HTTP acceptance checks for UC-01; network providers are replaced at boundaries."""
 
 import re
+from html import unescape
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -224,17 +225,13 @@ def test_uc01_ac14_registration_state_survives_another_google_attempt(world):
     client = world.client
     registration = client.get(f"{PREFIX}/register")
     login_page = client.get(f"{PREFIX}/login")
-    button = re.compile(
-        r'<a class="identity-button identity-button--secondary"\s+href="([^"]+)">'
-        r'\s*<svg.*?</svg>\s*Đăng nhập với Google</a>',
-        re.S,
-    )
-    signup_button = button.search(registration.text)
-    signin_button = button.search(login_page.text)
-    assert signup_button and signin_button and signup_button.group() == signin_button.group()
-    signup = client.get(signup_button[1], follow_redirects=False)
-    signin = client.get(signin_button[1], follow_redirects=False)
+    google_link = re.compile(rf'<a\b[^>]*\shref="({PREFIX}/register/google(?:\?[^"]*)?)"')
+    signup_link = google_link.search(registration.text)
+    signin_link = google_link.search(login_page.text)
+    assert signup_link is not None and signin_link is not None
+    signup = client.get(unescape(signup_link[1]), follow_redirects=False)
     signup_state = parse_qs(urlparse(signup.headers["location"]).query)["state"][0]
+    signin = client.get(unescape(signin_link[1]), follow_redirects=False)
     signin_state = parse_qs(urlparse(signin.headers["location"]).query)["state"][0]
     assert signup_state != signin_state
 

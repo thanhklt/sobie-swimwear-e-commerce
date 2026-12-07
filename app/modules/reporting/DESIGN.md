@@ -2,6 +2,10 @@
 
 **Thiết kế được duyệt ngày 28/11/2026.** Phạm vi là màn hình **Tổng quan bán hàng** dành cho Nhân viên trong cổng quản trị Sobie Swimwear. [Đặc tả UC-37](../../../specs/use-cases/reporting/UC-37-view-dashboard.md) · [Template dashboard](templates/reporting/dashboard.html)
 
+Tổng quan và Thống kê dùng chung [template sidebar Nhân viên](../../shared/web/templates/_employee/sidebar.html) và [CSS sidebar](../../shared/static/css/_employee/sidebar.css).
+
+Layout báo cáo nạp CSS [Tổng quan](../../static/css/reporting-dashboard.css) rồi [Thống kê](../../static/css/reporting-statistics.css). Cuối trang, layout nạp [script báo cáo](../../static/js/reporting-dashboard.js) rồi [script biểu đồ trạng thái](../../static/js/reporting-status-chart.js).
+
 ## Phối màu
 
 Ảnh tham chiếu dùng xanh biển rất đậm để giữ khung, lime sáng để hướng mắt tới hành động và nền trắng ấm để nội dung dễ đọc. Áp dụng cách phối đó vào dashboard, với **Xem báo cáo** là điểm nhấn lime nổi nhất trên màn hình.

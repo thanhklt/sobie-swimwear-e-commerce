@@ -5,12 +5,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/portal.css').path }}">
-  <style>{% include "reporting/reporting/_sidebar.css" %}</style>
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_employee/sidebar.css').path }}">
 {% endblock %}
 {% block content %}
   <a class="skip-link" href="{{ '#main-content' if report_navigation else '#portal-content' }}">Chuyển đến nội dung</a>
   <div class="workspace" hx-history="false">
-    {% include "reporting/reporting/_sidebar.html" %}
+    {% include "_employee/sidebar.html" %}
     <div class="main">
       <header class="portal-topbar">
         <span>PORTAL NHÂN VIÊN</span>

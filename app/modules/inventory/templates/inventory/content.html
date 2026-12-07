@@ -112,5 +112,5 @@
   {% if view in ['suppliers','receipts','stock'] and page is defined %}{{ pagination(request,page,total,page_size) }}{% endif %}
   <footer class="portal-footer">SOBIE · Quản lý kho</footer>
   <dialog id="inventory-confirmation" class="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message"><h2 id="confirmation-title">Xác nhận thao tác</h2><p id="confirmation-message"></p><div class="dialog-actions"><button class="button button-secondary" type="button" data-confirm-cancel autofocus>Quay lại</button><button class="button button-primary" type="button" data-confirm-accept>Xác nhận</button></div></dialog>
-  <script>{% include 'inventory/interactions.js' %}</script>
+  <script src="{{ request.url_for('static_js', path='/inventory-staff.js').path }}"></script>
 </section>

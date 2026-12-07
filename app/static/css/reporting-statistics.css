@@ -289,6 +289,6 @@
 @media print {
   body { background: #ffffff; }
   .workspace { display: block; }
-  .sidebar, .print-btn, .year-submit { display: none !important; }
+  #side-bar, .print-btn, .year-submit { display: none !important; }
   .stat-card { break-inside: avoid; }
 }

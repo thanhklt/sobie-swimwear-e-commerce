@@ -4,6 +4,6 @@
 {% block title %}Kho hàng · Sobie{% endblock %}
 {% block head %}
 {{ super() }}
-<style>{% include "inventory/styles.css" %}</style>
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/inventory-staff.css').path }}">
 {% endblock %}
 {% block account_content %}{% include "inventory/content.html" %}{% endblock %}

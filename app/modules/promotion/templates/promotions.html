@@ -4,9 +4,7 @@
   {{ super() }}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion.css').path }}">
-  <style>
-    label[hidden],[hidden]{display:none!important}
-  </style>
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/promotion-admin.css').path }}">
 {% endblock %}
 {% block portal_content %}
   {% set active_count = promotions | selectattr('status', 'equalto', 'Đang hiệu lực') | list | length %}

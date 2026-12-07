@@ -1,8 +1,4 @@
 (() => {
-  for (const select of document.querySelectorAll('#taxonomy-sort, #taxonomy-home')) {
-    select.addEventListener('change', () => select.form.requestSubmit());
-  }
-
   const showImage = image => {
     if (image?.matches?.('[data-taxonomy-image]')) image.classList.toggle('loaded', image.naturalWidth > 0);
   };
@@ -84,147 +80,189 @@
     if (createDialog.dataset.reopen === 'true') open();
   }
 
-  const categoryWorkspace = document.querySelector('.category-workspace');
-  const categoryMenu = categoryWorkspace?.querySelector('.category-menu');
-  if (categoryMenu) {
-    const summary = categoryMenu.querySelector('summary');
-    document.addEventListener('click', event => {
-      if (!categoryMenu.contains(event.target)) categoryMenu.open = false;
-    });
-    categoryMenu.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && categoryMenu.open) {
-        event.preventDefault();
-        categoryMenu.open = false;
-        summary.focus();
-      }
-    });
-    for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-open]')) {
-      const dialog = document.getElementById(button.dataset.categoryDialogOpen);
-      button.addEventListener('click', () => {
-        if (categoryMenu.contains(button)) {
-          categoryMenu.open = false;
-          summary.focus();
-        }
-        dialog.showModal();
-      });
-    }
-    for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-close], .category-action-dialog [data-taxonomy-close]')) {
-      button.addEventListener('click', () => button.closest('dialog').close());
-    }
-    categoryWorkspace.querySelector('[data-category-dialog-reopen]')?.showModal();
-  }
-
-  const removeForm = document.getElementById('taxonomy-remove-selected');
-  const selectAll = categoryWorkspace?.querySelector('[data-category-select-all]');
-  if (removeForm && selectAll) {
-    const checkboxes = Array.from(removeForm.elements).filter(input => input.matches('[name="product_key"]'));
-    const selectionBar = categoryWorkspace.querySelector('.category-selection-bar');
-    const count = selectionBar.querySelector('[data-category-selection-count]');
-    const removeButton = removeForm.querySelector('button[type="submit"]');
-    const refreshRemove = () => {
-      let selected = 0;
-      for (const checkbox of checkboxes) {
-        checkbox.closest('tr').classList.toggle('is-selected', checkbox.checked);
-        if (checkbox.checked) selected++;
-      }
-      count.textContent = selected;
-      selectAll.checked = selected === checkboxes.length;
-      selectAll.indeterminate = selected > 0 && !selectAll.checked;
-      selectionBar.hidden = removeButton.disabled = selected === 0;
-    };
-    const clearSelection = () => {
-      for (const checkbox of checkboxes) checkbox.checked = false;
-      refreshRemove();
-    };
-    selectAll.addEventListener('change', () => {
-      for (const checkbox of checkboxes) checkbox.checked = selectAll.checked;
-      refreshRemove();
-    });
-    for (const checkbox of checkboxes) checkbox.addEventListener('change', refreshRemove);
-    selectionBar.querySelector('[data-category-clear-selection]').addEventListener('click', () => {
-      clearSelection();
-      selectAll.focus();
-    });
-    window.addEventListener('pageshow', event => {
-      if (event.persisted) clearSelection();
-    });
-    clearSelection();
-  }
-
-  const drawer = document.getElementById('taxonomy-drawer');
-  if (!drawer) return;
-  const search = document.getElementById('taxonomy-candidate-search');
-  const results = document.getElementById('taxonomy-candidates');
-  const chips = document.getElementById('taxonomy-selection');
-  const count = document.getElementById('taxonomy-selection-count');
-  const add = document.getElementById('taxonomy-add-products');
-  const addButton = add.querySelector('button[type="submit"]');
-  const selected = new Map();
-
-  function refreshResultChecks() {
-    for (const input of results.querySelectorAll('[data-candidate-code]')) {
-      input.checked = selected.has(input.value);
-    }
-  }
-
-  function refreshSelection() {
-    chips.replaceChildren();
-    for (const [key, code] of selected) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'taxonomy-chip';
-      chip.dataset.key = key;
-      chip.setAttribute('aria-label', 'Bỏ chọn ' + code);
-      chip.textContent = code + ' ×';
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'product_key';
-      input.value = key;
-      input.setAttribute('form', add.id);
-      chips.append(chip, input);
-    }
-    count.textContent = 'Đã chọn ' + selected.size + ' sản phẩm';
-    addButton.textContent = selected.size ? 'Thêm ' + selected.size + ' sản phẩm' : 'Thêm sản phẩm';
-    addButton.disabled = !selected.size;
-  }
-
-  for (const button of document.querySelectorAll('[data-taxonomy-drawer-open]')) {
-    button.addEventListener('click', () => {
-      drawer.showModal();
-      search.querySelector('input').focus();
-      if (window.htmx) window.htmx.trigger(search, 'submit');
-      else results.textContent = 'Không tải được danh sách. Vui lòng tải lại trang.';
-    });
-  }
-  drawer.querySelector('[data-taxonomy-drawer-close]').addEventListener('click', () => drawer.close());
-  drawer.addEventListener('close', () => {
-    selected.clear();
-    search.reset();
-    refreshSelection();
-    refreshResultChecks();
-  });
-  results.addEventListener('change', event => {
-    const input = event.target.closest('[data-candidate-code]');
-    if (!input) return;
-    if (input.checked) selected.set(input.value, input.dataset.candidateCode);
-    else selected.delete(input.value);
-    refreshSelection();
-  });
-  chips.addEventListener('click', event => {
-    const chip = event.target.closest('button[data-key]');
-    if (!chip) return;
-    selected.delete(chip.dataset.key);
-    refreshSelection();
-    refreshResultChecks();
-    search.querySelector('input').focus();
-  });
   document.addEventListener('htmx:beforeSwap', event => {
-    if (event.detail.target === results && event.detail.xhr.status >= 400) {
+    if (event.detail.target?.id === 'taxonomy-candidates' && event.detail.xhr.status >= 400) {
       event.detail.shouldSwap = true;
     }
   });
-  results.addEventListener('htmx:afterSwap', () => {
-    refreshResultChecks();
-    results.querySelectorAll('[data-taxonomy-image]').forEach(showImage);
+
+  // Khung hai bên được HTMX thay mới khi đổi mục, lọc hoặc chuyển trang: gắn lại sự kiện cho khung mới.
+  let workspaceListeners = null;
+  const initWorkspace = categoryWorkspace => {
+    workspaceListeners?.abort();
+    workspaceListeners = new AbortController();
+    const { signal } = workspaceListeners;
+    initFilters(categoryWorkspace);
+    initMenu(categoryWorkspace, signal);
+    initSelection(categoryWorkspace, signal);
+    initDrawer(categoryWorkspace);
+  };
+
+  // Các form ngoài khung (thêm mục, lưu thứ tự trang chủ) mang trạng thái hai khung trong URL.
+  const syncStateForms = categoryWorkspace => {
+    const query = categoryWorkspace.dataset.taxonomyQuery;
+    for (const form of document.querySelectorAll('#category-create-form, #collection-home-order')) {
+      form.action = form.action.split('?')[0] + (query ? '?' + query : '');
+    }
+  };
+
+  const initFilters = categoryWorkspace => {
+    for (const select of categoryWorkspace.querySelectorAll('#taxonomy-sort, #taxonomy-home')) {
+      select.addEventListener('change', () => select.form.requestSubmit());
+    }
+  };
+
+  const initMenu = (categoryWorkspace, signal) => {
+    const categoryMenu = categoryWorkspace.querySelector('.category-menu');
+    if (categoryMenu) {
+      const summary = categoryMenu.querySelector('summary');
+      document.addEventListener('click', event => {
+        if (!categoryMenu.contains(event.target)) categoryMenu.open = false;
+      }, { signal });
+      categoryMenu.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && categoryMenu.open) {
+          event.preventDefault();
+          categoryMenu.open = false;
+          summary.focus();
+        }
+      });
+      for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-open]')) {
+        const dialog = document.getElementById(button.dataset.categoryDialogOpen);
+        button.addEventListener('click', () => {
+          if (categoryMenu.contains(button)) {
+            categoryMenu.open = false;
+            summary.focus();
+          }
+          dialog.showModal();
+        });
+      }
+      for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-close], .category-action-dialog [data-taxonomy-close]')) {
+        button.addEventListener('click', () => button.closest('dialog').close());
+      }
+      categoryWorkspace.querySelector('[data-category-dialog-reopen]')?.showModal();
+    }
+  };
+
+  const initSelection = (categoryWorkspace, signal) => {
+    const removeForm = categoryWorkspace.querySelector('#taxonomy-remove-selected');
+    const selectAll = categoryWorkspace.querySelector('[data-category-select-all]');
+    if (removeForm && selectAll) {
+      const checkboxes = Array.from(removeForm.elements).filter(input => input.matches('[name="product_key"]'));
+      const selectionBar = categoryWorkspace.querySelector('.category-selection-bar');
+      const count = selectionBar.querySelector('[data-category-selection-count]');
+      const removeButton = removeForm.querySelector('button[type="submit"]');
+      const refreshRemove = () => {
+        let selected = 0;
+        for (const checkbox of checkboxes) {
+          checkbox.closest('tr').classList.toggle('is-selected', checkbox.checked);
+          if (checkbox.checked) selected++;
+        }
+        count.textContent = selected;
+        selectAll.checked = selected === checkboxes.length;
+        selectAll.indeterminate = selected > 0 && !selectAll.checked;
+        selectionBar.hidden = removeButton.disabled = selected === 0;
+      };
+      const clearSelection = () => {
+        for (const checkbox of checkboxes) checkbox.checked = false;
+        refreshRemove();
+      };
+      selectAll.addEventListener('change', () => {
+        for (const checkbox of checkboxes) checkbox.checked = selectAll.checked;
+        refreshRemove();
+      });
+      for (const checkbox of checkboxes) checkbox.addEventListener('change', refreshRemove);
+      selectionBar.querySelector('[data-category-clear-selection]').addEventListener('click', () => {
+        clearSelection();
+        selectAll.focus();
+      });
+      window.addEventListener('pageshow', event => {
+        if (event.persisted) clearSelection();
+      }, { signal });
+      clearSelection();
+    }
+  };
+
+  const initDrawer = categoryWorkspace => {
+    const drawer = categoryWorkspace.querySelector('#taxonomy-drawer');
+    if (!drawer) return;
+    const search = drawer.querySelector('#taxonomy-candidate-search');
+    const results = drawer.querySelector('#taxonomy-candidates');
+    const chips = drawer.querySelector('#taxonomy-selection');
+    const count = drawer.querySelector('#taxonomy-selection-count');
+    const add = drawer.querySelector('#taxonomy-add-products');
+    const addButton = add.querySelector('button[type="submit"]');
+    const selected = new Map();
+
+    function refreshResultChecks() {
+      for (const input of results.querySelectorAll('[data-candidate-code]')) {
+        input.checked = selected.has(input.value);
+      }
+    }
+
+    function refreshSelection() {
+      chips.replaceChildren();
+      for (const [key, code] of selected) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'taxonomy-chip';
+        chip.dataset.key = key;
+        chip.setAttribute('aria-label', 'Bỏ chọn ' + code);
+        chip.textContent = code + ' ×';
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'product_key';
+        input.value = key;
+        input.setAttribute('form', add.id);
+        chips.append(chip, input);
+      }
+      count.textContent = 'Đã chọn ' + selected.size + ' sản phẩm';
+      addButton.textContent = selected.size ? 'Thêm ' + selected.size + ' sản phẩm' : 'Thêm sản phẩm';
+      addButton.disabled = !selected.size;
+    }
+
+    for (const button of categoryWorkspace.querySelectorAll('[data-taxonomy-drawer-open]')) {
+      button.addEventListener('click', () => {
+        drawer.showModal();
+        search.querySelector('input').focus();
+        if (window.htmx) window.htmx.trigger(search, 'submit');
+        else results.textContent = 'Không tải được danh sách. Vui lòng tải lại trang.';
+      });
+    }
+    drawer.querySelector('[data-taxonomy-drawer-close]').addEventListener('click', () => drawer.close());
+    drawer.addEventListener('close', () => {
+      selected.clear();
+      search.reset();
+      refreshSelection();
+      refreshResultChecks();
+    });
+    results.addEventListener('change', event => {
+      const input = event.target.closest('[data-candidate-code]');
+      if (!input) return;
+      if (input.checked) selected.set(input.value, input.dataset.candidateCode);
+      else selected.delete(input.value);
+      refreshSelection();
+    });
+    chips.addEventListener('click', event => {
+      const chip = event.target.closest('button[data-key]');
+      if (!chip) return;
+      selected.delete(chip.dataset.key);
+      refreshSelection();
+      refreshResultChecks();
+      search.querySelector('input').focus();
+    });
+    results.addEventListener('htmx:afterSwap', () => {
+      refreshResultChecks();
+      results.querySelectorAll('[data-taxonomy-image]').forEach(showImage);
+    });
+  };
+
+  const initialWorkspace = document.querySelector('.category-workspace');
+  if (initialWorkspace) initWorkspace(initialWorkspace);
+  document.addEventListener('htmx:load', event => {
+    const categoryWorkspace = event.target;
+    if (!categoryWorkspace.matches?.('.category-workspace')) return;
+    initWorkspace(categoryWorkspace);
+    syncStateForms(categoryWorkspace);
+    categoryWorkspace.querySelectorAll('[data-taxonomy-image]').forEach(showImage);
   });
 })();

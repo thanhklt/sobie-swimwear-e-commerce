@@ -38,7 +38,9 @@
   </nav>
 {% endmacro %}
 
-<div class="panel category-workspace{% if is_collection %} collection-workspace{% endif %}">
+<div class="panel category-workspace{% if is_collection %} collection-workspace{% endif %}"
+     data-taxonomy-query="{{ taxonomy_query_string }}"
+     hx-boost="true" hx-target="this" hx-select=".category-workspace" hx-swap="outerHTML show:none">
   <section id="{{ pane_prefix }}-list" class="category-pane category-list-pane" aria-labelledby="{{ pane_prefix }}-list-heading">
     <div class="category-pane-heading">
       <h2 id="{{ pane_prefix }}-list-heading">{{ 'Danh sách bộ sưu tập' if is_collection else kind_label }}</h2>
@@ -178,7 +180,7 @@
               {% endif %}
             </td>
             <td>{{ status_badge(row.product_status) }}</td>
-            <td><a class="category-text-link" href="{{ request.url_for('staff_product_edit', product_key=row.product_key).path }}" aria-label="Chi tiết {{ row.product_id }}">Chi tiết →</a></td>
+            <td><a class="category-text-link" hx-boost="false" href="{{ request.url_for('staff_product_edit', product_key=row.product_key).path }}" aria-label="Chi tiết {{ row.product_id }}">Chi tiết →</a></td>
           </tr>
           {% endfor %}
         </tbody>
@@ -188,7 +190,7 @@
       <span class="muted">{{ page_start }}–{{ page_end }} trong {{ product_total }} sản phẩm</span>
       {% if pages > 1 or is_collection %}{{ pagination(page, pages, 'Phân trang sản phẩm') }}{% endif %}
     </footer>
-    <dialog id="{{ pane_prefix }}-remove-confirm" class="category-action-dialog" aria-labelledby="{{ pane_prefix }}-remove-title" aria-describedby="{{ pane_prefix }}-remove-description">
+    <dialog id="{{ pane_prefix }}-remove-confirm" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ pane_prefix }}-remove-title" aria-describedby="{{ pane_prefix }}-remove-description">
       <h2 id="{{ pane_prefix }}-remove-title">Gỡ sản phẩm khỏi {{ label }}</h2>
       <p id="{{ pane_prefix }}-remove-description">Gỡ các sản phẩm đã chọn khỏi {{ label }} “{{ name }}”?</p>
       <form id="taxonomy-remove-selected" class="taxonomy-row-actions" method="post" action="{{ request.url_for('staff_taxonomy_products_remove', kind=kind, key=key).path ~ write_query }}">
@@ -205,14 +207,14 @@
     </div>
     {% endif %}
     {% set editing = form_section == 'edit' and form_item_key|string == key|string %}
-    <dialog id="{{ edit_dialog }}" class="category-action-dialog" aria-labelledby="{{ edit_dialog }}-title"{% if editing %} data-category-dialog-reopen{% endif %}>
+    <dialog id="{{ edit_dialog }}" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ edit_dialog }}-title"{% if editing %} data-category-dialog-reopen{% endif %}>
       <h2 id="{{ edit_dialog }}-title">{{ edit_label if is_collection else 'Đổi tên danh mục' }}</h2>
       {% set edit_url = request.url_for('staff_taxonomy_edit', kind=kind, key=key).path ~ write_query %}
       {{ edit_form(edit_url, form.get('name', '') if editing else name,
                    form.get('banner_description') if editing else selected_item.banner_description,
                    errors if editing else {}, is_collection, 'taxonomy-' ~ key) }}
     </dialog>
-    <dialog id="{{ pane_prefix }}-delete-confirm" class="category-action-dialog" aria-labelledby="{{ pane_prefix }}-delete-title" aria-describedby="{{ pane_prefix }}-delete-description">
+    <dialog id="{{ pane_prefix }}-delete-confirm" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ pane_prefix }}-delete-title" aria-describedby="{{ pane_prefix }}-delete-description">
       <h2 id="{{ pane_prefix }}-delete-title">{{ delete_label }}</h2>
       <p id="{{ pane_prefix }}-delete-description">{{ delete_label }} “{{ name }}”? Các sản phẩm trong {{ label }} này vẫn còn trong hệ thống.</p>
       <form class="taxonomy-row-actions" method="post" action="{{ request.url_for('staff_taxonomy_delete', kind=kind, key=key).path ~ write_query }}">

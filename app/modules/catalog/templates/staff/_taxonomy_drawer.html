@@ -1,5 +1,5 @@
   {% set candidate_url = request.url_for('staff_taxonomy_candidates', kind=kind, key=key).path %}
-  <dialog id="taxonomy-drawer" class="taxonomy-drawer" aria-labelledby="taxonomy-drawer-title">
+  <dialog id="taxonomy-drawer" class="taxonomy-drawer" hx-boost="false" hx-target="unset" hx-select="unset" hx-swap="unset" aria-labelledby="taxonomy-drawer-title">
     <header>
       <p class="eyebrow">{{ kind_label|upper }} · {{ name|upper }}</p>
       <h2 id="taxonomy-drawer-title">Thêm sản phẩm</h2>

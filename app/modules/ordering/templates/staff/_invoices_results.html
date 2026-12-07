@@ -4,6 +4,12 @@
 {% if error %}
 <p class="alert" role="alert">{{ error }}</p>
 {% endif %}
+{% if selected_missing %}
+<p class="alert invoice-missing" role="alert">Không tìm thấy hóa đơn {{ selected_missing }}.</p>
+{% endif %}
+{% if filters_cleared and selected_invoice %}
+<p class="notice invoice-missing" role="status">Đã bỏ bộ lọc để hiển thị hóa đơn {{ selected_invoice.invoice_id }}.</p>
+{% endif %}
 
 <div class="invoice-layout" id="invoice-workspace">
   <section class="panel invoice-list" aria-labelledby="invoice-list-title">
@@ -15,7 +21,7 @@
     {% if total == 0 and not error %}
     <p class="empty invoice-empty">Không tìm thấy hóa đơn phù hợp</p>
     {% elif invoices %}
-    <div class="table-wrap invoice-list-table-wrap">
+    <div class="table-wrap invoice-list-table-wrap" data-invoice-list-scroll>
       <table class="invoice-list-table">
         <thead>
           <tr>

@@ -49,27 +49,3 @@ sequenceDiagram
     Service-->>Route: Danh sách hóa đơn
     Route-->>Employee: Trang danh sách, no-store
 ```
-
-## GET /admin/invoices/{invoice_id}
-
-```mermaid
-sequenceDiagram
-    actor Employee as Nhân viên
-    participant Route
-    participant Service
-    participant Repository
-    participant DB as PostgreSQL
-    Employee->>Route: Mở một hóa đơn
-    Route->>Route: Kiểm tra phiên portal và vai trò nhân viên
-    Route->>Service: Mã hóa đơn
-    Service->>Repository: Tìm hóa đơn theo mã
-    Repository->>DB: SELECT hóa đơn và mã đơn liên quan
-    DB-->>Repository: Kết quả
-    Repository-->>Service: Hóa đơn nếu có
-    alt Hóa đơn tồn tại
-        Service-->>Route: Snapshot trên hóa đơn
-        Route-->>Employee: Trang hóa đơn chỉ đọc, no-store
-    else Hóa đơn không tồn tại
-        Route-->>Employee: 404, Không tìm thấy hóa đơn
-    end
-```

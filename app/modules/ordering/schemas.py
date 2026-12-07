@@ -33,10 +33,6 @@ class OrderCodeParams(BaseModel):
         return value.strip().upper()
 
 
-class StaffInvoiceParams(BaseModel):
-    invoice_id: str = Field(pattern=rf"(?i)^HD-{_ORDER_CODE}$")
-
-
 class StaffInvoiceListQuery(BaseModel):
     q: str = Field(default="", max_length=11)
     page: int = Field(default=1, ge=1)
@@ -111,15 +107,6 @@ def _blank_to_none(value):
 
 def _today_hcm() -> date:
     return datetime.now(_HCM).date()
-
-
-def parse_cancel_reason(reason: str | None) -> str:
-    text = (reason or "").strip()
-    if not text:
-        raise ValueError("Vui lòng nhập lý do hủy.")
-    if len(text) > 500:
-        raise ValueError("Lý do hủy tối đa 500 ký tự.")
-    return text
 
 
 def _parse_amount_value(value):
@@ -228,7 +215,7 @@ class StaffOrdersQuery(BaseModel):
 
 class StaffInvoicesQuery(BaseModel):
     q: str = ""
-    page: int = Field(default=1, ge=1)
+    page: int | None = Field(default=None, ge=1)
     payment: PaymentFilter | None = None
     preset: TimePreset = "all"
     date_from: date | None = None
@@ -239,7 +226,7 @@ class StaffInvoicesQuery(BaseModel):
     sort: InvoiceSort = "issued_desc"
     selected: str | None = None
 
-    @field_validator("payment", "date_from", "date_to", "selected", mode="before")
+    @field_validator("page", "payment", "date_from", "date_to", "selected", mode="before")
     @classmethod
     def empty_as_none(cls, value):
         return _blank_to_none(value)
@@ -293,12 +280,3 @@ class StaffInvoicesQuery(BaseModel):
         self.amount_from = amount_from
         self.amount_to = amount_to
         return self
-
-
-class StaffCancelBody(BaseModel):
-    reason: str
-
-    @field_validator("reason")
-    @classmethod
-    def clean_reason(cls, value: str) -> str:
-        return parse_cancel_reason(value)

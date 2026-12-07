@@ -287,7 +287,7 @@ async def _place_order(
             and type(previous_quote.get("selected_discount")) is int
             and previous_quote.get("selected_source") in ("NONE", "ORDER", "CODE")
         )
-        discount = await promotion_service.confirm_order_discount(
+        discount = await promotion_facade.confirm_order_discount(
             db, subtotal, voucher_code=code,
             previous_quote=previous_quote if valid_previous_quote else None,
             product_lines=product_lines,
@@ -476,6 +476,20 @@ def _payment_status_label(status: str) -> str:
     return "Đã thanh toán" if status == "PAID" else "Chưa thanh toán"
 
 
+def net_line_amounts(row: dict) -> dict[str, int]:
+    """Giá dòng theo order_detail_net_amount: đã trừ KM sản phẩm và phần giảm đơn phân bổ cho dòng."""
+    original = int(row["order_detail_unit_price"])
+    quantity = int(row["order_detail_quantity"])
+    net = int(row["order_detail_net_amount"])
+    return {
+        "original_unit_price": original,
+        "quantity": quantity,
+        "unit_price": net // quantity if quantity else net,
+        "line_discount": max(0, original * quantity - net),
+        "line_total": net,
+    }
+
+
 async def get_customer_order(session_factory, account_key, order_code: str):
     code = order_code.strip().upper()
     async with session_factory() as db:
@@ -487,32 +501,20 @@ async def get_customer_order(session_factory, account_key, order_code: str):
         variants = await get_cart_variants(
             db, [row["order_detail_variant_key"] for row in details]
         ) if details else {}
-        promotion_keys = {
-            row["order_detail_product_promotion_key"] for row in details
-            if row["order_detail_product_promotion_key"] is not None
-        }
-        promotion_percentages = {
-            key: await promotion_service.product_promotion_discount(db, key)
-            for key in promotion_keys
-        }
     tz = ZoneInfo("Asia/Ho_Chi_Minh")
     lines = []
     original_subtotal = 0
     for row in details:
         variant = variants.get(row["order_detail_variant_key"])
-        original_unit_price = int(row["order_detail_unit_price"])
-        percentage = promotion_percentages.get(row["order_detail_product_promotion_key"])
-        unit = discounted_price(original_unit_price, percentage) if percentage is not None else original_unit_price
-        qty = int(row["order_detail_quantity"])
-        line_total = unit * qty
-        original_subtotal += original_unit_price * qty
+        amounts = net_line_amounts(row)
+        original_subtotal += amounts["original_unit_price"] * amounts["quantity"]
         lines.append({
             "name": variant.product_name if variant else "Sản phẩm",
             "size": variant.size_name if variant else "",
-            "quantity": qty,
-            "original_unit_price": original_unit_price,
-            "unit_price": unit,
-            "line_total": line_total,
+            "quantity": amounts["quantity"],
+            "original_unit_price": amounts["original_unit_price"],
+            "unit_price": amounts["unit_price"],
+            "line_total": amounts["line_total"],
             "image_url": getattr(variant, "image_url", None) if variant else None,
         })
     status_times = {}
@@ -638,37 +640,35 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
                 db, [line["order_detail_variant_key"] for line in lines]
             )
             items = []
-            product_discount = 0
             subtotal = 0
             for line in lines:
                 variant = variants.get(line["order_detail_variant_key"], {})
-                original = int(line["order_detail_unit_price"])
-                quantity = line["order_detail_quantity"]
-                promo_key = line["order_detail_product_promotion_key"]
-                percentage = await promotion_service.product_promotion_discount(db, promo_key) if promo_key else None
-                sale_price = discounted_price(original, percentage) if percentage is not None else original
-                line_discount = (original - sale_price) * quantity
-                subtotal += original * quantity
-                product_discount += line_discount
+                amounts = net_line_amounts(line)
+                subtotal += amounts["original_unit_price"] * amounts["quantity"]
                 items.append({
                     "product_name": variant.get("product_name", "Sản phẩm"),
                     "variant_id": variant.get("variant_id"),
                     "color": variant.get("color_name"),
                     "size": variant.get("size_name"),
-                    "unit_price": original,
-                    "discounted_unit_price": sale_price,
-                    "quantity": quantity,
-                    "discount_amount": line_discount,
+                    "image_url": variant.get("image_url"),
+                    "unit_price": amounts["original_unit_price"],
+                    "discounted_unit_price": amounts["unit_price"],
+                    "quantity": amounts["quantity"],
+                    "discount_amount": amounts["line_discount"],
+                    "line_total": amounts["line_total"],
                 })
+            order_discount = int(order["order_discount_amount"] or 0)
+            shipping_fee = int(order["order_shipping_fee"])
+            total_payment = int(order["order_total_price"])
             snapshot = {
                 "order_code": order["order_code"],
                 "created_at": datetime.now(UTC).isoformat(),
                 "items": items,
                 "subtotal": subtotal,
-                "product_discount": product_discount,
-                "order_discount": int(order["order_discount_amount"]),
-                "shipping_fee": int(order["order_shipping_fee"]),
-                "total_payment": int(order["order_total_price"]),
+                "product_discount": max(0, subtotal - (total_payment - shipping_fee + order_discount)),
+                "order_discount": order_discount,
+                "shipping_fee": shipping_fee,
+                "total_payment": total_payment,
                 "customer": {
                     "name": order["order_customer_name"],
                     "phone": order["order_customer_phone_number"],
@@ -686,6 +686,7 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
                     "email": await identity_service.account_email(db, order["order_account_key"]),
                 },
                 "payment_method": order["payment_name"],
+                "payment_status": "PAID" if order["payment_name"] == "COD" else order["order_payment_status"],
             }
             await repository.create_delivery_invoice(db, order, snapshot)
         await repository.update_shipping_status(db, order["order_key"], old_status, new_status)

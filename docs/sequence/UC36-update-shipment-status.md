@@ -22,8 +22,12 @@ sequenceDiagram
         O->>I: Cộng lại tồn trong transaction
         I-->>O: Có biến thể chuyển tồn từ 0 lên dương hay không
     else Giao thành công
-        O->>C: Lấy thông tin biến thể chụp hóa đơn
-        O->>P: Tạo snapshot hóa đơn; chỉ COD chuyển sang đã thanh toán
+        O->>P: Đọc dòng hàng kèm order_detail_net_amount
+        O->>C: Lấy tên, variant_id, size và URL ảnh biến thể
+        O->>O: Giá dòng từ net_amount đã lưu (không đọc % khuyến mãi hiện tại)
+        Note over O: Thành tiền dòng = net_amount; đơn giá sau giảm = net // số lượng; tổng giảm theo sản phẩm = tạm tính gốc − (tổng − ship + giảm đơn)
+        O->>O: payment_status = PAID nếu COD, ngược lại lấy trạng thái thanh toán của đơn
+        O->>P: Tạo snapshot hóa đơn (có image_url, payment_status, line_total); chỉ COD chuyển sang đã thanh toán
     end
     O->>P: Cập nhật trạng thái và ghi lịch sử
     O->>DB: COMMIT

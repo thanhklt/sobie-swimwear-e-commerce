@@ -3,7 +3,7 @@
 {% block title %}Quản lý hóa đơn · Sobie{% endblock %}
 {% block head %}
 {{ super() }}
-<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=invoices-ui-4">
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=invoices-ui-7">
 {% endblock %}
 {% block employee_content %}
 {% set invoices_url = request.url_for('staff_invoices').path %}
@@ -34,6 +34,7 @@
   hx-push-url="true"
   hx-trigger="submit, change from:[data-auto-submit], input changed delay:300ms from:#staff-invoice-q"
 >
+  <input type="hidden" name="page" value="1">
   <input type="hidden" name="selected" value="{{ selected }}" data-selected-input>
   <div class="filters-primary invoice-filters-primary">
     <label class="search invoice-search">
@@ -151,5 +152,5 @@
 </section>
 
 <script defer src="{{ request.url_for('static_js', path='/ordering-staff-filters.js').path }}?v=invoices-ui-4"></script>
-<script defer src="{{ request.url_for('static_js', path='/ordering-staff-invoices.js').path }}?v=invoices-ui-4"></script>
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-invoices.js').path }}?v=invoices-ui-5"></script>
 {% endblock %}

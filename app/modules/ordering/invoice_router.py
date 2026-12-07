@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import ValidationError
 
@@ -12,7 +12,6 @@ from app.modules.identity import facade as identity_facade
 from app.modules.ordering import invoice_pdf, invoice_service, staff_portal_service as portal
 from app.modules.ordering.schemas import (
     OrderCodeParams,
-    StaffInvoiceParams,
     StaffInvoicesQuery,
 )
 from app.modules.shopping import facade as shopping_facade
@@ -27,8 +26,6 @@ Employee = Annotated[AuthenticatedSession, Depends(_employee_auth)]
 _NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy": "strict-origin"}
 _NOT_FOUND = ("Không tìm thấy hóa đơn", "Không tìm thấy hóa đơn.")
 register_validation_page("customer_order_invoice", *_NOT_FOUND)
-register_validation_page("staff_invoice_detail", *_NOT_FOUND)
-register_validation_page("employee_order_invoice", *_NOT_FOUND)
 register_validation_page("employee_invoice_pdf", *_NOT_FOUND)
 
 
@@ -47,9 +44,9 @@ async def customer_order_invoice(request: Request, actor: Customer, params: Anno
     try:
         invoice = await invoice_service.get_customer_invoice(session_factory, actor.account_key, params.order_code)
     except invoice_service.InvoiceUnavailableError:
-        return render_not_found_page(request, "Đơn chưa có hóa đơn", "Đơn chưa có hóa đơn.")
+        return await render_not_found_page(request, "Đơn chưa có hóa đơn", "Đơn chưa có hóa đơn.")
     if invoice is None:
-        return render_not_found_page(request, *_NOT_FOUND)
+        return await render_not_found_page(request, *_NOT_FOUND)
     return templates.TemplateResponse(
         request,
         "ordering/customer_invoice.html",
@@ -84,8 +81,7 @@ async def staff_invoices(request: Request, _actor: Employee):
         )
     except (ValidationError, ValueError) as exc:
         error = _reason_message(exc) if isinstance(exc, ValidationError) else str(exc)
-        page = await portal.list_staff_invoices(session_factory, preset="all", page=1)
-        page["filters"] = {
+        page = portal.empty_staff_invoices_page({
             "q": request.query_params.get("q") or "",
             "payment": request.query_params.get("payment") or "",
             "preset": request.query_params.get("preset") or "all",
@@ -95,14 +91,7 @@ async def staff_invoices(request: Request, _actor: Employee):
             "amount_from": request.query_params.get("amount_from") or "",
             "amount_to": request.query_params.get("amount_to") or "",
             "sort": request.query_params.get("sort") or "issued_desc",
-        }
-        page["invoices"] = []
-        page["total"] = 0
-        page["selected"] = ""
-        page["selected_invoice"] = None
-        page["pager_items"] = []
-        page["prev_query"] = None
-        page["next_query"] = None
+        })
     context = {**page, "error": error, "htmx": htmx, "active_nav": "invoices"}
     if htmx:
         return templates.TemplateResponse(
@@ -112,45 +101,6 @@ async def staff_invoices(request: Request, _actor: Employee):
             headers=_NO_STORE,
         )
     return templates.TemplateResponse(request, "ordering/staff/invoices.html", context, headers=_NO_STORE)
-
-
-@router.get("/admin/invoices/{invoice_id}", response_class=HTMLResponse, name="staff_invoice_detail")
-async def staff_invoice_detail(request: Request, _actor: Employee, params: Annotated[StaffInvoiceParams, Path()]):
-    order_code = portal.order_code_from_invoice_id(params.invoice_id)
-    try:
-        invoice = await portal.get_staff_invoice(request.app.state.shopping_session_factory, order_code)
-    except LookupError as exc:
-        return render_not_found_page(request, str(exc), str(exc))
-    return templates.TemplateResponse(
-        request,
-        "ordering/staff/invoice.html",
-        {"invoice": invoice, "invoice_from": "invoices", "active_nav": "invoices"},
-        headers=_NO_STORE,
-    )
-
-
-@router.get(
-    "/admin/orders/{order_code}/invoice", response_class=HTMLResponse, name="employee_order_invoice",
-)
-async def employee_order_invoice(
-    request: Request,
-    params: Annotated[OrderCodeParams, Path()],
-    _actor: Employee,
-    from_: Annotated[str | None, Query(alias="from")] = None,
-):
-    try:
-        invoice = await portal.get_staff_invoice(request.app.state.shopping_session_factory, params.order_code)
-    except LookupError as exc:
-        return render_not_found_page(request, str(exc), str(exc))
-    source = (from_ or "").strip().lower()
-    if source not in {"invoices", "order"}:
-        source = "order"
-    return templates.TemplateResponse(
-        request,
-        "ordering/staff/invoice.html",
-        {"invoice": invoice, "invoice_from": source, "active_nav": "invoices" if source == "invoices" else "orders"},
-        headers=_NO_STORE,
-    )
 
 
 @router.get("/admin/orders/{order_code}/invoice.pdf", name="employee_invoice_pdf")

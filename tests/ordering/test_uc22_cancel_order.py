@@ -13,6 +13,7 @@ from app.modules.ordering import cancellation_repository
 from app.modules.ordering import cancellation_service as cancel_svc
 from app.modules.ordering import repository as ordering_repository
 from app.modules.ordering import service as ordering_service
+from app.modules.promotion import service as promotion_service
 
 
 def _sf(db=None):
@@ -112,7 +113,7 @@ def _wire_cancel(monkeypatch, order, lines, restocked, history, refunds):
     monkeypatch.setattr(cancel_svc.repository, "order_stock_lines", stock_lines)
     monkeypatch.setattr(cancel_svc.repository, "record_cancellation", record)
     monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
-    monkeypatch.setattr(cancel_svc.promotion_service, "refund_promotion", refund)
+    monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     monkeypatch.setattr(cancel_svc.catalog_facade, "invalidate_product_list", invalidate_list)
     monkeypatch.setattr(cancel_svc.catalog_facade, "invalidate_home_vouchers", invalidate_vouchers)
 
@@ -171,7 +172,7 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
 
     async def cancel(*_args, **_kwargs):
         calls.append(True)
-        raise cancel_svc.CancellationReasonError("Vui lòng nhập lý do hủy từ 1 đến 500 ký tự.")
+        raise cancel_svc.CancellationReasonError("Vui lòng nhập lý do hủy.")
 
     async def detail(_session_factory, _code):
         return {
@@ -186,19 +187,16 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
         }
 
     with _client(monkeypatch, cancel_order=cancel, get_staff_order=detail) as client:
-        posted = client.post(
+        page = client.post(
             "/admin/orders/7K3M9Q2X/cancel",
             data={"reason": "   "},
             headers={"Origin": "http://testserver"},
         )
-        assert posted.status_code == 303
-        assert "field=reason" in posted.headers["location"]
-        assert "error=invalid_reason" in posted.headers["location"]
-        page = client.get(posted.headers["location"])
     assert calls == [True]
-    assert page.status_code == 200
-    assert "Vui lòng nhập lý do hủy." in page.text or "lý do hủy" in page.text
+    assert page.status_code == 422
+    assert "Vui lòng nhập lý do hủy." in page.text
     assert 'name="reason"' in page.text
+    assert 'data-open="1"' in page.text
 
 
 # UC-22 AC-10: Nhân viên hủy đơn "Chờ lấy hàng"
@@ -325,7 +323,7 @@ def test_uc22_ac13_restock_failure_rolls_back(monkeypatch):
     monkeypatch.setattr(cancel_svc.repository, "order_stock_lines", stock_lines)
     monkeypatch.setattr(cancel_svc.repository, "record_cancellation", record)
     monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
-    monkeypatch.setattr(cancel_svc.promotion_service, "refund_promotion", refund)
+    monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     with pytest.raises(RuntimeError, match="restock failed"):
         asyncio.run(cancel_svc.cancel_order(_sf(), order.order_code, actor=_employee(), reason="Lỗi kho"))
     assert outcomes == ["rollback"]
@@ -349,7 +347,7 @@ def test_uc22_ac14_repeat_cancel_does_not_restock_again(monkeypatch):
 
     monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
     monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
-    monkeypatch.setattr(cancel_svc.promotion_service, "refund_promotion", refund)
+    monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     with pytest.raises(cancel_svc.CancellationError, match="Đã hủy"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="Hủy lần nữa"))
     assert restocked == []

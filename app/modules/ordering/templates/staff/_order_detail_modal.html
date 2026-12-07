@@ -34,9 +34,9 @@
               <dt>Hóa đơn</dt>
               <dd>
                 {% if order.can_view_invoice and order.invoice_id %}
-                <a href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">{{ order.invoice_id }}</a>
+                <a href="{{ request.url_for('staff_invoices').path }}?selected={{ order.invoice_id|urlencode }}">{{ order.invoice_id }}</a>
                 {% elif order.can_view_invoice %}
-                <a href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">Xem hóa đơn</a>
+                <a href="{{ request.url_for('staff_invoices').path }}?selected={{ order.order_code|urlencode }}">Xem hóa đơn</a>
                 {% else %}
                 Chưa có
                 {% endif %}
@@ -129,7 +129,7 @@
         </div>
       </section>
 
-      <details class="order-detail-history">
+      <details class="order-detail-history" open>
         <summary>Lịch sử trạng thái đơn</summary>
         {% if order.history %}
         <ol class="timeline">

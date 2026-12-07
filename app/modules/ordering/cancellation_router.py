@@ -1,7 +1,7 @@
 """Route storefront và portal cho hủy đơn (UC-22) và danh sách đơn Nhân viên (UC-23)."""
 
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Form, Path, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -37,7 +37,6 @@ ERROR_MESSAGES = {
     "not_pending": "Đơn không còn ở trạng thái Chưa xử lý.",
     "not_found": "Không tìm thấy đơn hàng.",
     "forbidden": "Yêu cầu không hợp lệ.",
-    "invalid_reason": "Vui lòng nhập lý do hủy.",
     "handoff_failed": "Không bàn giao được. Chỉ bàn giao khi đơn Đã xác nhận.",
 }
 
@@ -45,6 +44,32 @@ ERROR_MESSAGES = {
 def _order_redirect(request: Request, route: str, code: str, params: dict[str, str]):
     path = request.url_for(route, order_code=code).path
     return RedirectResponse(f"{path}?{urlencode(params)}", status_code=303, headers=_NO_STORE)
+
+
+def _safe_list_next(request: Request, value: str | None) -> str | None:
+    """Chỉ nhận đường dẫn nội bộ của trang danh sách đơn, không nhận URL ngoài."""
+    raw = (value or "").strip()
+    if not raw or "\\" in raw:
+        return None
+    parts = urlsplit(raw)
+    if parts.scheme or parts.netloc or parts.path != request.url_for("employee_orders").path:
+        return None
+    return raw
+
+
+def _action_redirect(
+    request: Request, code: str, params: dict[str, str], next_url: str | None,
+):
+    target = _safe_list_next(request, next_url)
+    if target is None:
+        return _order_redirect(request, "employee_order_detail", code, params)
+    parts = urlsplit(target)
+    kept = [
+        (key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key not in {"notice", "error", "cancel_error"}
+    ]
+    query = urlencode([*kept, *params.items()])
+    return RedirectResponse(f"{parts.path}?{query}", status_code=303, headers=_NO_STORE)
 
 
 def _reason_message(exc: ValidationError) -> str:
@@ -77,7 +102,7 @@ async def customer_cancel_order(
     try:
         await service.cancel_order(request.app.state.shopping_session_factory, params.order_code, actor=actor)
     except service.OrderNotFound:
-        return render_not_found_page(request, *_ORDER_NOT_FOUND)
+        return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     except service.CancellationError as exc:
         return _order_redirect(
             request, "customer_order_detail", params.order_code, {"cancel_error": exc.code},
@@ -97,7 +122,7 @@ async def employee_orders(
             {
                 key: value
                 for key, value in request.query_params.multi_items()
-                if key not in {"view", "payment", "payment_status"}
+                if key not in {"view", "payment", "payment_status", "notice", "error", "cancel_error"}
             }
         )
         page = await portal.list_staff_orders(
@@ -115,8 +140,7 @@ async def employee_orders(
         )
     except (ValidationError, ValueError) as exc:
         error = _reason_message(exc) if isinstance(exc, ValidationError) else str(exc)
-        page = await portal.list_staff_orders(session_factory, preset="all", page=1)
-        page["filters"] = {
+        page = portal.empty_staff_orders_page({
             "status": request.query_params.get("status") or "",
             "payment_method": request.query_params.get("payment_method") or "",
             "preset": request.query_params.get("preset") or "all",
@@ -126,15 +150,12 @@ async def employee_orders(
             "amount_preset": request.query_params.get("amount_preset") or "all",
             "amount_from": request.query_params.get("amount_from") or "",
             "amount_to": request.query_params.get("amount_to") or "",
-        }
-        page["orders"] = []
-        page["total"] = 0
-        page["range_from"] = 0
-        page["range_to"] = 0
-        page["pager_items"] = []
-        page["prev_query"] = None
-        page["next_query"] = None
-    context = {**page, "error": error, "htmx": htmx, "active_nav": "orders"}
+        })
+    action_notice, action_error = _staff_detail_flash(request)
+    context = {
+        **page, "error": error, "htmx": htmx, "active_nav": "orders",
+        "action_notice": action_notice, "action_error": action_error,
+    }
     if htmx:
         return templates.TemplateResponse(
             request,
@@ -166,7 +187,7 @@ async def _employee_detail(
     session_factory = request.app.state.shopping_session_factory
     order = await portal.get_staff_order(session_factory, code)
     if order is None:
-        return render_not_found_page(request, *_ORDER_NOT_FOUND)
+        return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     notice, error = _staff_detail_flash(request)
     return templates.TemplateResponse(
         request,
@@ -176,11 +197,8 @@ async def _employee_detail(
             "active_nav": "orders",
             "notice": notice,
             "error": error,
-            "error_field": request.query_params.get("field") or "",
-            "reason": reason or request.query_params.get("reason", ""),
-            "reason_error": reason_error or (
-                error if request.query_params.get("field") == "reason" else None
-            ),
+            "reason": reason,
+            "reason_error": reason_error,
         },
         status_code=422 if reason_error else 200,
         headers=_NO_STORE,
@@ -220,49 +238,44 @@ async def employee_confirm_order(
     request: Request,
     params: Annotated[OrderCodeParams, Path()],
     actor: _EMPLOYEE,
+    next_url: Annotated[str, Form(alias="next")] = "",
 ):
     if not has_allowed_origin(request):
         return HTMLResponse(ERROR_MESSAGES["forbidden"], status_code=403, headers=_NO_STORE)
+    code = params.order_code
     try:
-        await portal.confirm_order(
-            request.app.state.shopping_session_factory, params.order_code, actor.account_key,
-        )
+        await portal.confirm_order(request.app.state.shopping_session_factory, code, actor.account_key)
     except LookupError:
-        return _order_redirect(request, "employee_order_detail", params.order_code, {"error": "not_found"})
+        return _action_redirect(request, code, {"error": "not_found"}, next_url)
     except ValueError as exc:
         message = str(exc)
-        code = "unpaid_qr" if "thanh toán" in message.lower() else "not_pending"
+        error_code = "unpaid_qr" if "thanh toán" in message.lower() else "not_pending"
         if "Chưa xử lý" in message or "không còn" in message.lower():
-            code = "not_pending"
-        return _order_redirect(request, "employee_order_detail", params.order_code, {"error": code})
+            error_code = "not_pending"
+        return _action_redirect(request, code, {"error": error_code}, next_url)
     except RuntimeError:
-        return _order_redirect(request, "employee_order_detail", params.order_code, {"error": "confirm_failed"})
-    return _order_redirect(request, "employee_order_detail", params.order_code, {"notice": "confirmed"})
+        return _action_redirect(request, code, {"error": "confirm_failed"}, next_url)
+    return _action_redirect(request, code, {"notice": "confirmed"}, next_url)
 
 
 @router.post("/admin/orders/{order_code}/cancel", response_class=HTMLResponse, name="employee_cancel_order")
 async def employee_cancel_order(
     request: Request, params: Annotated[OrderCodeParams, Path()], actor: _EMPLOYEE,
     reason: Annotated[str, Form()] = "",
+    next_url: Annotated[str, Form(alias="next")] = "",
 ):
+    code = params.order_code
     try:
         await service.cancel_order(
-            request.app.state.shopping_session_factory, params.order_code, actor=actor, reason=reason,
+            request.app.state.shopping_session_factory, code, actor=actor, reason=reason,
         )
     except service.OrderNotFound:
-        return render_not_found_page(request, *_ORDER_NOT_FOUND)
-    except service.CancellationReasonError:
-        return _order_redirect(
-            request,
-            "employee_order_detail",
-            params.order_code,
-            {"error": "invalid_reason", "field": "reason"},
-        )
+        return await render_not_found_page(request, *_ORDER_NOT_FOUND)
+    except service.CancellationReasonError as exc:
+        return await _employee_detail(request, code, reason=reason, reason_error=str(exc))
     except service.CancellationError as exc:
-        return _order_redirect(
-            request, "employee_order_detail", params.order_code, {"cancel_error": exc.code},
-        )
-    return _order_redirect(request, "employee_order_detail", params.order_code, {"notice": "cancelled"})
+        return _action_redirect(request, code, {"cancel_error": exc.code}, next_url)
+    return _action_redirect(request, code, {"notice": "cancelled"}, next_url)
 
 
 @router.post("/admin/orders/{order_code}/handoff", name="employee_handoff_order")

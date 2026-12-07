@@ -194,7 +194,7 @@ async def update_shipping_status(db, order_key, old_status: str, new_status: str
 async def order_lines_for_delivery(db, order_key) -> list[dict[str, Any]]:
     result = await db.exec(text('''
         SELECT order_detail_variant_key, order_detail_quantity, order_detail_unit_price,
-               order_detail_product_promotion_key
+               order_detail_net_amount, order_detail_product_promotion_key
         FROM ordering.order_detail WHERE order_detail_order_key = :order_key
     '''), params={"order_key": order_key})
     return [dict(row) for row in result.mappings().all()]
@@ -334,20 +334,15 @@ async def add_order_detail(
 async def add_status_history(
     db, *, order_key, to_value, source, changed_by, from_value=None, note=None,
 ):
-    await db.exec(text('''
-        INSERT INTO ordering.order_status_history (
-            order_status_history_order_key, order_status_history_from_value,
-            order_status_history_to_value, order_status_history_source,
-            order_status_history_changed_by_key, order_status_history_note
-        ) VALUES (:order_key, :from_value, :to_value, :source, :changed_by, :note)
-    '''), params={
-        "order_key": order_key,
-        "from_value": from_value,
-        "to_value": to_value,
-        "source": source,
-        "changed_by": changed_by,
-        "note": note,
-    })
+    db.add(models.OrderStatusHistory(
+        order_status_history_order_key=order_key,
+        order_status_history_from_value=from_value,
+        order_status_history_to_value=to_value,
+        order_status_history_source=source,
+        order_status_history_changed_by_key=changed_by,
+        order_status_history_note=note,
+    ))
+    await db.flush()
 
 
 def _customer_order_filters(
@@ -447,7 +442,7 @@ async def get_order_for_account(db, account_key, order_code: str):
 async def list_order_details(db, order_key):
     result = await db.exec(text('''
         SELECT order_detail_variant_key, order_detail_quantity, order_detail_unit_price,
-               order_detail_product_promotion_key
+               order_detail_net_amount, order_detail_product_promotion_key
         FROM ordering.order_detail
         WHERE order_detail_order_key = :order_key
         ORDER BY order_detail_key
@@ -576,8 +571,7 @@ async def count_staff_orders(
         .join(payment, join_on)
         .where(*filters)
     )
-    row = (await db.exec(statement)).first()
-    return int(row[0]) if row else 0
+    return int((await db.exec(statement)).first() or 0)
 
 
 async def list_staff_orders(
@@ -636,15 +630,6 @@ async def confirm_order(db, order_key) -> int:
         .where(o.order_key == order_key, o.order_status == "PENDING")
         .values(order_status="CONFIRMED", order_updated_date=func.now()),
     )
-    return int(result.rowcount or 0)
-
-
-async def cancel_order(db, order_key, from_status: str) -> int:
-    result = await db.exec(text('''
-        UPDATE ordering."order"
-        SET order_status = 'CANCELLED', order_updated_date = now()
-        WHERE order_key = :order_key AND order_status = :from_status
-    '''), params={"order_key": order_key, "from_status": from_status})
     return int(result.rowcount or 0)
 
 
@@ -749,8 +734,7 @@ async def count_staff_invoices(
         .join(payment_model, payment_join)
         .where(*filters)
     )
-    row = (await db.exec(statement)).first()
-    return int(row[0]) if row else 0
+    return int((await db.exec(statement)).first() or 0)
 
 
 async def list_staff_invoices(
@@ -782,3 +766,36 @@ async def list_staff_invoices(
         .offset(offset)
     )
     return [dict(row) for row in (await db.exec(statement)).mappings().all()]
+
+
+async def locate_staff_invoice(
+    db, code: str, *, q: str | None = None, payment: str | None = None,
+    issued_from=None, issued_to=None,
+    amount_min: int | None = None, amount_max: int | None = None,
+    amount_max_exclusive: bool = False,
+    sort: str = "issued_desc",
+):
+    """Vị trí (1-based) của hóa đơn theo mã đơn hoặc mã hóa đơn trong danh sách đã lọc + sắp xếp."""
+    invoice, o, payment_model, (order_join, payment_join) = _staff_invoice_join()
+    filters = _staff_invoice_filters(
+        q=q, payment=payment, issued_from=issued_from, issued_to=issued_to,
+        amount_min=amount_min, amount_max=amount_max,
+        amount_max_exclusive=amount_max_exclusive,
+    )
+    ranked = (
+        select(
+            o.order_code.label("order_code"),
+            invoice.invoice_id.label("invoice_id"),
+            func.row_number().over(order_by=_staff_invoice_order_by(sort)).label("position"),
+        )
+        .select_from(invoice)
+        .join(o, order_join)
+        .join(payment_model, payment_join)
+        .where(*filters)
+        .subquery()
+    )
+    statement = select(ranked.c.order_code, ranked.c.position).where(
+        or_(ranked.c.order_code == code, ranked.c.invoice_id == code),
+    )
+    row = (await db.exec(statement)).mappings().first()
+    return dict(row) if row else None

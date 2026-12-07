@@ -22,7 +22,7 @@ Do [infra/postgres/seed.sql](infra/postgres/seed.sql) tạo khi khởi tạo dat
 | Vai trò | Email đăng nhập | Mật khẩu | Trang đăng nhập |
 |---|---|---|---|
 | Admin | `admin123@gmail.com` | `admin123` | Portal nội bộ |
-| Nhân viên | `nhanvien123@gmail.com` | `nhanvien123` | Portal nội bộ |
+| Nhân viên | `nhanvien456@gmail.com` | `nhanvien456` | Portal nội bộ |
 | Khách hàng | `khachhang123@gmail.com` | `khachhang123` | Storefront |
 
 Khách hàng test có sẵn giỏ hàng, 15 sản phẩm yêu thích (gồm còn hàng, hết hàng, ngừng bán) và đơn hàng mẫu. Seed cũng có khuyến mãi theo sản phẩm (SP-0024 giảm 20%, SP-0057 giảm 10%) và voucher `HE2026` (15%, đơn từ 300.000₫), `SOBIE10` (10%, đơn từ 500.000₫), `HETHAN5` (đã hết hạn).

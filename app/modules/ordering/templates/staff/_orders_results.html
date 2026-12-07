@@ -1,3 +1,11 @@
+{% set list_url = request.url_for('employee_orders').path %}
+{% set list_next = list_url ~ ('?' ~ request.url.query if request.url.query else '') %}
+{% if action_notice %}
+<p class="notice" role="status" data-action-flash>{{ action_notice }}</p>
+{% endif %}
+{% if action_error %}
+<p class="alert" role="alert" data-action-flash>{{ action_error }}</p>
+{% endif %}
 {% if error %}
 <p class="alert" role="alert">{{ error }}</p>
 {% endif %}
@@ -57,6 +65,7 @@
             <div class="row-actions">
               {% if order.can_confirm %}
               <form method="post" action="{{ request.url_for('employee_confirm_order', order_code=order.order_code).path }}">
+                <input type="hidden" name="next" value="{{ list_next }}">
                 <button class="btn-confirm" type="submit">Xác nhận</button>
               </form>
               {% else %}

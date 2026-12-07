@@ -1,7 +1,7 @@
 {% extends "ordering/employee_layout.html" %}
 {% block head %}
 {{ super() }}
-<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}">
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=cancel-dialog-1">
 {% endblock %}
 {% block title %}Chi tiết đơn #{{ order.order_code }} · Sobie{% endblock %}
 {% block employee_content %}
@@ -21,7 +21,7 @@
 </header>
 
 {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
-{% if error and error_field != 'reason' %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
 
 <div class="detail-grid">
   <div class="detail-main">
@@ -36,7 +36,7 @@
           <dt>Hóa đơn</dt>
           <dd>
             {% if order.can_view_invoice %}
-            <a href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">{{ order.invoice_id or "Xem hóa đơn" }}</a>
+            <a href="{{ request.url_for('staff_invoices').path }}?selected={{ (order.invoice_id or order.order_code)|urlencode }}">{{ order.invoice_id or "Xem hóa đơn" }}</a>
             {% else %}
             Chưa có
             {% endif %}
@@ -148,28 +148,28 @@
     </form>
     {% endif %}
     {% if order.can_view_invoice %}
-    <a class="button-ghost" href="{{ request.url_for('employee_order_invoice', order_code=order.order_code).path }}?from=order">Xem hóa đơn</a>
+    <a class="button-ghost" href="{{ request.url_for('staff_invoices').path }}?selected={{ (order.invoice_id or order.order_code)|urlencode }}">Xem hóa đơn</a>
     {% endif %}
   </div>
 </div>
 
 {% if order.can_cancel %}
-<dialog id="cancel-dialog" {% if error_field == 'reason' %}data-open="1"{% endif %}>
+<dialog id="cancel-dialog" class="cancel-dialog" aria-labelledby="cancel-dialog-title" {% if reason_error %}data-open="1"{% endif %}>
   <form method="post" action="{{ request.url_for('employee_cancel_order', order_code=order.order_code).path }}">
-    <h2>Hủy đơn</h2>
+    <h2 id="cancel-dialog-title">Hủy đơn</h2>
     {% if order.paid_qr %}
     <p class="alert">Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống.</p>
     {% endif %}
-    <label>
+    <label class="cancel-dialog__field">
       <span>Lý do hủy</span>
-      <textarea name="reason" maxlength="500" required rows="4"></textarea>
+      <textarea name="reason" maxlength="500" required rows="4" placeholder="Nhập lý do hủy đơn…"{% if reason_error %} aria-invalid="true" aria-describedby="cancel-reason-error"{% endif %}>{{ reason }}</textarea>
     </label>
-    {% if error_field == 'reason' and error %}
-    <p class="field-error" role="alert">{{ error }}</p>
+    {% if reason_error %}
+    <p id="cancel-reason-error" class="field-error" role="alert">{{ reason_error }}</p>
     {% endif %}
     <div class="dialog-actions">
-      <button type="submit">Xác nhận hủy</button>
       <button class="button-ghost" type="button" data-close-cancel>Đóng</button>
+      <button class="cancel-dialog__submit" type="submit">Xác nhận hủy</button>
     </div>
   </form>
 </dialog>

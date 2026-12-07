@@ -3,7 +3,7 @@
 {% block title %}Quản lý đơn hàng · Sobie{% endblock %}
 {% block head %}
 {{ super() }}
-<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=orders-filters-1">
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=orders-table-6">
 {% endblock %}
 {% block employee_content %}
 {% set orders_url = request.url_for('employee_orders').path %}
@@ -33,6 +33,19 @@
   hx-trigger="submit, change from:[data-auto-submit], input changed delay:300ms from:#staff-order-q, input changed delay:300ms from:[data-amount-input]"
 >
   <div class="filters-primary">
+    <label class="search">
+      <span class="sr-only">Tìm kiếm</span>
+      <input
+        id="staff-order-q"
+        type="search"
+        name="q"
+        value="{{ filters.q }}"
+        placeholder="Tìm mã đơn, SĐT, tên khách..."
+        autocomplete="off"
+        maxlength="100"
+        aria-label="Tìm kiếm"
+      >
+    </label>
     <label class="filter-time">
       <span class="sr-only">Khoảng thời gian</span>
       <select name="preset" data-auto-submit aria-label="Khoảng thời gian">
@@ -66,19 +79,6 @@
         {% endfor %}
       </select>
     </label>
-    <label class="search">
-      <span class="sr-only">Tìm kiếm</span>
-      <input
-        id="staff-order-q"
-        type="search"
-        name="q"
-        value="{{ filters.q }}"
-        placeholder="Tìm mã đơn, SĐT, tên khách..."
-        autocomplete="off"
-        maxlength="100"
-        aria-label="Tìm kiếm"
-      >
-    </label>
     <a class="button-ghost filters-reset" href="{{ orders_url }}">Đặt lại</a>
   </div>
 
@@ -89,17 +89,18 @@
   {% include "ordering/staff/_orders_results.html" %}
 </div>
 
-<dialog id="list-cancel-dialog">
+<dialog id="list-cancel-dialog" class="cancel-dialog" aria-labelledby="list-cancel-title">
   <form id="list-cancel-form" method="post" action="">
-    <h2>Hủy đơn</h2>
+    <input type="hidden" name="next" value="">
+    <h2 id="list-cancel-title">Hủy đơn</h2>
     <p class="alert" data-paid-qr-warning hidden>Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống.</p>
-    <label>
+    <label class="cancel-dialog__field">
       <span>Lý do hủy</span>
-      <textarea name="reason" maxlength="500" required rows="4"></textarea>
+      <textarea name="reason" maxlength="500" required rows="4" placeholder="Nhập lý do hủy đơn…"></textarea>
     </label>
     <div class="dialog-actions">
-      <button type="submit">Xác nhận hủy</button>
       <button class="button-ghost" type="button" data-close-list-cancel>Đóng</button>
+      <button class="cancel-dialog__submit" type="submit">Xác nhận hủy</button>
     </div>
   </form>
 </dialog>
@@ -126,9 +127,30 @@
       warning.hidden = trigger.getAttribute("data-paid-qr") !== "1";
     }
     form.querySelector("textarea[name='reason']").value = "";
+    form.querySelector("input[name='next']").value = window.location.pathname + window.location.search;
     dialog.showModal();
   });
   if (closeBtn) closeBtn.addEventListener("click", function () { dialog.close(); });
+})();
+(function () {
+  var flashKeys = ["notice", "error", "cancel_error"];
+  var url = new URL(window.location.href);
+  if (flashKeys.some(function (key) { return url.searchParams.has(key); })) {
+    flashKeys.forEach(function (key) { url.searchParams.delete(key); });
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }
+  function clearFlash() {
+    document.querySelectorAll("[data-action-flash]").forEach(function (el) { el.remove(); });
+  }
+  var page = document.querySelector(".staff-orders-page");
+  if (!page) return;
+  page.addEventListener("click", function (event) {
+    if (event.target.closest("a, button") && !event.target.closest("[data-action-flash]")) clearFlash();
+  });
+  page.addEventListener("change", clearFlash);
+  page.addEventListener("input", function (event) {
+    if (event.target.closest("#staff-order-filters")) clearFlash();
+  });
 })();
 </script>
 {% endblock %}

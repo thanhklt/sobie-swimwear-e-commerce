@@ -2,7 +2,7 @@
 
 `POST /admin/orders/{order_code}/confirm`
 
-UC-23 Main 13–16; AC-1–AC-5, AC-7–AC-8. Cache: `Cache-Control: no-store`.
+UC-23 Main 13–16; AC-1–AC-5, AC-7–AC-8. Cache: `Cache-Control: no-store`. Form có `next` khi bấm từ danh sách đơn.
 
 ```mermaid
 sequenceDiagram
@@ -11,7 +11,7 @@ sequenceDiagram
     participant S as ordering.staff_portal_service
     participant P as ordering.repository
     participant DB as PostgreSQL
-    NV->>R: POST /admin/orders/{code}/confirm
+    NV->>R: POST /admin/orders/{code}/confirm (+ next)
     R->>R: EMPLOYEE; Origin; OrderCodeParams
     R->>S: confirm_order(session_factory, code, employee_key)
     S->>P: get_order_by_code FOR UPDATE
@@ -20,9 +20,15 @@ sequenceDiagram
         R-->>NV: 303 ?error=not_found|not_pending|unpaid_qr
     else Hợp lệ
         S->>P: confirm_order UPDATE PENDING to CONFIRMED
-        S->>P: add_status_history EMPLOYEE
-        P->>DB: commit trong transaction
-        S-->>R: CONFIRMED
-        R-->>NV: 303 ?notice=confirmed
+        alt UPDATE không đổi đúng 1 dòng
+            S-->>R: RuntimeError
+            R-->>NV: 303 ?error=confirm_failed
+        else Đổi 1 dòng
+            S->>P: add_status_history EMPLOYEE (ORM)
+            P->>DB: commit trong transaction
+            S-->>R: CONFIRMED
+            R-->>NV: 303 ?notice=confirmed
+        end
     end
+    Note over R,NV: Đích 303: next nếu đúng đường dẫn /admin/orders (không scheme/host), giữ bộ lọc; ngược lại về chi tiết đơn
 ```

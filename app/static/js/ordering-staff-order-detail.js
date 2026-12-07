@@ -99,11 +99,16 @@
       credentials: "same-origin",
     })
       .then(function (response) {
+        if (response.redirected) {
+          window.location.assign(response.url);
+          return null;
+        }
         return response.text().then(function (html) {
           return { ok: response.ok, status: response.status, html: html };
         });
       })
       .then(function (result) {
+        if (!result) return;
         if (loadingCode !== null && code && loadingCode !== code) return;
         host.innerHTML = result.html;
         openLoadedDialog();

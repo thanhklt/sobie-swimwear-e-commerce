@@ -127,7 +127,7 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 
 ### Dữ liệu test
 
-- Tài khoản test `admin123@gmail.com`, `nhanvien123@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
+- Tài khoản test `admin123@gmail.com`, `nhanvien456@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
 
 ## 04/12/2026 — Quyết định sau merge PR #35
 

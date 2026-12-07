@@ -290,15 +290,48 @@
     });
   }
 
+  // Chỉ chỉnh scrollTop của vùng danh sách; scrollIntoView sẽ kéo theo cả trang.
+  function revealSelectedRow(previousScrollTop) {
+    const wrap = document.querySelector("[data-invoice-list-scroll]");
+    if (!wrap) return;
+    if (typeof previousScrollTop === "number") wrap.scrollTop = previousScrollTop;
+    const row = wrap.querySelector(".invoice-row.is-selected");
+    if (!row) return;
+    const head = wrap.querySelector("thead");
+    const headHeight = head ? head.getBoundingClientRect().height : 0;
+    const wrapRect = wrap.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const visibleTop = wrapRect.top + headHeight;
+    if (rowRect.top < visibleTop) {
+      wrap.scrollTop -= visibleTop - rowRect.top;
+    } else if (rowRect.bottom > wrapRect.bottom) {
+      wrap.scrollTop += rowRect.bottom - wrapRect.bottom;
+    }
+  }
+
   function boot(root) {
     const scope = root || document;
     scope.querySelectorAll("form[data-invoice-filters]").forEach(initForm);
     bindPrint(scope);
   }
 
-  document.addEventListener("DOMContentLoaded", () => boot(document));
+  let listScrollBeforeSwap = null;
+
+  document.addEventListener("DOMContentLoaded", () => {
+    boot(document);
+    revealSelectedRow();
+  });
+  document.body.addEventListener("htmx:beforeSwap", (event) => {
+    const wrap = document.querySelector("[data-invoice-list-scroll]");
+    const isRowClick = event.detail && event.detail.requestConfig
+      && event.detail.requestConfig.elt && event.detail.requestConfig.elt.classList
+      && event.detail.requestConfig.elt.classList.contains("invoice-row");
+    listScrollBeforeSwap = wrap && isRowClick ? wrap.scrollTop : null;
+  });
   document.body.addEventListener("htmx:afterSwap", (event) => {
     boot(event.target);
+    revealSelectedRow(listScrollBeforeSwap);
+    listScrollBeforeSwap = null;
     const form = document.querySelector("form[data-invoice-filters]");
     if (form) {
       syncSelected(form);

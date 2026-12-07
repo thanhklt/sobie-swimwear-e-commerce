@@ -15,6 +15,7 @@ from sqlalchemy import func
 from sqlmodel import select
 
 from app.modules.ordering import cancellation_service
+from app.modules.promotion import service as promotion_service
 
 
 @pytest.fixture
@@ -147,7 +148,7 @@ def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders
     order = orders.create(owner, status=status)
     reason = "Khách gọi điện đổi ý"
 
-    assert message(cancel(employee_browser, order.employee_detail, pr25.origin, reason=reason)) == {"cancelled": ["1"]}
+    assert message(cancel(employee_browser, order.employee_detail, pr25.origin, reason=reason)) == {"notice": ["cancelled"]}
     assert orders.state(order) == (
         ("CANCELLED", "UNPAID"), 5, [(status, "CANCELLED", "EMPLOYEE", employee_key, reason)], None,
     )
@@ -180,7 +181,8 @@ def test_uc22_ac5_ac9_ac11_e4_reject_invalid_cancellation(pr25, orders):
     pr25.sql('UPDATE ordering."order" SET order_status = \'SHIPPING\' WHERE order_key = $1', order.key)
     assert 'id="open-cancel-order"' not in employee_browser.get(order.employee_detail).text
     response = cancel(employee_browser, order.employee_detail, pr25.origin, reason="Xin hủy")
-    assert "Đang giao" in message(response)["cancel_error"][0]
+    assert message(response)["cancel_error"] == ["status_shipping"]
+    assert "Đơn đang ở trạng thái Đang giao. Không thể hủy đơn." in employee_browser.get(response.headers["location"]).text
     assert orders.state(order) == (("SHIPPING", "UNPAID"), 3, [], None)
 
 
@@ -205,7 +207,7 @@ def test_uc22_ac13_rolls_back_stock_when_promotion_refund_fails(pr25, orders, mo
     async def fail(_db, _key):
         raise ValueError("Không thể hoàn lượt.")
 
-    monkeypatch.setattr(cancellation_service.promotion_service, "refund_promotion", fail)
+    monkeypatch.setattr(promotion_service, "refund_promotion", fail)
     response = cancel(pr25.client(owner), order.detail, pr25.origin)
     assert message(response)["cancel_error"] == ["failed"]
     assert orders.state(order) == before

@@ -679,8 +679,8 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 }
 .staff-orders-page .filters-primary {
   display: grid;
-  /* Thời gian | Trạng thái | Phương thức TT | Giá trị | Tìm kiếm | Đặt lại */
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(240px, 2.4fr) auto;
+  /* Tìm kiếm | Thời gian | Trạng thái | Phương thức TT | Giá trị | Đặt lại */
+  grid-template-columns: minmax(240px, 2.4fr) minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr) auto;
   gap: 8px 10px;
   align-items: center;
   width: 100%;
@@ -737,7 +737,7 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .staff-orders-page .search {
-    grid-column: 1 / 2;
+    grid-column: 1 / -1;
   }
   .staff-orders-page .filters-reset {
     grid-column: 2 / 3;
@@ -746,7 +746,7 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 }
 @media (min-width: 1280px) {
   .staff-orders-page .filters-primary {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr) minmax(260px, 2.6fr) auto;
+    grid-template-columns: minmax(260px, 2.6fr) minmax(0, 1.05fr) minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr) auto;
   }
 }
 
@@ -762,32 +762,35 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+/* Cột cố định theo nội dung, cột khách hàng nhận phần còn lại; dưới 900px thì cuộn ngang trong .table-wrap. */
 .staff-orders-page table.orders-table {
-  table-layout: auto;
+  table-layout: fixed;
   width: 100%;
-  min-width: 880px;
+  min-width: 900px;
   border-collapse: collapse;
 }
-.staff-orders-page .orders-table .col-code { min-width: 115px; width: 1%; }
-.staff-orders-page .orders-table .col-date { min-width: 135px; width: 1%; }
-.staff-orders-page .orders-table .col-customer { min-width: 130px; width: auto; }
-.staff-orders-page .orders-table .col-total { min-width: 108px; width: 1%; }
-.staff-orders-page .orders-table .col-order-status { min-width: 172px; width: 1%; }
-.staff-orders-page .orders-table .col-method { min-width: 100px; width: 1%; }
-.staff-orders-page .orders-table .col-actions { min-width: 148px; width: 1%; }
+.staff-orders-page .orders-table .col-code { width: 108px; }
+.staff-orders-page .orders-table .col-date { width: 128px; }
+.staff-orders-page .orders-table .col-customer { width: auto; }
+.staff-orders-page .orders-table .col-total { width: 112px; }
+.staff-orders-page .orders-table .col-order-status { width: 168px; }
+.staff-orders-page .orders-table .col-method { width: 124px; }
+.staff-orders-page .orders-table .col-actions { width: 148px; }
 
 .staff-orders-page .orders-table thead th {
   height: auto;
-  padding: 10px;
+  padding: 8px;
   background: #fafbfa;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .03em;
   line-height: 1.3;
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-sizing: border-box;
 }
 .staff-orders-page .orders-table thead th.num { text-align: right; }
@@ -795,23 +798,21 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 
 .staff-orders-page .orders-table tbody td {
   height: auto;
-  padding: 12px 10px;
-  font-size: 14px;
+  padding: 8px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.35;
   text-align: left;
   vertical-align: middle;
   box-sizing: border-box;
-}
-.staff-orders-page .orders-table tbody tr {
-  height: 56px;
 }
 .staff-orders-page .orders-table tbody tr:last-child td { border-bottom: 0; }
 
 .staff-orders-page .orders-table .code,
 .staff-orders-page .orders-table .code-link {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .staff-orders-page .orders-table .cell-date {
   white-space: nowrap;
@@ -822,7 +823,7 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 }
 .staff-orders-page .orders-table .cell-customer .customer-name {
   display: block;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--ink);
@@ -831,7 +832,7 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 }
 .staff-orders-page .orders-table .cell-customer .customer-phone {
   display: block;
-  margin-top: 2px;
+  margin-top: 1px;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.3;
@@ -839,15 +840,19 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   white-space: nowrap;
 }
 .staff-orders-page .orders-table .cell-total {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   text-align: right;
   white-space: nowrap;
-  padding-right: 16px;
+  font-variant-numeric: tabular-nums;
+  padding-right: 14px;
+}
+.staff-orders-page .orders-table .cell-date {
+  font-variant-numeric: tabular-nums;
 }
 .staff-orders-page .orders-table .cell-status {
   min-width: 0;
-  padding-left: 14px;
+  padding-left: 12px;
   overflow: hidden;
 }
 .staff-orders-page .orders-table .cell-method {
@@ -869,22 +874,22 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  min-height: 26px;
-  height: 28px;
-  padding: 4px 8px;
+  min-height: 22px;
+  height: auto;
+  padding: 2px 8px;
   border-radius: 6px;
   border-width: 1px;
   border-style: solid;
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.35;
   text-align: center;
   white-space: nowrap;
 }
 @media (max-width: 1100px) {
   .staff-orders-page .orders-table .badge {
     height: auto;
-    min-height: 26px;
+    min-height: 22px;
     white-space: normal;
     overflow-wrap: break-word;
     word-break: break-word;
@@ -898,16 +903,18 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   justify-content: flex-end;
   gap: 6px;
   width: auto;
+  min-width: 0;
 }
 .staff-orders-page .btn-confirm,
 .staff-orders-page .btn-cancel,
 .staff-orders-page button.btn-confirm,
 .staff-orders-page button.btn-cancel {
-  min-height: 32px;
-  height: 32px;
-  padding: 6px 10px;
+  min-height: 28px;
+  height: 28px;
+  padding: 4px 8px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .staff-orders-page .pager-numbered {
@@ -1399,8 +1406,20 @@ body.order-detail-open {
   letter-spacing: 0;
 }
 .invoice-list-count { margin: 0; font-size: 12px; }
+.invoice-list-table-wrap {
+  max-height: clamp(320px, calc(100vh - 240px), 680px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.invoice-list-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.invoice-missing { margin: 0 0 12px; }
 .invoice-list-table {
   width: 100%;
+  min-width: 0;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -1632,6 +1651,8 @@ body.order-detail-open {
 @media print {
   body { background: #fff !important; }
   .sidebar,
+  .portal-topbar,
+  .invoice-missing,
   .skip-link,
   .breadcrumb,
   .page-head,
@@ -1652,3 +1673,83 @@ body.order-detail-open {
   }
   .invoice-lines-table { min-width: 0; }
 }
+
+/* —— Modal hủy đơn (danh sách + chi tiết) —— */
+dialog.cancel-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 18px 48px rgba(11, 32, 43, .18);
+  overflow: auto;
+}
+dialog.cancel-dialog::backdrop { background: rgba(11, 32, 43, .5); }
+.cancel-dialog form { display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.cancel-dialog h2 {
+  margin: 0;
+  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.cancel-dialog .alert,
+.cancel-dialog .field-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cancel-dialog .field-error { margin-top: -8px; padding: 0; background: none; font-weight: 600; }
+.cancel-dialog__field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.cancel-dialog__field > span { font-size: 13px; font-weight: 600; color: var(--ink); }
+.cancel-dialog textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 112px;
+  min-height: 100px;
+  max-height: 240px;
+  padding: 10px 12px;
+  border: 1px solid #d5dee2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.cancel-dialog textarea::placeholder { color: #8a9aa1; }
+.cancel-dialog textarea:hover { border-color: #b9c6cb; }
+.cancel-dialog textarea:focus,
+.cancel-dialog textarea:focus-visible {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, .14);
+}
+.cancel-dialog textarea[aria-invalid="true"] { border-color: var(--danger); }
+.cancel-dialog textarea[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgba(159, 18, 57, .12); }
+.cancel-dialog .dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+.cancel-dialog .dialog-actions button {
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cancel-dialog .dialog-actions button:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.cancel-dialog .button-ghost:hover { background: #f3f6f5; filter: none; }
+.cancel-dialog .cancel-dialog__submit {
+  background: #b42339;
+  border-color: #b42339;
+  color: #fff;
+}
+.cancel-dialog .cancel-dialog__submit:hover { background: var(--danger); border-color: var(--danger); filter: none; }

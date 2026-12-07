@@ -2,7 +2,6 @@
 
 from uuid import UUID
 
-from sqlalchemy import func
 from sqlmodel import select
 
 from app.modules.ordering import models
@@ -33,40 +32,3 @@ def record_cancellation(db, *, order_key: UUID, old_status: str, actor_key: UUID
         order_status_history_changed_by_key=actor_key,
         order_status_history_note=reason,
     ))
-
-
-async def count_employee_orders(db) -> int:
-    return (await db.exec(select(func.count()).select_from(models.Order))).one()
-
-
-async def list_employee_orders(db, *, offset: int, limit: int) -> list[models.Order]:
-    statement = (
-        select(models.Order)
-        .order_by(models.Order.order_created_date.desc(), models.Order.order_code)
-        .offset(offset)
-        .limit(limit)
-    )
-    return list((await db.exec(statement)).all())
-
-
-async def find_employee_order(db, code: str) -> tuple[models.Order, str] | None:
-    statement = (
-        select(models.Order, models.Payment.payment_name)
-        .join(models.Payment, models.Order.order_payment_key == models.Payment.payment_key)
-        .where(models.Order.order_code == code)
-    )
-    return (await db.exec(statement)).one_or_none()
-
-
-async def find_cancellation_reason(db, order_key: UUID) -> str | None:
-    statement = (
-        select(models.OrderStatusHistory.order_status_history_note)
-        .where(
-            models.OrderStatusHistory.order_status_history_order_key == order_key,
-            models.OrderStatusHistory.order_status_history_to_value == "CANCELLED",
-            models.OrderStatusHistory.order_status_history_source == "EMPLOYEE",
-        )
-        .order_by(models.OrderStatusHistory.order_status_history_changed_time.desc())
-        .limit(1)
-    )
-    return (await db.exec(statement)).first()

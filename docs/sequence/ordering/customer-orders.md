@@ -118,7 +118,6 @@ sequenceDiagram
   participant Service as ordering.service
   participant Repo as ordering.repository
   participant Catalog as catalog.facade
-  participant Promotion as promotion.service
   participant Invoices as ordering.invoice_service
   participant DB
 
@@ -139,10 +138,7 @@ sequenceDiagram
   Service->>Repo: get_order_for_account + details + status_history
   Repo->>DB: SELECT order / detail / history
   Service->>Catalog: get_cart_variants (ảnh dòng)
-  opt Dòng đơn có khuyến mãi sản phẩm
-    Service->>Promotion: product_promotion_discount theo khóa đã lưu
-    Service->>Service: Tính đơn giá và thành tiền sau giảm từ giá gốc
-  end
+  Service->>Service: net_line_amounts: thành tiền dòng = order_detail_net_amount, đơn giá = net // số lượng
   Note over Service: DELIVERY_FAILED kết thúc bằng bước Giao thất bại với thời điểm trong lịch sử trạng thái
   Note over Service: Tạm tính lấy giá gốc từng dòng; suy ra giảm theo sản phẩm từ tổng đơn đã lưu, phí vận chuyển và giảm giá đơn
   Note over Service: VietQR chỉ hiện khi QR chưa trả tiền, PENDING và chưa đến hạn UTC

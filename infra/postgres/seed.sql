@@ -4,7 +4,7 @@
 --
 -- Tài khoản test (chỉ dev/demo) được liệt kê trong README.md gốc và infra/README.md:
 --   Admin     admin123@gmail.com     / admin123
---   Nhân viên nhanvien123@gmail.com  / nhanvien123
+--   Nhân viên nhanvien456@gmail.com  / nhanvien456
 --   Khách     khachhang123@gmail.com / khachhang123
 -- Vẫn có thể ghi đè bằng bcrypt hash qua PGOPTIONS: -c sobie.seed_test_password_hash=...
 -- (dùng chung cho cả ba), hoặc riêng sobie.seed_employee_password_hash / sobie.seed_customer_password_hash.
@@ -35,14 +35,14 @@ INSERT INTO identity.account (
   account_hash_password, account_name, account_date_of_birth, account_created_at
 )
 SELECT
-  'NV-NHANVIENDEMO-19990101-' || identity.next_account_suffix('NV'),
-  role_key, 'nhanvien123@gmail.com', '0900000002',
+  'NV-NHANVIENHAI-20000101-' || identity.next_account_suffix('NV'),
+  role_key, 'nhanvien456@gmail.com', '0900000004',
   COALESCE(
     NULLIF(current_setting('sobie.seed_employee_password_hash', true), ''),
     NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
-    crypt('nhanvien123', gen_salt('bf', 10))
+    crypt('nhanvien456', gen_salt('bf', 10))
   ),
-  'Nhân Viên Demo', DATE '1999-01-01', now() - interval '240 hours'
+  'Nhân Viên Hai', DATE '2000-01-01', now() - interval '240 hours'
 FROM identity.role
 WHERE role_code = 'employee';
 
@@ -136,7 +136,7 @@ INSERT INTO inventory.goods_receipt
 VALUES
   ('PN-0001', 'CONFIRMED',
    (SELECT supplier_key FROM inventory.supplier WHERE supplier_id = 'NCC-0001'),
-   (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien123@gmail.com'));
+   (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien456@gmail.com'));
 
 -- SP-0001 nhập 50 cái mỗi size, giá nhập 1.000đ.
 -- SP-0002 nhập 100 cái mỗi size sau khi gộp, giá nhập 150.000đ.
@@ -2456,7 +2456,7 @@ INSERT INTO inventory.goods_receipt
 SELECT 'PN-0002', (SELECT sum(quantity * cost_price) FROM sobie_seed_sales_stock),
        'CONFIRMED', now() - interval '216 hours',
        (SELECT supplier_key FROM inventory.supplier WHERE supplier_id = 'NCC-0001'),
-       (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien123@gmail.com');
+       (SELECT account_key FROM identity.account WHERE account_email = 'nhanvien456@gmail.com');
 
 INSERT INTO inventory.goods_receipt_detail
   (goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key,
@@ -2514,7 +2514,7 @@ INSERT INTO ordering.order_status_history
 SELECT o.order_key, h.from_status, h.to_status, h.source, h.actor_key, o.order_created_date + h.offset_time
 FROM sobie_seed_sales_orders s
 JOIN ordering."order" o ON o.order_code = s.order_code
-JOIN identity.account employee ON employee.account_email = 'nhanvien123@gmail.com'
+JOIN identity.account employee ON employee.account_email = 'nhanvien456@gmail.com'
 CROSS JOIN LATERAL (VALUES
   (NULL,              'PENDING',         'CUSTOMER',           o.order_account_key, interval '0 hours', true),
   ('PENDING',         'CANCELLED',       'CUSTOMER',           o.order_account_key, interval '1 hour',  o.order_status = 'CANCELLED'),

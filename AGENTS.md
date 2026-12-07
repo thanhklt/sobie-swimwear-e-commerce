@@ -41,8 +41,8 @@
 - Mỗi 1 endpoint phải gắn liền với 1 sơ đồ sequence. Vị trí của lược đồ sequence tại /docs/sequence/..... .md, nếu logic của endpoint bị thay đổi, phải cập nhật lại lược đồ sequence.
 
 ## 6. Việc tồn đọng (thực hiện sau)
-- **Refactor theo luật facade (§2)**, dev yêu cầu ghi lại ngày 03/12/2026. Các import chéo module chưa qua `facade.py` (sau khi plan `docs/plans/header-badge-counts.md` đã chuyển phần gọi shopping và `catalog → inventory`):
-  - `ordering/service.py` → `catalog.service`, `inventory.service`, `promotion.service`
+- **Refactor theo luật facade (§2)**, dev yêu cầu ghi lại ngày 03/12/2026. Các import chéo module chưa qua `facade.py` sau plan `docs/plans/stock-into-variant.md`:
+  - `ordering/service.py` → `promotion.service`
   - `shipping/service.py` → `ordering.service`
-  - `shopping/service.py` → `inventory.service`, `promotion.service`
-  - Cách làm: tạo `facade.py` cho `inventory` (bổ sung), `promotion`, `ordering`; chuyển các import trên sang facade; test monkeypatch `service` hiện có phải vẫn pass. Lập plan riêng trước khi làm.
+  - `shopping/service.py` → `promotion.service`
+  - Cách làm: bổ sung hàm vào facade của `promotion` và `ordering`; chuyển các import trên sang facade; test monkeypatch `service` hiện có phải vẫn pass. Lập plan riêng trước khi làm.

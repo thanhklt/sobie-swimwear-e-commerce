@@ -156,10 +156,15 @@ CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regex
 CREATE TABLE catalog.collection (
   collection_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
   collection_name varchar(255) NOT NULL UNIQUE,
-  collection_banner_image_url varchar(500) NULL,
-  collection_banner_description varchar(300) NULL
+  collection_banner_image_url varchar(500) NOT NULL,
+  collection_banner_description varchar(300) NULL,
+  collection_home_order_no smallint NULL,
+  CONSTRAINT collection_home_order_no_ck CHECK (collection_home_order_no BETWEEN 1 AND 5)
 );
 CREATE UNIQUE INDEX collection_normalized_name_uq ON catalog.collection (lower(regexp_replace(trim(collection_name), '[[:space:]]+', ' ', 'g')));
+CREATE UNIQUE INDEX collection_home_order_no_uq
+  ON catalog.collection (collection_home_order_no)
+  WHERE collection_home_order_no IS NOT NULL;
 
 CREATE TABLE catalog.gender (
   gender_key  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -182,12 +187,19 @@ CREATE TABLE catalog.product (
   product_status             varchar(20)  NOT NULL DEFAULT 'INACTIVE' CHECK (product_status IN ('ACTIVE', 'INACTIVE')),
   product_created_at         timestamptz  NOT NULL DEFAULT now(),
   product_updated_at         timestamptz  NOT NULL DEFAULT now(),
-  product_category_key       uuid         NOT NULL REFERENCES catalog.category (category_key) ON DELETE RESTRICT,
   product_gender_key         uuid         NOT NULL REFERENCES catalog.gender (gender_key) ON DELETE RESTRICT
 );
 CREATE INDEX product_created_at_idx ON catalog.product (product_created_at DESC);
 -- Tên sản phẩm duy nhất, không phân biệt hoa/thường (UC-14).
 CREATE UNIQUE INDEX product_normalized_name_uq ON catalog.product (lower(trim(product_name)));
+
+CREATE TABLE catalog.product_category (
+  product_category_product_key  uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
+  product_category_category_key uuid NOT NULL REFERENCES catalog.category (category_key) ON DELETE RESTRICT,
+  PRIMARY KEY (product_category_product_key, product_category_category_key)
+);
+
+CREATE INDEX product_category_category_idx ON catalog.product_category (product_category_category_key);
 
 CREATE TABLE catalog.product_collection (
   product_collection_product_key    uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
@@ -201,6 +213,8 @@ CREATE TABLE catalog.variant (
   variant_product_key uuid          NOT NULL REFERENCES catalog.product (product_key) ON DELETE RESTRICT,
   variant_size_key    uuid          NOT NULL REFERENCES catalog.size (size_key) ON DELETE RESTRICT,
   variant_sell_price  numeric(12,0) CHECK (variant_sell_price > 0),  -- NULL = size chưa có giá
+  variant_quantity    int           NOT NULL DEFAULT 0 CHECK (variant_quantity >= 0),
+  variant_cost_price  numeric(12,0) NOT NULL DEFAULT 0 CHECK (variant_cost_price >= 0),
   variant_status      varchar(20)   NOT NULL DEFAULT 'ACTIVE' CHECK (variant_status IN ('ACTIVE', 'INACTIVE')),
   CONSTRAINT variant_product_size_uq UNIQUE (variant_product_key, variant_size_key)
 );
@@ -289,13 +303,6 @@ CREATE TABLE inventory.goods_receipt_detail (
     CHECK (goods_receipt_detail_total_price = goods_receipt_detail_quantity * goods_receipt_detail_unit_price),
   CONSTRAINT goods_receipt_detail_receipt_variant_uq
     UNIQUE (goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key)
-);
-
-CREATE TABLE inventory.stock (
-  stock_key         uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
-  stock_variant_key uuid          NOT NULL UNIQUE REFERENCES catalog.variant (variant_key) ON DELETE RESTRICT,
-  stock_quantity    int           NOT NULL DEFAULT 0 CHECK (stock_quantity >= 0),  -- tồn kho không bao giờ âm
-  stock_cost_price  numeric(12,0) NOT NULL DEFAULT 0 CHECK (stock_cost_price >= 0)
 );
 
 -- ---------------------------------------------------------------------

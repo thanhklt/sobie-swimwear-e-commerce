@@ -18,13 +18,13 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 ## Main Flow
 1. Nhân viên mở màn hình tồn kho.
 2. Hệ thống kiểm tra phiên đăng nhập còn hiệu lực và vai trò Nhân viên ở mỗi request xem danh sách, kể cả tìm kiếm, lọc và chuyển trang.
-3. Hệ thống đọc tồn kho hiện tại theo biến thể từ Database (`inventory.stock`), lấy tên sản phẩm, size và danh mục qua service công khai của catalog. Danh sách bao gồm cả sản phẩm/biến thể ngừng bán và biến thể tồn 0.
+3. Hệ thống đọc từ Database tồn kho hiện tại theo biến thể (`catalog.variant.variant_quantity`) cùng tên sản phẩm, size và các danh mục của sản phẩm (0..N) qua service công khai (facade) của catalog. Danh sách bao gồm cả sản phẩm/biến thể ngừng bán và biến thể tồn 0.
 4. Hệ thống sắp xếp theo tên sản phẩm, khi trùng tên thì theo SKU (`catalog.variant.variant_id`); cả hai tăng dần. Danh sách được phân trang 20 biến thể/trang.
 5. Hệ thống hiển thị trang đầu với tên sản phẩm, size, số lượng tồn; đánh dấu các biến thể tồn ≤ 5 (bao gồm tồn 0), không hiển thị giá vốn và không có thao tác sửa tay tồn kho. Response trả `Cache-Control: no-store`.
 
 ## Alternative Flows
 - **3a. Tìm theo tên sản phẩm:** Nhân viên nhập từ khóa → hệ thống tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường nhưng có phân biệt dấu; tiếp tục bước 4–5 với kết quả tìm kiếm.
-- **3b. Lọc theo danh mục:** Nhân viên chọn danh mục → hệ thống chỉ lấy biến thể của sản phẩm thuộc danh mục đó; tiếp tục bước 4–5 với kết quả lọc.
+- **3b. Lọc theo danh mục:** Nhân viên chọn danh mục → hệ thống chỉ lấy biến thể của sản phẩm thuộc danh mục đó (sản phẩm có thể thuộc thêm danh mục khác; sản phẩm chưa thuộc danh mục nào không xuất hiện khi lọc); mỗi biến thể chỉ hiển thị một lần; tiếp tục bước 4–5 với kết quả lọc.
 - **3c. Kết hợp tìm kiếm và lọc:** Nhân viên nhập từ khóa đồng thời chọn danh mục → hệ thống chỉ lấy biến thể thỏa cả hai điều kiện; tiếp tục bước 4–5 với kết quả kết hợp.
 - **3d. Không có kết quả:** chưa có biến thể nào hoặc từ khóa/bộ lọc không khớp biến thể nào → hệ thống hiển thị danh sách trống kèm thông báo "Không tìm thấy biến thể".
 - **5a. Chuyển trang:** Nhân viên chọn trang khác → hệ thống thực hiện lại bước 2–4 với từ khóa và danh mục đang áp dụng, hiển thị trang được chọn theo bước 5.
@@ -157,24 +157,24 @@ And: response trả `Cache-Control: no-store`
 ## Notes
 - Không cache danh sách tồn kho; mỗi request đọc Database và trả `Cache-Control: no-store` (BR-GIAIDOAN1, Constraints chung). Route trả cả trang đầy đủ và mảnh HTMX phải thêm `Vary: HX-Request`.
 - Tồn kho thay đổi qua các UC nghiệp vụ được phản ánh ở lần yêu cầu xem tiếp theo; UC-39 không tự đặt hàng, hủy đơn, nhập hàng hoặc hoàn tồn.
-- Tên sản phẩm, size, danh mục và SKU lấy qua service công khai của catalog; repository inventory không truy vấn trực tiếp bảng catalog (AGENTS.md).
+- Tồn kho (`catalog.variant.variant_quantity`), tên sản phẩm, size, danh mục và SKU lấy qua service công khai (facade) của catalog; repository inventory không truy vấn trực tiếp bảng catalog (AGENTS.md). Tồn kho và giá vốn nằm trên `catalog.variant`, bỏ bảng `inventory.stock` (developer chốt 06/12/2026).
 - Tồn kho không bao giờ âm và không sửa tay; chỉ thay đổi qua các UC nghiệp vụ (BR-005).
 - Ngưỡng tồn kho thấp hard-code là 5 (BR-GIAIDOAN1, Constraints chung; giá trị đã chốt 22/11/2026).
 
 **Quyết định đã chốt**
 - Nhân viên quản lý hàng hóa nên xem được tồn kho theo biến thể ngoài dashboard (đã chốt 15/11/2026).
 - Danh sách có 20 biến thể/trang, mặc định sắp theo tên sản phẩm tăng dần, khi trùng tên thì theo SKU tăng dần; mỗi dòng gồm tên sản phẩm, size, số lượng tồn (đã chốt 22/11/2026). SKU là thứ tự phụ duy nhất, không thêm cột hiển thị.
-- Tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường, có phân biệt dấu; có lọc theo danh mục và kết hợp được với tìm kiếm (đã chốt 22/11/2026).
+- Tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường, có phân biệt dấu; có lọc theo danh mục và kết hợp được với tìm kiếm (đã chốt 22/11/2026). Từ 06/12/2026 sản phẩm thuộc 0..N danh mục qua `catalog.product_category`; lọc giữ sản phẩm thuộc danh mục đã chọn.
 - Ngưỡng tồn kho thấp hard-code là 5; đánh dấu khi tồn ≤ 5, bao gồm cả tồn 0 (đã chốt 22/11/2026).
 - Không hiển thị giá vốn (đã chốt 22/11/2026).
 - Sản phẩm/biến thể ngừng bán vẫn hiển thị trong danh sách tồn kho (đã chốt 22/11/2026).
 - Chỉ Nhân viên được xem; Khách hàng và Admin không truy cập được màn hình tồn kho (theo BR-GIAIDOAN1: Nhân viên vận hành cửa hàng, Admin chỉ quản lý tài khoản và vai trò).
-
-**Câu hỏi mở [GD]**
-- Không còn giả định chờ chốt trong UC-39.
+- Không thêm cột Danh mục vào danh sách tồn kho; giữ các cột tên sản phẩm, size, số lượng tồn (dev chốt 06/12/2026).
 
 ## History
 - v1 (2026-11-15): initial
 - v2 (2026-11-22): chốt phân trang, tìm kiếm, lọc danh mục, ngưỡng tồn kho thấp, không hiển thị giá vốn và hiển thị hàng ngừng bán; chuyển phân quyền sang quyết định đã chốt và bổ sung AC tương ứng.
 - v3 (2026-11-22): chốt SKU làm thứ tự phụ; hoàn thiện Main Flow, Alternative Flows, Exceptions và AC; đồng bộ quy định không cache, bỏ dependency UC-23 vì xác nhận đơn không thay đổi tồn kho.
 - v4 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
+- v5 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc theo danh mục dựa trên quan hệ thuộc danh mục; mở câu hỏi [GD] về cột Danh mục.
+- v6 (2026-12-06): đọc tồn kho từ `catalog.variant.variant_quantity` qua service công khai của catalog (bỏ `inventory.stock`); chốt không thêm cột Danh mục, bỏ câu hỏi mở [GD].

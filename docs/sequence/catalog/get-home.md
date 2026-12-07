@@ -1,8 +1,8 @@
 # GET /
 
-Trang chủ UC-09 lấy tối đa 4 sản phẩm hợp lệ trong top 15 bán chạy, 8 sản phẩm mới nhất, banner bộ sưu tập và voucher được chọn. Bốn ô điều hướng cố định lấy từ `catalog/home_sample.py`.
+Trang chủ UC-09 ưu tiên còn hàng trước khi lấy tối đa 4 sản phẩm hợp lệ trong top 15 bán chạy và tối đa 8 sản phẩm mới. Nhân viên chọn tối đa 5 banner bộ sưu tập trong [tab Bộ sưu tập](post-staff-collection-home-order.md). Trang chủ cũng hiển thị voucher được chọn. Bốn ô điều hướng cố định lấy từ `catalog/home_sample.py`.
 
-Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Ô Phụ kiện mở [trang tìm kiếm](get-search.md) với `category=Phụ kiện` đã mã hóa. Các ô Đồ bơi mở tìm kiếm theo `gender` và `exclude_accessories=true`. Khối Bán chạy liên kết tới `?best_sellers=week`, khối Khám phá thêm liên kết tới tìm kiếm không tham số. Banner liên kết tới tìm kiếm theo tên bộ sưu tập đã mã hóa.
+Thẻ sản phẩm mở [trang chi tiết](get-product-detail.md). Ô Phụ kiện mở [trang tìm kiếm](get-search.md) với `category=Phụ kiện` đã mã hóa. Mỗi sản phẩm khớp nếu có liên kết tới danh mục đó. Các ô Đồ bơi mở tìm kiếm theo `gender` và `exclude_accessories=true`. Tìm kiếm loại mọi sản phẩm có liên kết tới “Phụ kiện”. Khối Bán chạy liên kết tới `?best_sellers=week`, khối Khám phá thêm liên kết tới tìm kiếm không tham số. Banner liên kết tới tìm kiếm theo tên bộ sưu tập đã mã hóa.
 
 Khi mở menu Sản phẩm hoặc Bộ sưu tập, trình duyệt gọi [API điều hướng Catalog](get-navigation.md).
 
@@ -18,7 +18,6 @@ sequenceDiagram
     participant CatalogRepo as catalog.repository
     participant Reporting as reporting.facade
     participant Promotion as promotion.facade
-    participant Inventory as inventory.facade
     participant DB as PostgreSQL
     participant Redis
     participant Render as Jinja
@@ -38,27 +37,30 @@ sequenceDiagram
         Service->>Reporting: get_top_sellers(db)
         Note over Reporting: Đọc Redis hoặc tính qua DB nếu cache thiếu, hỏng hoặc lỗi
         Reporting-->>Service: Top 15 trong 168 giờ
-        Service->>CatalogRepo: home_product_rows(db, 4, product_ids)
-        CatalogRepo->>DB: Lọc ACTIVE + biến thể ACTIVE giá dương rồi cắt 4 theo hạng
+        Service->>CatalogRepo: home_product_rows(db, 15, product_ids)
+        CatalogRepo->>DB: Lọc ACTIVE + biến thể ACTIVE giá dương, giữ thứ tự trong top 15
         CatalogRepo-->>Service: Tên, giá thấp nhất, ảnh thứ nhất và khóa biến thể hợp lệ
         Service->>Redis: GET catalog:products
         opt Thiếu key, thiếu variants, payload hỏng hoặc GET lỗi
             Service->>CatalogRepo: Dựng toàn bộ danh sách đang bán hợp lệ
-            CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh và bộ sưu tập
+            CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh, các danh mục và bộ sưu tập
             Service->>Promotion: Lấy giảm giá theo sản phẩm
-            Service->>Inventory: Lấy tồn kho theo biến thể
-            Service->>Redis: SET catalog:products gồm variants EX 3600
+            Service->>CatalogRepo: get_stock(db, variant_keys)
+            CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
+            Service->>Redis: SET catalog:products gồm categories và variants EX 3600
         end
         Service->>Promotion: product_promotions_for_products(db, keys bán chạy)
-        Service->>Inventory: get_stock(db, variant_keys bán chạy)
-        Service->>Service: Lấy 8 sản phẩm mới nhất cho Khám phá thêm
+        Service->>CatalogRepo: get_stock(db, variant_keys bán chạy)
+        CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
+        Service->>Service: Xếp còn hàng trước, giữ hạng trong mỗi nhóm rồi lấy 4 thẻ Bán chạy
+        Service->>Service: Xếp còn hàng trước rồi theo ngày tạo và mã, lấy 8 thẻ Hàng mới
         Service->>Service: Tra tùy chọn thêm nhanh theo product_id cho cả hai khối từ danh sách catalog:products
         Service->>Redis: GET catalog:taxa
         opt Thiếu key, payload hỏng hoặc GET lỗi
             Service->>CatalogRepo: Tải phân loại, banner và nhóm điều hướng từ PostgreSQL
             Service->>Redis: SET catalog:taxa EX 3600
         end
-        Service->>Service: Lấy bộ sưu tập có ảnh banner
+        Service->>Service: Chỉ lấy bộ có home_order_no, xếp theo vị trí từ 1 đến 5; ẩn khối nếu rỗng
         Service->>Redis: GET catalog:home_vouchers
         opt Thiếu key, payload hỏng hoặc GET lỗi
             Service->>Promotion: home_vouchers(db, now UTC)

@@ -13,6 +13,7 @@
   const productDiscountEl = document.getElementById("cart-drawer-product-discount");
   const discountRow = document.getElementById("cart-drawer-discount-row");
   const discountEl = document.getElementById("cart-drawer-discount");
+  const totalEl = document.getElementById("cart-drawer-total");
   const voucherForm = document.getElementById("cart-drawer-voucher");
   const voucherInput = document.getElementById("cart-voucher-input");
   const voucherMsg = document.getElementById("cart-voucher-msg");
@@ -30,6 +31,7 @@
   let cartRequest = 0;
   let voucherRequest = 0;
   let updatingCart = false;
+  let cartData;
   let guestView;
 
   function readVoucher() {
@@ -140,6 +142,7 @@
   }
 
   function renderCart(data) {
+    cartData = data;
     setBadge(data.cart_count || 0);
     if (!data.items?.length) {
       body.innerHTML = "<p class='cart-drawer__empty'>Giỏ hàng trống.</p>";
@@ -212,17 +215,17 @@
     const productDiscount = data.product_discount || 0;
     productDiscountRow.hidden = productDiscount <= 0;
     productDiscountEl.textContent = "-" + formatPrice(productDiscount);
+    renderTotal(data.subtotal ?? 0, 0);
+  }
+
+  function renderTotal(subtotal, discount) {
+    totalEl.textContent = formatPrice(Math.max(0, subtotal - discount));
   }
 
   async function applyVoucher(code, { silentEmpty } = {}) {
     if (!root.dataset.discountUrl) return;
     const request = ++voucherRequest;
     const trimmed = (code || "").trim();
-    if (!trimmed && silentEmpty) {
-      if (discountRow) discountRow.hidden = true;
-      syncCheckoutLink("");
-      return;
-    }
     const bodyForm = new URLSearchParams();
     if (trimmed) bodyForm.set("voucher_code", trimmed);
     if (!isCustomer) {
@@ -246,15 +249,19 @@
       if (!res.ok) throw new Error("discount");
       data = await res.json();
     } catch {
-      if (request === voucherRequest && voucherMsg) {
-        voucherMsg.hidden = false;
-        voucherMsg.textContent = "Không áp dụng được mã. Vui lòng thử lại.";
+      if (request !== voucherRequest) return;
+      if (cartData) renderSubtotal(cartData);
+      if (discountRow) discountRow.hidden = true;
+      if (voucherMsg) {
+        voucherMsg.hidden = !trimmed;
+        voucherMsg.textContent = trimmed ? "Không áp dụng được mã. Vui lòng thử lại." : "";
       }
       return;
     }
     if (request !== voucherRequest) return;
     renderSubtotal(data);
     const amount = Number(data.discount_amount) || 0;
+    renderTotal(data.subtotal, amount);
     if (discountRow && discountEl) {
       if (amount > 0) {
         discountRow.hidden = false;
@@ -264,17 +271,10 @@
       }
     }
     if (voucherMsg) {
-      const msg = data.discount_notice || (amount > 0 ? data.discount_label : "");
-      if (msg) {
-        voucherMsg.hidden = false;
-        voucherMsg.textContent = msg;
-      } else if (!silentEmpty) {
-        voucherMsg.hidden = false;
-        voucherMsg.textContent = trimmed ? "Không có mức giảm áp dụng." : "";
-        if (!trimmed) voucherMsg.hidden = true;
-      } else {
-        voucherMsg.hidden = true;
-      }
+      const label = amount > 0 ? data.discount_label : "";
+      const msg = trimmed ? data.discount_notice || label : label;
+      voucherMsg.textContent = msg || (trimmed && !silentEmpty ? "Không có mức giảm áp dụng." : "");
+      voucherMsg.hidden = !voucherMsg.textContent;
     }
     saveVoucher(trimmed);
     syncCheckoutLink(trimmed);

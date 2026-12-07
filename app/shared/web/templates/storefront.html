@@ -5,7 +5,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}?v=20261205">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/storefront.css').path }}">
   <script defer src="{{ request.url_for('static_js', path='/storefront-menu.js').path }}"></script>
   <script defer src="{{ request.url_for('static_js', path='/guest-cart.js').path }}"></script>
   <script defer src="{{ request.url_for('static_js', path='/cart-drawer.js').path }}"></script>
@@ -63,6 +63,11 @@
           <span>Giảm giá</span>
           <strong id="cart-drawer-discount">0₫</strong>
         </div>
+        <div class="cart-drawer__subtotal cart-drawer__total">
+          <span>Tổng thanh toán</span>
+          <strong id="cart-drawer-total">0₫</strong>
+        </div>
+        <p class="cart-drawer__note">Phí vận chuyển tính ở bước thanh toán.</p>
         <a class="cart-drawer__checkout" id="cart-drawer-checkout" href="{{ request.url_for('checkout').path }}">Thanh toán</a>
       </footer>
     </aside>

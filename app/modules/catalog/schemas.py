@@ -137,8 +137,8 @@ class ProductDetail:
     product_id: str
     name: str
     description: str | None
-    category_key: UUID
-    category: str
+    category_key: UUID | None
+    category: str | None
     gender: str
     traits: tuple[str, ...]
     images: tuple[str, ...]
@@ -154,7 +154,7 @@ class ProductDetail:
     discount_percent: Decimal | None = None
 
 
-TaxonomyKind = Literal["categories", "collections", "genders", "sizes"]
+TaxonomyKind = Literal["categories", "collections"]
 InfoPageSlug = Literal["about", "policy", "faq", "size-guide"]
 ProductStatus = Literal["ACTIVE", "INACTIVE"]
 ProductSort = Literal["newest", "price_asc", "price_desc", "name_asc", "name_desc"]
@@ -248,6 +248,7 @@ class SearchQuery(BaseModel):
 
 class StaffProductListQuery(BaseModel):
     q: str = ""
+    category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
     status: Annotated[ProductStatus | None, BeforeValidator(_blank_to_none)] = None
     page: _page_number = 1
 
@@ -255,6 +256,27 @@ class StaffProductListQuery(BaseModel):
     @classmethod
     def normalize_query(cls, value: str) -> str:
         return value.strip()[:100]
+
+
+class TaxonomyListQuery(BaseModel):
+    q: str = ""
+
+    @field_validator("q")
+    @classmethod
+    def normalize_query(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class TaxonomyDetailQuery(TaxonomyListQuery):
+    page: _page_number = 1
+
+
+class TaxonomyEditQuery(TaxonomyDetailQuery):
+    source: Literal["list", "detail"] = "list"
+
+
+class TaxonomyCandidatesQuery(TaxonomyListQuery):
+    category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
 
 
 class TaxonomyKindParams(BaseModel):
@@ -276,12 +298,11 @@ class VariantParams(ProductKeyParams):
 class ProductBase(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
     description: str = ""
-    category_key: UUID
     gender_key: UUID
-    collection_key: list[UUID] = Field(default_factory=list)
 
 
 class ProductCreate(ProductBase):
+    size_key: list[UUID] = Field(min_length=1)
     image_url: list[_stripped] = Field(default_factory=list)
 
     @field_validator("image_url")
@@ -306,11 +327,33 @@ class TaxonomyNameForm(BaseModel):
 class CollectionForm(TaxonomyNameForm):
     banner_image: UploadFile | None = None
     banner_description: Annotated[str | None, Field(max_length=300), BeforeValidator(_blank_to_none)] = None
-    remove_banner: bool = False
+
+
+class CollectionCreateForm(CollectionForm):
+    banner_image: UploadFile
+
+
+class CollectionHomeOrderForm(BaseModel):
+    collection_key: list[UUID] = Field(default_factory=list, max_length=5)
+
+    @field_validator("collection_key")
+    @classmethod
+    def unique_keys(cls, keys: list[UUID]) -> list[UUID]:
+        if len(keys) != len(set(keys)):
+            raise PydanticCustomError("catalog_collection_home_duplicate", "Không chọn trùng bộ sưu tập")
+        return keys
 
 
 class ConfirmForm(BaseModel):
     confirm: Literal["yes"]
+
+
+class TaxonomyProductsForm(BaseModel):
+    product_key: list[UUID] = Field(min_length=1)
+
+
+class TaxonomyProductsRemoveForm(TaxonomyProductsForm, ConfirmForm):
+    pass
 
 
 class ProductStatusForm(BaseModel):
@@ -424,6 +467,10 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
             message = error["msg"]
         elif field == "page" and code == "greater_than_equal":
             message = "Trang phải là số nguyên dương"
+        elif field == "banner_image" and code == "missing":
+            message = "Vui lòng chọn ảnh banner"
+        elif field == "collection_key" and code == "too_long":
+            message = "Chỉ chọn tối đa 5 bộ sưu tập"
         elif field == "size_key" and code in {"missing", "too_short"}:
             message = "Vui lòng chọn size"
         elif field in _FIELD_MESSAGES:

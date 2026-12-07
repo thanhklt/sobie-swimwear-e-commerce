@@ -1,7 +1,7 @@
 # Entity Diagram v2 — Soobin Swimwear
 
 ## Metadata
-- **Phiên bản:** v2.4 (30/11/2026)
+- **Phiên bản:** v2.6 (06/12/2026)
 - **Nguồn:** [data_model_v2.dbml](data_model_v2.dbml) (bản vẽ: [data_model_v2.md](data_model_v2.md)), [BR-GIAIDOAN1.md](../business-requirements/BR-GIAIDOAN1.md), [use case](../README.md)
 
 ## Quy ước
@@ -85,6 +85,8 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Quy tắc:**
   - Danh mục một cấp `[GD]`. Không xóa giá trị đang được dùng `[GD]`.
   - Trang danh mục lọc theo giới tính, size, danh mục, bộ sưu tập.
+  - Giới tính và Size là danh sách cố định theo dữ liệu seed, portal không có màn hình thêm/sửa/xóa (developer chốt 06/12/2026). Thêm giá trị mới chỉ qua seed `[GD]`.
+  - Danh mục và Bộ sưu tập quản lý tại UC-17; gắn/gỡ sản phẩm chỉ thực hiện tại tab tương ứng, không phụ thuộc phiếu nhập (06/12/2026).
   - Bảng size dùng chung cả cửa hàng, nội dung cố định (không phải entity).
 
 ## Product
@@ -93,8 +95,8 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Mã:** `SP-<4 số>`
 - **Trường:** name, description, total_score_review (giai đoạn 2, chưa dùng), status, created_at, updated_at
 - **Trạng thái:** Đang bán (`ACTIVE`) | Ngừng bán (`INACTIVE`, mặc định khi tạo)
-- **Thuộc:** Category (đúng 1), Gender (đúng 1)
-- **Có nhiều:** Variant, Gallery, Collection (nhiều – nhiều), ProductPromotion (theo thời gian)
+- **Thuộc:** Gender (đúng 1)
+- **Có nhiều:** Variant, Gallery, Category (nhiều – nhiều qua `catalog.product_category`, 0..N), Collection (nhiều – nhiều, 0..N), ProductPromotion (theo thời gian)
 - **Quy tắc:**
   - Chỉ chuyển Đang bán khi đã có biến thể và mọi size đã có giá.
   - Sắp xếp mặc định "mới nhất" theo created_at.
@@ -104,14 +106,17 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** một size của sản phẩm — đơn vị được bán, nhập kho và tính tồn.
 - **Bảng:** `catalog.variant`
 - **Mã (SKU):** `<mã SP>-<SIZE>`, ví dụ `SP-0001-M`
-- **Trường:** sell_price, status
+- **Trường:** sell_price, status, quantity (tồn kho), cost_price (giá vốn)
 - **Trạng thái:** Đang bán (`ACTIVE`) | Ngừng bán riêng biến thể (`INACTIVE`)
 - **Thuộc:** Product, Size
-- **Có một:** Stock (module inventory)
 - **Quy tắc:**
   - Mỗi size chỉ có 1 biến thể trong một sản phẩm.
   - Giá theo size là giá của biến thể size đó. Giá trống = size chưa có giá.
-  - Tồn kho và giá vốn không nằm ở đây mà ở Stock.
+  - Tồn kho và giá vốn hiện tại của biến thể (1 kho duy nhất) lưu ngay trên Variant (developer chốt 06/12/2026, bỏ Stock). Biến thể mới có tồn = 0, giá vốn = 0.
+  - Tồn kho không bao giờ âm; chỉ module catalog đọc / ghi, module khác (inventory, ordering, shopping, reporting) gọi service công khai (facade) của catalog trong cùng transaction.
+  - Tồn thay đổi khi: xác nhận phiếu nhập (+), tạo đơn (−), hủy / tự hủy đơn (+), giao không thành công (+, tự động, không thao tác nhận hàng hoàn).
+  - Giá vốn bình quân gia quyền theo biến thể: `(giá trị tồn hiện tại + tiền nhập lô) / tồn sau nhập`; tồn = 0 thì bằng giá nhập lô mới; hàng hoàn không làm đổi giá vốn.
+  - Ngưỡng tồn kho thấp hard-code.
 
 ## Gallery
 - **Đại diện:** một ảnh của sản phẩm.
@@ -198,7 +203,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Quy tắc:**
   - Mỗi biến thể 1 dòng trong đơn.
   - Giá sau giảm = unit_price × (1 − % khuyến mãi sản phẩm), làm tròn `ROUND_HALF_UP`; ổn định vì khuyến mãi không được sửa.
-  - cost_price chụp từ Stock lúc đặt, để lợi nhuận gộp quá khứ không đổi khi nhập lô mới.
+  - cost_price chụp từ giá vốn của Variant lúc đặt, để lợi nhuận gộp quá khứ không đổi khi nhập lô mới.
 
 ## OrderStatusHistory
 - **Đại diện:** một lần đơn đổi trạng thái.
@@ -308,16 +313,8 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
   - Xác nhận phiếu cộng tồn và tính lại giá vốn trong cùng 1 transaction; không lưu người / thời điểm xác nhận.
   - Giá nhập là số nguyên VND ≥ 0 (đã chốt 21/11/2026).
 
-## Stock
-- **Đại diện:** tồn kho và giá vốn hiện tại của một biến thể (1 kho duy nhất).
-- **Bảng:** `inventory.stock`
-- **Trường:** quantity, cost_price
-- **Thuộc:** Variant (1 – 1, tạo cùng lúc tạo biến thể)
-- **Quy tắc:**
-  - Tồn kho không bao giờ âm; chỉ module inventory ghi, module khác gọi service.
-  - Thay đổi khi: xác nhận phiếu nhập (+), tạo đơn (−), hủy / tự hủy đơn (+), giao không thành công (+, tự động, không thao tác nhận hàng hoàn).
-  - Giá vốn bình quân gia quyền theo biến thể: `(giá trị tồn hiện tại + tiền nhập lô) / tồn sau nhập`; tồn = 0 thì bằng giá nhập lô mới; hàng hoàn không làm đổi giá vốn.
-  - Ngưỡng tồn kho thấp hard-code.
+## Tồn kho
+- Không có entity riêng (bỏ Stock / `inventory.stock`, developer chốt 06/12/2026). Tồn kho và giá vốn nằm trên Variant (module catalog); inventory cộng tồn và tính lại giá vốn khi xác nhận phiếu, cộng lại tồn khi giao không thành công và xem tồn — đều qua service công khai (facade) của catalog.
 
 ---
 
@@ -348,3 +345,5 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - v2.2 (2026-11-21): chốt tạo giỏ hàng và danh sách yêu thích cùng lúc tạo tài khoản Khách hàng (Q39)
 - v2.3 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v2.4 (2026-11-30): đồng bộ CartMerge theo bảng gộp giỏ, giữ kết quả cho yêu cầu gửi lại.
+- v2.5 (2026-12-06): sản phẩm thuộc 0..N danh mục qua `catalog.product_category` (bỏ `product_category_key`); Giới tính và Size là danh sách cố định theo seed, không có màn hình quản lý.
+- v2.6 (2026-12-06): bỏ Stock (`inventory.stock`); tồn kho và giá vốn quay lại Variant (module catalog), module khác đọc / ghi qua service công khai của catalog (developer chốt 06/12/2026, thay quyết định tách Stock của v2).

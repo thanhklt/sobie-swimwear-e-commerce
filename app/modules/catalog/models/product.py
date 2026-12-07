@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, Text, UniqueConstraint, func, literal
+from sqlalchemy import CheckConstraint, DateTime, Index, Text, UniqueConstraint, func, literal
 from sqlmodel import Field, SQLModel
 
 
@@ -34,8 +34,19 @@ class Product(SQLModel, table=True):
     product_updated_at: datetime = Field(
         sa_type=DateTime(timezone=True), sa_column_kwargs={"server_default": func.now()},
     )
-    product_category_key: UUID = Field(foreign_key="catalog.category.category_key", ondelete="RESTRICT")
     product_gender_key: UUID = Field(foreign_key="catalog.gender.gender_key", ondelete="RESTRICT")
+
+
+class ProductCategory(SQLModel, table=True):
+    __tablename__ = "product_category"
+    __table_args__ = {"schema": "catalog"}
+
+    product_category_product_key: UUID = Field(
+        primary_key=True, foreign_key="catalog.product.product_key", ondelete="CASCADE",
+    )
+    product_category_category_key: UUID = Field(
+        primary_key=True, foreign_key="catalog.category.category_key", ondelete="RESTRICT",
+    )
 
 
 class ProductCollection(SQLModel, table=True):
@@ -67,6 +78,15 @@ class Variant(SQLModel, table=True):
         default=None, max_digits=12, decimal_places=0,
         sa_column_args=(CheckConstraint("variant_sell_price > 0"),),
     )
+    variant_quantity: int = Field(
+        default=0, sa_column_kwargs={"server_default": literal(0)},
+        sa_column_args=(CheckConstraint("variant_quantity >= 0"),),
+    )
+    variant_cost_price: Decimal = Field(
+        default=Decimal("0"), max_digits=12, decimal_places=0,
+        sa_column_kwargs={"server_default": literal(0)},
+        sa_column_args=(CheckConstraint("variant_cost_price >= 0"),),
+    )
     variant_status: str = Field(
         max_length=20, sa_column_kwargs={"server_default": "ACTIVE"},
         sa_column_args=(CheckConstraint("variant_status IN ('ACTIVE', 'INACTIVE')"),),
@@ -85,6 +105,7 @@ class Gallery(SQLModel, table=True):
     gallery_url: str = Field(max_length=500)
 
 
+Index("product_category_category_idx", ProductCategory.product_category_category_key)
 Variant.__table__.append_constraint(
     UniqueConstraint("variant_product_key", "variant_size_key", name="variant_product_size_uq"),
 )

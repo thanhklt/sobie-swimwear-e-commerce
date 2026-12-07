@@ -355,8 +355,8 @@ def test_uc23_ac7_confirm_does_not_touch_stock(monkeypatch):
     monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
     monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
     monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
-    monkeypatch.setattr(ordering_service.inventory_service, "deduct_stock", stock)
-    monkeypatch.setattr(ordering_service.inventory_service, "restore_failed_delivery_stock", stock)
+    monkeypatch.setattr(ordering_service.catalog_facade, "deduct_stock", stock)
+    monkeypatch.setattr(ordering_service.inventory_facade, "restore_failed_delivery_stock", stock)
     asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert stock_calls == []
 

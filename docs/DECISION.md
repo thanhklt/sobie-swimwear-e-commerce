@@ -11,7 +11,7 @@ Nguồn: plan [`docs/plans/storefront-customer-fixes.md`](plans/storefront-custo
 
 | # | Quyết định |
 |---|---|
-| D1 | Sidebar tài khoản là partial dùng chung `_storefront/account_sidebar.html`; dữ liệu nạp qua dependency `identity.facade.load_account_summary`. Dùng ở Hồ sơ, Đơn hàng, Chi tiết đơn, Sản phẩm yêu thích. |
+| D1 | Sidebar tài khoản là partial dùng chung `_customer/sidebar.html`; dữ liệu nạp qua dependency `identity.facade.load_account_summary`. Dùng ở Hồ sơ, Đơn hàng, Chi tiết đơn, Sản phẩm yêu thích. |
 | D2 | Trang "Sản phẩm yêu thích" tại `/account/wishlist`, 12 sản phẩm/trang, mới thêm trước. |
 | — | Sản phẩm ngừng bán trong danh sách yêu thích **không có link** tới trang chi tiết (giữ UC-38 AC-7); trang chi tiết sản phẩm ngừng bán vẫn trả 404 (UC-12). Sản phẩm hết hàng vẫn có link. |
 
@@ -127,7 +127,7 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 
 ### Dữ liệu test
 
-- Tài khoản test `admin123@gmail.com`, `nhanvien456@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
+- Tài khoản test `admin123@gmail.com`, `nhanvien123@gmail.com`, `khachhang123@gmail.com` (mật khẩu ghi trong `README.md` gốc), tạo bởi `infra/postgres/seed.sql`.
 
 ## 04/12/2026 — Quyết định sau merge PR #35
 
@@ -154,6 +154,13 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 | GD-2 | Đặt hàng QR thành công chuyển 303 tới chi tiết đơn có VietQR theo UC-20 Main 4. |
 | GD-3 | Liên kết "Chi tiết đơn hàng" trên trang đặt hàng thành công mở trong tab hiện tại. |
 | GD-5 | Khi đơn đã rời trạng thái "Chưa xử lý" (PENDING), trang đặt hàng thành công chuyển 303 sang chi tiết đơn. |
+
+## 07/12/2026 — Sidebar dùng chung và file tĩnh
+
+| # | Quyết định |
+|---|---|
+| D17 | Template sidebar theo vai trò đặt tại `app/shared/web/templates/_{admin,employee,customer}/sidebar.html` và dùng id `side-bar`. CSS đặt tại `app/shared/static/css/_{admin,employee,customer}/sidebar.css`, phục vụ qua `/static/shared`. Module không chép lại hay ghi đè rule sidebar. |
+| D18 | Nạp CSS bằng `<link>` và JS bằng `<script src>` tới file tĩnh qua `request.url_for(<mount>, path=…)`. Không nhúng CSS/JS bằng Jinja include, không viết `<style>` trong template và không đặt file `.css`, `.js` trong `templates/`. Không đánh phiên bản `?v=` theo quyết định ngày 07/12/2026. |
 
 ## Thay đổi API chưa có trên API Contract (Drive)
 

@@ -126,33 +126,3 @@ class GoodsReceiptDetail(SQLModel, table=True):
     goods_receipt_detail_quantity: int = Field(sa_column=Column(Integer, nullable=False))
     goods_receipt_detail_unit_price: Decimal = Field(sa_column=Column(Numeric(12, 0), nullable=False))
     goods_receipt_detail_total_price: Decimal = Field(sa_column=Column(Numeric(12, 0), nullable=False))
-
-
-class Stock(SQLModel, table=True):
-    __tablename__ = "stock"
-    __table_args__ = (
-        CheckConstraint("stock_quantity >= 0", name="stock_quantity_ck"),  # tồn kho không bao giờ âm
-        CheckConstraint("stock_cost_price >= 0", name="stock_cost_price_ck"),
-        {"schema": "inventory"},
-    )
-
-    stock_key: UUID = Field(
-        default_factory=uuid4,
-        sa_column=Column(Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")),
-    )
-    stock_variant_key: UUID = Field(
-        sa_column=Column(
-            Uuid(as_uuid=True),
-            ForeignKey("catalog.variant.variant_key", ondelete="RESTRICT"),
-            nullable=False,
-            unique=True,
-        )
-    )
-    stock_quantity: int = Field(
-        default=0,
-        sa_column=Column(Integer, nullable=False, server_default=text("0")),
-    )
-    stock_cost_price: Decimal = Field(
-        default=Decimal("0"),
-        sa_column=Column(Numeric(12, 0), nullable=False, server_default=text("0")),
-    )

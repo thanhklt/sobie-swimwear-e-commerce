@@ -25,11 +25,6 @@ body {
 
 body > main { margin: 0; padding: 0; max-width: none; }
 
-/* Tránh hai thanh cuộn: sidebar sticky không tự scroll trừ khi nav dài */
-.workspace { min-height: 100vh; align-items: stretch; }
-.workspace .sidebar { height: auto; min-height: 100vh; max-height: none; overflow: visible; }
-.workspace .main { min-width: 0; }
-
 h1, h2 { font-family: var(--display-font); font-weight: 800; letter-spacing: -.02em; }
 h1, .page-title {
   margin: 0;
@@ -45,8 +40,6 @@ h2 { margin: 0 0 14px; font-size: 20px; text-transform: none; letter-spacing: -.
 
 a { color: var(--navy); }
 button, input, select, textarea { font: inherit; }
-
-.portal-item[aria-disabled="true"] { opacity: .45; cursor: default; }
 
 .page-head {
   display: flex;

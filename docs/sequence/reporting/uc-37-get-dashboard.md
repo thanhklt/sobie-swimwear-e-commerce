@@ -9,8 +9,8 @@ sequenceDiagram
     participant Route as Reporting router
     participant Report as Reporting service
     participant Ordering as Ordering service → repository
-    participant Inventory as Inventory service → repository
-    participant Catalog as Catalog service → repository
+    participant Inventory as inventory.facade → repository
+    participant Catalog as catalog.facade → repository
     participant DB as PostgreSQL
     participant Static as Ảnh sản phẩm cục bộ
 
@@ -27,10 +27,12 @@ sequenceDiagram
         Ordering->>DB: Đọc dữ liệu đơn
         DB-->>Ordering: Kết quả tổng hợp
         Ordering-->>Report: Doanh thu, giá vốn, số lượng và trạng thái
-        Report->>Inventory: get_stock() lấy tồn kho thấp, get_purchase_totals(kỳ) tính tiền nhập theo ngày lập
-        Inventory->>DB: Đọc tồn kho và phiếu đã xác nhận
-        DB-->>Inventory: Kết quả tổng hợp
-        Inventory-->>Report: Biến thể tồn thấp và tiền nhập
+        Report->>Catalog: get_low_stock(db, threshold=5)
+        Catalog->>DB: Đọc các dòng catalog.variant có variant_quantity <= 5
+        Catalog-->>Report: Số lượng theo biến thể tồn thấp
+        Report->>Inventory: get_purchase_totals(kỳ) tính tiền nhập theo ngày lập
+        Inventory->>DB: Đọc phiếu đã xác nhận trong kỳ
+        Inventory-->>Report: Tiền nhập theo nhà cung cấp
         Report->>Catalog: get_variants(ids) tra tên, mã sản phẩm và SKU cho mọi trạng thái
         Catalog->>DB: Đọc sản phẩm và biến thể
         DB-->>Catalog: Thông tin biến thể

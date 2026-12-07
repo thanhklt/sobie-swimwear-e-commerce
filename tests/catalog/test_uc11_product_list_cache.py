@@ -10,7 +10,7 @@ from sqlmodel import select
 
 from app.config.settings import Config
 from app.main import app
-from app.modules.catalog import cache, models
+from app.modules.catalog import cache, models, service as catalog_service
 from app.modules.catalog.service import CatalogService
 from app.modules.reporting import facade as reporting
 from app.modules.reporting.schemas import TopSeller
@@ -58,7 +58,7 @@ def test_uc11_ac14_search_reads_product_list_from_cache(redis, monkeypatch, hx):
     size = cache.Taxon(key=uuid4(), name="M")
     product = cache.Product(
         product_key=uuid4(), product_id="SP-0100", product_name="Bikini hoa nhí", product_description=None,
-        product_created_at=datetime.now(UTC), image=None, category=category, gender=gender, collections=[],
+        product_created_at=datetime.now(UTC), image=None, categories=[category], gender=gender, collections=[],
         size_keys={size.key}, sellable_size_keys={size.key}, min_price=300_000, max_price=300_000,
         discount_percent=None, out_of_stock=False,
         variants=[cache.CardVariant(variant_key=uuid4(), size_name=size.name, in_stock=True)],
@@ -83,9 +83,9 @@ def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
     # Mô phỏng kiểm tra phiếu nhập chưa triển khai: sản phẩm chưa có phiếu CONFIRMED.
     monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
     product = pr25.product(variants=(("M", 300_000, 1, "ACTIVE"),))
-    category, gender = pr25.sql("""
-        SELECT product_category_key, product_gender_key FROM catalog.product WHERE product_key = $1
-    """, product.key)[0]
+    gender = pr25.sql("""
+        SELECT product_gender_key FROM catalog.product WHERE product_key = $1
+    """, product.key)[0][0]
     client = pr25.client()
     before = client.get(SEARCH, params={"q": product.name}, headers=HTML)
     assert before.status_code == 200 and product.name in before.text
@@ -93,7 +93,7 @@ def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
 
     new_name = f"Tên mới {uuid4().hex}"
     written = client.post(f"{STAFF}/products/{product.key}/edit", headers=pr25.origin, data={
-        "name": new_name, "description": product.description, "category_key": str(category), "gender_key": str(gender),
+        "name": new_name, "description": product.description, "gender_key": str(gender),
     })
     assert written.status_code == 303
     assert cache.PRODUCTS not in redis.data
@@ -144,8 +144,9 @@ def test_uc14_ac26_delete_failure_preserves_committed_status(pr25, redis, monkey
 
 
 # UC-17 AC-20: Xóa cache storefront sau commit cập nhật phân loại
-def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monkeypatch):
+def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monkeypatch, tmp_path):
     monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(catalog_service, "_BANNER_DIR", tmp_path)
     redis.data.update({cache.PRODUCTS: b"[]", cache.TAXA: b"{}"})
     name = f"Bộ sưu tập {uuid4().hex}"
     original_delete = redis.delete
@@ -160,7 +161,10 @@ def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monke
 
     monkeypatch.setattr(redis, "delete", delete_after_commit)
     try:
-        response = pr25.client().post(f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name})
+        response = pr25.client().post(
+            f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name},
+            files={"banner_image": ("banner.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        )
         assert response.status_code == 303
         assert not redis.data
     finally:

@@ -1,6 +1,6 @@
 # C19 — POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/edit
 
-Bộ sưu tập dùng multipart với `name`, tệp `banner_image`, `banner_description` và `remove_banner`. Danh mục, Giới tính và Size nhận `name` và giữ kiểm tra hiện có khi mục đang liên kết với sản phẩm có biến thể. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Bộ sưu tập dùng multipart với `name`, tệp `banner_image` tùy chọn và `banner_description`. Khi không chọn tệp mới, biểu mẫu giữ ảnh đã lưu. Danh mục nhận `name`. Nhân viên có thể sửa mục đang liên kết với sản phẩm đã nhập kho. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -24,36 +24,32 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
-    Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho loại khác
+    Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho Danh mục
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
         Route-->>Client: HTML 400, giữ dữ liệu nhập và lỗi theo trường
     end
     Route->>Service: rename_taxonomy(kind, key, body)
     Service->>Service: Kiểm tra giới hạn tên theo loại
-    opt Có ảnh mới và không chọn Xóa banner
+    opt Có ảnh mới
         Service->>Service: Kiểm chữ ký ảnh và giới hạn 5 MB
         Service->>Files: Ghi ảnh tên UUID
     end
     Service->>Service: Mở transaction
     Service->>Repo: Khóa tên theo loại và khóa mục
     Repo->>DB: pg_advisory_xact_lock, SELECT FOR UPDATE trên mục phân loại
-    opt Danh mục, Giới tính hoặc Size
-        Service->>Repo: Đọc, khóa sản phẩm liên kết và kiểm tra biến thể
-        Repo->>DB: SELECT FOR UPDATE trên sản phẩm và SELECT biến thể
-    end
-    Service->>Repo: Kiểm tra trùng tên rồi update_taxonomy nếu hợp lệ
+    Service->>Repo: Kiểm tra trùng tên rồi update_collection hoặc update_taxonomy nếu hợp lệ
     Repo->>DB: SELECT tên và UPDATE mục phân loại
     alt Thành công
         Service->>Service: Commit transaction
         Service->>Redis: DEL catalog:taxa catalog:products
-        opt Thay hoặc xóa banner cũ
+        opt Thay banner cũ
             Service->>Repo: Kiểm tra ảnh cũ còn tham chiếu
             Repo->>DB: SELECT collection theo URL ảnh
             Service->>Files: Dọn ảnh cũ trong thư mục nếu hết tham chiếu
         end
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới danh sách phân loại cùng loại?saved=1
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về danh sách hoặc chi tiết, kèm saved=1
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         opt Đã ghi ảnh mới

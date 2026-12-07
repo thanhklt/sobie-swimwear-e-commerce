@@ -86,7 +86,7 @@
     {% elif filters.group %}
       <input type="hidden" name="group" value="{{ filters.group }}">
     {% endif %}
-    {% for field, kind, label in [('gender', 'genders', 'Giới tính'), ('size', 'sizes', 'Size')] %}
+    {% for field, kind, label in [('gender', 'genders', 'Giới tính')] %}
       <details class="filter-group">
         <summary>{{ label }}</summary>
         <fieldset class="filter-options">

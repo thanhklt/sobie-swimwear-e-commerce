@@ -11,6 +11,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
+from app.modules.catalog import service
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import SearchQuery
 from app.modules.catalog.service import CatalogService
@@ -65,7 +66,6 @@ class FixtureRepository(CatalogRepository):
             SimpleNamespace(
                 product_key=uuid4(), product_id=f"SP-{index:04}", product_name=f"Đồ bơi {index}",
                 product_description=None, product_created_at=created_at, image=None,
-                product_category_key=self.category_key, category_name="Đồ bơi",
                 product_gender_key=uuid4(), gender_name="Nữ",
                 variant_keys=(), variant_size_names=(), size_keys=(), sellable_size_keys=(),
                 min_price=300_000 if index < 14 else 500_000, max_price=500_000,
@@ -73,7 +73,9 @@ class FixtureRepository(CatalogRepository):
             for index in range(1, 15)
         ]
 
-    async def storefront_product_collections(self, db, product_keys):
+    async def product_taxa(self, db, kind, product_keys):
+        if kind == "categories":
+            return {key: [{"key": self.category_key, "name": "Đồ bơi"}] for key in product_keys}
         return {}
 
 
@@ -138,7 +140,6 @@ class DiscountFixtureRepository(FixtureRepository):
             SimpleNamespace(
                 product_key=uuid4(), product_id=product_id, product_name=f"Đồ bơi {product_id}",
                 product_description=None, product_created_at=datetime.now(UTC), image=None,
-                product_category_key=category_key, category_name="Đồ bơi",
                 product_gender_key=uuid4(), gender_name="Nữ",
                 variant_keys=(), variant_size_names=(), size_keys=(), sellable_size_keys=(),
                 min_price=price, max_price=price,
@@ -184,6 +185,36 @@ async def check_sale_price_order(catalog):
     assert cheap["price_filter"] == {"min": 150_000, "max": 250_000}
 
 
+@pytest.mark.parametrize("sort", [None, "price_asc"])
+# UC-10 AC-35: Sản phẩm còn hàng đứng trước trong danh mục
+# UC-11 AC-29: Sản phẩm còn hàng đứng trước khi tìm kiếm
+def test_uc10_ac35_uc11_ac29_in_stock_first(monkeypatch, sort):
+    from app.modules.promotion import facade as promotion
+
+    repository = DiscountFixtureRepository(uuid4(), {"SP-0001": 300_000, "SP-0002": 100_000})
+    in_stock, sold_out = repository.rows
+    in_stock.product_created_at = datetime(2026, 11, 1, tzinfo=UTC)
+    sold_out.product_created_at = datetime(2026, 11, 10, tzinfo=UTC)
+    for row in repository.rows:
+        row.variant_keys = (uuid4(),)
+        row.variant_size_names = ("M",)
+
+    async def stock(db, keys):
+        return {in_stock.variant_keys[0]: 1, sold_out.variant_keys[0]: 0}
+
+    async def no_promotions(db, keys):
+        return {}
+
+    monkeypatch.setattr(service, "get_stock", stock)
+    monkeypatch.setattr(promotion, "product_promotions_for_products", no_promotions)
+    catalog = CatalogService(session, repository)
+    for filters in ({"category": ["Đồ bơi"]}, {"q": "Đồ bơi"}):
+        page = asyncio.run(catalog.search_products(SearchQuery(sort=sort, **filters)))
+        assert [(row.product_id, row.out_of_stock) for row in page["items"]] == [
+            ("SP-0001", False), ("SP-0002", True),
+        ]
+
+
 @pytest.mark.parametrize("page", ["0", "-3", "abc", "1.5", ""])
 # UC-10 AC-19: Số trang yêu cầu nhỏ hơn 1 hoặc không phải số hợp lệ khi có dữ liệu
 def test_uc10_ac19_invalid_page_displays_first_page(monkeypatch, page):
@@ -204,3 +235,30 @@ def test_uc10_ac19_invalid_page_displays_first_page(monkeypatch, page):
     assert response.context["page"] == 1
     assert len(response.context["items"]) == 12
     assert response.context["items"][0].product_id == "SP-0001"
+
+
+# UC-10 AC-36: Sản phẩm thuộc nhiều danh mục hoặc chưa thuộc danh mục nào
+def test_uc10_ac36_filters_multi_category_and_uncategorized_products(pr25, catalog_product):
+    tag = uuid4().hex
+    first = f"Bikini {tag}"
+    second = f"Đồ bơi {tag}"
+    linked = catalog_product(f"Bikini đa danh mục {tag}", first, "Nữ")
+    unlinked = catalog_product(f"Bikini chưa phân loại {tag}", second, "Nữ")
+    pr25.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", unlinked.key)
+    pr25.sql("""
+        INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+        VALUES ($1, $2)
+    """, linked.key, unlinked.category_key)
+    try:
+        catalog = CatalogService(pr25.sessions)
+        for categories in ([first], [second], [first, second]):
+            listing = asyncio.run(catalog.search_products(SearchQuery(q=tag, category=categories)))
+            assert listing["total"] == 1
+            assert [item.product_id for item in listing["items"]] == [linked.id]
+        listing = asyncio.run(catalog.search_products(SearchQuery(q=tag)))
+        assert {item.product_id for item in listing["items"]} == {linked.id, unlinked.id}
+    finally:
+        pr25.sql("""
+            DELETE FROM catalog.product_category
+            WHERE product_category_product_key = $1 AND product_category_category_key = $2
+        """, linked.key, unlinked.category_key)

@@ -24,6 +24,10 @@ class ShippingInfo(BaseModel):
 _ORDER_CODE = r"[0-9A-HJKMNP-TV-Z]{8}"
 
 
+class StaffInvoiceParams(BaseModel):
+    invoice_id: str = Field(pattern=rf"(?i)^HD-{_ORDER_CODE}$")
+
+
 class OrderCodeParams(BaseModel):
     order_code: str = Field(pattern=rf"^{_ORDER_CODE}$")
 

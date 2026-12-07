@@ -31,11 +31,18 @@ sequenceDiagram
     end
     Route->>Service: delete_taxonomy(kind, key, body)
     Service->>Service: Mở transaction
-    Service->>Repo: Khóa theo loại, khóa mục và kiểm tra tham chiếu
-    Repo->>DB: pg_advisory_xact_lock, SELECT FOR UPDATE và SELECT tham chiếu
-    Repo-->>Service: Số liên kết hoặc lỗi 404
-    Service->>Repo: delete_taxonomy khi không còn liên kết
-    Repo->>DB: DELETE mục phân loại
+    Service->>Repo: Khóa theo loại và khóa mục
+    Repo->>DB: pg_advisory_xact_lock, SELECT FOR UPDATE
+    Repo-->>Service: Mục hiện có hoặc lỗi 404
+    Service->>DB: Mở savepoint
+    Service->>Repo: delete_taxonomy
+    Repo->>DB: DELETE mục, FK RESTRICT kiểm tra bảng liên kết
+    opt Vi phạm FK RESTRICT
+        DB-->>Service: Rollback savepoint
+        Service->>Repo: taxonomy_product_count
+        Repo->>DB: COUNT product_category hoặc product_collection
+        Service-->>Route: CatalogError 409 với số sản phẩm
+    end
     alt Thành công
         Service->>Service: Commit transaction
         Service->>Redis: DEL catalog:taxa catalog:products

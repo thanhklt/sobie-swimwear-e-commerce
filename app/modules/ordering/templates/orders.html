@@ -8,8 +8,9 @@
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/catalog-listing.css').path }}">
-  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}?v=20261129">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}?v=20261205b">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/profile.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_customer/sidebar.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-shop.css').path }}">
 {% endblock %}
 
 {% macro badge_class(status) -%}
@@ -54,7 +55,7 @@
 
     <div class="profile-layout">
       {% set account_current = "orders" %}
-      {% include "_storefront/account_sidebar.html" %}
+      {% include "_customer/sidebar.html" %}
 
       <div class="profile-content orders-page" style="padding:0;max-width:none">
         {% set orders_url = request.url_for('customer_orders').path %}

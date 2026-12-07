@@ -1,17 +1,15 @@
 """Cửa công khai của inventory cho các module khác."""
 
-from collections.abc import Iterable
+from datetime import datetime
 from uuid import UUID
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from . import service
 
-__all__ = ("get_stock", "has_confirmed_receipt", "restore_failed_delivery_stock")
+LOW_STOCK_THRESHOLD = service.LOW_STOCK_THRESHOLD
 
-
-async def get_stock(db: AsyncSession, variant_keys: Iterable[UUID]) -> dict[UUID, int]:
-    return await service.get_stock(db, variant_keys)
+__all__ = ("LOW_STOCK_THRESHOLD", "has_confirmed_receipt", "restore_failed_delivery_stock", "get_purchase_totals")
 
 
 async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> bool:
@@ -20,3 +18,7 @@ async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> b
 
 async def restore_failed_delivery_stock(db, variant_lines) -> bool:
     return await service.restore_failed_delivery_stock(db, variant_lines)
+
+
+async def get_purchase_totals(db: AsyncSession, starts_at: datetime, ends_before: datetime):
+    return await service.get_purchase_totals(db, starts_at, ends_before)

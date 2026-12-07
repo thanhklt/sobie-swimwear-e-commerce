@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
 from app.error.handlers import register_validation_page, render_not_found_page
@@ -12,6 +12,7 @@ from app.modules.identity import facade as identity_facade
 from app.modules.ordering import invoice_pdf, invoice_service, staff_portal_service as portal
 from app.modules.ordering.schemas import (
     OrderCodeParams,
+    StaffInvoiceParams,
     StaffInvoicesQuery,
 )
 from app.modules.shopping import facade as shopping_facade
@@ -27,6 +28,7 @@ _NO_STORE = {"Cache-Control": "no-store", "Vary": "HX-Request", "Referrer-Policy
 _NOT_FOUND = ("Không tìm thấy hóa đơn", "Không tìm thấy hóa đơn.")
 register_validation_page("customer_order_invoice", *_NOT_FOUND)
 register_validation_page("employee_invoice_pdf", *_NOT_FOUND)
+register_validation_page("staff_invoice_detail", *_NOT_FOUND)
 
 
 def _reason_message(exc: ValidationError) -> str:
@@ -101,6 +103,17 @@ async def staff_invoices(request: Request, _actor: Employee):
             headers=_NO_STORE,
         )
     return templates.TemplateResponse(request, "ordering/staff/invoices.html", context, headers=_NO_STORE)
+
+
+@router.get("/admin/invoices/{invoice_id}", name="staff_invoice_detail")
+async def staff_invoice_detail(request: Request, _actor: Employee, params: Annotated[StaffInvoiceParams, Path()]):
+    invoice = await invoice_service.get_staff_invoice(
+        request.app.state.shopping_session_factory, params.invoice_id,
+    )
+    if invoice is None:
+        return await render_not_found_page(request, *_NOT_FOUND)
+    target = request.url_for("staff_invoices").include_query_params(selected=params.invoice_id.upper())
+    return RedirectResponse(target.path + "?" + target.query, status_code=303, headers=_NO_STORE)
 
 
 @router.get("/admin/orders/{order_code}/invoice.pdf", name="employee_invoice_pdf")

@@ -14,7 +14,7 @@ from app.modules.inventory import repository
 
 def stock(inventory, variant_key):
     record = inventory.sql("""
-        SELECT stock_quantity, stock_cost_price FROM inventory.stock WHERE stock_variant_key = $1
+        SELECT variant_quantity, variant_cost_price FROM catalog.variant WHERE variant_key = $1
     """, variant_key)[0]
     return tuple(record)
 
@@ -26,12 +26,14 @@ def status(inventory, path):
 
 
 @pytest.mark.parametrize("cache_failure", [False, True])
+# UC-34 AC-1: Tính giá vốn bình quân gia quyền
+# UC-34 AC-3: Làm tròn ROUND_HALF_UP
 def test_uc34_ac1_ac3_postcommit_cache(inventory, monkeypatch, cache_failure, caplog):
     client = inventory.staff_client()
     supplier_key = inventory.supplier(client)
     product = inventory.product(variants=[("M", 250_000, 1, "ACTIVE")])
     variant_key = product.sizes["M"]
-    inventory.sql("UPDATE inventory.stock SET stock_cost_price = 100000 WHERE stock_variant_key = $1", variant_key)
+    inventory.sql("UPDATE catalog.variant SET variant_cost_price = 100000 WHERE variant_key = $1", variant_key)
     receipt_path = inventory.receipt(client, supplier_key, variant_key, 1, 100_001)
     observed = []
 
@@ -43,7 +45,7 @@ def test_uc34_ac1_ac3_postcommit_cache(inventory, monkeypatch, cache_failure, ca
                 receipt_path.rsplit("/", 1)[-1],
             )
             stock_row = await connection.fetchrow(
-                "SELECT stock_quantity, stock_cost_price FROM inventory.stock WHERE stock_variant_key = $1",
+                "SELECT variant_quantity, variant_cost_price FROM catalog.variant WHERE variant_key = $1",
                 variant_key,
             )
             observed.append((receipt_status, tuple(stock_row)))
@@ -126,11 +128,11 @@ def test_uc34_ac16_confirm_and_catalog_edit_share_product_lock(inventory, monkey
     product = inventory.product(variants=[("M", 250_000, 0, "ACTIVE")])
     receipt_path = inventory.receipt(confirm_client, supplier_key, product.sizes["M"], 1, 100_000)
     catalog_path = f"/api/v1/catalog/staff/products/{product.key}/edit"
-    category, gender = inventory.sql("""
-        SELECT product_category_key, product_gender_key FROM catalog.product WHERE product_key = $1
-    """, product.key)[0]
+    gender = inventory.sql("""
+        SELECT product_gender_key FROM catalog.product WHERE product_key = $1
+    """, product.key)[0][0]
     data = {"name": "Inventory concurrency edit", "description": "Mô tả mới",
-            "category_key": str(category), "gender_key": str(gender)}
+            "gender_key": str(gender)}
     barrier = Barrier(2, timeout=10)
 
     async def bump():

@@ -1,7 +1,15 @@
-{% extends "catalog/staff/layout.html" %}
-{% block catalog %}
+{% extends "identity/_layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
+{% block title %}Quản lý catalog · Sobie{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{{ super() }}
+{% endblock %}
+{% block account_content %}
+<div class="staff-content">
+{% include "catalog/staff/_feedback.html" %}
 <div class="readable-content">
-  <h1>Không thể hoàn tất yêu cầu</h1>
+  <h1 id="staff-heading">Không thể hoàn tất yêu cầu</h1>
   {% if errors %}
     <ul class="field-error" role="alert">{% for error in errors.values() %}<li>{{ error }}</li>{% endfor %}</ul>
   {% endif %}
@@ -15,5 +23,6 @@
       <dl>{% for field, value in submitted %}<dt>{{ field }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
     </details>
   {% endif %}
+</div>
 </div>
 {% endblock %}

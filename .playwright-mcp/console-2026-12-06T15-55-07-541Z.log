@@ -1,0 +1,7 @@
+[    1303ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:8000/favicon.ico:1
+[  391660ms] [ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:8000/api/v1/catalog/staff/products/b77604eb-71c5-4f0c-a76d-887ab776fde5/variants:1
+[ 2495414ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:8010/favicon.ico:1
+[ 2514519ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:8010/api/v1/catalog/staff/taxonomy/genders:1
+[ 2598471ms] TypeError: confirm is not a function
+    at HTMLFormElement.onsubmit (http://localhost:8010/api/v1/catalog/staff/taxonomy/categories/0f4117a1-bd20-4c3a-a846-a0922ef984e7?added=2&q=&page=1:207:217)
+[ 2687081ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:8010/api/v1/catalog/products/SP-0166:1

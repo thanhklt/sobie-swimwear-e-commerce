@@ -9,8 +9,7 @@ sequenceDiagram
     participant Route as Shopping router
     participant Service as Shopping service
     participant Repo as Shopping repository
-    participant Catalog as Catalog service
-    participant Inventory as Inventory service
+    participant Catalog as catalog.facade
     opt Khách vãng lai
         Browser->>Browser: Lọc giỏ local và từ chối thêm biến thể mới nếu đã đủ 100 dòng
     end
@@ -21,7 +20,7 @@ sequenceDiagram
         Service->>Repo: Khóa giỏ và lấy số lượng hiện có
     end
     Service->>Catalog: get_cart_variants(variant_key)
-    Service->>Inventory: Kiểm tra và khóa chia sẻ dòng tồn kho
+    Service->>Catalog: lock_stock(db, variant_keys, mode="share")
     alt Biến thể không bán hoặc cộng dồn vượt tồn kho
         Service-->>Route: CartItemRejected
         Route-->>Browser: 409 message, available, in_cart
@@ -33,7 +32,7 @@ sequenceDiagram
     else Có thể thêm vào giỏ
         opt Có phiên Khách hàng
             Service->>Repo: Lưu số lượng mới
-            Service->>Inventory: Đọc tồn của các dòng còn bán để đếm dòng còn hàng
+            Service->>Catalog: get_stock(db, variant_keys) để đếm dòng còn hàng
             Service->>Service: Commit
         end
         Route-->>Browser: 200 quantity, cart_count

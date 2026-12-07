@@ -1,6 +1,6 @@
 # C10 — POST /api/v1/catalog/staff/products/{product_key}/edit
 
-Cập nhật thông tin và bộ sưu tập. Đổi cấu trúc sản phẩm có phiếu nhập đã xác nhận trả 409. Sửa mô tả vẫn được. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Cập nhật tên, mô tả và giới tính. Đổi tên hoặc giới tính của sản phẩm có phiếu nhập đã xác nhận trả 409. Sửa mô tả vẫn được. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -30,22 +30,18 @@ sequenceDiagram
     end
     Route->>Service: update_product(product_key, body)
     Service->>Service: Mở transaction
-    Service->>Repo: lock_references và find_product_by_key
-    Repo->>DB: SELECT FOR KEY SHARE trên phân loại trước SELECT FOR UPDATE trên sản phẩm
+    Service->>Repo: find_product_by_key với khóa sản phẩm
+    Repo->>DB: SELECT FOR UPDATE trên sản phẩm
     Repo-->>Service: Sản phẩm hoặc lỗi 404
     participant Inventory as Inventory service
     Service->>Inventory: Kiểm tra phiếu CONFIRMED khi đổi cấu trúc, sau khi khóa sản phẩm
     Service->>Repo: Kiểm tra trùng tên khi đổi cấu trúc hợp lệ
     Repo->>DB: SELECT biến thể và kiểm tra tên dưới khóa advisory
-    Service->>Repo: update_product và thay bộ sưu tập khi đổi cấu trúc hợp lệ
+    Service->>Repo: update_product
     Repo->>DB: Lưu thay đổi
     alt Thành công
         Service->>Service: Commit transaction
-        alt Thay đổi nhóm điều hướng của sản phẩm ACTIVE
-            Service->>Redis: DEL catalog:products catalog:taxa
-        else Thay đổi khác
-            Service->>Redis: DEL catalog:products
-        end
+        Service->>Redis: DEL catalog:products
         Service-->>Route: Hoàn tất
         Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa sản phẩm?saved=1
     else Lỗi nghiệp vụ hoặc lưu dữ liệu

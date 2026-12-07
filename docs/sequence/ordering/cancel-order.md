@@ -10,7 +10,8 @@ sequenceDiagram
     participant Route as cancellation_router
     participant Service as cancellation_service
     participant Repo as cancellation_repository
-    participant Inventory as inventory.service
+    participant Inventory as inventory.facade
+    participant CatalogRepo as catalog.repository
     participant Promotion as promotion.facade
     participant Catalog as catalog.facade
     participant DB as PostgreSQL
@@ -32,7 +33,10 @@ sequenceDiagram
         Route-->>User: 404 hoặc 303 kèm cancel_error (Nhân viên: về next nếu là danh sách đơn, ngược lại về chi tiết)
     else Được phép hủy
         Service->>Repo: Đọc dòng đơn theo thứ tự khóa biến thể
-        Service->>Inventory: Hoàn số lượng từng dòng
+        Service->>Inventory: restore_failed_delivery_stock(db, lines)
+        Inventory->>Catalog: restore_stock(db, variant_key, quantity) cho từng dòng
+        Catalog->>CatalogRepo: Cộng tồn nguyên tử
+        CatalogRepo->>DB: UPDATE catalog.variant.variant_quantity
         Inventory-->>Service: Cờ tồn chuyển từ 0 lên dương
         opt Có voucher hoặc khuyến mãi theo hóa đơn
             Service->>Promotion: refund_promotion

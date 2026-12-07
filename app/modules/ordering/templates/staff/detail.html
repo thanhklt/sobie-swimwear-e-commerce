@@ -1,10 +1,11 @@
-{% extends "ordering/employee_layout.html" %}
+{% extends "identity/_layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
 {% block head %}
 {{ super() }}
-<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}?v=cancel-dialog-1">
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/ordering-staff.css').path }}">
 {% endblock %}
 {% block title %}Chi tiết đơn #{{ order.order_code }} · Sobie{% endblock %}
-{% block employee_content %}
+{% block account_content %}
 {% set orders_url = request.url_for('employee_orders').path %}
 <nav class="breadcrumb invoice-detail-breadcrumb" aria-label="Đường dẫn">
   <a class="invoice-back" href="{{ orders_url }}" aria-label="Quay lại danh sách đơn hàng">←</a>
@@ -15,7 +16,7 @@
 
 <header class="page-head detail-head">
   <div class="detail-title-row">
-    <h1 class="page-title">Chi tiết đơn hàng #{{ order.order_code }}</h1>
+    <h1 class="page-title" id="staff-heading">Chi tiết đơn hàng #{{ order.order_code }}</h1>
     <span class="badge badge-{{ order.order_status }}">{{ order.status_label }}</span>
   </div>
 </header>

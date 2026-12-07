@@ -224,6 +224,13 @@ button.mini-wish-unlike:hover {
   cursor: pointer;
 }
 
+.co-option--disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.co-option--disabled input { cursor: inherit; }
+
 .co-option:last-child {
   margin-bottom: 0;
 }
@@ -894,18 +901,19 @@ button.mini-wish-unlike:hover {
   padding: 0 .15rem;
 }
 
-.order-list { display: flex; flex-direction: column; gap: .75rem; }
+.order-list {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  container-type: inline-size;
+}
 
 .order-card {
   display: grid;
-  grid-template-columns:
-    minmax(7.5rem, 9.5rem)
-    auto
-    minmax(0, 1.4fr)
-    auto
-    auto
-    auto
-    auto;
+  grid-template-columns: 9.5rem 9.8rem minmax(7.5rem, 1fr) 8.25rem 7.75rem;
+  grid-template-areas:
+    "id thumbs summary status total"
+    "id thumbs summary payment action";
   gap: .85rem 1.1rem;
   align-items: center;
   padding: 1.05rem 1.15rem;
@@ -914,6 +922,14 @@ button.mini-wish-unlike:hover {
   background: #fff;
   color: inherit;
 }
+
+.order-card__id { grid-area: id; }
+.order-card__thumbs { grid-area: thumbs; }
+.order-card__summary { grid-area: summary; min-width: 0; }
+.order-card__total { grid-area: total; }
+.order-card__status { grid-area: status; }
+.order-card__payment { grid-area: payment; }
+.order-card__action { grid-area: action; }
 
 .order-card__code {
   margin: 0 0 .28rem;
@@ -956,6 +972,7 @@ button.mini-wish-unlike:hover {
 
 .order-card__count {
   margin: 0 0 .2rem;
+  white-space: nowrap;
   font: 700 .95rem/1.2 var(--store-body);
 }
 
@@ -1026,7 +1043,7 @@ button.mini-wish-unlike:hover {
   background: var(--store-cream);
 }
 
-@media (max-width: 960px) {
+@container (max-width: 800px) {
   .order-card {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -1036,14 +1053,13 @@ button.mini-wish-unlike:hover {
       "payment payment"
       "action action";
   }
-  .order-card__id { grid-area: id; }
-  .order-card__thumbs { grid-area: thumbs; }
-  .order-card__summary { grid-area: summary; }
-  .order-card__total { grid-area: total; align-self: end; }
-  .order-card__status { grid-area: status; justify-self: end; }
-  .order-card__payment { grid-area: payment; }
-  .order-card__action { grid-area: action; }
+  .order-card__total { align-self: end; }
+  .order-card__status { justify-self: end; }
   .order-card__btn { width: 100%; }
+}
+
+@media (max-width: 960px) {
+  .order-actions .order-card__btn { width: 100%; }
 }
 
 @media (max-width: 640px) {

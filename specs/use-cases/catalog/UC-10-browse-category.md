@@ -19,15 +19,15 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
 1. Người dùng mở `GET /api/v1/catalog/search` (UC-11) với `category=<tên>`, `collection=<tên>` hoặc `category=Phụ kiện&group=<slug>`. Các tên trong liên kết được mã hóa trên URL.
 2. Hệ thống so khớp tên theo quy tắc chuẩn hóa của cơ sở dữ liệu. Nếu có tên danh mục không tồn tại, xử lý theo E1 và tiếp tục bước 3.
 3. Hệ thống truy vấn danh sách sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) thỏa các tiêu chí duyệt hợp lệ. Trong danh sách này, nếu có từng sản phẩm không có bất kỳ biến thể `variant_status = ACTIVE` có giá bán hợp lệ (> 0) nào thì hệ thống tự động loại trừ (tạm ẩn) sản phẩm đó theo Exception E4. Việc loại trừ này được thực hiện TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và lấy dữ liệu phân trang. Nếu sau khi loại trừ không còn sản phẩm Đang bán hợp lệ nào, chuyển sang Alternative Flow 3a.
-4. Hệ thống áp dụng sắp xếp mặc định theo sản phẩm mới nhất (thời gian tạo `product_created_at` giảm dần; trường hợp trùng thời điểm tạo thì sử dụng `product_id` tăng dần làm tiêu chí sắp xếp phụ duy nhất để đảm bảo phân trang tất định).
+4. Trước khi phân trang, hệ thống ưu tiên sản phẩm còn hàng (có biến thể ACTIVE với giá > 0 và tồn kho > 0). Trong mỗi nhóm tồn kho, dùng tiêu chí đã chọn, mặc định là `product_created_at DESC`. Khóa phụ cuối cùng là `product_id ASC`.
 5. Hệ thống hiển thị trang 1 với số sản phẩm mỗi trang cố định là 12, kèm điều khiển phân trang (danh sách trang, nút Trước/Sau) và tổng số sản phẩm tìm thấy.
-6. Trang "Tìm kiếm nâng cao" hiển thị Giới tính, Size, Danh mục, Bộ sưu tập và khoảng giá. Các checkbox Danh mục và Bộ sưu tập tương ứng với tên hợp lệ trong `category` và `collection` được chọn sẵn. Khi chỉ chọn danh mục "Phụ kiện", hệ thống hiển thị lựa chọn Nhóm phụ kiện, gồm "Tất cả" và các nhóm theo slug.
+6. Trang "Tìm kiếm nâng cao" hiển thị Giới tính, Danh mục, Bộ sưu tập và khoảng giá. Các checkbox Danh mục và Bộ sưu tập tương ứng với tên hợp lệ trong `category` và `collection` được chọn sẵn. Khi chỉ chọn danh mục "Phụ kiện", hệ thống hiển thị lựa chọn Nhóm phụ kiện, gồm "Tất cả" và các nhóm theo slug.
 7. Mỗi sản phẩm trong danh sách được hiển thị dưới dạng thẻ gồm:
    - Ảnh đại diện của sản phẩm (lấy ảnh có thứ tự `gallery_order_no = 1` trong gallery).
    - Tên sản phẩm.
    - Giá bán: hiển thị mức giá thấp nhất trong các biến thể Đang bán (`variant_status = ACTIVE`) và có giá hợp lệ (> 0) của sản phẩm. Nếu các size có mức giá khác nhau, hiển thị theo định dạng `Từ <giá thấp nhất>đ`. Nếu tất cả các size cùng mức giá, hiển thị `<giá>đ`.
    - Giá sau khuyến mãi theo sản phẩm (nếu sản phẩm đang có khuyến mãi theo sản phẩm còn hiệu lực từ module `promotion`): hiển thị giá gốc gạch ngang và giá sau giảm `Từ <giá thấp nhất sau giảm>đ` (hoặc `<giá sau giảm>đ`), làm tròn số nguyên VND theo quy tắc `ROUND_HALF_UP`.
-   - Nhãn "Hết hàng": hiển thị khi tất cả các biến thể Đang bán (`variant_status = ACTIVE`) có giá hợp lệ (> 0) của sản phẩm đều có tồn kho bằng 0 (nghĩa là không còn biến thể ACTIVE nào có giá hợp lệ và có tồn kho khả dụng > 0 để mua được) (lấy từ module `inventory`).
+   - Nhãn "Hết hàng": hiển thị khi tất cả các biến thể Đang bán (`variant_status = ACTIVE`) có giá hợp lệ (> 0) của sản phẩm đều có tồn kho bằng 0 (nghĩa là không còn biến thể ACTIVE nào có giá hợp lệ và có tồn kho khả dụng > 0 để mua được) (`catalog.variant.variant_quantity`, đọc trong module catalog).
 8. Người dùng bấm vào một thẻ sản phẩm để chuyển sang màn hình Xem chi tiết sản phẩm (UC-12).
 
 ## Alternative Flows
@@ -45,8 +45,9 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
   - Xử lý: Hệ thống hiển thị danh sách sản phẩm của trang được chọn (tối đa 12 sản phẩm), giữ nguyên các tiêu chí lọc và sắp xếp hiện tại. Tiếp tục bước 6.
 - **6a. Lọc sản phẩm:**
   - Điểm xuất phát: Bước 6 trong Main Flow.
-  - Điều kiện vào: Người dùng chọn Giới tính, Size, Nhóm phụ kiện hoặc khoảng giá rồi bấm "Áp dụng bộ lọc". Đổi Danh mục hoặc Bộ sưu tập theo luồng 6c.
-  - Quy tắc: Danh mục và Bộ sưu tập cho phép chọn nhiều giá trị (OR trong từng tiêu chí). Giới tính, Size và Nhóm phụ kiện mỗi tiêu chí cho phép chọn tối đa một giá trị.
+  - Điều kiện vào: Người dùng chọn Giới tính, Nhóm phụ kiện hoặc khoảng giá rồi bấm "Áp dụng bộ lọc". Đổi Danh mục hoặc Bộ sưu tập theo luồng 6c.
+  - Quy tắc: Danh mục và Bộ sưu tập cho phép chọn nhiều giá trị (OR trong từng tiêu chí). Giới tính và Nhóm phụ kiện mỗi tiêu chí cho phép chọn tối đa một giá trị.
+  - Một sản phẩm thuộc 0..N danh mục và 0..N bộ sưu tập. Sản phẩm khớp tiêu chí Danh mục khi thuộc ít nhất một danh mục đã chọn, khớp tiêu chí Bộ sưu tập khi thuộc ít nhất một bộ sưu tập đã chọn. Sản phẩm khớp nhiều giá trị chỉ hiển thị và được đếm một lần. Sản phẩm chưa thuộc danh mục nào không xuất hiện khi lọc theo danh mục.
   - Xử lý: Hệ thống lọc danh sách sản phẩm thỏa mãn đồng thời tất cả các tiêu chí đã chọn (phép VÀ - AND), đưa danh sách về trang 1 và cập nhật lại phân trang cùng tổng số sản phẩm khớp bộ lọc. Quay lại bước 5.
 - **6b. Lọc theo size:**
   - Điểm xuất phát: Bước 6 trong Main Flow (trường hợp người dùng chọn tiêu chí Size).
@@ -109,7 +110,7 @@ When: người dùng mở danh mục
 Then: trang 1 hiển thị đúng 12 sản phẩm đầu tiên
 And: tổng số sản phẩm hiển thị là 30, kèm điều khiển phân trang gồm 3 trang
 
-### AC-3: Sắp xếp mặc định theo sản phẩm mới nhất
+### AC-3: Sắp xếp mặc định theo sản phẩm mới nhất trong cùng nhóm tồn kho
 Given: danh mục có sản phẩm A (tạo lúc 08:00 UTC ngày 01/11/2026) và sản phẩm B (tạo lúc 10:00 UTC ngày 10/11/2026) đều ở trạng thái Đang bán và có biến thể ACTIVE có giá bán hợp lệ
 When: người dùng mở danh mục mà không chọn tiêu chí sắp xếp
 Then: sản phẩm B xuất hiện trước sản phẩm A trong danh sách
@@ -134,7 +135,7 @@ And: giá gốc hiển thị gạch ngang `Từ 300.000đ`
 And: giá sau giảm hiển thị nổi bật `Từ 270.000đ` (300.000đ × 90%, làm tròn `ROUND_HALF_UP`)
 
 ### AC-7: Hiển thị nhãn Hết hàng trên thẻ sản phẩm
-Given: sản phẩm B có 2 biến thể (size S và M, đều có `variant_status = ACTIVE` và có giá bán hợp lệ), cả 2 biến thể đều có tồn kho bằng 0 trong kho (`inventory.stock`)
+Given: sản phẩm B có 2 biến thể (size S và M, đều có `variant_status = ACTIVE` và có giá bán hợp lệ), cả 2 biến thể đều có tồn kho bằng 0 (`catalog.variant.variant_quantity`)
 When: người dùng xem danh sách sản phẩm của danh mục
 Then: thẻ sản phẩm B vẫn hiển thị và có gắn nhãn "Hết hàng" (không bị ẩn)
 And: người dùng vẫn có thể bấm vào thẻ để xem chi tiết sản phẩm
@@ -297,22 +298,32 @@ When: người dùng mở trang tìm kiếm với `category=Phụ kiện&group=c
 Then: chỉ sản phẩm khớp nhóm Chân vịt thuộc danh mục "Phụ kiện" được hiển thị và radio "Chân vịt" được chọn sẵn
 And: slug nhóm không hợp lệ bị bỏ qua và danh sách vẫn lọc theo danh mục đã chọn
 
+### AC-35: Sản phẩm còn hàng đứng trước trong danh mục
+Given: A còn hàng, được tạo ngày 01/11 và có giá cao hơn B; B hết hàng, được tạo ngày 10/11; cả hai thuộc cùng danh mục
+When: người dùng mở danh mục theo mặc định hoặc chọn Giá tăng dần
+Then: A đứng trước B trong cả hai trường hợp
+
+### AC-36: Sản phẩm thuộc nhiều danh mục hoặc chưa thuộc danh mục nào
+Given: sản phẩm A Đang bán hợp lệ thuộc cả "Bikini" và "Áo bơi"; sản phẩm C Đang bán hợp lệ chưa thuộc danh mục nào
+When: người dùng mở trang tìm kiếm với `category=Bikini`, rồi với `category=Bikini&category=Áo bơi`
+Then: A xuất hiện ở cả hai lần, mỗi lần đúng một thẻ và được đếm một lần trong tổng số
+And: C không xuất hiện ở trang lọc theo danh mục nào, nhưng vẫn xuất hiện khi mở trang tìm kiếm không có tiêu chí `category`
+
 ## Dependencies
 - **Upstream UC:**
   - UC-14 Quản lý sản phẩm (cung cấp sản phẩm và trạng thái Đang bán/Ngừng bán).
   - UC-15 Quản lý biến thể theo size (cung cấp liên kết biến thể theo size và trạng thái biến thể `variant_status`).
   - UC-16 Quản lý giá bán theo size (cung cấp giá bán `variant_sell_price`).
-  - UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính (cung cấp danh mục, bộ sưu tập, giới tính, size cho bộ lọc).
+  - UC-17 Quản lý danh mục và bộ sưu tập (cung cấp danh mục, bộ sưu tập và liên kết sản phẩm cho bộ lọc). Giới tính và size lấy từ danh sách cố định theo dữ liệu seed.
   - UC-28 Quản lý khuyến mãi theo sản phẩm (cung cấp chương trình giảm giá đang hiệu lực).
 - **Downstream UC:**
   - UC-12 Xem chi tiết sản phẩm (khi người dùng bấm vào thẻ sản phẩm).
 - **Internal Services:**
   - Module `promotion`: Service công khai để lấy thông tin khuyến mãi theo sản phẩm đang hiệu lực.
-  - Module `inventory`: Service công khai để lấy số lượng tồn kho theo biến thể (`inventory.stock`) nhằm xác định nhãn "Hết hàng".
 - **External Systems:** không có.
 
 ## Notes
-- **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp bảng `promotion.product_promotion` hay `inventory.stock`. Mọi dữ liệu khuyến mãi và tồn kho đều thông qua Service công khai của module tương ứng.
+- **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp bảng `promotion.product_promotion`; dữ liệu khuyến mãi lấy qua Service công khai của promotion. Tồn kho (`catalog.variant.variant_quantity`) thuộc module catalog nên đọc trực tiếp trong catalog (bỏ `inventory.stock`, developer chốt 06/12/2026).
 - **Tiền tệ & Số học tài chính (AGENTS.md):** Tiền tệ luôn biểu diễn bằng số nguyên VND. Mức giá sau khuyến mãi được tính toán và làm tròn theo phương thức `ROUND_HALF_UP`.
 - **Thời gian & Múi giờ (AGENTS.md):** Sắp xếp sản phẩm mới nhất dựa trên `product_created_at` lưu theo chuẩn UTC.
 - **Chiến lược Cache:** Duyệt danh mục trên trang tìm kiếm áp dụng quy tắc cache của UC-11.
@@ -325,9 +336,11 @@ And: slug nhóm không hợp lệ bị bỏ qua và danh sách vẫn lọc theo 
 - Bổ sung Tên A–Z và Tên Z–A bằng sort=name_asc/name_desc; so sánh lower(unaccent(product_name)), dùng product_id ASC khi bằng nhau (developer yêu cầu 28/11/2026).
 - Bổ sung khoảng giá theo giá thấp nhất trên thẻ; hai cận bao gồm biên, kiểm tra tại server và lọc trước đếm/phân trang (developer chốt 28/11/2026).
 - Lọc sản phẩm theo 4 tiêu chí: giới tính, size, danh mục, bộ sưu tập (đã chốt 15/11/2026).
-- Sắp xếp mặc định theo sản phẩm mới nhất (`product_created_at` giảm dần) (đã chốt 15/11/2026).
+- Mọi tiêu chí ưu tiên sản phẩm còn hàng trước khi phân trang (06/12/2026). Trong mỗi nhóm tồn kho, mặc định sắp mới nhất trước (`product_created_at` giảm dần).
 - Hỗ trợ 5 tiêu chí sắp xếp: Mới nhất (mặc định), Giá tăng dần, Giá giảm dần, Tên A–Z và Tên Z–A. Căn cứ sắp xếp theo giá là mức giá bán thực tế thấp nhất hiển thị (giá sau khuyến mãi nếu có) (đã chốt 22/11/2026, UC-10-Q2).
 - Danh mục và Bộ sưu tập chọn nhiều giá trị theo OR trong từng tiêu chí. Giới tính, Size và Nhóm phụ kiện mỗi tiêu chí chọn tối đa một giá trị. Các tiêu chí khác nhau kết hợp theo AND (dev chốt 03/12/2026, D13, D15, D16).
+- Sản phẩm thuộc 0..N danh mục qua `catalog.product_category` (developer chốt 06/12/2026). Lọc danh mục giữ sản phẩm thuộc ít nhất một danh mục đã chọn; sản phẩm chưa thuộc danh mục nào chỉ xuất hiện ở tìm kiếm và bộ sưu tập, không xuất hiện ở trang lọc theo danh mục.
+- 06/12/2026: bỏ nhóm Size khỏi khung lọc Tìm kiếm nâng cao; tham số `size` trên URL vẫn được hỗ trợ (luồng 6b).
 - Lọc theo size: hiển thị sản phẩm có ít nhất một biến thể thuộc size đã chọn, không xét còn hàng hay hết hàng (đã chốt 22/11/2026, UC-10-Q3; giữ nguyên quy tắc lọc size độc lập với tồn kho, không phụ thuộc vào trạng thái ACTIVE của biến thể cho bộ lọc size). Riêng đối với điều kiện hiển thị nhãn "Hết hàng" trên thẻ sản phẩm, quy tắc Q9 (chốt 23/11/2026) thay thế tập xét cũ: nhãn "Hết hàng" hiển thị khi tất cả biến thể Đang bán (`variant_status = ACTIVE`) có giá hợp lệ (> 0) của sản phẩm đều có tồn kho bằng 0.
 - Thẻ sản phẩm hiển thị ảnh đại diện (`gallery_order_no = 1`), tên, giá thấp nhất theo định dạng `Từ <giá thấp nhất>đ` (hoặc `<giá>đ` nếu các size cùng giá). Nếu có khuyến mãi theo sản phẩm thì hiển thị giá gốc gạch ngang và giá sau giảm `Từ <giá thấp nhất sau giảm>đ` làm tròn số nguyên VND theo `ROUND_HALF_UP` (đã chốt 22/11/2026, UC-10-Q1).
 - Phân trang: Mỗi trang cố định 12 sản phẩm (đã chốt 22/11/2026, UC-10-Q7).
@@ -356,5 +369,8 @@ And: slug nhóm không hợp lệ bị bỏ qua và danh sách vẫn lọc theo 
 - v12 (2026-11-28): thêm sắp xếp Tên A–Z/Z–A, giữ bộ lọc và khóa phụ product_id ASC; bổ sung AC-31..32.
 - v13 (2026-12-03): Danh mục chọn nhiều. Đổi checkbox tự chuyển từ trang danh mục sang trang tìm kiếm và giữ các tiêu chí còn lại.
 - v14 (2026-12-03): gộp duyệt danh mục, bộ sưu tập và nhóm phụ kiện vào trang tìm kiếm; lọc theo tên, cập nhật luồng rỗng và tên lạ, bổ sung AC-33 và AC-34.
+- v15 (2026-12-06): ưu tiên sản phẩm còn hàng theo mọi tiêu chí sắp xếp trước khi phân trang. Thêm AC-35.
 - v15 (2026-12-03): đồng bộ AC-23 với cache danh sách Lượt D.
 - v16 (2026-12-03): đưa thêm nhanh từ thẻ danh sách vào phạm vi theo UC-18 1a (Lượt E).
+- v17 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc danh mục theo quan hệ thuộc ít nhất một danh mục đã chọn, giới tính/size lấy từ danh sách cố định. Cập nhật 6a, Dependencies, Quyết định đã chốt; thêm AC-36.
+- v18 (2026-12-06): tồn kho xác định nhãn "Hết hàng" đọc từ `catalog.variant.variant_quantity` trong module catalog, bỏ `inventory.stock` và Service inventory (Main Flow nhãn Hết hàng, AC-7, Internal Services, Notes).

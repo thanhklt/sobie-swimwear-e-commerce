@@ -17,8 +17,6 @@ from uuid import UUID
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog
 from app.modules.catalog.facade import get_cart_variants, get_product_key, get_wishlist_products
-from app.modules.inventory import facade as inventory_facade
-from app.modules.inventory.service import get_stock_for_cart_merge
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import repository
 from app.utils import discounted_price
@@ -63,8 +61,8 @@ async def add_cart_item(session_factory, account_key, variant_key, quantity, gue
         if variant is None or not variant.sellable:
             raise CartItemRejected("Biến thể này không còn được bán.", in_cart=in_cart)
 
-        stock = await get_stock_for_cart_merge(db, [variant_key])
-        available = stock.get(variant_key, 0)
+        stock = await catalog.lock_stock(db, [variant_key], mode="share")
+        available = stock.get(variant_key, {}).get("quantity", 0)
         total = in_cart + quantity
         if total > available:
             message = f"Chỉ còn {available} sản phẩm" if available else "Tạm hết hàng"
@@ -81,7 +79,7 @@ async def add_cart_item(session_factory, account_key, variant_key, quantity, gue
 
 async def _count_sellable_quantities(db, quantities, variants):
     sellable = {key for key in quantities if key in variants and variants[key].sellable}
-    stock = await inventory_facade.get_stock(db, sellable) if sellable else {}
+    stock = await catalog.get_stock(db, sellable) if sellable else {}
     return sum(quantities[key] for key in sellable if stock.get(key, 0) > 0)
 
 
@@ -204,6 +202,7 @@ async def _wishlist_items(db, product_keys: list[UUID]) -> list[dict]:
     return items
 
 
+# UC-18 Quản lý giỏ hàng — Luồng 2b–2d, kiểm tra tồn và gộp giỏ (specs/use-cases/shopping/UC-18-manage-cart.md)
 async def merge_guest_cart(session_factory, account_key, merge_key, quantities):
     normalized = sorted((str(key), quantity) for key, quantity in quantities.items())
     payload_hash = sha256(json.dumps(normalized).encode()).hexdigest()
@@ -217,11 +216,11 @@ async def merge_guest_cart(session_factory, account_key, merge_key, quantities):
 
         current = await repository.cart_quantities(db, account_key)
         variants = await get_cart_variants(db, quantities)
-        stock = await get_stock_for_cart_merge(db, variants)
+        stock = await catalog.lock_stock(db, variants, mode="share")
         result = []
         for variant_key, quantity in quantities.items():
             old = current.get(variant_key, 0)
-            available = stock.get(variant_key, 0)
+            available = stock.get(variant_key, {}).get("quantity", 0)
             variant = variants.get(variant_key)
             if variant is None:
                 result.append({
@@ -260,7 +259,7 @@ async def _cart_lines(db, quantities: dict[UUID, int]):
         db, {variant.variant_product_key for variant in variants.values()},
     )
     # Chỉ đọc để hiển thị, không khóa dòng tồn kho (route xem giỏ khách vãng lai là công khai).
-    stock = await inventory_facade.get_stock(db, variants)
+    stock = await catalog.get_stock(db, variants)
     items = []
     for key, quantity in quantities.items():
         variant = variants.get(key)
@@ -319,6 +318,7 @@ async def get_guest_cart_view(session_factory, items: Iterable[tuple[UUID, int]]
         return summarize_cart_lines(await _cart_lines(db, quantities))
 
 
+# UC-18 Quản lý giỏ hàng — Kiểm tra tồn khi tăng số lượng (specs/use-cases/shopping/UC-18-manage-cart.md)
 async def set_cart_item_quantity(session_factory, account_key, variant_key, quantity):
     async with session_factory() as db, transaction(db):
         cart_key = await repository.lock_cart(db, account_key)
@@ -331,8 +331,8 @@ async def set_cart_item_quantity(session_factory, account_key, variant_key, quan
             if variant is None or not variant.sellable:
                 raise CartItemRejected("Biến thể này không còn được bán.")
             if quantity > current[variant_key]:
-                stock = await get_stock_for_cart_merge(db, [variant_key])
-                available = stock.get(variant_key, 0)
+                stock = await catalog.lock_stock(db, [variant_key], mode="share")
+                available = stock.get(variant_key, {}).get("quantity", 0)
                 if quantity > available:
                     message = f"Chỉ còn {available} sản phẩm" if available else "Tạm hết hàng"
                     raise CartItemRejected(message, available, current[variant_key])

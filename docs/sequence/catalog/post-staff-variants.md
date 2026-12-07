@@ -1,6 +1,6 @@
 # C14 — POST /api/v1/catalog/staff/products/{product_key}/variants
 
-Nhận `size_key` lặp. Với sản phẩm và size hợp lệ, trả 503 do chưa khởi tạo được tồn kho trong cùng transaction. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận `size_key` lặp. UC-15 tạo biến thể cho các size mới trên sản phẩm đủ điều kiện. PostgreSQL đặt tồn kho và giá vốn mặc định bằng 0. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -29,12 +29,27 @@ sequenceDiagram
     end
     Route->>Service: create_variants(product_key, body)
     Service->>Service: Mở transaction
-    Service->>Repo: Khóa sản phẩm và truy vấn size được chọn
-    Repo->>DB: SELECT FOR UPDATE trên sản phẩm và SELECT size
-    Repo-->>Service: Sản phẩm và size hoặc lỗi 404
-    Service->>Service: Dừng với 503 khi chưa tích hợp khởi tạo tồn kho
-    Service->>Service: Rollback transaction
-    Note over Service: Bỏ qua DEL khi rollback. Khi có nhánh ghi thành công, DEL catalog:products sau commit.
-    Service-->>Route: CatalogError, không ghi dữ liệu
-    Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập khi form còn truy cập được
+    Service->>Repo: Khóa sản phẩm và đọc biến thể hiện có
+    Repo->>DB: SELECT catalog.product FOR UPDATE, SELECT catalog.variant
+    participant Inventory as inventory.facade
+    Service->>Inventory: has_confirmed_receipt(db, variant_keys)
+    Service->>Repo: Đọc tên size cố định và kiểm tra trùng SKU
+    alt Sản phẩm đã nhập kho, size sai, SKU lỗi, hoặc đang bán và có size mới chưa có giá
+        Service->>DB: ROLLBACK
+        Service-->>Route: CatalogError
+        Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập
+    else Toàn bộ size đã có biến thể
+        Service->>DB: COMMIT không ghi
+        Service-->>Route: Số lượng tạo bằng 0
+        Route-->>Client: Chuyển hướng đến biến thể và báo tất cả size đã có
+    else Có size mới hợp lệ
+        Service->>Repo: insert_variants(db, variants)
+        Repo->>DB: INSERT catalog.variant (tồn kho và giá vốn mặc định 0)
+        Service->>DB: COMMIT
+        participant Redis
+        Service->>Redis: DEL catalog:products
+        Service-->>Route: Số lượng tạo và số size bỏ qua
+        Route-->>Client: Chuyển hướng đến biến thể và báo kết quả
+    end
+    Note over Service,DB: Lỗi ghi hoặc commit rollback cả lô. DEL chỉ chạy sau commit thành công.
 ```

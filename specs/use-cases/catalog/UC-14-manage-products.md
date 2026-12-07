@@ -14,38 +14,41 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 ## Preconditions
 - Nhân viên đã đăng nhập thành công vào portal quản trị (UC-02).
-- Hệ thống đã có ít nhất một danh mục và ít nhất một giới tính tồn tại/khả dụng để chọn (UC-17).
-- Với sản phẩm có bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`, Nhân viên chỉ được sửa Mô tả. Các thao tác ghi thành công khác và các AC tương ứng bên dưới chỉ áp dụng khi chưa có phiếu `CONFIRMED`; phiếu `DRAFT`/`CANCELLED` không kích hoạt khóa sửa này. Điều kiện xóa vẫn kiểm tra mọi phiếu nhập như Flow 2c.
+- Hệ thống đã có danh sách Giới tính và danh sách Size cố định theo dữ liệu seed để chọn (không có màn hình quản lý giới tính, size). Sản phẩm không bắt buộc thuộc danh mục hay bộ sưu tập nào.
+- Với sản phẩm có bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`, Nhân viên chỉ được sửa Mô tả. Các thao tác ghi thành công khác và các AC tương ứng bên dưới chỉ áp dụng khi chưa có phiếu `CONFIRMED`; phiếu `DRAFT`/`CANCELLED` không kích hoạt khóa sửa này. Điều kiện xóa vẫn kiểm tra mọi phiếu nhập như Flow 2c. Gắn/gỡ sản phẩm vào danh mục, bộ sưu tập tại UC-17 không bị khóa bởi phiếu nhập.
 
 ## Main Flow
 1. Hệ thống hiển thị danh sách sản phẩm có phân trang cố định 20 sản phẩm/trang, sắp xếp theo sản phẩm mới tạo nhất lên đầu (`product_created_at` giảm dần). Màn hình hỗ trợ:
    - Tìm kiếm theo Tên sản phẩm hoặc Mã sản phẩm (`SP-xxxx`).
-   - Lọc theo Trạng thái (Tất cả / Đang bán / Ngừng bán), Danh mục, Giới tính.
-   - Mỗi dòng hiển thị: Mã sản phẩm, Ảnh đại diện (ảnh vị trí số 1), Tên sản phẩm, Danh mục, Giới tính, Trạng thái (Đang bán / Ngừng bán), Ngày tạo.
+   - Lọc theo Trạng thái (Tất cả / Đang bán / Ngừng bán), Danh mục (sản phẩm thuộc danh mục đã chọn, qua `catalog.product_category`), Giới tính.
+   - Mỗi dòng hiển thị: Mã sản phẩm, Ảnh đại diện (ảnh vị trí số 1), Tên sản phẩm, Danh mục (mọi danh mục của sản phẩm, ngăn cách bằng dấu phẩy, "—" nếu chưa thuộc danh mục nào [GD]), Giới tính, Trạng thái (Đang bán / Ngừng bán), Ngày tạo.
 2. Nhân viên chọn "Thêm sản phẩm".
 3. Nhân viên nhập thông tin sản phẩm:
    - Tên sản phẩm (bắt buộc, tối đa 255 ký tự, không trùng với tên sản phẩm đã có).
    - Mô tả (tùy chọn).
-   - Danh mục (bắt buộc, chọn đúng 1 danh mục từ danh sách khả dụng của UC-17).
-   - Giới tính (bắt buộc, chọn đúng 1 giới tính từ danh sách khả dụng của UC-17).
-   - Bộ sưu tập (tùy chọn, có thể chọn 0, 1 hoặc nhiều bộ sưu tập).
+   - Giới tính (bắt buộc, chọn đúng 1 giới tính từ danh sách giới tính cố định).
+   - Size (bắt buộc, chọn một hoặc nhiều size từ danh sách size cố định). Mỗi size được chọn sinh một biến thể ở bước 5.
+   - Form không có ô Danh mục và Bộ sưu tập. Việc gắn/gỡ sản phẩm vào danh mục, bộ sưu tập chỉ thực hiện tại tab Danh mục / Bộ sưu tập (UC-17) [GD].
    - Bộ ảnh (gallery): có thể tải lên một hoặc nhiều ảnh hoặc để trống thêm sau.
    - Không nhập bảng size: cửa hàng dùng một bảng size chung cố định (BR-002).
 4. Nhân viên bấm "Lưu sản phẩm".
 5. Trong CÙNG MỘT Database Transaction duy nhất (bảo đảm tính nguyên tử từ bước kiểm tra đến ghi):
-   - Trước khi tạo sản phẩm/liên kết, khóa các dòng Danh mục/Giới tính/Bộ sưu tập được chọn bằng `FOR KEY SHARE`, theo thứ tự tên bảng rồi khóa UUID tăng dần. Giữ khóa đến commit/rollback; đọc lại tên/kiểm tra tồn tại sau khi chờ. Đây là bước khóa taxonomy trước khóa sản phẩm, thống nhất UC-15/17.
+   - Không khóa dòng Giới tính và Size: hai danh sách cố định theo seed, không có màn hình sửa hoặc xóa trên portal. Khóa ngoại của CSDL bảo đảm giá trị được chọn còn tồn tại; nếu không tồn tại (form cũ) thì rollback và yêu cầu tải lại form (dev chốt 06/12/2026).
    - Hệ thống chuẩn hóa cắt bỏ khoảng trắng thừa ở đầu và cuối tên sản phẩm (`trim()`).
-   - Kiểm tra các trường bắt buộc (Tên sản phẩm, Danh mục, Giới tính) -> nếu thiếu hoặc để trống sau khi trim thì rollback và chuyển sang Exception E1.
+   - Kiểm tra các trường bắt buộc (Tên sản phẩm, Giới tính, ít nhất một Size) -> nếu thiếu hoặc để trống sau khi trim thì rollback và chuyển sang Exception E1.
    - Kiểm tra độ dài tên sản phẩm không vượt quá 255 ký tự -> nếu vượt quá rollback và chuyển sang Exception E1.
    - Kiểm tra tính duy nhất của tên sản phẩm nguyên tử (yêu cầu cơ chế bảo đảm duy nhất toàn cục như unique index ở database hoặc advisory lock, phân biệt với khóa dòng sản phẩm đơn lẻ): so sánh chuỗi sau khi trim, không phân biệt hoa/thường, không cho phép trùng với bất kỳ sản phẩm nào khác trong hệ thống (kể cả khi có 2 request gửi đồng thời) -> nếu trùng rollback và chuyển sang Exception E1.
    - Tự động cấp mã sản phẩm duy nhất `product_id` theo định dạng `SP-<4 số tăng dần>` (ví dụ SP-0001, không cho sửa).
    - Tạo bản ghi sản phẩm trong bảng `catalog.product` với tên sản phẩm đã trim (giữ nguyên định dạng chữ hoa/thường nhân viên nhập), trạng thái mặc định `INACTIVE` (Ngừng bán), `product_total_score_review = 0`.
-   - Lưu các liên kết bộ sưu tập vào bảng `catalog.product_collection` (nếu có).
+   - Với mỗi size đã chọn, tạo một bản ghi `catalog.variant`: SKU `variant_id` sinh theo quy tắc `<mã SP>-<SIZE>` của UC-15, `variant_sell_price = NULL`, `variant_status = ACTIVE` (mặc định của UC-15). Biến thể mới có tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026). SKU trùng hoặc vượt 60 ký tự thì rollback toàn bộ, không tạo sản phẩm, báo lỗi như UC-15 E4 [GD].
+   - Lỗi kỹ thuật khi tạo biến thể: rollback toàn bộ, không lưu sản phẩm hay biến thể nào (AC-32).
+   - Không ghi `catalog.product_category` hay `catalog.product_collection` ở bước này; sản phẩm mới thuộc 0 danh mục và 0 bộ sưu tập.
    - Lưu các ảnh vào bảng `catalog.gallery` với `gallery_order_no` đánh số liên tục bắt đầu từ 1 (nếu có).
 6. Hệ thống commit Database Transaction thành công, hiển thị thông báo "Thêm sản phẩm thành công" và chuyển đến màn hình chi tiết sản phẩm vừa tạo.
 7. Nhân viên tiếp tục cấu hình sản phẩm:
    - Bổ sung ảnh gallery nếu chưa có (Alternative Flow 2d).
-   - Tạo biến thể theo size qua UC-15.
+   - Thêm/xóa/đổi trạng thái biến thể qua UC-15 nếu cần (các biến thể ban đầu đã được tạo ở bước 5).
+   - Gắn sản phẩm vào danh mục, bộ sưu tập tại UC-17 (không bắt buộc).
    - Thiết lập giá bán theo size qua UC-16.
 8. Sau khi sản phẩm đã thỏa mãn đủ điều kiện mở bán, Nhân viên bấm "Chuyển sang Đang bán".
 9. Trong MỘT Database Transaction XUYÊN SUỐT từ trước kiểm tra đến commit:
@@ -73,20 +76,19 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 - **1a. Tìm kiếm, lọc và phân trang danh sách:**
   - Điều kiện vào: Nhân viên nhập từ khóa tìm kiếm (theo tên hoặc mã `SP-xxxx`), chọn bộ lọc (trạng thái, danh mục, giới tính) hoặc chuyển trang tại danh sách sản phẩm.
-  - Xử lý: Hệ thống truy vấn trực tiếp Database (không cache theo quy định portal quản trị), trả về danh sách sản phẩm thỏa mãn điều kiện tìm kiếm/lọc và phân trang tương ứng (20 sản phẩm/trang).
+  - Xử lý: Hệ thống truy vấn trực tiếp Database (không cache theo quy định portal quản trị), trả về danh sách sản phẩm thỏa mãn điều kiện tìm kiếm/lọc và phân trang tương ứng (20 sản phẩm/trang). Lọc theo danh mục giữ sản phẩm có liên kết `catalog.product_category` tới danh mục đó; sản phẩm thuộc nhiều danh mục chỉ xuất hiện một lần.
 
 - **2a. Sửa sản phẩm:**
   - Điều kiện vào: Nhân viên chọn sửa một sản phẩm từ danh sách hoặc màn hình chi tiết.
   - Xử lý:
-    1. Hệ thống hiển thị form chỉnh sửa gồm: Tên sản phẩm, Mô tả, Danh mục, Giới tính, Bộ sưu tập. Mã sản phẩm `product_id` hiển thị ở chế độ chỉ đọc, không cho sửa. Nếu đã có phiếu `CONFIRMED`, chỉ Mô tả cho nhập; các trường và nút ghi khác bị khóa.
+    1. Hệ thống hiển thị form chỉnh sửa gồm: Tên sản phẩm, Mô tả, Giới tính. Form không có ô Danh mục, Bộ sưu tập (gắn tại UC-17) và không sửa size (biến thể quản lý tại UC-15). Mã sản phẩm `product_id` hiển thị ở chế độ chỉ đọc, không cho sửa. Nếu đã có phiếu `CONFIRMED`, chỉ Mô tả cho nhập; các trường và nút ghi khác bị khóa.
     2. Nhân viên sửa thông tin và bấm "Lưu thay đổi".
     3. Trong CÙNG MỘT Database Transaction duy nhất (bảo đảm tính nguyên tử từ kiểm tra đến ghi):
-       - Nếu request đặt các khóa ngoại Danh mục/Giới tính/Bộ sưu tập, lấy `FOR KEY SHARE` trên tất cả các mục được tham chiếu trước khóa sản phẩm, theo thứ tự tên bảng rồi khóa UUID tăng dần. Chỉ sửa Mô tả thì không cần khóa taxonomy; không lấy thêm khóa taxonomy sau khi đã giữ khóa sản phẩm. Các giá trị tham chiếu không còn hợp lệ thì rollback, yêu cầu tải lại form.
-       - Khóa dòng sản phẩm cha `FOR UPDATE`, kiểm tra lại phiếu `CONFIRMED` qua Service công khai `inventory`. Nếu đã nhập kho, so sánh các giá trị yêu cầu với DB: có thay đổi ngoài Mô tả thì từ chối toàn bộ request theo E10, kể cả gửi trực tiếp API hoặc form đã mở trước lúc xác nhận nhập kho. Nếu chỉ sửa Mô tả, chỉ cập nhật `product_description` và dấu thời gian kỹ thuật `product_updated_at`, không ghi lại tên hoặc các liên kết; bỏ qua các bước cập nhật trường khác dưới đây.
+       - Đổi Giới tính không khóa dòng giới tính (danh sách cố định, dev chốt 06/12/2026); khóa ngoại của CSDL bảo đảm giá trị còn tồn tại. Giá trị không hợp lệ thì rollback, yêu cầu tải lại form.
+       - Khóa dòng sản phẩm cha `FOR UPDATE`, kiểm tra lại phiếu `CONFIRMED` qua Service công khai `inventory`. Nếu đã nhập kho, so sánh các giá trị yêu cầu với DB: có thay đổi ngoài Mô tả thì từ chối toàn bộ request theo E10, kể cả gửi trực tiếp API hoặc form đã mở trước lúc xác nhận nhập kho. Nếu chỉ sửa Mô tả, chỉ cập nhật `product_description` và dấu thời gian kỹ thuật `product_updated_at`, không ghi lại tên hoặc giới tính; bỏ qua các bước cập nhật trường khác dưới đây.
        - Hệ thống chuẩn hóa cắt khoảng trắng thừa đầu/cuối của tên sản phẩm (`trim()`), kiểm tra độ dài tối đa 255 ký tự, kiểm tra đủ trường bắt buộc.
        - Kiểm tra tính duy nhất tên sản phẩm nguyên tử: cho phép giữ nguyên tên hiện tại của chính sản phẩm đang sửa, nhưng chặn nếu trùng với bất kỳ sản phẩm nào khác trong hệ thống (so sánh chuỗi sau khi trim, không phân biệt hoa/thường). Nếu không hợp lệ -> rollback và chuyển sang Exception E1.
        - Cập nhật thông tin trong bảng `catalog.product` với tên đã trim (giữ nguyên định dạng hoa/thường nhập) và ghi nhận `product_updated_at = now()`.
-       - Đồng bộ lại các liên kết bộ sưu tập trong bảng `catalog.product_collection`.
     4. Sau khi Database Transaction commit thành công:
        - Hệ thống gửi `DEL catalog:products` tới Redis để làm mới cache storefront ở request tiếp theo.
        - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB, cache storefront làm mới sau tối đa TTL 1 giờ hoặc lần `DEL` thành công tiếp theo (Exception E9).
@@ -120,12 +122,11 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
        - Kiểm tra phát sinh đơn hàng: gọi Service công khai của module `ordering` kiểm tra sản phẩm có bất kỳ biến thể nào đã xuất hiện trong `ordering.order_detail` hay chưa -> Nếu có: rollback transaction và chuyển sang Exception E2.
        - Kiểm tra phát sinh phiếu nhập: gọi Service công khai của module `inventory` kiểm tra sản phẩm có bất kỳ biến thể nào đã xuất hiện trong `inventory.goods_receipt_detail` (kể cả phiếu nhập nháp UC-33) hay chưa -> Nếu có: rollback transaction và chuyển sang Exception E2.
        - Kiểm tra ràng buộc khuyến mãi: gọi Service công khai của module `promotion` kiểm tra sản phẩm đã từng gắn vào chương trình khuyến mãi theo sản phẩm (`promotion.product_promotion`) hay chưa (do ràng buộc DBML `[delete: restrict]`, kể cả khuyến mãi đã kết thúc) -> Nếu có: rollback transaction và chuyển sang Exception E4.
-       - Kiểm tra tồn kho: gọi Service công khai của module `inventory` kiểm tra tồn kho mọi biến thể của sản phẩm (`inventory.stock`) -> Nếu có bất kỳ biến thể nào có số lượng tồn kho > 0: rollback transaction và chuyển sang Exception E5.
+       - Kiểm tra tồn kho: đọc tồn kho mọi biến thể của sản phẩm (`catalog.variant.variant_quantity`) trong module catalog -> Nếu có bất kỳ biến thể nào có số lượng tồn kho > 0: rollback transaction và chuyển sang Exception E5.
        - Nếu thỏa mãn toàn bộ điều kiện trên, hệ thống thực hiện xóa dữ liệu liên kết:
-         + Gọi Service công khai của module `inventory` để xóa các bản ghi `stock` liên kết với biến thể của sản phẩm.
          + Gọi Service công khai của module `shopping` để xóa các bản ghi `wishlist_item` liên kết với sản phẩm.
          + Xóa các bản ghi biến thể `catalog.variant` của sản phẩm (các dòng `cart_item` nếu có sẽ tự động bị xóa theo FK cascade).
-         + Xóa các liên kết bộ sưu tập trong `catalog.product_collection`.
+         + Xóa các liên kết danh mục trong `catalog.product_category` và liên kết bộ sưu tập trong `catalog.product_collection`.
          + Xóa các bản ghi ảnh trong `catalog.gallery`.
          + Xóa bản ghi sản phẩm trong bảng `catalog.product`.
        - Nếu xảy ra bất kỳ lỗi hệ thống nào trong quá trình gọi Service hoặc xóa dữ liệu: toàn bộ Database Transaction bị rollback, dữ liệu sản phẩm và các module liên quan được bảo toàn nguyên vẹn (chuyển sang Exception E6).
@@ -157,14 +158,14 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 - **E10. Sản phẩm đã nhập kho chỉ được sửa Mô tả:**
   - Điều kiện: Service `inventory` xác nhận có ít nhất một dòng phiếu nhập `CONFIRMED` liên quan bất kỳ biến thể nào của sản phẩm, không phụ thuộc tồn kho hiện tại hay trạng thái sản phẩm/biến thể.
-  - Chặn đổi tên, danh mục, giới tính, bộ sưu tập, gallery, trạng thái sản phẩm, giá, thêm/xóa/đổi trạng thái biến thể và đổi tên taxonomy liên quan (UC-15/16/17). Xóa sản phẩm vẫn bị chặn theo E2.
+  - Chặn đổi tên, giới tính, gallery, trạng thái sản phẩm, giá, thêm/xóa/đổi trạng thái biến thể (UC-15/16). Xóa sản phẩm vẫn bị chặn theo E2. Gắn/gỡ sản phẩm vào danh mục, bộ sưu tập tại UC-17 không thuộc phạm vi khóa này (developer chốt 06/12/2026).
   - Server kiểm tra lại trong transaction; yêu cầu chứa cả Mô tả và thay đổi bị cấm bị từ chối toàn bộ, không lưu riêng Mô tả, không gửi `DEL catalog:products`; báo "Sản phẩm đã nhập kho, chỉ được phép sửa mô tả". Tồn kho về 0 không mở khóa.
 
 - **E1. Thiếu trường bắt buộc, sai định dạng hoặc tên sản phẩm bị trùng:**
   - Thiếu tên sản phẩm hoặc tên chỉ chứa khoảng trắng: hệ thống từ chối lưu và báo "Tên sản phẩm là bắt buộc".
   - Tên sản phẩm vượt quá 255 ký tự: hệ thống từ chối lưu và báo "Tên sản phẩm không được vượt quá 255 ký tự".
-  - Chưa chọn danh mục: hệ thống từ chối lưu và báo "Vui lòng chọn danh mục cho sản phẩm".
   - Chưa chọn giới tính: hệ thống từ chối lưu và báo "Vui lòng chọn giới tính cho sản phẩm".
+  - Khi tạo mới mà chưa chọn size nào: hệ thống từ chối lưu và báo "Vui lòng chọn ít nhất một size" [GD].
   - Trùng tên sản phẩm đã có trong hệ thống (so sánh chuỗi sau khi trim, không phân biệt hoa/thường, bao gồm cả trường hợp 2 request cạnh tranh gửi cùng tên đồng thời thì đúng một request thành công và một request bị chặn bởi lỗi này): hệ thống từ chối lưu và báo "Tên sản phẩm đã tồn tại".
 
 - **E2. Chặn xóa sản phẩm đã phát sinh giao dịch:**
@@ -183,12 +184,12 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Xử lý: Hệ thống từ chối xóa, rollback transaction, giữ nguyên dữ liệu và thông báo: "Sản phẩm đã gắn vào chương trình khuyến mãi, không thể xóa. Vui lòng chuyển sang Ngừng bán".
 
 - **E5. Chặn xóa sản phẩm còn tồn kho:**
-  - Điều kiện: Sản phẩm có biến thể có số lượng tồn kho `stock_quantity > 0` trong kho.
+  - Điều kiện: Sản phẩm có biến thể có số lượng tồn kho `variant_quantity > 0`.
   - Xử lý: Hệ thống từ chối xóa, rollback transaction, thông báo: "Sản phẩm vẫn còn hàng trong kho, không thể xóa".
 
 - **E6. Lỗi hệ thống khi xóa sản phẩm giữa chừng:**
   - Điều kiện: Quá trình gọi Service công khai của `inventory`, `shopping` hoặc xóa dữ liệu cục bộ gặp sự cố kết nối hoặc lỗi runtime.
-  - Xử lý: Toàn bộ Database Transaction bị rollback; bản ghi sản phẩm cùng mọi dữ liệu liên kết (`stock`, `wishlist_item`, `variant`, `gallery`, `product_collection`) được bảo toàn nguyên vẹn; hệ thống thông báo: "Có lỗi xảy ra trong quá trình xóa sản phẩm, toàn bộ dữ liệu đã được hoàn tác. Vui lòng thử lại sau".
+  - Xử lý: Toàn bộ Database Transaction bị rollback; bản ghi sản phẩm cùng mọi dữ liệu liên kết (`wishlist_item`, `variant`, `gallery`, `product_category`, `product_collection`) được bảo toàn nguyên vẹn; hệ thống thông báo: "Có lỗi xảy ra trong quá trình xóa sản phẩm, toàn bộ dữ liệu đã được hoàn tác. Vui lòng thử lại sau".
 
 - **E7. Chặn xóa ảnh cuối cùng của sản phẩm đang Đang bán:**
   - Điều kiện: Sản phẩm đang ở trạng thái `ACTIVE` (Đang bán), nhân viên thực hiện xóa ảnh khiến số lượng ảnh trong gallery trở về 0.
@@ -209,7 +210,8 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 ## Postconditions
 - Sản phẩm được tạo, cập nhật, đổi trạng thái hoặc xóa đúng theo thao tác.
 - Mã sản phẩm tự nhiên `SP-xxxx` được cấp duy nhất, không thể sửa đổi trong suốt vòng đời sản phẩm.
-- Sau khi DB commit thay đổi sản phẩm hoặc gallery, hệ thống gửi `DEL catalog:products`. Nếu thay đổi ảnh hưởng nhóm điều hướng (đổi danh mục/bộ sưu tập của sản phẩm ACTIVE, đổi trạng thái hoặc xóa), hệ thống xóa thêm `catalog:taxa`.
+- Sản phẩm mới tạo có đúng 1 giới tính, một biến thể cho mỗi size đã chọn và chưa thuộc danh mục, bộ sưu tập nào.
+- Sau khi DB commit thay đổi sản phẩm hoặc gallery, hệ thống gửi `DEL catalog:products`. Nếu thay đổi ảnh hưởng nhóm điều hướng (đổi trạng thái hoặc xóa), hệ thống xóa thêm `catalog:taxa`.
 - Nếu Redis bị lỗi khi gửi `DEL catalog:products` sau khi DB đã commit: hệ thống ghi log cảnh báo mức warning, không rollback DB; độ trễ tối đa TTL 1 giờ chỉ áp dụng cho dữ liệu đọc từ cache công khai, các truy vấn trực tiếp Database luôn thấy trạng thái mới nhất ngay sau khi commit.
 - Nếu Database Transaction bị rollback: hệ thống tuyệt đối không gửi `DEL catalog:products`.
 - Màn hình quản trị sản phẩm luôn truy vấn trực tiếp Database với `Cache-Control: no-store`.
@@ -217,17 +219,19 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 ## Acceptance Criteria
 
 ### AC-1: Thêm sản phẩm hợp lệ
-Given: Nhân viên đã đăng nhập và hệ thống đã có danh mục "Bikini", giới tính "Nữ" khả dụng
-When: Nhân viên nhập tên "  Bikini Liền Thân Classic  ", chọn danh mục "Bikini", giới tính "Nữ" và lưu
+Given: Nhân viên đã đăng nhập và danh sách cố định có giới tính "Nữ", size "S", "M"
+When: Nhân viên nhập tên "  Bikini Liền Thân Classic  ", chọn giới tính "Nữ", size "S", "M" và lưu
 Then: hệ thống tự động cắt khoảng trắng thừa thành "Bikini Liền Thân Classic" và lưu vào DB với đúng định dạng chữ hoa/thường nhập trong cùng một transaction
 And: sản phẩm được tạo thành công ở trạng thái Ngừng bán (`INACTIVE`)
 And: hệ thống tự cấp mã sản phẩm duy nhất theo định dạng `SP-<4 số>` (ví dụ `SP-0001`)
 And: sản phẩm xuất hiện trong danh sách quản trị sản phẩm
+And: trong cùng transaction, hệ thống tạo 2 biến thể `<mã SP>-S`, `<mã SP>-M` chưa có giá
 
 ### AC-2: Thiếu trường bắt buộc
 Given: Nhân viên đang thêm sản phẩm
-When: Nhân viên để trống tên sản phẩm hoặc không chọn danh mục hoặc không chọn giới tính và bấm lưu
+When: Nhân viên để trống tên sản phẩm hoặc không chọn giới tính hoặc không chọn size nào và bấm lưu
 Then: hệ thống từ chối lưu và chỉ rõ trường bắt buộc còn thiếu
+And: không có sản phẩm hay biến thể nào được tạo
 
 ### AC-3: Trùng tên sản phẩm
 Given: hệ thống đã tồn tại sản phẩm có tên "Bikini Liền Thân Classic"
@@ -247,7 +251,7 @@ Then: hệ thống từ chối lưu và báo lỗi "Tên sản phẩm không đ�
 
 ### AC-5: Sửa thông tin sản phẩm
 Given: sản phẩm A có mã `SP-0001` đã tồn tại
-When: Nhân viên đổi tên thành "Bikini Liền Thân Cao Cấp", sửa mô tả, đổi danh mục sang "Đồ Bơi Liền Thân" và bấm lưu
+When: Nhân viên đổi tên thành "Bikini Liền Thân Cao Cấp", sửa mô tả và bấm lưu
 Then: thông tin mới được cập nhật thành công sau khi Database Transaction commit
 And: mã sản phẩm `SP-0001` được giữ nguyên không đổi
 And: key `catalog:products` được xóa khỏi Redis sau khi commit DB thành công
@@ -267,7 +271,7 @@ And: B bị loại khỏi danh sách trang chủ, danh mục và tìm kiếm tr�
 And: truy cập URL chi tiết B trả HTTP 200 với tên, mô tả và gallery, không hiển thị giá bán, vô hiệu hóa size/số lượng/thêm giỏ và báo "Sản phẩm tạm ngừng kinh doanh" theo UC-12
 
 ### AC-7: Chặn chuyển Đang bán khi chưa có biến thể
-Given: sản phẩm A mới tạo, đã có ảnh gallery nhưng chưa có biến thể nào
+Given: sản phẩm A đang Ngừng bán, đã có ảnh gallery nhưng mọi biến thể tạo lúc thêm sản phẩm đã bị xóa tại UC-15 (còn 0 biến thể)
 When: Nhân viên bấm chuyển A sang Đang bán
 Then: hệ thống từ chối và báo "Sản phẩm cần có ít nhất một biến thể để mở bán"
 And: sản phẩm A vẫn ở trạng thái Ngừng bán
@@ -317,7 +321,7 @@ Then: hệ thống từ chối xóa và báo lỗi "Sản phẩm vẫn còn hàn
 And: hệ thống tuyệt đối không gửi `DEL catalog:products` khi transaction bị rollback
 
 ### AC-15: Toàn vẹn Transaction khi xóa sản phẩm thất bại giữa chừng
-Given: sản phẩm B đủ điều kiện xóa nhưng xảy ra lỗi hệ thống khi gọi Service xóa `stock` ở module inventory
+Given: sản phẩm B đủ điều kiện xóa nhưng xảy ra lỗi hệ thống khi gọi Service xóa `wishlist_item` ở module shopping
 When: Nhân viên thực hiện xóa sản phẩm B
 Then: toàn bộ Database Transaction bị rollback
 And: bản ghi sản phẩm B, biến thể và các dữ liệu liên kết được bảo toàn nguyên vẹn
@@ -327,7 +331,7 @@ And: hệ thống hiển thị thông báo lỗi và yêu cầu thử lại sau
 ### AC-16: Xóa sản phẩm hợp lệ
 Given: sản phẩm B chưa từng có trong đơn hàng hoặc phiếu nhập nào, chưa từng gắn khuyến mãi và tồn kho mọi biến thể = 0
 When: Nhân viên xác nhận xóa sản phẩm B
-Then: trong cùng một transaction, hệ thống xóa bản ghi sản phẩm B cùng các dữ liệu con liên kết (biến thể, gallery, liên kết bộ sưu tập, wishlist_item, stock)
+Then: trong cùng một transaction, hệ thống xóa bản ghi sản phẩm B cùng các dữ liệu con liên kết (biến thể, gallery, liên kết danh mục, liên kết bộ sưu tập, wishlist_item)
 And: sau khi commit DB thành công, key `catalog:products` được xóa khỏi Redis
 And: sản phẩm B biến mất hoàn toàn khỏi danh sách quản trị
 
@@ -356,10 +360,12 @@ Given: người dùng đăng nhập với vai trò Khách hàng, hoặc Admin, h
 When: truy cập vào màn hình hoặc gửi yêu cầu API quản lý sản phẩm
 Then: hệ thống từ chối truy cập và chuyển hướng hoặc báo lỗi quyền truy cập
 
-### AC-21: Sản phẩm hỗ trợ 1 danh mục, 1 giới tính và nhiều bộ sưu tập
-Given: có danh mục "Bikini", giới tính "Nữ", bộ sưu tập "Hè 2026" và "Biển Xanh"
-When: Nhân viên tạo sản phẩm gắn với danh mục "Bikini", giới tính "Nữ" và chọn cả 2 bộ sưu tập trên
-Then: sản phẩm được lưu thành công với đúng 1 danh mục, 1 giới tính và 2 liên kết bộ sưu tập
+### AC-21: Tạo sản phẩm với 1 giới tính, nhiều size, chưa thuộc danh mục/bộ sưu tập
+Given: danh sách cố định có giới tính "Nữ" và size "S", "M", "L"
+When: Nhân viên mở form thêm sản phẩm, chọn giới tính "Nữ", size "S", "M", "L" và lưu
+Then: form không có ô Danh mục và Bộ sưu tập
+And: trong một Database Transaction, hệ thống tạo sản phẩm với đúng 1 giới tính và 3 biến thể `<mã SP>-S`, `<mã SP>-M`, `<mã SP>-L` có `variant_sell_price = NULL`, `variant_status = ACTIVE`, tồn kho 0
+And: sản phẩm có 0 liên kết `catalog.product_category` và 0 liên kết `catalog.product_collection`
 
 ### AC-22: Chặn xóa biến thể cuối cùng của sản phẩm đang Đang bán
 Given: sản phẩm A đang ở trạng thái `ACTIVE` (Đang bán) và chỉ còn đúng 1 biến thể duy nhất
@@ -380,7 +386,7 @@ And: sản phẩm A và danh sách biến thể giữ nguyên không đổi
 
 ### AC-25: Sửa sản phẩm giữ nguyên tên chính nó và cạnh tranh đổi tên sang cùng tên
 Given: sản phẩm A có tên "Bikini Classic" và sản phẩm B có tên "Bikini Summer"
-When: Nhân viên sửa sản phẩm A (đổi mô tả hoặc danh mục) nhưng giữ nguyên tên "Bikini Classic"
+When: Nhân viên sửa sản phẩm A (đổi mô tả hoặc giới tính) nhưng giữ nguyên tên "Bikini Classic"
 Then: hệ thống lưu cập nhật thành công, không báo lỗi trùng tên
 And: Khi hai nhân viên đồng thời sửa sản phẩm A thành "Bikini Sport" và sản phẩm B thành "  bikini sport  " trong hai transaction song song
 Then: đúng một sản phẩm được cập nhật tên thành công, sản phẩm còn lại bị từ chối với thông báo lỗi E1 "Tên sản phẩm đã tồn tại"
@@ -397,17 +403,18 @@ And: với thao tác Ngừng bán A, request trang chủ ngay sau commit có th�
 And: khi cache cũ hết TTL hoặc key được xóa thành công, request mới cho Khám phá thêm không còn trả A; TTL không tự thay DOM đã mở trên trình duyệt
 
 ### AC-27: Sản phẩm đã nhập kho vẫn được sửa Mô tả
-Given: sản phẩm A có biến thể thuộc phiếu nhập `CONFIRMED`, tên/giá/trạng thái/gallery và liên kết taxonomy đã được lưu
+Given: sản phẩm A có biến thể thuộc phiếu nhập `CONFIRMED`, tên/giới tính/giá/trạng thái/gallery đã được lưu
 When: Nhân viên chỉ sửa Mô tả của A và lưu
 Then: server khóa sản phẩm, kiểm tra lại phiếu xác nhận qua Service inventory trong cùng transaction và chỉ lưu Mô tả cùng dấu thời gian kỹ thuật
 And: mọi dữ liệu còn lại giữ nguyên; sau commit làm mới cache theo quy tắc thành công/lỗi Redis hiện có
 
 ### AC-28: Khóa mọi thay đổi khác sau nhập kho, kể cả API và request hỗn hợp
 Given: A có một phiếu nhập `CONFIRMED`; thực hiện mỗi tình huống độc lập với tồn kho còn hàng hoặc đã về 0
-When: Nhân viên lần lượt gửi yêu cầu đổi tên/danh mục/giới tính/bộ sưu tập, thêm/xóa/đổi thứ tự ảnh, chuyển ACTIVE/INACTIVE, xóa A hoặc sửa đồng thời Mô tả và tên
+When: Nhân viên lần lượt gửi yêu cầu đổi tên/giới tính, thêm/xóa/đổi thứ tự ảnh, chuyển ACTIVE/INACTIVE, xóa A hoặc sửa đồng thời Mô tả và tên
 Then: tất cả thao tác đều bị từ chối; xóa theo E2, các thay đổi khác theo E10
 And: toàn bộ DB giữ nguyên, kể cả Mô tả trong request hỗn hợp; không gửi `DEL catalog:products`
 And: chặn cả request gửi trực tiếp và form đã mở trước khi phiếu chuyển sang CONFIRMED
+And: E10 không áp dụng cho việc gắn/gỡ A vào danh mục, bộ sưu tập tại UC-17
 
 ### AC-29: Phiếu nháp/hủy chưa khóa sửa, phiếu xác nhận khóa toàn sản phẩm
 Given: A chỉ có phiếu DRAFT và CANCELLED; B có hai biến thể, chỉ một biến thể từng thuộc phiếu CONFIRMED và tồn kho hiện tại của cả hai bằng 0
@@ -422,38 +429,41 @@ Then: nếu xác nhận nhập commit trước, request sửa tên chờ khóa r
 And: nếu sửa tên commit trước, thay đổi hợp lệ được giữ; xác nhận nhập sau đó thành công thì mọi request sửa ngoài Mô tả tiếp theo bị khóa
 And: không có thay đổi bị cấm nào commit dựa trên kết quả kiểm tra trước xác nhận nhập; nhánh từ chối không gửi `DEL catalog:products`
 
-### AC-31: Đổi liên kết phân loại không đảo thứ tự khóa với đổi tên taxonomy
-Given: A chưa có phiếu CONFIRMED; Nhân viên đổi danh mục A sang C đồng thời người khác đổi tên danh mục C; các giá trị mới hợp lệ và không trùng tên
-When: UC-14 Flow 2a và UC-17 Flow 3a thực thi đồng thời
-Then: UC-14 lấy KEY SHARE trên toàn bộ taxonomy sẽ tham chiếu trước khóa A; nếu phải chờ C thì chưa giữ khóa A
-And: UC-17 lấy FOR UPDATE trên C trước khi khóa các sản phẩm liên quan; sau khi chờ khóa phải đọc lại tập sản phẩm còn liên kết
-And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và hiển thị tên C cuối cùng; không có vòng chờ do giữ A rồi chờ C
+### AC-31: (bỏ: form sản phẩm không còn đổi danh mục/bộ sưu tập; gắn/gỡ tại UC-17)
+
+### AC-32: Tạo sản phẩm và biến thể nguyên tử
+Given: Nhân viên tạo sản phẩm với giới tính "Nữ", size "S" và "M"
+When: việc tạo biến thể size M gặp lỗi
+Then: toàn bộ Database Transaction bị rollback
+And: không có sản phẩm hay biến thể nào được lưu
+And: hệ thống báo lỗi và yêu cầu thử lại
 
 ## Dependencies
 - **Upstream UC:**
   - UC-02 Đăng nhập (xác thực quyền Nhân viên quản trị).
-  - UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính (cung cấp danh mục và giới tính bắt buộc).
+  - Dữ liệu seed danh sách Giới tính và Size cố định (không có UC quản lý).
 - **Downstream UC:**
   - UC-09 Xem trang chủ (hiển thị sản phẩm mới, khối bán chạy).
   - UC-10 Xem sản phẩm theo danh mục (lọc và duyệt sản phẩm công khai).
   - UC-11 Tìm kiếm sản phẩm (tìm kiếm sản phẩm công khai).
   - UC-12 Xem chi tiết sản phẩm (hiển thị thông tin chi tiết, gallery, giá và chọn biến thể).
-  - UC-15 Quản lý biến thể theo size (tạo các biến thể theo size cho sản phẩm; tuân thủ bất biến mở bán của sản phẩm cha).
+  - UC-15 Quản lý biến thể theo size (thêm/xóa/đổi trạng thái biến thể sau khi tạo sản phẩm; tuân thủ bất biến mở bán của sản phẩm cha).
+  - UC-17 Quản lý danh mục và bộ sưu tập (gắn/gỡ sản phẩm vào danh mục, bộ sưu tập).
   - UC-16 Quản lý giá bán theo size (định giá cho từng size của sản phẩm để đủ điều kiện mở bán).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (áp dụng mức giảm giá cho sản phẩm).
   - UC-33 Lập phiếu nhập (nhập hàng theo biến thể của sản phẩm).
   - UC-38 Quản lý danh sách yêu thích (khách hàng thả tim sản phẩm).
 - **Internal Services:**
-  - Module `inventory`: Service kiểm tra giao dịch phiếu nhập (`goods_receipt_detail`), kiểm tra số lượng tồn kho (`stock_quantity`) và dọn bản ghi tồn kho `stock` khi xóa sản phẩm.
+  - Module `inventory`: Service kiểm tra giao dịch phiếu nhập (`goods_receipt_detail`). Tồn kho (`catalog.variant.variant_quantity`) thuộc module catalog nên đọc trực tiếp, không gọi inventory để khởi tạo hay dọn tồn kho (06/12/2026).
   - Module `ordering`: Service kiểm tra giao dịch đơn hàng (`order_detail`).
   - Module `promotion`: Service kiểm tra sản phẩm đã từng gắn khuyến mãi (`product_promotion`).
   - Module `shopping`: Service dọn bản ghi `wishlist_item` khi xóa sản phẩm.
 - **External Systems:** không có
 
 ## Notes
-- **Khóa sau nhập kho (UC-14-Q11, developer chốt tại Codex 23/11/2026):** có phiếu `CONFIRMED` là khóa toàn bộ thay đổi Catalog của sản phẩm ngoài Mô tả, bao gồm giá, trạng thái, biến thể và tên taxonomy dùng chung. Quy tắc này ưu tiên hơn quyền sửa trong các quyết định cũ; không tự mở khóa khi tồn kho về 0. Phải cấu hình giá/trạng thái/biến thể mong muốn trước xác nhận nhập; nếu đã xác nhận khi chưa định giá hoặc đang INACTIVE thì không được sửa giá/mở bán để khắc phục bằng các UC này.
+- **Khóa sau nhập kho (UC-14-Q11, developer chốt tại Codex 23/11/2026):** có phiếu `CONFIRMED` là khóa toàn bộ thay đổi Catalog của sản phẩm ngoài Mô tả, bao gồm giá, trạng thái, biến thể và giới tính; không bao gồm liên kết danh mục, bộ sưu tập (06/12/2026). Quy tắc này ưu tiên hơn quyền sửa trong các quyết định cũ; không tự mở khóa khi tồn kho về 0. Phải cấu hình giá/trạng thái/biến thể mong muốn trước xác nhận nhập; nếu đã xác nhận khi chưa định giá hoặc đang INACTIVE thì không được sửa giá/mở bán để khắc phục bằng các UC này.
 - **Hợp đồng với inventory:** kiểm tra phiếu xác nhận qua Service công khai dùng cùng DB transaction sau khóa sản phẩm cha; UC-34 khóa dòng phiếu nhập, rồi gọi Service Catalog khóa tất cả sản phẩm theo `product_key ASC` trước khi khóa biến thể theo `variant_key ASC`. Giữ khóa đến commit/rollback và kiểm tra lại dữ liệu đã commit sau khi chờ. UC-34 đã đồng bộ đặc tả hợp đồng này theo yêu cầu xử lý rà soát tại Codex ngày 23/11/2026; chưa xác nhận triển khai/kiểm thử runtime.
-- **Thứ tự khóa taxonomy và sản phẩm:** UC-14/15 lấy `FOR KEY SHARE` trên toàn bộ taxonomy sẽ tham chiếu trước khi khóa/ghi sản phẩm; UC-17 lấy `FOR UPDATE` trên mục sửa/xóa trước khi khóa sản phẩm. Trong từng nhóm, lấy theo tên bảng rồi UUID; sản phẩm theo `product_key ASC`, sau đó mới đến biến thể. Các luồng chỉ sửa giá/trạng thái/Mô tả hoặc xác nhận nhập không cần khóa taxonomy nhưng không được giữ khóa sản phẩm rồi chờ taxonomy. Cách này ngăn vòng chờ giữa đổi tên và ghi liên kết, kể cả khóa ngoại ngầm của DB.
+- **Thứ tự khóa:** UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định, không ai sửa hoặc xóa khi hệ thống chạy; khóa ngoại của CSDL bảo đảm tồn tại (dev chốt 06/12/2026). Gắn/gỡ danh mục, bộ sưu tập theo UC-17, không khóa sản phẩm. Sản phẩm khóa theo `product_key ASC`, sau đó mới đến biến thể.
 - Service inventory kiểm tra CONFIRMED từ Catalog chỉ đọc trạng thái đã commit, không khóa dòng phiếu nhập sau khi Catalog đã khóa sản phẩm. Khóa sản phẩm chung với UC-34 ngăn một lần xác nhận mới chen vào giữa kiểm tra và ghi; không đảo sang thứ tự sản phẩm → phiếu nhập.
 - Giao thức khóa/kiểm tra này dùng isolation `READ COMMITTED`: truy vấn CONFIRMED phải chạy sau khi đã được cấp khóa sản phẩm, không tái sử dụng dữ liệu form, kết quả tải trước hoặc snapshot transaction cũ. Câu lệnh mới sau chờ khóa phải thấy lần xác nhận đã commit.
 - **Quy tắc Cache (BR-GIAIDOAN1):** 
@@ -467,9 +477,10 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
   - Lưu ý quan trọng: Khóa dòng sản phẩm đơn lẻ này (`FOR UPDATE`) chỉ bảo vệ tính nhất quán dữ liệu của chính sản phẩm đó; nó không thể thay thế cho cơ chế bảo đảm tính duy nhất toàn cục của tên sản phẩm (uniqueness giữa các sản phẩm khác nhau). Cơ chế bảo đảm tính duy nhất nguyên tử tên sản phẩm cần giải pháp toàn cục riêng (unique constraint ở database hoặc cơ chế khóa toàn cục tương đương).
 
 ### Quyết định đã chốt
-- UC-14-Q11 (23/11/2026, developer trả lời tại Codex): "chỉ được phép sửa mô tả" và "Có phiếu nhập đã xác nhận (CONFIRMED)". Khóa cả giá, trạng thái, biến thể và các thuộc tính liên quan; các quyết định sửa/mở bán bên dưới chỉ áp dụng trước mốc này.
+- UC-14-Q11 (23/11/2026, developer trả lời tại Codex): "chỉ được phép sửa mô tả" và "Có phiếu nhập đã xác nhận (CONFIRMED)". Khóa cả giá, trạng thái, biến thể và các thuộc tính liên quan (trừ liên kết danh mục, bộ sưu tập theo quyết định 06/12/2026); các quyết định sửa/mở bán bên dưới chỉ áp dụng trước mốc này.
 - Admin chỉ quản lý tài khoản và gán vai trò cho tài khoản; mọi thao tác vận hành cửa hàng do Nhân viên thực hiện (đã chốt 15/11/2026).
-- Sản phẩm gồm: mã tự nhiên `product_id`, tên, mô tả, trạng thái, 1 danh mục, 1 giới tính, nhiều bộ sưu tập, bộ ảnh (gallery) gắn theo sản phẩm có thứ tự hiển thị (đã chốt 15/11/2026, theo ERD).
+- Sản phẩm gồm: mã tự nhiên `product_id`, tên, mô tả, trạng thái, 1 giới tính, 0..N danh mục, 0..N bộ sưu tập, bộ ảnh (gallery) gắn theo sản phẩm có thứ tự hiển thị (đã chốt 15/11/2026 theo ERD; danh mục chuyển sang 0..N ngày 06/12/2026).
+- Developer chốt 06/12/2026: Giới tính và Size là danh sách cố định theo seed, portal không có màn hình quản lý. Tạo sản phẩm chọn đúng 1 giới tính và ít nhất 1 size; hệ thống tạo một biến thể cho mỗi size trong cùng transaction với sản phẩm. Danh mục không còn bắt buộc; sản phẩm thuộc 0..N danh mục qua `catalog.product_category`. Liên kết danh mục, bộ sưu tập độc lập với phiếu nhập.
 - Đánh giá sản phẩm (review) để giai đoạn 2, không làm trong MVP; `product_total_score_review` mặc định 0 (đã chốt 15/11/2026).
 - Bảng size không phải trường của sản phẩm; cả cửa hàng dùng một bảng size chung, nội dung cố định (hard-code như trang thông tin) (đã chốt 15/11/2026).
 - Sản phẩm có 2 trạng thái: Đang bán (`ACTIVE`) và Ngừng bán (`INACTIVE`). Sản phẩm mới tạo ở trạng thái Ngừng bán. Mã sản phẩm dạng `SP-<4 số tăng dần>` do hệ thống cấp, không cho sửa (đã chốt 22/11/2026, UC-14-Q1).
@@ -484,7 +495,13 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - Sau khi DB commit, gửi `DEL` key theo quy tắc cache. Redis lỗi thì ghi log cảnh báo và báo thành công. Dữ liệu cũ tồn tại tối đa đến hết TTL 1 giờ hoặc lần xóa thành công tiếp theo. Khi DB rollback, bỏ qua `DEL` (dev đổi 03/12/2026).
 
 ### Giả định [GD]
-- Không còn câu hỏi mở. UC-14-Q11 đã chốt: chỉ sửa Mô tả sau phiếu CONFIRMED; bao gồm khóa giá/trạng thái/biến thể và taxonomy liên quan (23/11/2026).
+- UC-14-Q11 đã chốt: chỉ sửa Mô tả sau phiếu CONFIRMED; bao gồm khóa giá/trạng thái/biến thể và giới tính (23/11/2026, phạm vi cập nhật 06/12/2026).
+- [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
+- [GD] Form sản phẩm bỏ ô Danh mục/Bộ sưu tập, chỉ gắn tại UC-17.
+- [GD] Biến thể tạo cùng sản phẩm dùng mặc định UC-15: `variant_status = ACTIVE`, giá NULL; tồn kho và giá vốn = 0 theo DEFAULT cột `catalog.variant` (phần tồn kho đã chốt 06/12/2026).
+- [GD] SKU trùng hoặc vượt 60 ký tự khi tạo sản phẩm thì rollback cả sản phẩm, dùng thông báo của UC-15 E4.
+- [GD] Thiếu size khi tạo mới dùng thông báo "Vui lòng chọn ít nhất một size" như UC-15 E1.
+- [GD] Cột Danh mục ở danh sách quản trị liệt kê mọi danh mục, ngăn cách bằng dấu phẩy, "—" khi không có.
 
 ## History
 - v1 (2026-11-15): initial
@@ -503,3 +520,6 @@ And: hai thao tác tuần tự theo khóa taxonomy, A liên kết đúng C và h
 - v14 (2026-11-23): xử lý rà soát logic theo yêu cầu developer: taxonomy KEY SHARE trước khóa sản phẩm khi tạo/đặt tham chiếu, thêm AC-31; đồng bộ khóa phiếu/sản phẩm/biến thể với UC-34 và kiểm tra CONFIRMED sau chờ ở READ COMMITTED, không khóa phiếu ngược từ Catalog.
 - v15 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v16 (2026-12-03): xóa catalog:products sau commit, xóa thêm catalog:taxa khi đổi nhóm điều hướng. Cập nhật AC và lỗi Redis theo TTL 1 giờ.
+- v17 (2026-12-06): giới tính, size cố định theo seed; tạo sản phẩm chọn 1 giới tính và nhiều size, sinh biến thể cùng transaction; bỏ ô Danh mục/Bộ sưu tập khỏi form (gắn tại UC-17); danh mục không bắt buộc (0..N qua `catalog.product_category`); E10 không chặn liên kết danh mục/bộ sưu tập. Sửa AC-1, AC-2, AC-5, AC-7, AC-16, AC-21, AC-25, AC-27, AC-28; bỏ AC-31; thêm AC-32.
+- v18 (2026-12-06): bỏ khóa `FOR KEY SHARE` trên Giới tính/Size khi tạo, sửa sản phẩm (danh sách cố định, dev chốt GD-16); cập nhật Main 5, Alt 2a và ghi chú thứ tự khóa.
+- v19 (2026-12-06): bỏ `inventory.stock`; tồn kho đọc trên `catalog.variant.variant_quantity`, biến thể mới có tồn/giá vốn 0 theo DEFAULT cột, không gọi inventory khởi tạo/dọn tồn kho. Sửa Main 5, Alt xóa sản phẩm, E5, E6 (dữ liệu liên kết), AC-15 (điểm lỗi chuyển sang Service shopping), AC-16 (dữ liệu con), AC-32, Internal Services, Giả định.

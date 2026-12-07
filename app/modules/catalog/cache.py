@@ -28,8 +28,9 @@ class Taxon(BaseModel):
 
 
 class Collection(Taxon):
-    banner_image: str | None
+    banner_image: str
     banner_description: str | None
+    home_order_no: int | None
 
 
 class Taxa(BaseModel):
@@ -53,7 +54,7 @@ class Product(BaseModel):
     product_description: str | None
     product_created_at: AwareDatetime
     image: str | None
-    category: Taxon
+    categories: list[Taxon]
     gender: Taxon
     collections: list[Taxon]
     size_keys: frozenset[UUID]

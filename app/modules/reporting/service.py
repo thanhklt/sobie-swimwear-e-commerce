@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from redis.exceptions import RedisError
 
 from app.modules.catalog import facade as catalog
-from app.modules.inventory import service as inventory
+from app.modules.inventory import facade as inventory
 from app.modules.ordering import facade as ordering_facade
 from app.modules.ordering import service as ordering
 from app.modules.reporting.schemas import (
@@ -46,8 +46,7 @@ ORDER_STATUS_LABELS = {
 }
 
 
-# UC-37 Xem dashboard — Main Flow 3.1–3.6, AC-1–AC-6 và AC-9
-# specs/use-cases/reporting/UC-37-view-dashboard.md
+# UC-37 Xem dashboard — Main Flow 3.1–3.6, AC-1–AC-6 và AC-9 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def get_dashboard(period: ReportPeriod) -> Dashboard:
     from app.database.engine import session_factory
 
@@ -58,7 +57,7 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
         sales = await ordering.get_sales_stats(db, starts_at, ends_before)
         # AC-4–AC-6 — Luôn lấy tồn kho hiện tại, kể cả khi kỳ báo cáo trống.
         # Tiền nhập chỉ gồm phiếu đã xác nhận có ngày lập nằm trong kỳ.
-        low_stock = await inventory.get_low_stock(db)
+        low_stock = await catalog.get_low_stock(db, inventory.LOW_STOCK_THRESHOLD)
         purchase_totals = await inventory.get_purchase_totals(
             db, starts_at, ends_before
         )

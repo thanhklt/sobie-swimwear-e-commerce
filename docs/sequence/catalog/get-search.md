@@ -2,13 +2,13 @@
 
 Trả HTML với `Cache-Control: private, no-cache`. `q` là tùy chọn. Sau khi cắt khoảng trắng ở hai đầu, hệ thống tự lấy 100 ký tự đầu nếu `q` còn dài hơn 100 ký tự. Khi thiếu `q` hoặc từ khóa rỗng sau khi cắt khoảng trắng, truy vấn lấy toàn bộ sản phẩm hợp lệ theo bộ lọc.
 
-`exclude_accessories` mặc định là `false`. Giá trị `true` loại sản phẩm thuộc danh mục "Phụ kiện". Đổi bộ lọc, sắp xếp và chuyển trang giữ `q`, `exclude_accessories` và `best_sellers`. "Xóa bộ lọc" mở `/api/v1/catalog/search` không tham số.
+`exclude_accessories` mặc định là `false`. Giá trị `true` loại sản phẩm có liên kết tới "Phụ kiện", kể cả sản phẩm còn thuộc danh mục khác. Đổi bộ lọc, sắp xếp và chuyển trang giữ `q`, `exclude_accessories` và `best_sellers`. "Xóa bộ lọc" mở `/api/v1/catalog/search` không tham số.
 
-Các checkbox Danh mục và Bộ sưu tập tự gửi form, mỗi giá trị theo tên ứng với một `category` hoặc `collection`. Hai tiêu chí cho phép lặp và áp dụng OR trong từng tiêu chí, AND giữa các tiêu chí. `gender` và `size` gửi một tên. `group` hợp lệ giới hạn tên sản phẩm theo mẫu nhóm và danh mục Phụ kiện. Tên hoặc slug lạ bị bỏ qua. Sắp xếp và phân trang giữ bộ lọc đang chọn.
+Các checkbox Danh mục và Bộ sưu tập tự gửi form, mỗi giá trị theo tên ứng với một `category` hoặc `collection`. Hai tiêu chí cho phép lặp và áp dụng OR trong từng tiêu chí, AND giữa các tiêu chí. Sản phẩm chỉ được đếm một lần nếu thuộc bất kỳ danh mục đã chọn. Sản phẩm chưa có danh mục vẫn xuất hiện khi bộ lọc danh mục trống. `gender` và `size` gửi một tên. `group` hợp lệ giới hạn tên sản phẩm theo mẫu nhóm và danh mục Phụ kiện. Tên hoặc slug lạ bị bỏ qua. Sắp xếp và phân trang giữ bộ lọc đang chọn.
 
-`best_sellers=week` giới hạn tập kết quả vào 10 sản phẩm hợp lệ đầu tiên theo hạng trong top 15. Các bộ lọc kết hợp theo AND trong tập đó. Khi thiếu `sort`, kết quả giữ hạng tuần. Chip bán chạy có liên kết bỏ riêng bộ lọc này.
+`best_sellers=week` giới hạn tập kết quả vào 10 sản phẩm hợp lệ đầu tiên theo hạng trong top 15. Các bộ lọc kết hợp theo AND trong tập đó. Khi thiếu `sort`, kết quả giữ hạng tuần trong mỗi nhóm tồn kho. Chip bán chạy có liên kết bỏ riêng bộ lọc này.
 
-Giá trên thẻ, sắp xếp "Giá tăng/giảm dần", lọc khoảng giá và miền thanh giá đều dùng giá thấp nhất sau khuyến mãi theo sản phẩm (`ROUND_HALF_UP`), khóa phụ `product_id ASC` (dev chốt D-Q9 03/12/2026). Thẻ hiện giá gốc gạch ngang, nhãn `-x%` và nhãn "Hết hàng" như trang chủ.
+Sản phẩm còn hàng được xếp trước sản phẩm hết hàng theo mọi tiêu chí, trước khi phân trang. Giá trên thẻ, sắp xếp "Giá tăng/giảm dần", lọc khoảng giá và miền thanh giá đều dùng giá thấp nhất sau khuyến mãi theo sản phẩm (`ROUND_HALF_UP`), khóa phụ `product_id ASC` (dev chốt D-Q9 03/12/2026). Thẻ hiện giá gốc gạch ngang, nhãn `-x%` và nhãn "Hết hàng" như trang chủ.
 
 Tiêu đề và breadcrumb cố định "Tìm kiếm nâng cao" và `Trang chủ / Tìm kiếm nâng cao`.
 
@@ -44,15 +44,21 @@ sequenceDiagram
         Service->>Repo: home_product_rows(db, 10, product_ids)
         Repo->>DB: Lọc sản phẩm và biến thể hợp lệ rồi cắt 10 theo hạng
         Service->>Repo: Đọc phân loại và tìm trong tối đa 10 sản phẩm
-        Repo->>DB: Lọc và sắp xếp bằng SQL, giữ hạng tuần nếu thiếu sort
-        Service->>Service: Dựng thẻ với giá sau giảm và tồn qua promotion.facade và inventory.facade
+        Repo->>DB: Lọc và sắp xếp bằng SQL theo tiêu chí nhận được
+        Service->>Repo: get_stock(db, variant_keys)
+        Repo->>DB: SELECT variant_quantity FROM catalog.variant
+        Service->>Service: Dựng thẻ với giá sau giảm và tồn hiện tại
         opt Có sản phẩm bán chạy hợp lệ
             Service->>Redis: GET catalog:products (cùng luồng dựng lại bên dưới)
             Service->>Service: Tra tùy chọn thêm nhanh theo product_id
         end
+        opt Thiếu sort
+            Service->>Service: Xếp theo hạng tuần
+        end
         opt sort là price_asc hoặc price_desc
             Service->>Service: Sắp lại theo giá sau giảm, khóa phụ product_id ASC
         end
+        Service->>Service: Xếp ổn định còn hàng trước trong tập 10 đã chọn
     else Tìm kiếm thông thường
         Service->>Redis: GET catalog:taxa
         opt Thiếu key, payload hỏng hoặc GET lỗi
@@ -68,12 +74,14 @@ sequenceDiagram
             Service->>Redis: GET catalog:products
             opt Thiếu key, thiếu variants, payload hỏng hoặc GET lỗi
                 Service->>Repo: Dựng toàn bộ danh sách sản phẩm đang bán hợp lệ
-                Repo->>DB: SELECT tập sản phẩm, biến thể hợp lệ theo thứ tự size, giá, ảnh và bộ sưu tập
+                Repo->>DB: SELECT tập sản phẩm, biến thể hợp lệ theo thứ tự size, giá, ảnh, các danh mục và bộ sưu tập
                 Repo-->>Service: Danh sách vừa đọc
-                Service->>Service: Bổ sung khuyến mãi và tồn qua promotion.facade và inventory.facade
-                Service->>Redis: SET catalog:products gồm variants EX 3600
+                Service->>Repo: get_stock(db, variant_keys)
+                Repo->>DB: SELECT variant_quantity FROM catalog.variant
+                Service->>Service: Bổ sung khuyến mãi và tồn hiện tại
+                Service->>Redis: SET catalog:products gồm categories và variants EX 3600
             end
-            Service->>Service: Lọc và sắp xếp bằng Python (giá theo giá sau giảm), khóa phụ product_id ASC
+            Service->>Service: Lọc và xếp bằng Python, còn hàng trước rồi tiêu chí đang chọn, khóa phụ product_id ASC
             Service->>Service: Lấy tùy chọn thêm nhanh từ variants của từng dòng
         end
     end

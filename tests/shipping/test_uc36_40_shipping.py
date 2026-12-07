@@ -79,7 +79,7 @@ def test_uc36_ac4_delivery_creates_invoice_and_sets_cod_paid(monkeypatch):
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("SHIPPING")))
     monkeypatch.setattr(ordering_service.repository, "order_lines_for_delivery",
                         lambda *_args: asyncio.sleep(0, result=[]))
-    monkeypatch.setattr(ordering_service.catalog_service, "invoice_variant_details",
+    monkeypatch.setattr(ordering_service.catalog_facade, "invoice_variant_details",
                         lambda *_args: asyncio.sleep(0, result={}))
     monkeypatch.setattr(ordering_service.identity_service, "account_email",
                         lambda *_args: asyncio.sleep(0, result="guest@example.test"))
@@ -104,7 +104,7 @@ def test_uc36_ac5_failed_delivery_restocks_once(monkeypatch):
     restocked, changed = [], []
     async def restore(_db, rows): restocked.extend(rows)
     async def update(*args): changed.append(args[2:])
-    monkeypatch.setattr(ordering_service.inventory_service, "restore_failed_delivery_stock", restore)
+    monkeypatch.setattr(ordering_service.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(ordering_service.repository, "update_shipping_status", update)
     asyncio.run(ordering_service.update_shipping_status(object(), "7K3M9Q2X", "failed"))
     assert restocked == [("variant-key", 2)]

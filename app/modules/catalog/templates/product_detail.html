@@ -28,8 +28,8 @@
       <nav class="trail" aria-label="Đường dẫn">
         <a href="{{ request.url_for('root').path }}">Trang chủ</a>
         <span aria-hidden="true">›</span>
-        <a href="{{ category_url }}">{{ product.category }}</a>
-        <span aria-hidden="true">›</span>
+        {% if product.category %}<a href="{{ category_url }}">{{ product.category }}</a>
+        <span aria-hidden="true">›</span>{% endif %}
         <strong aria-current="page">{{ product.name }}</strong>
       </nav>
       {% if product.accessories %}
@@ -198,7 +198,7 @@
         {% endif %}
         <div>
           <p class="sticky-purchase__name" title="{{ product.name }}">{{ product.name }}</p>
-          <p class="sticky-purchase__category">Sobie · {{ product.category }}</p>
+          <p class="sticky-purchase__category">Sobie{% if product.category %} · {{ product.category }}{% endif %}</p>
         </div>
       </div>
       <p class="sticky-purchase__price" id="sticky-price"></p>

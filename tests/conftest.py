@@ -105,10 +105,14 @@ def pr25(monkeypatch):
             key = create_row("""
                 INSERT INTO catalog.product (
                     product_id, product_name, product_description, product_status,
-                    product_category_key, product_gender_key
-                ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING product_key
-            """, (product_id, name, description, status, category, gender),
+                    product_gender_key
+                ) VALUES ($1, $2, $3, $4, $5) RETURNING product_key
+            """, (product_id, name, description, status, gender),
                 "DELETE FROM catalog.product WHERE product_key = $1")
+            sql("""
+                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+                VALUES ($1, $2)
+            """, key, category)
             for order, url in images:
                 sql("""
                     INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)
@@ -119,13 +123,10 @@ def pr25(monkeypatch):
             for index, (label, price, stock, variant_status) in enumerate(variants, 1):
                 variant_key = create_row("""
                     INSERT INTO catalog.variant (
-                        variant_id, variant_product_key, variant_size_key, variant_sell_price, variant_status
-                    ) VALUES ($1, $2, $3, $4, $5) RETURNING variant_key
-                """, (f"{product_id}-T{index}", key, taxonomy("size", label), price, variant_status),
+                        variant_id, variant_product_key, variant_size_key, variant_sell_price, variant_status, variant_quantity
+                    ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING variant_key
+                """, (f"{product_id}-T{index}", key, taxonomy("size", label), price, variant_status, stock),
                     "DELETE FROM catalog.variant WHERE variant_key = $1")
-                sql("INSERT INTO inventory.stock (stock_variant_key, stock_quantity) VALUES ($1, $2)",
-                    variant_key, stock)
-                cleanup.callback(sql, "DELETE FROM inventory.stock WHERE stock_variant_key = $1", variant_key)
                 sizes[label] = variant_key
             return SimpleNamespace(
                 id=product_id, key=key, name=name, description=description, sizes=sizes,

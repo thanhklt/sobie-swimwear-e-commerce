@@ -182,14 +182,15 @@ class DashboardData:
         variant_key = self._value(
             """
             WITH product AS (
-                INSERT INTO catalog.product (product_id, product_name, product_status,
-                                             product_category_key, product_gender_key)
-                SELECT $1, $2, 'ACTIVE', category_key, gender_key
-                FROM catalog.category CROSS JOIN catalog.gender RETURNING product_key
+                INSERT INTO catalog.product (product_id, product_name, product_status, product_gender_key)
+                SELECT $1, $2, 'ACTIVE', gender_key FROM catalog.gender RETURNING product_key
+            ), membership AS (
+                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
+                SELECT product_key, category_key FROM product CROSS JOIN catalog.category
             )
             INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
-                                         variant_sell_price, variant_status)
-            SELECT $3, product_key, size_key, $5, $4
+                                         variant_sell_price, variant_status, variant_quantity, variant_cost_price)
+            SELECT $3, product_key, size_key, $5, $4, $6, $7
             FROM product CROSS JOIN catalog.size
             WHERE catalog.size.size_name = 'M'
             RETURNING variant_key
@@ -199,13 +200,6 @@ class DashboardData:
             sku,
             variant_status,
             sell_price,
-        )
-        self._execute(
-            """
-            INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
-            VALUES ($1, $2, $3)
-            """,
-            variant_key,
             stock,
             cost_price,
         )
@@ -243,20 +237,16 @@ class DashboardData:
                 INSERT INTO catalog.size (size_name) VALUES ('L')
                 ON CONFLICT (size_name) DO UPDATE SET size_name = EXCLUDED.size_name
                 RETURNING size_key
-            ), large_variant AS (
-                INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
-                                             variant_sell_price)
-                SELECT product.product_id || '-L', source.variant_product_key,
-                       large_size.size_key, source.variant_sell_price
-                FROM catalog.variant AS source
-                JOIN catalog.product AS product ON product.product_key = source.variant_product_key
-                CROSS JOIN large_size
-                WHERE source.variant_key = $1
-                RETURNING variant_key
             )
-            INSERT INTO inventory.stock (stock_variant_key, stock_quantity, stock_cost_price)
-            SELECT variant_key, 20, 90000 FROM large_variant
-            RETURNING stock_variant_key
+            INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
+                                         variant_sell_price, variant_quantity, variant_cost_price)
+            SELECT product.product_id || '-L', source.variant_product_key,
+                   large_size.size_key, source.variant_sell_price, 20, 90000
+            FROM catalog.variant AS source
+            JOIN catalog.product AS product ON product.product_key = source.variant_product_key
+            CROSS JOIN large_size
+            WHERE source.variant_key = $1
+            RETURNING variant_key
             """,
             source_variant_key,
         )

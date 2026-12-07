@@ -112,7 +112,7 @@ def _wire_cancel(monkeypatch, order, lines, restocked, history, refunds):
     monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
     monkeypatch.setattr(cancel_svc.repository, "order_stock_lines", stock_lines)
     monkeypatch.setattr(cancel_svc.repository, "record_cancellation", record)
-    monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
+    monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     monkeypatch.setattr(cancel_svc.catalog_facade, "invalidate_product_list", invalidate_list)
     monkeypatch.setattr(cancel_svc.catalog_facade, "invalidate_home_vouchers", invalidate_vouchers)
@@ -229,7 +229,7 @@ def test_uc22_ac11_shipping_order_rejects_direct_cancel(monkeypatch):
         restocked.append(True)
 
     monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
-    monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
+    monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     with pytest.raises(cancel_svc.CancellationError, match="Đang giao"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="Muộn"))
     assert restocked == []
@@ -322,7 +322,7 @@ def test_uc22_ac13_restock_failure_rolls_back(monkeypatch):
     monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
     monkeypatch.setattr(cancel_svc.repository, "order_stock_lines", stock_lines)
     monkeypatch.setattr(cancel_svc.repository, "record_cancellation", record)
-    monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
+    monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     with pytest.raises(RuntimeError, match="restock failed"):
         asyncio.run(cancel_svc.cancel_order(_sf(), order.order_code, actor=_employee(), reason="Lỗi kho"))
@@ -346,7 +346,7 @@ def test_uc22_ac14_repeat_cancel_does_not_restock_again(monkeypatch):
         refunds.append(True)
 
     monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
-    monkeypatch.setattr(cancel_svc.inventory_service, "restore_failed_delivery_stock", restore)
+    monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     with pytest.raises(cancel_svc.CancellationError, match="Đã hủy"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="Hủy lần nữa"))

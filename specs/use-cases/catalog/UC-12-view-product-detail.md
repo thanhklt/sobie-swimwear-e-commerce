@@ -25,10 +25,10 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
    - Các lựa chọn kích cỡ (size) của sản phẩm. Ban đầu không chọn sẵn size, kể cả khi chỉ có một size.
    - Khoảng giá ban đầu: từ giá size thấp nhất đến giá size cao nhất trong tập các biến thể ở trạng thái Đang hoạt động có giá bán hợp lệ (`variant_status = ACTIVE` và `variant_sell_price > 0`), độc lập với tình trạng tồn kho (biến thể hết hàng vẫn tham gia tính giá; biến thể INACTIVE hoặc chưa có giá không tham gia tính giá). Nếu mọi size hợp lệ cùng mức giá, hiển thị một mức giá duy nhất. Nếu sản phẩm có chương trình khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hệ thống hiển thị đồng thời khoảng giá gốc và khoảng giá sau giảm.
    - Bộ chọn số lượng (mặc định là 1) và nút "Thêm vào giỏ hàng".
-   - Khối “Sobie đề xuất cho bạn” hiển thị tối đa bốn sản phẩm Đang bán có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem. Nếu chưa đủ bốn, hệ thống bổ sung sản phẩm cùng giới tính và cùng danh mục, sau đó bổ sung sản phẩm cùng giới tính ở danh mục khác nếu vẫn còn thiếu. Mỗi mức sắp theo `product_id`. Hệ thống loại sản phẩm đang xem và chỉ hiển thị mỗi sản phẩm một lần. Khối được ẩn khi không có sản phẩm phù hợp. Nút “Xem thêm” chờ UC-11.
+   - Khối “Sobie đề xuất cho bạn” hiển thị tối đa bốn sản phẩm Đang bán có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem. Nếu chưa đủ bốn, hệ thống bổ sung sản phẩm cùng giới tính và có chung ít nhất một danh mục với sản phẩm đang xem, sau đó bổ sung sản phẩm cùng giới tính còn lại (không có chung danh mục nào, kể cả sản phẩm chưa thuộc danh mục nào) nếu vẫn còn thiếu. Sản phẩm đang xem chưa thuộc danh mục nào thì bỏ qua mức cùng danh mục [GD]. Mỗi mức sắp theo `product_id`. Hệ thống loại sản phẩm đang xem và chỉ hiển thị mỗi sản phẩm một lần. Khối được ẩn khi không có sản phẩm phù hợp. Nút “Xem thêm” chờ UC-11.
 3. Người dùng chọn size. Hệ thống vô hiệu hóa các size có biến thể INACTIVE hoặc chưa có giá bán hợp lệ.
 4. Hệ thống xác định biến thể theo size đã chọn và hiển thị đơn giá của size đó (giá gốc và giá sau giảm nếu có khuyến mãi).
-5. Hệ thống đọc dữ liệu tồn kho của biến thể từ module inventory và hiển thị tình trạng "Còn hàng" (khi tồn kho > 0). Bộ chọn số lượng giới hạn giá trị tối đa không vượt quá số lượng tồn kho khả dụng của biến thể.
+5. Hệ thống đọc dữ liệu tồn kho của biến thể (`catalog.variant.variant_quantity`) trong module catalog và hiển thị tình trạng "Còn hàng" (khi tồn kho > 0). Bộ chọn số lượng giới hạn giá trị tối đa không vượt quá số lượng tồn kho khả dụng của biến thể.
 6. Người dùng chọn số lượng mong muốn (mặc định là 1) và bấm nút "Thêm vào giỏ hàng".
 7. Hệ thống gửi yêu cầu thêm biến thể và số lượng vào giỏ hàng sang module shopping (UC-18). Khi UC-18 phản hồi thành công, hệ thống hiển thị thông báo "Đã thêm vào giỏ hàng" và cập nhật số lượng trên biểu tượng giỏ hàng ở thanh điều hướng.
 
@@ -223,7 +223,7 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - Thẻ trong khối Sản phẩm liên quan có khung thêm nhanh theo UC-18 1a.
 - Giá sau khuyến mãi theo sản phẩm lấy từ module promotion (UC-28): `giá sau giảm = giá gốc × (100% − % giảm)`, làm tròn `ROUND_HALF_UP` về số nguyên VND theo BR-004 và AGENTS.md.
 - AC-7 và AC-8 chờ module promotion được triển khai. Phần giá sau giảm trong AC-22 có cùng phụ thuộc.
-- Tồn kho của biến thể lấy từ module inventory (bảng `inventory.stock`) qua service công khai.
+- Tồn kho của biến thể lấy từ cột `catalog.variant.variant_quantity` thuộc module catalog (bỏ `inventory.stock`, developer chốt 06/12/2026).
 - Giỏ hàng và danh sách yêu thích giao tiếp qua service công khai của module shopping (UC-18, UC-38).
 - Out of Scope (BR-GIAIDOAN1): đánh giá sản phẩm (để giai đoạn 2).
 
@@ -245,6 +245,7 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 
 ### Giả định [GD]
 - [GD] Cần xác nhận câu “Sản phẩm chưa có mô tả.” khi `product_description` trống.
+- [GD] Khối đề xuất: sản phẩm thuộc 0..N danh mục (06/12/2026); "cùng danh mục" nghĩa là có chung ít nhất một danh mục. Sản phẩm chưa thuộc danh mục nào chỉ vào mức cùng giới tính còn lại; sản phẩm đang xem chưa thuộc danh mục nào thì bỏ qua mức cùng danh mục.
 
 ## History
 - v1 (2026-11-15): initial
@@ -264,3 +265,5 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - v15 (2026-12-03): E1 dùng chung template trang 404 storefront của UC-13 E1.4 (developer chốt).
 - v16 (2026-12-03): thay bảng theo dòng sản phẩm bằng ba bảng dùng chung theo giới tính và cập nhật AC-2.
 - v17 (2026-12-03): thêm khung thêm nhanh vào thẻ sản phẩm liên quan theo UC-18 1a (Lượt E).
+- v18 (2026-12-06): sản phẩm thuộc 0..N danh mục; khối đề xuất xét "cùng danh mục" theo chung ít nhất một danh mục.
+- v19 (2026-12-06): tồn kho biến thể đọc từ `catalog.variant.variant_quantity` trong module catalog thay cho `inventory.stock` qua service inventory (Main Flow bước 5, Notes).

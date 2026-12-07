@@ -42,7 +42,11 @@ def storefront_app(monkeypatch):
     repo = SimpleNamespace(
         list_taxonomy=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Phụ kiện"}]),
         list_staff_collections=AsyncMock(return_value=[
-            {"key": CATALOG_KEY, "name": "Mùa hè", "banner_image": None, "banner_description": None},
+            {
+                "key": CATALOG_KEY, "name": "Mùa hè",
+                "banner_image": "/static/images/collections/he-2026.jpg",
+                "banner_description": None, "home_order_no": None,
+            },
         ]),
         storefront_product_rows=AsyncMock(return_value=[]),
         list_navigation_groups=AsyncMock(return_value=()),
@@ -145,7 +149,7 @@ def test_uc18_ac15_cart_badge_excludes_sold_out_and_discontinued_lines(monkeypat
     }
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
     monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
-    monkeypatch.setattr(shopping_service.inventory_facade, "get_stock", AsyncMock(return_value={
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={
         medium: 2, large: 1, sold_out: 0, discontinued: 10,
     }))
     monkeypatch.setattr(shopping_service.repository, "count_wishlist_items", AsyncMock(return_value=0))

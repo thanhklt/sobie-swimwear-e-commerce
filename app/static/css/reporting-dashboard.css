@@ -33,25 +33,7 @@ button, input { font: inherit; }
 p, h1, h2 { margin: 0; }
 small { font-size: 12px; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
-.sidebar :focus-visible { outline-color: var(--lime); }
 
-.skip-link { position: absolute; left: 16px; top: -70px; z-index: 5; padding: 10px 16px; background: var(--paper); color: var(--navy); }
-.skip-link:focus { top: 12px; }
-.workspace { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
-.sidebar { align-self: start; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; background: var(--navy); color: var(--nav-text); padding: 21px 15px 19px; }
-.brand { align-self: start; padding-inline: 9px; text-decoration: none; font-family: var(--display-font); font-size: 40px; line-height: 1; font-weight: 900; letter-spacing: -.045em; color: var(--paper); }
-.portal-nav { display: grid; gap: 14px; margin: 24px 0; }
-.portal-primary { display: grid; gap: 4px; }
-.portal-group { border-top: 1px solid var(--nav-line); padding-top: 13px; }
-.portal-group h2 { margin: 0 10px 6px; color: var(--nav-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; }
-.portal-group ul { display: grid; gap: 2px; list-style: none; padding: 0; margin: 0; }
-.portal-item { display: flex; align-items: center; gap: 9px; min-height: 39px; padding: 7px 10px; border-radius: 7px; color: var(--nav-text); font-size: 13px; font-weight: 550; text-decoration: none; }
-.portal-icon { flex: 0 0 22px; color: var(--nav-muted); text-align: center; font-size: 17px; line-height: 1; }
-.portal-item[aria-current="page"] { background: var(--navy-active); color: var(--paper); box-shadow: inset 3px 0 var(--lime); font-weight: 750; }
-.portal-item[aria-current="page"] .portal-icon { color: var(--lime); }
-.sidebar-footer { margin-top: auto; border-top: 1px solid var(--nav-line); padding: 15px 8px 0; font-weight: 650; }
-
-.main { min-width: 0; }
 .content { max-width: 1540px; margin-inline: auto; padding: 26px 30px 40px; }
 .overview-header { margin-bottom: 12px; }
 #tong-quan h1 {
@@ -201,7 +183,6 @@ small { font-size: 12px; }
 .q-unit { display: inline; color: var(--muted); font-weight: 400; }
 
 @media (max-width: 1150px) {
-  .workspace { grid-template-columns: 187px minmax(0, 1fr); }
   .content { padding-inline: 20px; }
   .metric-card, .panel { padding-inline: 12px; }
   .status-chart { grid-template-columns: minmax(85px, 118px) minmax(0, 1fr); gap: 10px; }
@@ -215,16 +196,6 @@ small { font-size: 12px; }
 }
 
 @media (max-width: 635px) {
-  .workspace { display: block; }
-  .sidebar { position: static; height: auto; overflow: visible; padding: 12px; }
-  .brand { padding-inline: 0; font-size: 28px; }
-  .portal-nav { display: flex; align-items: center; overflow-x: auto; gap: 10px; margin: 8px 0 0; padding: 3px; }
-  .portal-primary { display: flex; gap: 4px; }
-  .portal-group { padding: 0 0 0 8px; border: 0; border-left: 1px solid var(--nav-line); }
-  .portal-group ul { display: flex; }
-  .portal-item { min-height: 36px; gap: 4px; padding-inline: 6px; white-space: nowrap; }
-  .portal-icon { flex-basis: 18px; }
-  .portal-group h2, .sidebar-footer { display: none; }
   .content { padding: 16px 12px 24px; }
   .overview-header { margin-bottom: 12px; }
   .report-tabs { gap: 15px; }

@@ -34,20 +34,6 @@
 }
 .print-btn:hover { background: var(--lime-hover); }
 
-.sub-tabs { display: flex; gap: 26px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
-.sub-tabs a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  border-bottom: 3px solid transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 650;
-  text-decoration: none;
-}
-.sub-tabs a:hover { color: var(--teal-deep); }
-.sub-tabs a[aria-current="page"] { border-bottom-color: var(--teal); color: var(--ink); font-weight: 750; }
-
 #thong-ke .date-error {
   margin-bottom: 14px;
   padding: 9px 12px;
@@ -303,6 +289,6 @@
 @media print {
   body { background: #ffffff; }
   .workspace { display: block; }
-  .sidebar, .sub-tabs, .print-btn, .year-submit { display: none !important; }
+  #side-bar, .print-btn, .year-submit { display: none !important; }
   .stat-card { break-inside: avoid; }
 }

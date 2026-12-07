@@ -258,7 +258,10 @@ class StaffProductListQuery(BaseModel):
         return value.strip()[:100]
 
 
-class TaxonomyListQuery(BaseModel):
+TaxonomySort = Literal["name_asc", "name_desc", "count_asc", "count_desc"]
+
+
+class TaxonomySearchQuery(BaseModel):
     q: str = ""
 
     @field_validator("q")
@@ -267,15 +270,20 @@ class TaxonomyListQuery(BaseModel):
         return " ".join(value.split())
 
 
-class TaxonomyDetailQuery(TaxonomyListQuery):
+class TaxonomyListQuery(TaxonomySearchQuery):
+    sort: TaxonomySort = "name_asc"
+
+
+class TaxonomyDetailQuery(TaxonomySearchQuery):
     page: _page_number = 1
 
 
 class TaxonomyEditQuery(TaxonomyDetailQuery):
     source: Literal["list", "detail"] = "list"
+    sort: TaxonomySort = "name_asc"
 
 
-class TaxonomyCandidatesQuery(TaxonomyListQuery):
+class TaxonomyCandidatesQuery(TaxonomySearchQuery):
     category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
 
 

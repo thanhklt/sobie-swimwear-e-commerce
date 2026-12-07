@@ -35,8 +35,11 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 - **2a. Tìm theo tên:**
   1. Tại danh sách của loại đang chọn, Nhân viên nhập từ khóa vào ô "Tìm theo tên" và bấm Tìm kiếm.
   2. Hệ thống chuẩn hóa từ khóa như bước 4 và chỉ hiển thị các mục có tên chứa từ khóa, không phân biệt hoa/thường. [GD-2] Từ khóa rỗng hiển thị toàn bộ danh sách.
-  3. Không có mục nào khớp: hệ thống hiển thị "Không tìm thấy mục phù hợp" và nút Xóa tìm kiếm.
+  3. Không có mục nào khớp: hệ thống hiển thị "Không tìm thấy mục phù hợp" và nút Bỏ lọc.
   4. Ô tìm kiếm chỉ lọc bảng danh sách; khối "Hiển thị trên trang chủ" của tab Bộ sưu tập vẫn hiện đủ. [GD-3]
+  5. Nhân viên có thể kết hợp từ khóa với ô "Sắp xếp": "Tên A–Z", "Tên Z–A", "Số sản phẩm tăng dần", "Số sản phẩm giảm dần". Khi đổi cách sắp xếp, danh sách tự cập nhật theo từ khóa hiện có, không cần bấm Tìm kiếm. Mặc định là "Tên A–Z"; so sánh tên theo cùng quy tắc không phân biệt dấu và hoa/thường của danh sách sản phẩm.
+  6. Số sản phẩm là tổng số sản phẩm liên kết với từng mục, bao gồm cả Đang bán và Ngừng bán. Khi bằng số lượng, giữ thứ tự tên A–Z. Sắp xếp chỉ tác động bảng danh sách, không thay đổi vị trí Bộ sưu tập trên trang chủ. Tìm kiếm hoặc lưu đổi tên giữ lựa chọn sắp xếp hiện tại.
+  7. Khi có từ khóa hoặc cách sắp xếp khác "Tên A–Z", hiển thị nút "Bỏ lọc". Bấm nút này xóa từ khóa, đưa sắp xếp về "Tên A–Z" và hiển thị lại toàn bộ danh sách.
 
 - **2b. Sắp xếp bộ sưu tập trên trang chủ:**
   1. Nhân viên kéo để sắp xếp, chèn bộ chưa chọn vào vị trí thả khi có chỗ hoặc thả lên bộ đang hiển thị để hoán đổi khi đủ 5. Có thể dùng các nút Lên, Xuống, Gỡ, Thêm bằng bàn phím. Khi đủ 5, nút Thêm bị khóa và hiển thị gợi ý kéo thả để thay thế.
@@ -290,6 +293,34 @@ Given: Nhân viên đang mở ngăn thêm sản phẩm của danh mục "Phụ k
 When: người khác xóa "Phụ kiện bơi" trước khi Nhân viên bấm "Thêm"
 Then: hệ thống rollback, không ghi liên kết nào và báo "Không tìm thấy danh mục"
 
+### AC-43: Sắp xếp tên danh mục và bộ sưu tập
+Given: Nhân viên đang xem bảng danh sách Danh mục hoặc Bộ sưu tập
+When: chọn "Tên A–Z" hoặc "Tên Z–A"
+Then: bảng hiển thị tên theo thứ tự tăng hoặc giảm tương ứng, không phân biệt dấu và hoa/thường
+And: mặc định là "Tên A–Z" khi chưa chọn cách sắp xếp
+
+### AC-44: Sắp xếp theo số sản phẩm liên kết
+Given: các mục có lần lượt 0, 2 và 5 sản phẩm liên kết
+When: Nhân viên chọn "Số sản phẩm tăng dần" hoặc "Số sản phẩm giảm dần"
+Then: bảng lần lượt hiển thị số lượng 0, 2, 5 hoặc 5, 2, 0
+And: mục có cùng số lượng được sắp theo tên A–Z; khối Bộ sưu tập trên trang chủ giữ nguyên thứ tự đã lưu
+
+### AC-45: Kết hợp tìm kiếm và sắp xếp
+Given: Nhân viên đã chọn cách sắp xếp bảng danh sách
+When: tìm theo tên hoặc lưu đổi tên từ bảng
+Then: kết quả đúng theo từ khóa và giữ lựa chọn sắp xếp hiện tại, kể cả khi không có kết quả
+
+### AC-46: Đổi sắp xếp tự cập nhật danh sách
+Given: Nhân viên đang xem Danh mục hoặc Bộ sưu tập, có thể đã nhập từ khóa tìm kiếm
+When: đổi lựa chọn trong ô "Sắp xếp"
+Then: danh sách tự cập nhật theo cách sắp xếp mới và từ khóa hiện có, không cần bấm Tìm kiếm
+
+### AC-47: Bỏ lọc và khôi phục sắp xếp mặc định
+Given: danh sách có từ khóa tìm kiếm hoặc đang sắp xếp khác "Tên A–Z", kể cả khi không có kết quả
+When: Nhân viên bấm "Bỏ lọc"
+Then: từ khóa được xóa, sắp xếp trở về "Tên A–Z", toàn bộ danh sách hiển thị lại và nút "Bỏ lọc" được ẩn
+And: thứ tự Bộ sưu tập trên trang chủ giữ nguyên
+
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-14 Quản lý sản phẩm (cung cấp danh sách sản phẩm để chọn)
 - **Downstream UC:** UC-09 Xem trang chủ, UC-10 Xem sản phẩm theo danh mục, UC-11 Tìm kiếm sản phẩm, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm (bộ lọc danh mục), UC-39 Xem tồn kho (bộ lọc danh mục)
@@ -305,6 +336,8 @@ Then: hệ thống rollback, không ghi liên kết nào và báo "Không tìm t
 - Out of Scope (BR-GIAIDOAN1): Mega menu, danh mục phân cấp nhiều tầng (chỉ dùng danh mục 1 cấp).
 
 ### Quyết định đã chốt
+- Dev yêu cầu 07/12/2026: thêm sắp xếp danh sách theo tên A–Z/Z–A và số sản phẩm tăng/giảm dần.
+- Dev yêu cầu 07/12/2026: tự cập nhật khi đổi sắp xếp; nút "Bỏ lọc" xóa từ khóa và đặt lại "Tên A–Z".
 - Dev chốt 06/12/2026:
   - Bỏ quản lý Giới tính và Size trên portal; Giới tính và Size được chọn khi tạo sản phẩm (UC-14), hệ thống tạo biến thể theo size đã chọn.
   - Mỗi sản phẩm thuộc nhiều danh mục và nhiều bộ sưu tập, không bắt buộc có danh mục.
@@ -342,3 +375,5 @@ Then: hệ thống rollback, không ghi liên kết nào và báo "Không tìm t
 - v12 (2026-12-03): xóa catalog:taxa và catalog:products sau commit thay đổi phân loại hoặc banner. Cập nhật AC-20 và AC-24.
 - v13 (2026-12-06): bắt buộc có ảnh banner và thêm luồng lưu thứ tự tối đa 5 bộ trên trang chủ. Cập nhật AC-3, AC-5, AC-29 và thêm AC-31–34.
 - v14 (2026-12-06): theo dev chốt — đổi tên UC thành "Quản lý danh mục và bộ sưu tập"; bỏ quản lý Giới tính/Size (AC-7, 8, 11, 14, 16, 22, 26, 28 bỏ); sản phẩm thuộc nhiều danh mục; thêm luồng tìm theo tên (2a), xem/thêm/gỡ sản phẩm của mục (2c–2e); bỏ khóa đổi tên theo phiếu nhập (E5 cũ, AC-25, 27); E5 mới cho mục/sản phẩm không còn tồn tại; sửa AC-4, 5, 9, 10, 12, 23; thêm AC-35–42; chuyển Status về draft chờ dev duyệt [GD-1..5].
+- v15 (2026-12-07): thêm sắp xếp bảng danh sách theo tên và số sản phẩm, kết hợp tìm kiếm; bổ sung AC-43–45.
+- v16 (2026-12-07): tự gửi biểu mẫu khi đổi sắp xếp; thay "Xóa tìm kiếm" bằng "Bỏ lọc" để xóa từ khóa và khôi phục Tên A–Z; bổ sung AC-46–47.

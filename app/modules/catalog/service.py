@@ -666,7 +666,9 @@ class CatalogService:
         return {kind: await self._repository.list_taxonomy(db, kind) for kind in _TAXONOMY_TABLES}
 
     # UC-17 Quản lý danh mục và bộ sưu tập — Bước 2 và luồng 2a, xem danh sách và tìm theo tên (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
-    async def get_taxonomy_page(self, kind: schemas.TaxonomyKind, q: str = "") -> dict:
+    async def get_taxonomy_page(
+        self, kind: schemas.TaxonomyKind, q: str = "", sort: schemas.TaxonomySort = "name_asc",
+    ) -> dict:
         async with self._read_session() as db:
             home_collections = []
             if kind == "collections":
@@ -676,9 +678,15 @@ class CatalogService:
             else:
                 items = await self._repository.list_taxonomy(db, kind, q)
             counts = await self._repository.list_taxonomy_product_counts(db, kind)
+            items = [{**item, "product_count": counts.get(item["key"], 0)} for item in items]
+            items.sort(key=lambda item: (_fold_accents(item["name"]), str(item["key"])))
+            if sort == "name_desc":
+                items.sort(key=lambda item: _fold_accents(item["name"]), reverse=True)
+            elif sort in ("count_asc", "count_desc"):
+                items.sort(key=lambda item: item["product_count"], reverse=sort == "count_desc")
             return {
-                "kind": kind, "q": q, "home_collections": home_collections,
-                "items": [{**item, "product_count": counts.get(item["key"], 0)} for item in items],
+                "kind": kind, "q": q, "sort": sort, "home_collections": home_collections,
+                "items": items,
             }
 
     # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2c, xem sản phẩm trong mục (specs/use-cases/catalog/UC-17-manage-taxonomy.md)

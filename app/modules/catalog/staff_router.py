@@ -381,7 +381,7 @@ async def staff_taxonomy(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    return await _page(request, "taxonomy", catalog.get_taxonomy_page(params.kind, query.q))
+    return await _page(request, "taxonomy", catalog.get_taxonomy_page(params.kind, query.q, query.sort))
 
 
 @router.post("/taxonomy/{kind}")
@@ -436,9 +436,9 @@ async def staff_taxonomy_edit(
         filters = {"q": query.q, "page": query.page}
     else:
         page = "taxonomy"
-        load = partial(catalog.get_taxonomy_page, params.kind, query.q)
+        load = partial(catalog.get_taxonomy_page, params.kind, query.q, query.sort)
         path = request.url_for("staff_taxonomy", kind=params.kind).path
-        filters = {"q": query.q}
+        filters = {"q": query.q, "sort": query.sort}
     return await _submit(
         request, model, partial(catalog.rename_taxonomy, params.kind, params.key),
         lambda _: f"{path}?{urlencode({**filters, 'saved': 1})}",

@@ -239,6 +239,10 @@ th.numeric,td.numeric{text-align:right}
 .taxonomy-edit input { width: 100%; }
 .taxonomy-edit-row td { padding: 0; background: #f8faec; text-align: left; box-shadow: inset 3px 0 var(--lime); }
 .taxonomy-search label { margin: 0 0 6px; }
+.taxonomy-search { flex-wrap: wrap; }
+.taxonomy-search .search-field { flex: 1 1 260px; }
+.taxonomy-sort { flex: 0 1 240px; }
+.taxonomy-sort label { font-size: 12px; font-weight: 600; }
 .taxonomy-content .empty-state { margin: 0; border: none; background: #fff; }
 .taxonomy-name { font-weight: 650; text-decoration: none; }
 .taxonomy-name:hover { text-decoration: underline; }

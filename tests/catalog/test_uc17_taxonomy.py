@@ -1,8 +1,9 @@
 import asyncio
+import re
 from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
@@ -192,7 +193,7 @@ def test_uc17_ac35_searches_category_names(taxonomy):
     assert response.status_code == 200
     assert all(name in response.text for name in names[:2]) and names[2] not in response.text
     empty = taxonomy.client.get(CATEGORIES, params={"q": f"Kính lặn {taxonomy.suffix}"})
-    assert "Không tìm thấy mục phù hợp" in empty.text and "Xóa tìm kiếm" in empty.text
+    assert "Không tìm thấy mục phù hợp" in empty.text and "Bỏ lọc" in empty.text
 
 
 # UC-17 AC-36: Tìm bộ sưu tập theo tên
@@ -309,3 +310,79 @@ def test_uc17_ac42_missing_category_redirects_to_list(pr25, taxonomy, monkeypatc
     assert "Không tìm thấy danh mục" in taxonomy.client.get(response.headers["location"]).text
     assert not category_members(pr25, key)
     delete.assert_not_awaited()
+
+
+# UC-17 AC-43: Sắp xếp tên danh mục và bộ sưu tập
+@pytest.mark.parametrize("collection", [False, True])
+@pytest.mark.parametrize("sort", [None, "name_asc", "name_desc"])
+def test_uc17_ac43_sorts_taxonomy_names(taxonomy, collection, sort):
+    names = [f"Áo {taxonomy.suffix}", f"bơi {taxonomy.suffix}", f"Đồ {taxonomy.suffix}"]
+    for name in reversed(names):
+        taxonomy.create(name, collection=collection)
+    params = {"q": taxonomy.suffix}
+    if sort:
+        params["sort"] = sort
+    response = taxonomy.client.get(COLLECTIONS if collection else CATEGORIES, params=params)
+    assert response.status_code == 200
+    displayed = re.findall(r'class="taxonomy-name"[^>]*>([^<]+)</a>', response.text)
+    assert displayed == (list(reversed(names)) if sort == "name_desc" else names)
+    assert f'value="{sort or "name_asc"}" selected' in response.text
+
+
+# UC-17 AC-44: Sắp xếp theo số sản phẩm liên kết
+@pytest.mark.parametrize("collection", [False, True])
+@pytest.mark.parametrize("sort", ["count_asc", "count_desc"])
+def test_uc17_ac44_sorts_membership_counts(pr25, taxonomy, collection, sort):
+    names = [f"{letter} {taxonomy.suffix}" for letter in "ABCD"]
+    keys = [taxonomy.create(name, collection=collection) for name in names]
+    products = [pr25.product(status="INACTIVE" if index == 0 else "ACTIVE") for index in range(5)]
+    for key, count in zip(keys, [0, 2, 2, 5]):
+        if count:
+            assert taxonomy.add(key, *products[:count], collection=collection).status_code == 303
+    index = COLLECTIONS if collection else CATEGORIES
+    before = taxonomy.client.get(index).text
+    response = taxonomy.client.get(index, params={"q": taxonomy.suffix, "sort": sort})
+    assert response.status_code == 200
+    displayed = re.findall(r'class="taxonomy-name"[^>]*>([^<]+)</a>', response.text)
+    assert displayed == ([names[3], names[1], names[2], names[0]] if sort == "count_desc" else names)
+    if collection:
+        home = r'<ol id="collection-home-list"[^>]*>(.*?)</ol>'
+        assert re.search(home, response.text, re.S).group(1) == re.search(home, before, re.S).group(1)
+
+
+# UC-17 AC-45: Kết hợp tìm kiếm và sắp xếp
+@pytest.mark.parametrize("collection", [False, True])
+def test_uc17_ac45_keeps_sort_after_search_and_rename(taxonomy, collection):
+    name = f"Swim {taxonomy.suffix}"
+    key = taxonomy.create(name, collection=collection)
+    index = COLLECTIONS if collection else CATEGORIES
+    params = {"q": taxonomy.suffix, "sort": "count_desc"}
+    response = taxonomy.client.get(index, params=params)
+    assert 'value="count_desc" selected' in response.text
+    changed = f"{name} mới"
+    response = taxonomy.post(f"{index}/{key}/edit?q={taxonomy.suffix}&sort=count_desc", name=changed)
+    assert response.status_code == 303
+    query = parse_qs(urlsplit(response.headers["location"]).query)
+    assert query["sort"] == ["count_desc"] and query["q"] == [taxonomy.suffix]
+    result = taxonomy.client.get(response.headers["location"])
+    assert changed in result.text and 'value="count_desc" selected' in result.text
+    empty = taxonomy.client.get(index, params={"q": f"missing {taxonomy.suffix}", "sort": "count_desc"})
+    assert "Không tìm thấy mục phù hợp" in empty.text and 'value="count_desc" selected' in empty.text
+
+
+# UC-17 AC-47: Bỏ lọc và khôi phục sắp xếp mặc định
+@pytest.mark.parametrize("collection", [False, True])
+@pytest.mark.parametrize("params", [{"q": "missing"}, {"sort": "count_desc"}, {"q": "missing", "sort": "name_desc"}])
+def test_uc17_ac47_clears_search_and_resets_sort(taxonomy, collection, params):
+    name = f"Swim {taxonomy.suffix}"
+    taxonomy.create(name, collection=collection)
+    index = COLLECTIONS if collection else CATEGORIES
+    response = taxonomy.client.get(index, params=params)
+    assert response.status_code == 200
+    reset_url = re.search(r'href="([^"]+)">Bỏ lọc</a>', response.text).group(1)
+    assert reset_url == index
+    reset = taxonomy.client.get(reset_url)
+    assert reset.status_code == 200 and name in reset.text
+    assert 'value="name_asc" selected' in reset.text
+    assert 'name="q" type="search" value=""' in reset.text
+    assert '>Bỏ lọc</a>' not in reset.text

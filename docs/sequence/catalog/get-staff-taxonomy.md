@@ -10,7 +10,8 @@ sequenceDiagram
     participant Service as CatalogService
     participant Repo as CatalogRepository
     participant DB as PostgreSQL
-    Client->>Session: GET /api/v1/catalog/staff/taxonomy/{kind}?q=
+    Note over Client: Đổi ô Sắp xếp tự requestSubmit form GET cùng từ khóa hiện có. Bỏ lọc mở URL danh sách không có q/sort, trở về Tên A–Z.
+    Client->>Session: GET /api/v1/catalog/staff/taxonomy/{kind}?q=...&sort=name_asc
     Session->>Route: Xác thực portal_session và chuyển yêu cầu
     break Thiếu phiên khi CATALOG_DEMO tắt
         Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới portal login
@@ -21,7 +22,11 @@ sequenceDiagram
     break kind không hỗ trợ
         Route-->>Client: HTML 404
     end
-    Route->>Service: get_taxonomy_page(kind, q đã chuẩn hóa)
+    Route->>Route: TaxonomyListQuery kiểm tra q và sort (name_asc/name_desc/count_asc/count_desc)
+    break sort không hợp lệ
+        Route-->>Client: HTML 400, Sắp xếp không hợp lệ
+    end
+    Route->>Service: get_taxonomy_page(kind, q đã chuẩn hóa, sort)
     alt Tab Bộ sưu tập
         Service->>Repo: list_staff_collections(db)
         Repo->>DB: SELECT toàn bộ bộ sưu tập, banner và vị trí trang chủ
@@ -34,8 +39,9 @@ sequenceDiagram
     Repo->>DB: COUNT liên kết theo mục từ product_category hoặc product_collection
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
+    Service->>Service: Gắn số sản phẩm, sắp xếp bảng theo tên hoặc số lượng; bằng số lượng thì tên A–Z
     Service-->>Route: Danh sách của loại được chọn
     Route-->>Client: HTML 200, staff/taxonomy.html trong portal chung
-    Note over Client: Khối trang chủ hiển thị các bộ đã chọn kể cả khi lọc q. Tab Bộ sưu tập có ảnh xem trước, form multipart và khối Hiển thị trên trang chủ (n/5)
+    Note over Client: Form giữ q và sort. Bỏ lọc hiện khi có từ khóa hoặc sort khác name_asc. Khối trang chủ hiển thị đủ các bộ đã chọn và giữ thứ tự đã lưu, độc lập với lọc/sắp xếp bảng.
     Note over Client: Kéo thả hoặc dùng Lên/Xuống/Gỡ/Thêm, chỉnh toàn bộ danh sách trước khi lưu
 ```

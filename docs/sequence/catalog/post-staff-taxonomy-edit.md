@@ -24,6 +24,7 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
+    Note over Route: Sửa từ bảng giữ q và sort trong query; sửa từ chi tiết giữ q và page.
     Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho Danh mục
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
@@ -49,7 +50,7 @@ sequenceDiagram
             Service->>Files: Dọn ảnh cũ trong thư mục nếu hết tham chiếu
         end
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về danh sách hoặc chi tiết, kèm saved=1
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về danh sách giữ q/sort hoặc chi tiết giữ q/page, kèm saved=1
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         opt Đã ghi ảnh mới

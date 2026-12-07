@@ -30,6 +30,7 @@
 {% set index_url = request.url_for('staff_taxonomy', kind=kind).path %}
 {% set create_form = form if form_section == 'create' else {} %}
 {% set create_errors = errors if form_section == 'create' else {} %}
+{% set sort = sort|default('name_asc') %}
 <div class="page-heading">
   <div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1 id="staff-heading">{{ kind_label }}</h1>
     <p class="muted">{{ 'Thêm, sửa, xóa bộ sưu tập và chọn tối đa 5 bộ hiển thị trên trang chủ.' if is_collection else 'Thêm, đổi tên, xóa danh mục và chọn sản phẩm cho từng danh mục.' }}</p>
@@ -89,8 +90,16 @@
     <div class="search-field"><label for="taxonomy-q">Tìm theo tên {{ label }}</label>
       <input id="taxonomy-q" name="q" type="search" value="{{ q }}" placeholder="Nhập tên {{ label }}…">
     </div>
+    <div class="taxonomy-sort">
+      <label for="taxonomy-sort">Sắp xếp</label>
+      <select id="taxonomy-sort" name="sort">
+        {% for value, text in [('name_asc', 'Tên A–Z'), ('name_desc', 'Tên Z–A'), ('count_asc', 'Số sản phẩm tăng dần'), ('count_desc', 'Số sản phẩm giảm dần')] %}
+          <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select>
+    </div>
     <button class="button button-dark">Tìm kiếm</button>
-    {% if q %}<a class="button button-secondary" href="{{ index_url }}">Xóa tìm kiếm</a>{% endif %}
+    {% if q or sort != 'name_asc' %}<a class="button button-secondary" href="{{ index_url }}">Bỏ lọc</a>{% endif %}
   </form>
   {% if items %}
   <div class="table-scroll">
@@ -129,7 +138,7 @@
         </tr>
         <tr id="edit-{{ item.key }}" class="taxonomy-edit-row"{% if not editing %} hidden{% endif %}>
           <td colspan="{{ 5 if is_collection else 3 }}">
-            {% set edit_url = request.url_for('staff_taxonomy_edit', kind=kind, key=item.key).path ~ '?' ~ ({'q': q}|urlencode) %}
+            {% set edit_url = request.url_for('staff_taxonomy_edit', kind=kind, key=item.key).path ~ '?' ~ ({'q': q, 'sort': sort}|urlencode) %}
             {{ edit_form(edit_url, form.get('name', '') if editing else item.name,
                          form.get('banner_description') if editing else item.banner_description,
                          errors if editing else {}, is_collection, 'taxonomy-' ~ item.key) }}

@@ -1,4 +1,7 @@
 (() => {
+  const sortSelect = document.getElementById('taxonomy-sort');
+  sortSelect?.addEventListener('change', () => sortSelect.form.requestSubmit());
+
   const showImage = image => {
     if (image?.matches?.('[data-taxonomy-image]')) image.classList.toggle('loaded', image.naturalWidth > 0);
   };

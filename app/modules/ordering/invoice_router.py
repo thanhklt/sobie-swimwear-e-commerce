@@ -34,9 +34,9 @@ async def customer_order_invoice(request: Request, actor: Customer, params: Anno
     try:
         invoice = await invoice_service.get_customer_invoice(session_factory, actor.account_key, params.order_code)
     except invoice_service.InvoiceUnavailableError:
-        return render_not_found_page(request, "Đơn chưa có hóa đơn", "Đơn chưa có hóa đơn.")
+        return await render_not_found_page(request, "Đơn chưa có hóa đơn", "Đơn chưa có hóa đơn.")
     if invoice is None:
-        return render_not_found_page(request, *_NOT_FOUND)
+        return await render_not_found_page(request, *_NOT_FOUND)
     return templates.TemplateResponse(
         request,
         "ordering/customer_invoice.html",
@@ -62,7 +62,7 @@ async def staff_invoice_detail(request: Request, _actor: Employee, params: Annot
         request.app.state.shopping_session_factory, params.invoice_id,
     )
     if invoice is None:
-        return render_not_found_page(request, *_NOT_FOUND)
+        return await render_not_found_page(request, *_NOT_FOUND)
     return templates.TemplateResponse(
         request, "ordering/staff_invoice.html", {"invoice": invoice}, headers=_NO_STORE,
     )

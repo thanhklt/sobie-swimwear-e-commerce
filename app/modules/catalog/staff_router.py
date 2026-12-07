@@ -374,39 +374,45 @@ async def staff_size_prices(
     )
 
 
-def _category_query_string(query: schemas.TaxonomyListQuery, **changes: Any) -> str:
-    fields = {**query.model_dump(exclude={"source"}, exclude_defaults=True), **changes}
+def _taxonomy_selection_param(kind: schemas.TaxonomyKind) -> str:
+    return "category_key" if kind == "categories" else "collection_key"
+
+
+def _taxonomy_query_string(kind: schemas.TaxonomyKind, query: schemas.TaxonomyListQuery, **changes: Any) -> str:
+    exclude = {"source", "collection_key", "collection_page", "home"} if kind == "categories" else {"source", "category_key"}
+    fields = {**query.model_dump(exclude=exclude, exclude_defaults=True), **changes}
     return urlencode({key: value for key, value in fields.items() if value is not None and value != ""})
 
 
-def _category_url(request: Request, query: schemas.TaxonomyListQuery, **changes: Any) -> str:
-    index = request.url_for("staff_taxonomy", kind="categories").path
-    query_string = _category_query_string(query, **changes)
+def _taxonomy_url(request: Request, kind: schemas.TaxonomyKind, query: schemas.TaxonomyListQuery, **changes: Any) -> str:
+    index = request.url_for("staff_taxonomy", kind=kind).path
+    query_string = _taxonomy_query_string(kind, query, **changes)
     return f"{index}?{query_string}" if query_string else index
 
 
-async def _category_page(
-    request: Request, catalog: CatalogService, query: schemas.TaxonomyListQuery, *, require_category: bool = False,
+async def _taxonomy_page(
+    request: Request, catalog: CatalogService, kind: schemas.TaxonomyKind,
+    query: schemas.TaxonomyListQuery, *, required_key: UUID | None = None,
 ) -> dict[str, Any]:
-    context = await catalog.get_taxonomy_page("categories", query, require_category=require_category)
-    selected = context["selected_category"]
-    current = query.model_copy(update={"category_key": selected["key"] if selected else None, "page": context["page"]})
-    context["category_url"] = partial(_category_url, request, current)
-    context["category_query_string"] = _category_query_string(current)
+    context = await catalog.get_taxonomy_page(kind, query, required_key=required_key)
+    selected = context.get("selected_item", context.get("selected_category"))
+    changes = {_taxonomy_selection_param(kind): selected["key"] if selected else None, "page": context.get("page", 1)}
+    if kind == "collections":
+        changes["collection_page"] = context.get("collection_page", 1)
+    current = query.model_copy(update=changes)
+    context["selected_item"] = selected
+    context["taxonomy_url"] = partial(_taxonomy_url, request, kind, current)
+    context["taxonomy_query_string"] = _taxonomy_query_string(kind, current)
     return context
 
 
 @router.get("/taxonomy/{kind}")
-# UC-17 Quản lý danh mục và bộ sưu tập — Bước 2 và luồng 2a/2c, xem hai khung danh mục hoặc danh sách bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục và bộ sưu tập — Bước 2 và luồng 2a/2c, xem hai khung danh mục và bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    load = (
-        _category_page(request, catalog, query) if params.kind == "categories"
-        else catalog.get_taxonomy_page(params.kind, query)
-    )
-    return await _page(request, "taxonomy", load)
+    return await _page(request, "taxonomy", _taxonomy_page(request, catalog, params.kind, query))
 
 
 @router.post("/taxonomy/{kind}")
@@ -415,25 +421,28 @@ async def staff_taxonomy_create(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    if params.kind == "categories":
-        return await _submit(
-            request, schemas.CategoryCreateForm, partial(catalog.create_taxonomy, params.kind),
-            lambda key: _category_url(request, query, category_key=key, page=1, created=1),
-            page="taxonomy", load=partial(_category_page, request, catalog, query), section="create",
-            redirect_303=True, repeated=("product_key",),
-        )
+    model = schemas.CategoryCreateForm if params.kind == "categories" else schemas.CollectionCreateForm
+
+    async def save(body: schemas.TaxonomyNameForm) -> schemas.TaxonomyListQuery:
+        key = await catalog.create_taxonomy(params.kind, body)
+        if params.kind == "collections":
+            return await catalog.get_created_collection_query(key, query)
+        return query.model_copy(update={"category_key": key, "page": 1})
+
     return await _submit(
-        request, schemas.CollectionCreateForm, partial(catalog.create_taxonomy, params.kind),
-        lambda key: request.url_for("staff_taxonomy_detail", kind=params.kind, key=key).path + "?created=1",
-        page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind), section="create", redirect_303=True,
+        request, model, save,
+        lambda current: _taxonomy_url(request, params.kind, current, page=1, created=1),
+        page="taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, query),
+        section="create", redirect_303=True,
         repeated=("product_key",),
     )
 
 
 @router.post("/taxonomy/collections/home-order", name="staff_collection_home_order")
-# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2b, nhận danh sách và chuyển về tab Bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
-async def staff_collection_home_order(request: Request, catalog: CatalogServiceDep) -> Response:
-    destination = request.url_for("staff_taxonomy", kind="collections").path
+# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2b, lưu thứ tự trang chủ và giữ trạng thái hai khung (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+async def staff_collection_home_order(
+    request: Request, query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
     feedback = {"saved": "1"}
     try:
         media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
@@ -452,7 +461,8 @@ async def staff_collection_home_order(request: Request, catalog: CatalogServiceD
         feedback = {"home_order_error": "invalid"}
     except schemas.CatalogError as exc:
         feedback = {"home_order_error": "not_found" if exc.status == 404 else "invalid"}
-    return RedirectResponse(f"{destination}?{urlencode(feedback)}", status_code=303, headers=_STAFF_HEADERS)
+    destination = _taxonomy_url(request, "collections", query, **feedback)
+    return RedirectResponse(destination, status_code=303, headers=_STAFF_HEADERS)
 
 
 @router.post("/taxonomy/{kind}/{key}/edit")
@@ -461,31 +471,16 @@ async def staff_taxonomy_edit(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyEditQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    if params.kind == "categories":
-        changes = {"category_key": params.key}
-        if query.source == "detail":
-            changes.update(q="", product_q=query.product_q or query.q)
-        category_query = query.model_copy(update=changes)
-        return await _submit(
-            request, schemas.TaxonomyNameForm, partial(catalog.rename_taxonomy, params.kind, params.key),
-            lambda _: _category_url(request, category_query, saved=1),
-            page="taxonomy", load=partial(_category_page, request, catalog, category_query),
-            section="edit", item_key=params.key,
-        )
     if query.source == "detail":
-        page = "taxonomy_detail"
-        load = partial(catalog.get_taxonomy_detail, params.kind, params.key, query)
-        path = request.url_for("staff_taxonomy_detail", kind=params.kind, key=params.key).path
-        filters = {"q": query.q, "page": query.page}
+        current = catalog.get_taxonomy_detail(params.kind, params.key, query)
     else:
-        page = "taxonomy"
-        load = partial(catalog.get_taxonomy_page, params.kind, query)
-        path = request.url_for("staff_taxonomy", kind=params.kind).path
-        filters = {"q": query.q, "sort": query.sort or "name_asc"}
+        current = query.model_copy(update={_taxonomy_selection_param(params.kind): params.key})
+    model = schemas.TaxonomyNameForm if params.kind == "categories" else schemas.CollectionForm
     return await _submit(
-        request, schemas.CollectionForm, partial(catalog.rename_taxonomy, params.kind, params.key),
-        lambda _: f"{path}?{urlencode({**filters, 'saved': 1})}",
-        page=page, load=load, section="edit", item_key=params.key if page == "taxonomy" else None,
+        request, model, partial(catalog.rename_taxonomy, params.kind, params.key),
+        lambda _: _taxonomy_url(request, params.kind, current, saved=1),
+        page="taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current),
+        section="edit", item_key=params.key,
     )
 
 
@@ -495,38 +490,28 @@ async def staff_taxonomy_delete(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    if params.kind == "categories":
-        category_query = query.model_copy(update={"category_key": params.key})
-        return await _submit(
-            request, schemas.ConfirmForm, partial(catalog.delete_taxonomy, params.kind, params.key),
-            lambda _: _category_url(request, query, category_key=None, page=1, deleted=1),
-            page="taxonomy", load=partial(_category_page, request, catalog, category_query),
-            section="delete", item_key=params.key,
-        )
+    selection = _taxonomy_selection_param(params.kind)
+    current = query.model_copy(update={selection: params.key})
     return await _submit(
         request, schemas.ConfirmForm, partial(catalog.delete_taxonomy, params.kind, params.key),
-        request.url_for("staff_taxonomy", kind=params.kind).path,
-        page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind),
+        lambda _: _taxonomy_url(request, params.kind, query, **{selection: None, "page": 1, "deleted": 1}),
+        page="taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current),
         section="delete", item_key=params.key,
     )
 
 
 @router.get("/taxonomy/{kind}/{key}")
-# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2c, chuyển URL danh mục cũ hoặc mở chi tiết bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2c, chuyển URL chi tiết cũ về trang hai khung (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_detail(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    if params.kind == "categories":
-        destination = _category_url(
-            request, query, category_key=params.key, q="", product_q=query.product_q or query.q, page=query.page,
-        )
-        return RedirectResponse(destination, status_code=303, headers=_STAFF_HEADERS)
-    return await _page(request, "taxonomy_detail", catalog.get_taxonomy_detail(params.kind, params.key, query))
+    current = catalog.get_taxonomy_detail(params.kind, params.key, query)
+    destination = _taxonomy_url(request, params.kind, current, page=query.page)
+    return RedirectResponse(destination, status_code=303, headers=_STAFF_HEADERS)
 
 
 @router.get("/taxonomy/{kind}/{key}/candidates")
-# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d.1, tải ngăn chọn sản phẩm (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_candidates(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyCandidatesQuery, Query()], catalog: CatalogServiceDep,
@@ -544,25 +529,17 @@ async def _submit_membership(
     save = catalog.remove_taxonomy_products if remove else catalog.add_taxonomy_products
     model = schemas.TaxonomyProductsRemoveForm if remove else schemas.TaxonomyProductsForm
     feedback = "removed" if remove else "added"
-    if params.kind == "categories":
-        category_query = query.model_copy(update={"category_key": params.key})
-        return await _submit(
-            request, model, partial(save, params.kind, params.key),
-            lambda count: _category_url(request, category_query, **{feedback: count}),
-            page="taxonomy", load=partial(_category_page, request, catalog, category_query, require_category=True),
-            section="membership", repeated=("product_key",),
-            missing_destination=_category_url(request, query, category_key=None, page=1, missing=1),
-        )
-    detail = request.url_for("staff_taxonomy_detail", kind=params.kind, key=params.key).path
-    index = request.url_for("staff_taxonomy", kind=params.kind).path
-
-    def destination(count: int) -> str:
-        return f"{detail}?{urlencode({feedback: count, 'q': query.q, 'page': query.page})}"
-
+    selection = _taxonomy_selection_param(params.kind)
+    current = query.model_copy(update={selection: params.key})
+    required_key = params.key if params.kind == "categories" else None
     return await _submit(
-        request, model, partial(save, params.kind, params.key), destination,
-        page="taxonomy_detail", load=partial(catalog.get_taxonomy_detail, params.kind, params.key, query),
-        section="membership", repeated=("product_key",), missing_destination=f"{index}?missing=1",
+        request, model, partial(save, params.kind, params.key),
+        lambda count: _taxonomy_url(request, params.kind, current, **{feedback: count}),
+        page="taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current, required_key=required_key),
+        section="membership", repeated=("product_key",),
+        missing_destination=(
+            _taxonomy_url(request, params.kind, query, category_key=None, page=1, missing=1) if required_key else None
+        ),
     )
 
 

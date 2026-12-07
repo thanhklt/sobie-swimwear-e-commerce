@@ -12,7 +12,7 @@ sequenceDiagram
     participant Redis
     NV->>R: POST danh sách product_key
     R->>R: Kiểm tra Origin, phiên Nhân viên và form
-    Note over NV,R: Với Danh mục, form ngăn chọn giữ các tham số hai khung
+    Note over NV,R: Form ngăn chọn gửi kèm các tham số hai khung.
     R->>S: add_taxonomy_products(kind, key, body)
     S->>DB: BEGIN
     S->>P: Khóa mục và kiểm tra tất cả sản phẩm đã chọn
@@ -23,15 +23,17 @@ sequenceDiagram
         S->>DB: COMMIT
         S->>Redis: DEL catalog:taxa catalog:products
         S-->>R: Số liên kết vừa thêm
-        alt Thêm vào danh mục
-            R-->>NV: 303 hoặc HTMX 200 + HX-Redirect về hai khung với khóa danh mục, tham số lọc, trang và thông báo
-        else Thêm vào bộ sưu tập
-            R-->>NV: 303 về chi tiết với thông báo thành công
-        end
+        R-->>NV: 303 hoặc HTMX 200 + HX-Redirect về hai khung với khóa mục, tham số lọc, trang và thông báo
+        Note over NV,R: Với Bộ sưu tập, lượt GET cập nhật số lượng, thứ tự và trang trái. Mục đã chọn được giữ nếu còn khớp bộ lọc.
     else Mục hoặc sản phẩm không còn tồn tại
         S->>DB: ROLLBACK
         S-->>R: E5
-        R-->>NV: Báo lỗi tại trang của mục hoặc chuyển về danh sách nếu mục đã bị xóa
-        Note over NV,R: Với danh mục đã xóa, giữ bộ lọc hai khung, bỏ khóa danh mục, page=1 và missing=1.
+        alt Danh mục đã bị xóa
+            R-->>NV: Chuyển về danh sách, giữ bộ lọc hai khung, bỏ khóa danh mục, page=1 và missing=1
+        else Bộ sưu tập đã bị xóa
+            R-->>NV: HTML 404 trong hai khung, giữ bộ lọc, mở bộ còn phù hợp và báo lỗi
+        else Sản phẩm đã bị xóa
+            R-->>NV: HTML 404 kèm thông báo tải lại danh sách
+        end
     end
 ```

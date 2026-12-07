@@ -520,10 +520,6 @@ class CatalogRepository:
             query = query.where(key_column != exclude_key)
         return (await db.exec(query.limit(1))).first()
 
-    async def taxonomy_product_count(self, db: AsyncSession, kind: str, item_key: UUID) -> int:
-        _, _, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
-        return (await db.exec(select(func.count()).where(taxon_column == item_key))).one()
-
     async def list_taxonomy_product_counts(self, db: AsyncSession, kind: str) -> dict[UUID, int]:
         _, _, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
         return dict((await db.exec(select(taxon_column, func.count()).group_by(taxon_column))).all())
@@ -531,7 +527,7 @@ class CatalogRepository:
     async def search_taxonomy_products(
         self, db: AsyncSession, kind: str, item_key: UUID, *, q: str, candidates: bool = False,
         category_key: UUID | None = None, page: int = 1, limit: int = 20,
-        status: str | None = None, category_panel: bool = False,
+        status: str | None = None,
     ) -> tuple[list[dict], int]:
         product, gallery = models.Product, models.Gallery
         _, product_column, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
@@ -552,7 +548,7 @@ class CatalogRepository:
         query = select(
             product.product_key, product.product_id, product.product_name, product.product_status,
         ).where(*conditions).order_by(product.product_name, product.product_id).offset(offset).limit(limit)
-        if category_panel:
+        if not candidates:
             prices = _product_sell_prices()
             query = query.add_columns(
                 prices.c.min_price.label("product_display_price"), prices.c.max_price.label("product_max_price"),

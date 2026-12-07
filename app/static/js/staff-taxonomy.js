@@ -1,6 +1,7 @@
 (() => {
-  const sortSelect = document.getElementById('taxonomy-sort');
-  sortSelect?.addEventListener('change', () => sortSelect.form.requestSubmit());
+  for (const select of document.querySelectorAll('#taxonomy-sort, #taxonomy-home')) {
+    select.addEventListener('change', () => select.form.requestSubmit());
+  }
 
   const showImage = image => {
     if (image?.matches?.('[data-taxonomy-image]')) image.classList.toggle('loaded', image.naturalWidth > 0);
@@ -83,23 +84,6 @@
     if (createDialog.dataset.reopen === 'true') open();
   }
 
-  for (const button of document.querySelectorAll('[data-taxonomy-toggle]')) {
-    const panel = document.getElementById(button.getAttribute('aria-controls'));
-    const row = button.closest('[data-taxonomy-row]');
-    button.addEventListener('click', () => {
-      panel.hidden = !panel.hidden;
-      if (row) row.hidden = !panel.hidden;
-      button.setAttribute('aria-expanded', String(!panel.hidden));
-      if (!panel.hidden) panel.querySelector('[name="name"]').focus();
-    });
-    panel.querySelector('[data-taxonomy-close]').addEventListener('click', () => {
-      panel.hidden = true;
-      if (row) row.hidden = false;
-      button.setAttribute('aria-expanded', 'false');
-      button.focus();
-    });
-  }
-
   const categoryWorkspace = document.querySelector('.category-workspace');
   const categoryMenu = categoryWorkspace?.querySelector('.category-menu');
   if (categoryMenu) {
@@ -165,15 +149,6 @@
       if (event.persisted) clearSelection();
     });
     clearSelection();
-  } else if (removeForm) {
-    const removeButton = removeForm.querySelector('button[type="submit"]');
-    const refreshRemove = () => {
-      removeButton.disabled = !Array.from(removeForm.elements).some(input => input.checked);
-    };
-    document.addEventListener('change', event => {
-      if (event.target.form === removeForm) refreshRemove();
-    });
-    refreshRemove();
   }
 
   const drawer = document.getElementById('taxonomy-drawer');

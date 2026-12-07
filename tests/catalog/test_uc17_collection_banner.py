@@ -1,7 +1,8 @@
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
 import pytest
@@ -43,12 +44,16 @@ def test_uc17_ac3_ac5_ac29_collection_banner_create_edit(pr25, monkeypatch, tmp_
         first = tmp_path / Path(image_url).name
         assert first.suffix == ".png" and first.read_bytes() == PNG
         assert description == "Mô tả mùa hè"
-        page = client.get(COLLECTIONS)
+        destination = urlsplit(response.headers["location"])
+        assert destination.path == COLLECTIONS
+        assert parse_qs(destination.query)["collection_key"] == [str(key)]
+        page = client.get(response.headers["location"])
+        assert page.status_code == 200 and "Thêm bộ sưu tập thành công" in page.text
+        assert page.context["selected_item"]["key"] == key
         assert f'src="{image_url}"' in page.text
         assert 'enctype="multipart/form-data"' in page.text
-        assert urlsplit(response.headers["location"]).path == f"{COLLECTIONS}/{key}"
-        detail = client.get(response.headers["location"])
-        assert detail.status_code == 200 and "Thêm bộ sưu tập thành công" in detail.text
+        dialog = re.search(r'<dialog id="collection-edit"[^>]*>(.*?)</dialog>', page.text, re.S)[1]
+        assert 'enctype="multipart/form-data"' in dialog and 'maxlength="300"' in dialog
 
         edit_url = f"{COLLECTIONS}/{key}/edit"
         for invalid in (b"not an image", JPEG + b"x" * (5 * 1024 * 1024)):
@@ -74,11 +79,48 @@ def test_uc17_ac3_ac5_ac29_collection_banner_create_edit(pr25, monkeypatch, tmp_
             FROM catalog.collection WHERE collection_key = $1
         """, key)[0]
         assert tuple(saved) == (second_url, "Mô tả mới\nDòng thứ hai")
-        assert '>Mô tả mới\nDòng thứ hai</textarea>' in client.get(f"{COLLECTIONS}/{key}").text
+        edited = client.get(COLLECTIONS, params={"collection_key": key})
+        assert '>Mô tả mới\nDòng thứ hai</textarea>' in edited.text
         assert second.read_bytes() == JPEG
         assert 'name="remove_banner"' not in page.text
     finally:
         pr25.sql("DELETE FROM catalog.collection WHERE collection_key = $1", key)
+
+
+# UC-17 AC-17: Xóa mục chưa được sử dụng
+# UC-17 AC-29: Tạo, thay và giữ ảnh banner bộ sưu tập
+def test_uc17_ac17_ac29_deletes_empty_collection_and_keeps_shared_banner_until_last_reference(
+    pr25, monkeypatch, tmp_path,
+):
+    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
+    banner = tmp_path / f"{uuid4()}.png"
+    banner.write_bytes(PNG)
+    image = f"/static/images/collections/{banner.name}"
+    suffix = uuid4().hex
+    names = [f"{label} {suffix}" for label in ("Thu", "Đông")]
+    keys = [pr25.sql("""
+        INSERT INTO catalog.collection (collection_name, collection_banner_image_url)
+        VALUES ($1, $2) RETURNING collection_key
+    """, name, image)[0][0] for name in names]
+    try:
+        client = pr25.client()
+        for index, key in enumerate(keys):
+            response = client.post(
+                f"{COLLECTIONS}/{key}/delete?q={suffix}", headers=pr25.origin, data={"confirm": "yes"},
+            )
+            assert response.status_code == 303
+            assert not pr25.sql("SELECT collection_key FROM catalog.collection WHERE collection_key = $1", key)
+            updated = client.get(response.headers["location"])
+            assert updated.status_code == 200 and "Đã xóa bộ sưu tập" in updated.text
+            assert names[index] not in updated.text
+            if index == 0:
+                assert names[1] in updated.text
+                assert banner.read_bytes() == PNG
+            else:
+                assert not banner.exists()
+    finally:
+        pr25.sql("DELETE FROM catalog.collection WHERE collection_key = ANY($1::uuid[])", keys)
 
 
 # UC-17 AC-30: Đổi tên bộ sưu tập đang được sử dụng
@@ -123,7 +165,7 @@ def test_uc17_ac54_collection_creation_popup(pr25, monkeypatch):
     products = [pr25.product(status=status) for status in ("ACTIVE", "INACTIVE")]
     response = pr25.client().get(COLLECTIONS)
     assert response.status_code == 200
-    assert 'data-category-create-open>+ Thêm bộ sưu tập</button>' in response.text
+    assert re.search(r'<button\b[^>]*data-category-create-open[^>]*>\+ Thêm bộ sưu tập</button>', response.text)
     assert 'collection-create-dialog' in response.text
     assert 'class="collection-banner-upload"' in response.text
     assert 'data-banner-upload' in response.text
@@ -151,6 +193,8 @@ def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path,
         )
         assert response.status_code == 303
         key, image, description, home_order = pr25.sql("SELECT collection_key, collection_banner_image_url, collection_banner_description, collection_home_order_no FROM catalog.collection WHERE collection_name = $1", name)[0]
+        destination = urlsplit(response.headers["location"])
+        assert destination.path == COLLECTIONS and parse_qs(destination.query)["collection_key"] == [str(key)]
         members = {row[0] for row in pr25.sql("SELECT product_collection_product_key FROM catalog.product_collection WHERE product_collection_collection_key = $1", key)}
         assert members == ({first.key, second.key} if with_products else set())
         assert (tmp_path / Path(image).name).read_bytes() == PNG
@@ -281,13 +325,17 @@ def test_uc17_ac32_home_order_commits_before_taxa_invalidation(pr25, collection_
 
 # UC-17 AC-33: Từ chối danh sách trang chủ không hợp lệ
 def test_uc17_ac33_rejects_invalid_home_order_without_writing(pr25, collection_keys, monkeypatch):
+    deleted = collection_keys[-1]
+    response = pr25.client().post(f"{COLLECTIONS}/{deleted}/delete", headers=pr25.origin, data={"confirm": "yes"})
+    assert response.status_code == 303
+    assert not pr25.sql("SELECT collection_key FROM catalog.collection WHERE collection_key = $1", deleted)
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     client = pr25.client()
     for keys, code, message in [
         (collection_keys, "too_many", "Chỉ chọn tối đa 5 bộ sưu tập"),
         ([collection_keys[0], collection_keys[0]], "duplicate", "Không chọn trùng bộ sưu tập"),
-        ([collection_keys[1], uuid4()], "not_found", "Không tìm thấy bộ sưu tập đã chọn"),
+        ([collection_keys[1], deleted], "not_found", "Không tìm thấy bộ sưu tập đã chọn"),
     ]:
         response = submit_home_order(pr25, keys)
         location = urlsplit(response.headers["location"])
@@ -307,3 +355,54 @@ def test_uc17_ac34_saves_replacement_in_the_same_home_position(pr25, collection_
     page = pr25.client().get(COLLECTIONS)
     _, other_list = page.text.split('<ul id="collection-other-list"', 1)
     assert f'data-collection="{collection_keys[2]}"' in other_list.split("</ul>", 1)[0]
+
+
+# UC-17 AC-66: Giữ bộ hợp lệ và cập nhật hai khung sau khi ghi
+@pytest.mark.parametrize("conflicting", [False, True])
+def test_uc17_ac66_opens_new_collection_on_its_left_page(pr25, monkeypatch, tmp_path, conflicting):
+    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
+    suffix = uuid4().hex
+    names = [f"{letter} {suffix}" for letter in "ABCDEFGH"]
+    name = f"ZZ {uuid4().hex if conflicting else suffix}"
+    try:
+        keys = [pr25.sql("""
+            INSERT INTO catalog.collection (collection_name, collection_banner_image_url)
+            VALUES ($1, '/static/images/collections/he-2026.jpg') RETURNING collection_key
+        """, item)[0][0] for item in names]
+        filters = {
+            "q": suffix, "availability": "with_products" if conflicting else "empty",
+            "home": "shown" if conflicting else "hidden", "sort": "name_asc",
+            "collection_key": keys[0], "product_q": "SP-0001", "product_status": "inactive", "page": 3,
+        }
+        client = pr25.client()
+        response = client.post(
+            f"{COLLECTIONS}?{urlencode(filters)}", headers=pr25.origin, data={"name": name},
+            files={"banner_image": ("banner.png", PNG, "image/png")},
+        )
+        assert response.status_code == 303
+        key = pr25.sql("SELECT collection_key FROM catalog.collection WHERE collection_name = $1", name)[0][0]
+        location = response.headers["location"]
+        destination = urlsplit(location)
+        assert destination.path == COLLECTIONS
+        query = parse_qs(destination.query)
+        assert query["collection_key"] == [str(key)]
+        for field in ("sort", "product_q", "product_status"):
+            assert query[field] == [filters[field]]
+        assert query.get("page", ["1"]) == ["1"]
+        if conflicting:
+            assert "q" not in query
+            assert query.get("home", ["all"]) == ["all"]
+            assert query.get("availability", ["all"]) == ["all"]
+        else:
+            assert query["collection_page"] == ["2"]
+            for field in ("q", "availability", "home"):
+                assert query[field] == [filters[field]]
+        page = client.get(location)
+        assert page.status_code == 200
+        assert page.context["selected_item"]["key"] == key
+        assert f'<span class="collection-row-name">{name}</span>' in page.text
+        assert page.context["collection_page"] == int(query.get("collection_page", ["1"])[0])
+        assert "Bộ sưu tập chưa có sản phẩm" in page.text
+    finally:
+        pr25.sql("DELETE FROM catalog.collection WHERE collection_name = ANY($1::text[])", [*names, name])

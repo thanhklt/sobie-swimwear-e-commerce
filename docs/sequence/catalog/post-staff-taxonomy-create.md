@@ -24,7 +24,7 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
-    Note over Route: Form Danh mục gửi kèm tham số hai khung
+    Note over Route: Form gửi kèm tham số hai khung
     Route->>Route: CollectionCreateForm hoặc CategoryCreateForm; đọc product_key lặp cho cả hai loại
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
@@ -61,7 +61,11 @@ sequenceDiagram
         alt Tạo danh mục
             Route-->>Client: 303 về trang hai khung với khóa vừa tạo, các bộ lọc, page=1 và created=1
         else Tạo bộ sưu tập
-            Route-->>Client: 303 tới trang chi tiết bộ vừa tạo với created=1
+            Route->>Service: get_created_collection_query với khóa bộ vừa tạo và tham số hai khung
+            Service->>Repo: Đọc danh sách bộ sưu tập và tổng liên kết
+            Repo->>DB: SELECT các bộ và COUNT liên kết
+            Service-->>Route: Vị trí bộ mới trong kết quả, nới bộ lọc trái nếu cần
+            Route-->>Client: 303 về hai khung với collection_key, collection_page, các bộ lọc, page=1 và created=1
         end
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL

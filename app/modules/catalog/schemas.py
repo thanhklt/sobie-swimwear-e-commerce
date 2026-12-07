@@ -276,8 +276,11 @@ class TaxonomyDetailQuery(TaxonomySearchQuery):
 
 class TaxonomyListQuery(TaxonomyDetailQuery):
     availability: Literal["all", "with_products", "empty"] = "all"
+    home: Literal["all", "shown", "hidden"] = "all"
     sort: TaxonomySort | None = None
     category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
+    collection_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
+    collection_page: _page_number = 1
     product_q: str = ""
     product_status: Literal["all", "active", "inactive"] = "all"
 

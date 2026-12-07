@@ -24,7 +24,7 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
-    Note over Route: Sửa Danh mục giữ các tham số của hai khung. Sửa Bộ sưu tập từ danh sách giữ q và sort, từ chi tiết giữ q và page.
+    Note over Route: Biểu mẫu sửa trong menu ⋯ gửi kèm các tham số của hai khung.
     Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho Danh mục
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
@@ -50,11 +50,8 @@ sequenceDiagram
             Service->>Files: Dọn ảnh cũ trong thư mục nếu hết tham chiếu
         end
         Service-->>Route: Hoàn tất
-        alt Đổi tên danh mục
-            Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về hai khung với khóa đã sửa, tham số lọc, trang và saved=1
-        else Sửa bộ sưu tập
-            Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về danh sách giữ q/sort hoặc chi tiết giữ q/page, kèm saved=1
-        end
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về hai khung với khóa đã sửa, tham số lọc, trang và saved=1
+        Note over Client,Route: Trang danh sách chọn mục còn phù hợp nếu tên mới nằm ngoài kết quả lọc.
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         opt Đã ghi ảnh mới

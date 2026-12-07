@@ -203,9 +203,10 @@ CREATE INDEX product_category_category_idx ON catalog.product_category (product_
 
 CREATE TABLE catalog.product_collection (
   product_collection_product_key    uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
-  product_collection_collection_key uuid NOT NULL REFERENCES catalog.collection (collection_key) ON DELETE RESTRICT,
+  product_collection_collection_key uuid NOT NULL REFERENCES catalog.collection (collection_key) ON DELETE CASCADE,
   PRIMARY KEY (product_collection_product_key, product_collection_collection_key)
 );
+CREATE INDEX product_collection_collection_idx ON catalog.product_collection (product_collection_collection_key);
 
 CREATE TABLE catalog.variant (
   variant_key         uuid          PRIMARY KEY DEFAULT gen_random_uuid(),

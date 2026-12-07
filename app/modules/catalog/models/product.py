@@ -57,7 +57,7 @@ class ProductCollection(SQLModel, table=True):
         primary_key=True, foreign_key="catalog.product.product_key", ondelete="CASCADE",
     )
     product_collection_collection_key: UUID = Field(
-        primary_key=True, foreign_key="catalog.collection.collection_key", ondelete="RESTRICT",
+        primary_key=True, foreign_key="catalog.collection.collection_key", ondelete="CASCADE",
     )
 
 
@@ -106,6 +106,7 @@ class Gallery(SQLModel, table=True):
 
 
 Index("product_category_category_idx", ProductCategory.product_category_category_key)
+Index("product_collection_collection_idx", ProductCollection.product_collection_collection_key)
 Variant.__table__.append_constraint(
     UniqueConstraint("variant_product_key", "variant_size_key", name="variant_product_size_uq"),
 )

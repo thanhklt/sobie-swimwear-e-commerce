@@ -43,11 +43,7 @@ button:disabled .icon{opacity:.7}
 .icon-button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:10px;border:0;border-radius:6px;background:none;color:var(--brand-ink)}
 .icon-button:hover{background:var(--surface-soft)}
 .icon-button:disabled,.icon-button:disabled:hover{background:transparent;border:0}
-.demo-label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--text-secondary);margin-bottom:16px}
 .status-dot{height:7px;width:7px;border-radius:50%;background:var(--success)}
-.demo-details{border-top:1px solid var(--border);padding-top:16px;margin-top:48px;font-size:13px;color:var(--text-secondary)}
-.demo-details summary{cursor:pointer;min-height:32px}
-.demo-details p{margin-top:12px}
 .breadcrumbs{display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--text-secondary);margin:0 0 24px}
 .breadcrumbs a{text-decoration:none}
 .portal-shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;background:#f4f6f8}

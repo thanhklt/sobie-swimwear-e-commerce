@@ -19,7 +19,7 @@ sequenceDiagram
         Session-->>Client: 403
     end
     Session->>Route: Xác thực phiên portal
-    break Thiếu phiên hoặc sai vai trò khi CATALOG_DEMO tắt
+    break Thiếu phiên hoặc sai vai trò
         Route-->>Client: HTML 401 hoặc 403
     end
     Route->>Route: CollectionHomeOrderForm kiểm tra UUID, tối đa 5 khóa và không trùng

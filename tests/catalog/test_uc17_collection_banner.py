@@ -6,11 +6,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
-from app.config.settings import Config
 from app.main import app
 from app.modules.catalog import cache, models, service
 
@@ -25,11 +23,10 @@ JPEG = b"\xff\xd8\xff" + b"replacement banner"
 # UC-17 AC-5: Thêm bộ sưu tập thành công
 # UC-17 AC-29: Tạo, thay và giữ ảnh banner bộ sưu tập
 def test_uc17_ac3_ac5_ac29_collection_banner_create_edit(pr25, monkeypatch, tmp_path):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     suffix = uuid4().hex
     name = f"Banner {suffix}"
-    client = pr25.client()
+    client = pr25.staff_client()
     response = client.post(
         COLLECTIONS, headers=pr25.origin,
         data={"name": f"  Banner   {suffix}  ", "banner_description": "Mô tả mùa hè"},
@@ -92,7 +89,6 @@ def test_uc17_ac3_ac5_ac29_collection_banner_create_edit(pr25, monkeypatch, tmp_
 def test_uc17_ac17_ac29_deletes_empty_collection_and_keeps_shared_banner_until_last_reference(
     pr25, monkeypatch, tmp_path,
 ):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     banner = tmp_path / f"{uuid4()}.png"
     banner.write_bytes(PNG)
@@ -104,7 +100,7 @@ def test_uc17_ac17_ac29_deletes_empty_collection_and_keeps_shared_banner_until_l
         VALUES ($1, $2) RETURNING collection_key
     """, name, image)[0][0] for name in names]
     try:
-        client = pr25.client()
+        client = pr25.staff_client()
         for index, key in enumerate(keys):
             response = client.post(
                 f"{COLLECTIONS}/{key}/delete?q={suffix}", headers=pr25.origin, data={"confirm": "yes"},
@@ -124,13 +120,12 @@ def test_uc17_ac17_ac29_deletes_empty_collection_and_keeps_shared_banner_until_l
 
 
 # UC-17 AC-30: Đổi tên bộ sưu tập đang được sử dụng
-def test_uc17_ac30_rename_collection_without_constraint(pr25, catalog_product, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+def test_uc17_ac30_rename_collection_without_constraint(pr25, catalog_product):
     old = f"Mùa hè {uuid4().hex}"
     product = catalog_product("Áo bơi", "Bikini", "Nữ", collections=(old,))
     key = pr25.sql("SELECT collection_key FROM catalog.collection WHERE collection_name = $1", old)[0][0]
     new = f"{old} mới"
-    response = pr25.client().post(f"{COLLECTIONS}/{key}/edit", data={"name": new}, headers=pr25.origin)
+    response = pr25.staff_client().post(f"{COLLECTIONS}/{key}/edit", data={"name": new}, headers=pr25.origin)
     assert response.status_code == 303
     assert tuple(pr25.sql("""
         SELECT c.collection_name, pc.product_collection_product_key
@@ -141,17 +136,15 @@ def test_uc17_ac30_rename_collection_without_constraint(pr25, catalog_product, m
 
 
 # UC-17 AC-31: Chặn thêm bộ sưu tập thiếu ảnh banner
-def test_uc17_ac31_creation_requires_banner_and_keeps_name(monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+def test_uc17_ac31_creation_requires_banner_and_keeps_name(pr25, monkeypatch):
     catalog = SimpleNamespace(
         create_taxonomy=AsyncMock(),
         get_taxonomy_page=AsyncMock(return_value={"kind": "collections", "items": [], "home_collections": [], "q": ""}),
     )
     monkeypatch.setitem(app.state._state, "catalog", catalog)
-    with TestClient(app, base_url="https://testserver", follow_redirects=False) as client:
-        response = client.post(
-            COLLECTIONS, headers={"Origin": "https://testserver"}, data={"name": "Bộ sưu tập mới"},
-        )
+    response = pr25.staff_client().post(
+        COLLECTIONS, headers=pr25.origin, data={"name": "Bộ sưu tập mới"},
+    )
     assert response.status_code == 400
     assert 'value="Bộ sưu tập mới"' in response.text
     assert 'aria-describedby="taxonomy-create-image-error"' in response.text
@@ -160,10 +153,9 @@ def test_uc17_ac31_creation_requires_banner_and_keeps_name(monkeypatch):
 
 
 # UC-17 AC-54: Popup Bộ sưu tập có banner và các bộ lọc sản phẩm
-def test_uc17_ac54_collection_creation_popup(pr25, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+def test_uc17_ac54_collection_creation_popup(pr25):
     products = [pr25.product(status=status) for status in ("ACTIVE", "INACTIVE")]
-    response = pr25.client().get(COLLECTIONS)
+    response = pr25.staff_client().get(COLLECTIONS)
     assert response.status_code == 200
     assert re.search(r'<button\b[^>]*data-category-create-open[^>]*>\+ Thêm bộ sưu tập</button>', response.text)
     assert 'collection-create-dialog' in response.text
@@ -178,7 +170,6 @@ def test_uc17_ac54_collection_creation_popup(pr25, monkeypatch):
 # UC-17 AC-55: Tạo bộ sưu tập cùng sản phẩm, hoặc bộ rỗng
 @pytest.mark.parametrize("with_products", [False, True])
 def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path, with_products):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     first, second = pr25.product(), pr25.product(status="INACTIVE")
     name = f"Popup collection {uuid4().hex}"
@@ -186,7 +177,7 @@ def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path,
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     previous = pr25.sql("SELECT product_category_product_key, product_category_category_key FROM catalog.product_category WHERE product_category_product_key = ANY($1::uuid[]) ORDER BY product_category_product_key", [first.key, second.key])
     try:
-        response = pr25.client().post(
+        response = pr25.staff_client().post(
             COLLECTIONS, headers=pr25.origin,
             data={"name": name, "banner_description": "Bộ sưu tập mới", "product_key": [str(first.key), str(second.key), str(first.key)] if with_products else []},
             files={"banner_image": ("banner.png", PNG, "image/png")},
@@ -212,7 +203,6 @@ def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path,
 def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path, missing_product):
     from app.modules.catalog.repository import CatalogRepository
 
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     product = pr25.product()
     name = f"Rollback collection {uuid4().hex}"
@@ -226,7 +216,7 @@ def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path,
             raise SQLAlchemyError("Simulated membership write failure")
 
         monkeypatch.setattr(CatalogRepository, "add_taxonomy_products", fail_after_insert)
-    response = pr25.client().post(
+    response = pr25.staff_client().post(
         COLLECTIONS, headers=pr25.origin,
         data={"name": name, "banner_description": "Mô tả giữ lại", "product_key": [str(product.key), str(uuid4())] if missing_product else [str(product.key)]},
         files={"banner_image": ("banner.png", PNG, "image/png")},
@@ -243,7 +233,6 @@ def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path,
 # UC-17 AC-56: Lỗi tên/ảnh giữ dữ liệu popup, không lưu tệp mới
 @pytest.mark.parametrize("invalid", ["missing_banner", "invalid_banner", "duplicate_name"])
 def test_uc17_ac56_collection_errors_keep_selection(pr25, monkeypatch, tmp_path, invalid):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     product = pr25.product()
     name = f"Collection error {uuid4().hex}"
@@ -252,7 +241,7 @@ def test_uc17_ac56_collection_errors_keep_selection(pr25, monkeypatch, tmp_path,
         existing = pr25.sql("INSERT INTO catalog.collection (collection_name, collection_banner_image_url) VALUES ($1, '/static/images/collections/demo.jpg') RETURNING collection_key", name)[0][0]
     try:
         files = {} if invalid == "missing_banner" else {"banner_image": ("banner.png", b"invalid image" if invalid == "invalid_banner" else PNG, "image/png")}
-        response = pr25.client().post(COLLECTIONS, headers=pr25.origin, data={"name": name, "banner_description": "Giữ mô tả", "product_key": [str(product.key)]}, files=files)
+        response = pr25.staff_client().post(COLLECTIONS, headers=pr25.origin, data={"name": name, "banner_description": "Giữ mô tả", "product_key": [str(product.key)]}, files=files)
         assert response.status_code == (409 if invalid == "duplicate_name" else 400)
         assert 'data-reopen="true"' in response.text
         assert f'value="{name}"' in response.text and '>Giữ mô tả</textarea>' in response.text
@@ -265,8 +254,7 @@ def test_uc17_ac56_collection_errors_keep_selection(pr25, monkeypatch, tmp_path,
 
 
 @pytest.fixture
-def collection_keys(pr25, empty_home_collection_slots, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+def collection_keys(pr25, empty_home_collection_slots):
     keys = []
     try:
         for index in range(6):
@@ -290,7 +278,7 @@ def saved_home_keys(pr25):
 
 
 def submit_home_order(pr25, keys):
-    return pr25.client().post(HOME_ORDER, headers=pr25.origin, data={"collection_key": [str(key) for key in keys]})
+    return pr25.staff_client().post(HOME_ORDER, headers=pr25.origin, data={"collection_key": [str(key) for key in keys]})
 
 
 # UC-17 AC-32: Lưu danh sách và thứ tự bộ sưu tập trên trang chủ
@@ -326,12 +314,12 @@ def test_uc17_ac32_home_order_commits_before_taxa_invalidation(pr25, collection_
 # UC-17 AC-33: Từ chối danh sách trang chủ không hợp lệ
 def test_uc17_ac33_rejects_invalid_home_order_without_writing(pr25, collection_keys, monkeypatch):
     deleted = collection_keys[-1]
-    response = pr25.client().post(f"{COLLECTIONS}/{deleted}/delete", headers=pr25.origin, data={"confirm": "yes"})
+    response = pr25.staff_client().post(f"{COLLECTIONS}/{deleted}/delete", headers=pr25.origin, data={"confirm": "yes"})
     assert response.status_code == 303
     assert not pr25.sql("SELECT collection_key FROM catalog.collection WHERE collection_key = $1", deleted)
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
-    client = pr25.client()
+    client = pr25.staff_client()
     for keys, code, message in [
         (collection_keys, "too_many", "Chỉ chọn tối đa 5 bộ sưu tập"),
         ([collection_keys[0], collection_keys[0]], "duplicate", "Không chọn trùng bộ sưu tập"),
@@ -352,7 +340,7 @@ def test_uc17_ac34_saves_replacement_in_the_same_home_position(pr25, collection_
     response = submit_home_order(pr25, new_order)
     assert response.status_code == 303 and response.headers["location"] == f"{COLLECTIONS}?saved=1"
     assert saved_home_keys(pr25) == new_order
-    page = pr25.client().get(COLLECTIONS)
+    page = pr25.staff_client().get(COLLECTIONS)
     _, other_list = page.text.split('<ul id="collection-other-list"', 1)
     assert f'data-collection="{collection_keys[2]}"' in other_list.split("</ul>", 1)[0]
 
@@ -360,7 +348,6 @@ def test_uc17_ac34_saves_replacement_in_the_same_home_position(pr25, collection_
 # UC-17 AC-66: Giữ bộ hợp lệ và cập nhật hai khung sau khi ghi
 @pytest.mark.parametrize("conflicting", [False, True])
 def test_uc17_ac66_opens_new_collection_on_its_left_page(pr25, monkeypatch, tmp_path, conflicting):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     suffix = uuid4().hex
     names = [f"{letter} {suffix}" for letter in "ABCDEFGH"]
@@ -375,7 +362,7 @@ def test_uc17_ac66_opens_new_collection_on_its_left_page(pr25, monkeypatch, tmp_
             "home": "shown" if conflicting else "hidden", "sort": "name_asc",
             "collection_key": keys[0], "product_q": "SP-0001", "product_status": "inactive", "page": 3,
         }
-        client = pr25.client()
+        client = pr25.staff_client()
         response = client.post(
             f"{COLLECTIONS}?{urlencode(filters)}", headers=pr25.origin, data={"name": name},
             files={"banner_image": ("banner.png", PNG, "image/png")},

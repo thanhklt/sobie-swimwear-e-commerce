@@ -17,7 +17,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import FormData
 from starlette.exceptions import HTTPException
 
-from app.config.settings import Config
 from app.error.exceptions import SessionAccessError
 from app.error.handlers import register_validation_page, request_validation_error
 from app.modules.identity.facade import Role
@@ -48,7 +47,7 @@ def _render(
     return templates.TemplateResponse(
         request,
         f"catalog/staff/{page}.html",
-        {"demo": Config.CATALOG_DEMO, "notice": NOTICE, "active_nav": active_nav, **context},
+        {"notice": NOTICE, "active_nav": active_nav, **context},
         status_code=status,
         headers=_STAFF_HEADERS,
     )
@@ -89,8 +88,7 @@ class CatalogStaffRoute(APIRoute):
 
 
 async def employee(request: Request) -> None:
-    if not Config.CATALOG_DEMO:
-        await _require_employee(request)
+    await _require_employee(request)
 
 
 router = APIRouter(

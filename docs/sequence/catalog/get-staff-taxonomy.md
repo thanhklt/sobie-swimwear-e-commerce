@@ -15,10 +15,10 @@ sequenceDiagram
     Note over Client: Đổi ô Sắp xếp tự gửi form GET cùng từ khóa. Bỏ lọc khôi phục mặc định của loại mục.
     Client->>Session: GET /api/v1/catalog/staff/taxonomy/{kind} với tham số lọc
     Session->>Route: Xác thực portal_session và chuyển yêu cầu
-    break Thiếu phiên khi CATALOG_DEMO tắt
+    break Thiếu phiên
         Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới portal login
     end
-    break Sai vai trò khi CATALOG_DEMO tắt
+    break Sai vai trò
         Route-->>Client: HTML 403
     end
     break kind không hỗ trợ

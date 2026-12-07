@@ -11,7 +11,6 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import func, select
 
-from app.config.settings import Config
 from app.main import app
 from app.modules.catalog import cache, models
 
@@ -22,9 +21,8 @@ COLLECTIONS = f"{TAXONOMY}/collections"
 
 
 @pytest.fixture
-def taxonomy(pr25, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
-    client = pr25.client()
+def taxonomy(pr25):
+    client = pr25.staff_client()
     suffix = uuid4().hex
 
     with ExitStack() as cleanup:
@@ -96,13 +94,16 @@ def _query(path):
 
 
 @contextmanager
-def _staff_browser(browser_type_launch_args):
+def _staff_browser(browser_type_launch_args, origin, portal_session):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**(browser_type_launch_args | {"channel": "msedge"}))
         try:
             page = browser.new_page()
+            page.context.add_cookies([
+                {"name": "portal_session", "value": portal_session, "url": f"{origin}/"},
+            ])
             # The sort and selection controls use local JavaScript.
             page.route(re.compile(r"^https://"), lambda route: route.abort())
             yield page
@@ -155,10 +156,7 @@ def received_product(pr25, catalog_product, taxonomy):
 
 
 # UC-17 AC-4: Chặn tên để trống
-def test_uc17_ac4_rejects_blank_name(monkeypatch):
-    from fastapi.testclient import TestClient
-
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+def test_uc17_ac4_rejects_blank_name(pr25, monkeypatch):
     save = AsyncMock()
     load = AsyncMock(return_value={
         "kind": "categories", "q": "", "availability": "all", "sort": "count_desc", "items": [],
@@ -166,13 +164,13 @@ def test_uc17_ac4_rejects_blank_name(monkeypatch):
         "creation_products": [], "creation_categories": [], "creation_collections": [],
     })
     monkeypatch.setitem(app.state._state, "catalog", SimpleNamespace(create_taxonomy=save, get_taxonomy_page=load))
-    with TestClient(app, base_url="https://testserver") as client:
-        for value in ("", "   "):
-            response = client.post(CATEGORIES, data={"name": value}, headers={"Origin": "https://testserver"})
-            assert response.status_code == 400
-            assert "Tên không được để trống" in response.text
-        assert client.get(f"{TAXONOMY}/genders").status_code == 404
-        assert client.get(f"{TAXONOMY}/sizes").status_code == 404
+    client = pr25.staff_client()
+    for value in ("", "   "):
+        response = client.post(CATEGORIES, data={"name": value}, headers=pr25.origin)
+        assert response.status_code == 400
+        assert "Tên không được để trống" in response.text
+    assert client.get(f"{TAXONOMY}/genders").status_code == 404
+    assert client.get(f"{TAXONOMY}/sizes").status_code == 404
     save.assert_not_awaited()
 
 
@@ -678,7 +676,7 @@ def test_uc17_ac46_sort_change_submits_current_search(
     }
     if collection:
         filters["home"] = "hidden"
-    with _staff_browser(browser_type_launch_args) as page:
+    with _staff_browser(browser_type_launch_args, live_server, taxonomy.client.cookies["portal_session"]) as page:
         assert page.goto(
             f"{live_server}{index}?{urlencode({**filters, 'page': 2})}", wait_until="domcontentloaded",
         ).status == 200
@@ -1000,7 +998,7 @@ def test_uc17_ac61_selects_page_and_removes_only_checked_products(
         "q": taxonomy.suffix, "availability": "with_products", "sort": "name_desc",
         "category_key": key, "product_q": "Sobie Test", "product_status": "active",
     })
-    with _staff_browser(browser_type_launch_args) as page:
+    with _staff_browser(browser_type_launch_args, live_server, taxonomy.client.cookies["portal_session"]) as page:
         assert page.goto(f"{live_server}{CATEGORIES}?{filters}", wait_until="domcontentloaded").status == 200
         table = page.locator("#category-products-table")
         select_all = table.get_by_role("checkbox", name="Chọn tất cả sản phẩm trên trang này")
@@ -1183,7 +1181,7 @@ def test_uc17_ac65_selects_current_collection_product_page_and_removes_only_chec
         "q": taxonomy.suffix, "availability": "with_products", "home": "hidden",
         "collection_key": str(key), "product_q": "Sobie Test", "product_status": "active",
     }
-    with _staff_browser(browser_type_launch_args) as page:
+    with _staff_browser(browser_type_launch_args, live_server, taxonomy.client.cookies["portal_session"]) as page:
         assert page.goto(f"{live_server}{COLLECTIONS}?{urlencode(filters)}", wait_until="domcontentloaded").status == 200
         pane = page.locator("#collection-products")
         table = pane.locator("#collection-products-table")

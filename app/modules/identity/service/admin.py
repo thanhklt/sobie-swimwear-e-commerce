@@ -11,7 +11,7 @@ from app.modules.shopping.facade import initialize_customer_shopping
 
 from ..models import IdentityAccount
 from ..repository import AccountRepository, SessionRepository
-from ..schemas import AccountFormError, AuthenticatedSession, Role
+from ..schemas import AccountFormError, AccountStatus, AuthenticatedSession, Role
 from . import _rules
 from .account import active_actor, check_contacts, map_account_integrity_error, public_account
 
@@ -22,13 +22,19 @@ class AdminAccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
-    async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int):
+    async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int,
+                              status: AccountStatus | None = None):
         size = 20
         async with self.session_factory() as db:
             rows = await self.accounts.list_accounts(
-                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1
+                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1, status=status,
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
+
+    async def account_status_summary(self, *, roles: tuple[Role, ...]) -> dict[str, int]:
+        async with self.session_factory() as db:
+            total, active, locked = await self.accounts.account_status_counts(db, roles=roles)
+            return {"total": total, "active": active, "locked": locked}
 
     async def create_managed_account(self, actor: AuthenticatedSession, fields: dict[str, str], password: str) -> None:
         role = self._submitted_role(fields.get("role", ""))

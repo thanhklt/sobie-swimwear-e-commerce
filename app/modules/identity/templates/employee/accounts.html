@@ -1,58 +1,357 @@
 {% extends "identity/_layouts/portal.html" %}
-{% set page_title = 'Khách hàng' if group == 'customers' else 'Nhân viên' %}
-{% set detail_route = 'employee_customer' if group == 'customers' else 'employee_account' %}
+{% set is_customers = group == 'customers' %}
+{% set page_title = 'Khách hàng' if is_customers else 'Nhân viên' %}
+{% set detail_route = 'employee_customer' if is_customers else 'employee_account' %}
 {% block title %}{{ page_title }} · Sobie{% endblock %}
 {% block account_content %}
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">{{ 'QUẢN LÝ KHÁCH HÀNG' if group == 'customers' else 'DANH SÁCH NHÂN VIÊN' }}</p>
-      <h1 id="identity-title">{{ page_title }}</h1>
-      <p class="muted">{{ 'Xem, cập nhật hồ sơ và khóa tài khoản khách hàng.' if group == 'customers' else 'Xem thông tin và trạng thái tài khoản nhân viên.' }}</p>
+  <div class="portal-accounts">
+    <div class="portal-accounts__head">
+      <div>
+        <p class="eyebrow">{{ 'QUẢN LÝ KHÁCH HÀNG' if is_customers else 'DANH SÁCH NHÂN VIÊN' }}</p>
+        <h1 id="identity-title">{{ page_title }}</h1>
+        <p class="muted">{{ 'Xem, cập nhật hồ sơ và khóa tài khoản khách hàng ngay trên cùng một màn hình.' if is_customers else 'Xem thông tin và trạng thái tài khoản nhân viên.' }}</p>
+      </div>
+      <div class="mini-kpis" aria-label="Tổng quan trạng thái {{ page_title | lower }}">
+        <div class="mini-kpi">
+          <span>Tổng tài khoản</span>
+          <strong>{{ summary.total }}</strong>
+        </div>
+        <div class="mini-kpi mini-kpi--lime">
+          <span>Hoạt động</span>
+          <strong>{{ summary.active }}</strong>
+        </div>
+        <div class="mini-kpi">
+          <span>Bị khóa</span>
+          <strong>{{ summary.locked }}</strong>
+        </div>
+      </div>
+    </div>
+
+    {% if saved %}<p class="notice" role="status">Đã lưu thông tin khách hàng.</p>{% endif %}
+    {% if lock_notice == 'locked' %}<p class="notice" role="status">Đã khóa tài khoản.</p>{% endif %}
+    {% if edit_error and not edit_error.field %}<p class="notice notice-error" role="alert">{{ edit_error }}</p>{% endif %}
+
+    <section class="md-toolbar" aria-label="Lọc và tìm kiếm {{ page_title | lower }}">
+      <div class="md-toolbar__left">
+        <div class="md-toolbar__heading">
+          <h2>Danh sách {{ page_title | lower }}</h2>
+          <span class="md-hint">Hiển thị {{ accounts | length }} tài khoản</span>
+        </div>
+        <div class="md-filter-pills" role="navigation" aria-label="Lọc theo trạng thái">
+          <a class="md-filter-pill {{ 'is-active' if status_filter == 'all' }}" href="{{ request.url.path }}?status=all{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Tất cả</a>
+          <a class="md-filter-pill {{ 'is-active' if status_filter == 'active' }}" href="{{ request.url.path }}?status=active{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Hoạt động</a>
+          <a class="md-filter-pill {{ 'is-active' if status_filter == 'locked' }}" href="{{ request.url.path }}?status=locked{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Bị khóa</a>
+        </div>
+      </div>
+      <form method="get" class="md-search-form">
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <label class="sr-only" for="q">Tìm theo họ tên, email hoặc số điện thoại</label>
+        <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Tìm theo họ tên, email hoặc số điện thoại…">
+        <button class="md-btn md-btn--navy" type="submit">Tìm kiếm</button>
+        {% if q or status_filter != 'all' %}
+          <a class="md-btn" href="{{ request.url.path }}">Xóa lọc</a>
+        {% endif %}
+      </form>
+    </section>
+
+    <div class="master-detail">
+      <div class="md-table-card" role="region" aria-label="Bảng {{ page_title | lower }}" tabindex="0">
+        {% if accounts %}
+          <table class="md-table">
+            <caption class="sr-only">Danh sách {{ page_title | lower }}, trang {{ page }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Tài khoản</th>
+                <th scope="col">Liên hệ</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col" class="md-col-chevron" aria-hidden="true"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for account in accounts %}
+                {% set is_selected = (account.key | string) == selected_key %}
+                <tr
+                  class="md-row {{ 'is-selected' if is_selected }}"
+                  data-account-row
+                  data-account-target="{{ account.key }}"
+                  tabindex="0"
+                  aria-selected="{{ 'true' if is_selected else 'false' }}"
+                >
+                  <th scope="row">
+                    <a class="md-account-name" href="{{ request.url_for(detail_route, account_key=account.key).path }}">{{ account.name or account.email }}</a>
+                    <span class="md-account-code">{{ account.code }}</span>
+                  </th>
+                  <td>
+                    <span class="md-contact-email">{{ account.email }}</span>
+                    <span class="md-contact-phone">{{ account.phone_number or '—' }}</span>
+                  </td>
+                  <td>
+                    <span class="md-status-chip {{ 'md-status-chip--active' if account.status == 'ACTIVE' else 'md-status-chip--locked' }}">
+                      {{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}
+                    </span>
+                  </td>
+                  <td class="md-col-chevron" aria-hidden="true"><span class="md-row-arrow">›</span></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="empty-state">
+            <h2>Không tìm thấy tài khoản</h2>
+            <p class="muted">{{ 'Thử tìm với họ tên, email hoặc số điện thoại khác.' if (q or status_filter != 'all') else 'Chưa có tài khoản trong danh sách này.' }}</p>
+          </div>
+        {% endif %}
+
+        <nav class="md-table-footer" aria-label="Phân trang tài khoản">
+          <span>Trang {{ page }} · {{ accounts | length }} tài khoản</span>
+          <div class="md-page-btns">
+            {% if page > 1 %}
+              <a class="md-btn md-btn--sm" href="?status={{ status_filter }}&amp;q={{ q | urlencode }}&amp;page={{ page - 1 }}">← Trang trước</a>
+            {% endif %}
+            {% if has_next %}
+              <a class="md-btn md-btn--sm" href="?status={{ status_filter }}&amp;q={{ q | urlencode }}&amp;page={{ page + 1 }}">Trang sau →</a>
+            {% endif %}
+          </div>
+        </nav>
+      </div>
+
+      <div class="md-detail-column" aria-live="polite">
+        {% if accounts %}
+          {% for account in accounts %}
+            {% set acc_key = account.key | string %}
+            {% set is_selected = acc_key == selected_key %}
+            {% set is_editing = is_customers and edit_account_key == acc_key %}
+            {% set full_address = [account.house_number, account.ward, account.city] | select | join(', ') %}
+            {% set form_values = edit_values if is_editing else account %}
+            <article class="md-detail-card" data-detail-for="{{ acc_key }}" {% if not is_selected %}hidden{% endif %}>
+              <div data-view-panel {% if is_editing %}hidden{% endif %}>
+                <div class="md-detail-head">
+                  <div>
+                    <p class="md-detail-eyebrow">{{ 'Hồ sơ khách hàng' if is_customers else 'Hồ sơ nhân viên' }}</p>
+                    <h3 class="md-detail-title">{{ account.name or account.email }}</h3>
+                    <span class="md-code-pill">{{ account.code }}</span>
+                  </div>
+                  <span class="md-status-chip {{ 'md-status-chip--active' if account.status == 'ACTIVE' else 'md-status-chip--locked' }}">
+                    {{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}
+                  </span>
+                </div>
+
+                <div class="md-detail-highlight">
+                  <div>
+                    <span class="md-detail-label">Email đăng nhập</span>
+                    <strong class="md-detail-big">{{ account.email }}</strong>
+                  </div>
+                  <div>
+                    <span class="md-detail-label">Số điện thoại</span>
+                    <strong class="md-detail-big">{{ account.phone_number or '—' }}</strong>
+                  </div>
+                </div>
+
+                <div class="md-detail-meta-row">
+                  <div>
+                    <span class="md-detail-label">Vai trò</span>
+                    <strong class="md-detail-val">{{ labels[account.role] }}</strong>
+                  </div>
+                  <div>
+                    <span class="md-detail-label">Ngày sinh</span>
+                    <strong class="md-detail-val">{{ account.date_of_birth or '—' }}</strong>
+                  </div>
+                </div>
+
+                <div class="md-detail-meta-row md-detail-meta-row--single">
+                  <div>
+                    <span class="md-detail-label">{{ 'Địa chỉ giao nhận' if is_customers else 'Địa chỉ' }}</span>
+                    <strong class="md-detail-val">{{ full_address or '—' }}</strong>
+                  </div>
+                </div>
+
+                <div class="md-detail-meta-row {% if not is_customers %}md-detail-meta-row--last{% endif %}">
+                  <div>
+                    <span class="md-detail-label">Số nhà</span>
+                    <strong class="md-detail-val">{{ account.house_number or '—' }}</strong>
+                  </div>
+                  <div>
+                    <span class="md-detail-label">Phường/xã · Tỉnh/thành phố</span>
+                    <strong class="md-detail-val">{{ [account.ward, account.city] | select | join(' · ') or '—' }}</strong>
+                  </div>
+                </div>
+
+                {% if is_customers %}
+                  <div class="md-detail-actions">
+                    <button type="button" class="md-btn md-btn--lime" data-open-edit="{{ acc_key }}">Chỉnh sửa hồ sơ</button>
+                    {% if account.status == 'ACTIVE' %}
+                      <button type="button" class="md-btn md-btn--danger-outline" data-open-lock="{{ acc_key }}">Khóa tài khoản</button>
+                    {% endif %}
+                  </div>
+
+                  {% if account.status == 'ACTIVE' %}
+                    <div class="md-lock-box" data-lock-box="{{ acc_key }}" hidden>
+                      <form method="post" action="{{ request.url_for('lock_account', account_key=account.key).path }}">
+                        <input type="hidden" name="source" value="customers">
+                        <input type="hidden" name="status" value="{{ status_filter }}">
+                        <input type="hidden" name="q" value="{{ q }}">
+                        <input type="hidden" name="page" value="{{ page }}">
+                        <p>Xác nhận khóa tài khoản {{ account.code }}? Tài khoản bị khóa sẽ không thể đăng nhập storefront.</p>
+                        <div class="md-lock-box__btns">
+                          <button type="submit" name="confirm" value="yes" class="md-btn md-btn--navy md-btn--sm">Xác nhận khóa</button>
+                          <button type="button" class="md-btn md-btn--sm" data-cancel-lock="{{ acc_key }}">Hủy bỏ</button>
+                        </div>
+                      </form>
+                    </div>
+                  {% endif %}
+                {% endif %}
+              </div>
+
+              {% if is_customers %}
+                <div class="md-subform" data-edit-panel {% if not is_editing %}hidden{% endif %}>
+                  <div class="md-detail-head">
+                    <div>
+                      <p class="md-detail-eyebrow">Chỉnh sửa hồ sơ</p>
+                      <h3 class="md-detail-title">{{ account.name or account.email }}</h3>
+                      <span class="md-code-pill">{{ account.code }}</span>
+                    </div>
+                    <span class="md-status-chip md-status-chip--editing">Đang chỉnh sửa</span>
+                  </div>
+
+                  <form method="post" action="{{ request.url_for('employee_customer_save', account_key=account.key).path }}" class="md-subform">
+                    <input type="hidden" name="source" value="customers">
+                    <input type="hidden" name="status" value="{{ status_filter }}">
+                    <input type="hidden" name="q" value="{{ q }}">
+                    <input type="hidden" name="page" value="{{ page }}">
+
+                    <div class="md-subform-grid">
+                      <div class="md-field md-field--full">
+                        <label for="email-{{ acc_key }}">Email đăng nhập (cố định)</label>
+                        <input id="email-{{ acc_key }}" value="{{ account.email }}" type="email" readonly>
+                      </div>
+
+                      <div class="md-field md-field--full">
+                        <label for="name-{{ acc_key }}">Họ và tên *</label>
+                        <input id="name-{{ acc_key }}" name="name" maxlength="{{ fields.name[1] }}" value="{{ form_values.get('name', '') or '' }}" required>
+                        {% if is_editing and edit_error and edit_error.field == 'name' %}<p class="md-field-error" role="alert">{{ edit_error }}</p>{% endif %}
+                      </div>
+
+                      <div class="md-field">
+                        <label for="phone-{{ acc_key }}">Số điện thoại</label>
+                        <input id="phone-{{ acc_key }}" name="phone_number" type="tel" maxlength="{{ fields.phone_number[1] }}" value="{{ form_values.get('phone_number', '') or '' }}">
+                        {% if is_editing and edit_error and edit_error.field == 'phone_number' %}<p class="md-field-error" role="alert">{{ edit_error }}</p>{% endif %}
+                      </div>
+
+                      <div class="md-field">
+                        <label for="dob-{{ acc_key }}">Ngày sinh</label>
+                        <input id="dob-{{ acc_key }}" name="date_of_birth" type="date" maxlength="{{ fields.date_of_birth[1] }}" value="{{ form_values.get('date_of_birth', '') or '' }}">
+                        {% if is_editing and edit_error and edit_error.field == 'date_of_birth' %}<p class="md-field-error" role="alert">{{ edit_error }}</p>{% endif %}
+                      </div>
+
+                      <div class="md-field md-field--full">
+                        <label for="house-{{ acc_key }}">Số nhà</label>
+                        <input id="house-{{ acc_key }}" name="house_number" maxlength="{{ fields.house_number[1] }}" value="{{ form_values.get('house_number', '') or '' }}">
+                        {% if is_editing and edit_error and edit_error.field == 'house_number' %}<p class="md-field-error" role="alert">{{ edit_error }}</p>{% endif %}
+                      </div>
+
+                      <div class="md-field">
+                        <label for="ward-{{ acc_key }}">Phường/xã</label>
+                        <input id="ward-{{ acc_key }}" name="ward" maxlength="{{ fields.ward[1] }}" value="{{ form_values.get('ward', '') or '' }}">
+                        {% if is_editing and edit_error and edit_error.field == 'ward' %}<p class="md-field-error" role="alert">{{ edit_error }}</p>{% endif %}
+                      </div>
+
+                      <div class="md-field">
+                        <label for="city-{{ acc_key }}">Tỉnh/thành phố</label>
+                        <input id="city-{{ acc_key }}" name="city" maxlength="{{ fields.city[1] }}" value="{{ form_values.get('city', '') or '' }}">
+                        {% if is_editing and edit_error and edit_error.field == 'city' %}<p class="md-field-error" role="alert">{{ edit_error }}</p>{% endif %}
+                      </div>
+                    </div>
+
+                    <div class="md-detail-actions">
+                      <button type="submit" class="md-btn md-btn--lime">Lưu thay đổi</button>
+                      <button type="button" class="md-btn" data-cancel-edit="{{ acc_key }}">Hủy</button>
+                    </div>
+                  </form>
+                </div>
+              {% endif %}
+            </article>
+          {% endfor %}
+        {% else %}
+          <article class="md-detail-card md-detail-card--empty">
+            <p class="md-detail-eyebrow">{{ 'Hồ sơ khách hàng' if is_customers else 'Hồ sơ nhân viên' }}</p>
+            <p class="muted" style="margin:0;">Chưa có tài khoản nào trong danh sách hiện tại để hiển thị chi tiết.</p>
+          </article>
+        {% endif %}
+      </div>
     </div>
   </div>
-  <section class="account-list" aria-label="Danh sách {{ page_title | lower }}">
-    <form method="get" class="search-form">
-      <div class="search-field">
-        <label for="q">Tìm theo họ tên, email hoặc số điện thoại</label>
-        <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Nhập thông tin cần tìm…">
-      </div>
-      <button class="button button-dark" type="submit">Tìm kiếm</button>
-      {% if q %}<a class="button" href="{{ request.url.path }}">Xóa tìm kiếm</a>{% endif %}
-    </form>
-    {% if accounts %}
-      <div class="table-scroll" role="region" aria-label="Bảng {{ page_title | lower }}" tabindex="0">
-        <table>
-          <caption class="sr-only">Danh sách {{ page_title | lower }}, trang {{ page }}</caption>
-          <thead><tr><th scope="col">Tài khoản</th><th scope="col">Liên hệ</th>{% if group == "employees" %}<th scope="col">Ngày sinh</th><th scope="col">Địa chỉ</th>{% endif %}<th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
-          <tbody>
-            {% for account in accounts %}
-              <tr data-account-row>
-                <th scope="row"><a class="account-name" href="{{ request.url_for(detail_route, account_key=account.key).path }}">{{ account.name or account.email }}</a><span class="account-code">{{ account.code }}</span></th>
-                <td><span class="contact-value">{{ account.email }}</span><span class="muted">{{ account.phone_number or '—' }}</span></td>
-                {% if group == "employees" %}
-                  <td>{{ account.date_of_birth or '—' }}</td>
-                  <td>{{ [account.house_number, account.ward, account.city] | select | join(', ') or '—' }}</td>
-                {% endif %}
-                <td><span class="role-badge">{{ labels[account.role] }}</span></td>
-                <td><span class="status-badge {{ 'status-active' if account.status == 'ACTIVE' else 'status-locked' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
-                <td class="row-actions">
-                  <a href="{{ request.url_for(detail_route, account_key=account.key).path }}" aria-label="Xem hồ sơ {{ account.name or account.email }}">Xem hồ sơ</a>
-                  {% if group == 'customers' %}<a href="{{ request.url_for('employee_customer_edit', account_key=account.key).path }}" aria-label="Sửa hồ sơ {{ account.name or account.email }}">Chỉnh sửa</a>{% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <div class="empty-state"><h2>Không tìm thấy tài khoản</h2><p class="muted">{{ 'Thử tìm với họ tên, email hoặc số điện thoại khác.' if q else 'Chưa có tài khoản trong danh sách này.' }}</p></div>
-    {% endif %}
-    <nav class="pagination" aria-label="Phân trang tài khoản">
-      <span class="muted">Trang {{ page }} · {{ accounts | length }} tài khoản</span>
-      <div>
-        {% if page > 1 %}<a class="button" href="?q={{ q | urlencode }}&amp;page={{ page-1 }}">← Trang trước</a>{% endif %}
-        {% if has_next %}<a class="button" href="?q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau →</a>{% endif %}
-      </div>
-    </nav>
-  </section>
+
+  <script>
+    (function () {
+      const rows = Array.from(document.querySelectorAll('.md-row[data-account-target]'));
+      const cards = Array.from(document.querySelectorAll('.md-detail-card[data-detail-for]'));
+
+      function showAccount(key) {
+        rows.forEach((row) => {
+          const active = row.dataset.accountTarget === key;
+          row.classList.toggle('is-selected', active);
+          row.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        cards.forEach((card) => {
+          const match = card.dataset.detailFor === key;
+          card.hidden = !match;
+          if (!match) {
+            const view = card.querySelector('[data-view-panel]');
+            const edit = card.querySelector('[data-edit-panel]');
+            const lockBox = card.querySelector('[data-lock-box]');
+            if (view && edit) { view.hidden = false; edit.hidden = true; }
+            if (lockBox) { lockBox.hidden = true; }
+          }
+        });
+      }
+
+      rows.forEach((row) => {
+        row.addEventListener('click', (event) => {
+          const link = event.target.closest('a');
+          if (link) event.preventDefault();
+          showAccount(row.dataset.accountTarget);
+        });
+        row.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            showAccount(row.dataset.accountTarget);
+          }
+        });
+      });
+
+      {% if is_customers %}
+      document.querySelectorAll('[data-open-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const card = document.querySelector(`.md-detail-card[data-detail-for="${btn.dataset.openEdit}"]`);
+          if (!card) return;
+          card.querySelector('[data-view-panel]').hidden = true;
+          card.querySelector('[data-edit-panel]').hidden = false;
+        });
+      });
+
+      document.querySelectorAll('[data-cancel-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const card = document.querySelector(`.md-detail-card[data-detail-for="${btn.dataset.cancelEdit}"]`);
+          if (!card) return;
+          card.querySelector('[data-edit-panel]').hidden = true;
+          card.querySelector('[data-view-panel]').hidden = false;
+        });
+      });
+
+      document.querySelectorAll('[data-open-lock]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const box = document.querySelector(`[data-lock-box="${btn.dataset.openLock}"]`);
+          if (box) box.hidden = !box.hidden;
+        });
+      });
+
+      document.querySelectorAll('[data-cancel-lock]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const box = document.querySelector(`[data-lock-box="${btn.dataset.cancelLock}"]`);
+          if (box) box.hidden = true;
+        });
+      });
+      {% endif %}
+    })();
+  </script>
 {% endblock %}

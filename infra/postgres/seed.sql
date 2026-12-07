@@ -2618,7 +2618,8 @@ SET LOCAL TIME ZONE 'UTC';
 
 INSERT INTO identity.account (
   account_id, account_role_key, account_email, account_phone_number, account_hash_password,
-  account_name, account_house_number, account_ward, account_city, account_status, account_created_at
+  account_name, account_date_of_birth, account_house_number, account_ward, account_city,
+  account_status, account_created_at
 )
 SELECT 'KH-' || to_char(x.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDD') || '-' ||
          identity.next_account_suffix('KH'),
@@ -2628,26 +2629,46 @@ SELECT 'KH-' || to_char(x.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYYMMDD'
          NULLIF(current_setting('sobie.seed_test_password_hash', true), ''),
          crypt('khachhang' || x.n, gen_salt('bf', 10))
        ),
-       x.name, x.house_number, 'Phường Chợ Quán', 'TP. Hồ Chí Minh', x.status, x.created_at
+       x.name, x.dob, x.house_number, x.ward, x.city, x.status, x.created_at
 FROM (VALUES
-  (2, '0900000004', 'Khách Hàng Demo 2', '12 An Dương Vương', 'ACTIVE',
+  (2, '0900000004', 'Khách Hàng Demo 2', NULL::date, '12 An Dương Vương', 'Phường Chợ Quán', 'TP. Hồ Chí Minh', 'ACTIVE',
     date_trunc('year', now()) - interval '2 years'),
-  (3, '0900000005', 'Khách Hàng Demo 3', '34 An Dương Vương', 'ACTIVE',
+  (3, '0900000005', 'Khách Hàng Demo 3', NULL::date, '34 An Dương Vương', 'Phường Chợ Quán', 'TP. Hồ Chí Minh', 'ACTIVE',
     date_trunc('year', now()) - interval '2 years' + interval '1 month'),
-  (4, '0900000006', 'Khách Hàng Demo 4', '56 An Dương Vương', 'LOCKED',
-    date_trunc('year', now()) - interval '1 year')
-) AS x (n, phone, name, house_number, status, created_at)
+  (4, '0900000006', 'Khách Hàng Demo 4', NULL::date, '56 An Dương Vương', 'Phường Chợ Quán', 'TP. Hồ Chí Minh', 'LOCKED',
+    date_trunc('year', now()) - interval '1 year'),
+  (5,  '0900000007', 'Nguyễn Minh Anh',  DATE '1997-04-12', '128 Nguyễn Thị Minh Khai', 'Phường Võ Thị Sáu', 'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '90 days'),
+  (6,  '0900000008', 'Trần Bảo Ngọc',    DATE '1999-08-23', '45 Lê Lợi',                'Phường Bến Nghé',   'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '85 days'),
+  (7,  '0900000009', 'Lê Hoàng Phúc',    DATE '1994-11-05', '19 Phan Châu Trinh',       'Phường Hải Châu',   'Đà Nẵng',         'LOCKED', now() - interval '80 days'),
+  (8,  '0900000010', 'Phạm Thảo Vy',     DATE '2000-02-18', '74 Hai Bà Trưng',          'Phường Tràng Tiền', 'Hà Nội',          'ACTIVE', now() - interval '75 days'),
+  (9,  '0900000011', 'Võ Gia Huy',       DATE '1996-06-30', '210 Trần Hưng Đạo',        'Phường Cầu Kho',    'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '70 days'),
+  (10, '0900000012', 'Đặng Khánh Linh',  DATE '1998-09-14', '88 Nguyễn Huệ',            'Phường Bến Nghé',   'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '65 days'),
+  (11, '0900000013', 'Hoàng Đức Thịnh',  DATE '1993-01-27', '15 Lý Thường Kiệt',        'Phường Hàng Bài',   'Hà Nội',          'ACTIVE', now() - interval '60 days'),
+  (12, '0900000014', 'Bùi Phương Uyên',  DATE '2001-05-09', '302 Võ Văn Tần',           'Phường 5',          'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '55 days'),
+  (13, '0900000015', 'Ngô Tuấn Kiệt',    DATE '1995-12-19', '64 Bạch Đằng',             'Phường Thạch Thang','Đà Nẵng',         'LOCKED', now() - interval '50 days'),
+  (14, '0900000016', 'Dương Ngọc Hân',   DATE '1998-03-22', '112 Cách Mạng Tháng Tám',  'Phường 7',          'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '45 days'),
+  (15, '0900000017', 'Vũ Quang Minh',    DATE '1992-07-08', '53 Phố Huế',               'Phường Phạm Đình Hổ','Hà Nội',         'ACTIVE', now() - interval '40 days'),
+  (16, '0900000018', 'Hồ Cẩm Tú',        DATE '2000-10-11', '95 Trần Phú',              'Phường Lộc Thọ',    'Khánh Hòa',       'ACTIVE', now() - interval '35 days'),
+  (17, '0900000019', 'Lý Hải Đăng',      DATE '1997-01-16', '177 Nguyễn Văn Linh',      'Phường Tân Phong',  'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '30 days'),
+  (18, '0900000020', 'Phan Thanh Trúc',  DATE '1999-04-29', '26 Hòa Bình',              'Phường Tân An',     'Cần Thơ',         'ACTIVE', now() - interval '25 days'),
+  (19, '0900000021', 'Trịnh Công Danh',  DATE '1995-08-03', '410 Điện Biên Phủ',        'Phường 17',         'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '20 days'),
+  (20, '0900000022', 'Đoàn Mỹ Duyên',    DATE '2002-11-25', '81 Nguyễn Trãi',           'Phường Thanh Xuân', 'Hà Nội',          'LOCKED', now() - interval '18 days'),
+  (21, '0900000023', 'Tạ Quốc Bảo',      DATE '1996-02-07', '143 Lê Duẩn',              'Phường Thạc Gián',  'Đà Nẵng',         'ACTIVE', now() - interval '15 days'),
+  (22, '0900000024', 'Lâm Quỳnh Nhi',    DATE '1998-06-14', '67 Pasteur',               'Phường Bến Nghé',   'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '12 days'),
+  (23, '0900000025', 'Chu Thành Đạt',    DATE '1994-09-28', '290 Hoàng Diệu',           'Phường Bình Hiên',  'Đà Nẵng',         'ACTIVE', now() - interval '9 days'),
+  (24, '0900000026', 'Mai Kim Ngân',     DATE '2001-12-04', '39 Nam Kỳ Khởi Nghĩa',     'Phường Nguyễn Thái Bình', 'TP. Hồ Chí Minh', 'ACTIVE', now() - interval '6 days')
+) AS x (n, phone, name, dob, house_number, ward, city, status, created_at)
 CROSS JOIN identity.role r
 WHERE r.role_code = 'customer'
 ORDER BY x.n;
 
 INSERT INTO shopping.cart (cart_account_key)
 SELECT account_key FROM identity.account
-WHERE account_email IN ('khachhang2@example.com', 'khachhang3@example.com', 'khachhang4@example.com');
+WHERE account_email ~ '^khachhang([2-9]|1[0-9]|2[0-4])@example\.com$';
 
 INSERT INTO shopping.wishlist (wishlist_account_key)
 SELECT account_key FROM identity.account
-WHERE account_email IN ('khachhang2@example.com', 'khachhang3@example.com', 'khachhang4@example.com');
+WHERE account_email ~ '^khachhang([2-9]|1[0-9]|2[0-4])@example\.com$';
 
 INSERT INTO inventory.supplier
   (supplier_id, supplier_name, supplier_phone_number, supplier_email, supplier_address, supplier_status)

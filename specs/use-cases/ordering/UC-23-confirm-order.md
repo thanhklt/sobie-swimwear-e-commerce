@@ -16,13 +16,18 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
 - Nhân viên đã đăng nhập.
 
 ## Main Flow
-1. Hệ thống hiển thị danh sách đơn phía Backend (không tải toàn bộ đơn về Frontend để lọc), mặc định sắp xếp theo `created_at` giảm dần, có phân trang. Mỗi dòng gồm đúng **8 cột** (giữ nguyên thứ tự): mã đơn, khách, ngày đặt, tổng thanh toán, phương thức, trạng thái đơn, trạng thái thanh toán, thao tác.
-   - **Bố cục bảng:** `table-layout: fixed` + phân bổ chiều rộng mục tiêu (%) — Mã 13 / Khách 20 / Ngày đặt 12 / Tổng 13 / Phương thức 9 / Trạng thái đơn 14 / Trạng thái thanh toán 13 / Thao tác 6 (có thể chỉnh nhẹ nếu badge/tên đủ chỗ). Scroll ngang trong container bảng khi hẹp; không ẩn cột; không áp dụng tỷ lệ này cho bảng danh sách hóa đơn.
-   - **Khách hàng:** tên trên, SĐT dưới (màu phụ); tên tối đa 2 dòng + ellipsis nếu dài hơn; SĐT không xuống dòng.
-   - **Ngày đặt:** dòng trên `DD/MM/YYYY`, dòng dưới `HH:mm` (`Asia/Ho_Chi_Minh`).
-   - **Tổng thanh toán:** căn phải; định dạng Việt Nam kèm `đ` (ví dụ `1.992.000đ`); không tách số và đơn vị.
-   - **Phương thức:** căn giữa; badge COD/QR. **Trạng thái đơn / thanh toán:** căn trái; badge theo nội dung, không cắt chữ. **Thao tác:** căn giữa; icon xem chi tiết.
-   - Padding dọc hàng khoảng 12–16px; căn giữa theo chiều dọc; không giảm font toàn bảng để lấy chỗ.
+1. Màn hình "Quản lý đơn hàng" dạng **main–sub** trên cùng một trang: bộ lọc nằm trên cùng, phủ cả hai khung; bên trái (~40%) là danh sách đơn, bên phải (~60%) là chi tiết đơn đang chọn. Màn hình hẹp thì xếp dọc: danh sách trên, chi tiết dưới.
+   - **Danh sách:** lấy phía Backend (không tải toàn bộ đơn về Frontend để lọc), mặc định sắp xếp theo `created_at` giảm dần, **10 đơn/trang**, có phân trang và dòng "Hiển thị X–Y / N đơn". Mỗi dòng gồm đúng **5 cột** theo thứ tự: **Mã đơn / Ngày đặt** (mã đơn màu teal, dưới là ngày `DD/MM/YYYY` theo `Asia/Ho_Chi_Minh`); **Khách hàng** (tên trên, SĐT dưới); **Tổng tiền** (căn phải, màu teal, định dạng Việt Nam kèm `đ`); **Trạng thái** (badge trạng thái đơn); **PTTT** (badge COD / QR CODE, thống nhất với bộ lọc). Không có cột thao tác trên danh sách.
+   - **Chọn đơn:** bấm mã đơn hoặc bấm vào dòng thì dòng được tô nổi bật (nền teal nhạt, vạch lime bên trái) và khung chi tiết bên phải cập nhật ngay, không mở popup; giữ nguyên bộ lọc, trang và vị trí cuộn danh sách. URL ghi đơn đang chọn bằng `selected=<mã đơn>`. Mặc định chọn đơn đầu tiên của trang hiện tại. Mở URL có `selected` (không kèm `page`) thì hệ thống mở đúng trang chứa đơn đó trong danh sách đã lọc. Đổi đơn thì khung chi tiết cuộn về đầu.
+   - **Không có kết quả:** hiện "Không tìm thấy đơn hàng phù hợp" và khung chi tiết trống.
+   - **Khung chi tiết**, thứ tự từ trên xuống:
+     - (A) Đầu: "Chi tiết đơn hàng #MÃ", badge trạng thái đơn, ngày giờ đặt đầy đủ, mã hóa đơn (liên kết sang trang hóa đơn UC-27 với hóa đơn đó được chọn) hoặc "Chưa có"; các nút **Xác nhận** / **Hủy đơn** / **Bàn giao vận chuyển** theo đúng quyền và điều kiện hiện hành.
+     - (B) Sản phẩm và tổng tiền: bảng Sản phẩm (ảnh nhỏ, tên, SKU, phân loại) | SL | Đơn giá | Giảm giá | Thành tiền, cột tiền căn phải, không giảm giá thì hiện "—"; dưới bảng là Tạm tính, Giảm giá đơn, Phí vận chuyển và Tổng thanh toán (màu teal). Dùng lại quy tắc tính tiền hiện có, không trừ giảm giá hai lần.
+     - (C) Thanh toán: phương thức và badge trạng thái thanh toán riêng.
+     - (D) Khách hàng & giao hàng: khách hàng, SĐT, email, người nhận, địa chỉ giao hàng; desktop chia 2 cột.
+     - (E) Lịch sử trạng thái dạng timeline dọc, mới nhất ở trên: thời gian, người thực hiện, ghi chú/lý do hủy; bước thường màu teal, Đã hủy / Giao không thành công màu cảnh báo.
+   - Sau khi Xác nhận / Hủy / Bàn giao, hệ thống quay lại đúng danh sách đang xem (bộ lọc, trang) và giữ đơn vừa thao tác ở khung chi tiết. Lý do hủy không hợp lệ thì mở lại hộp thoại hủy kèm lỗi, không đổi danh sách đang xem.
+   - URL chi tiết cũ `/admin/orders/{mã}` chuyển hướng sang `/admin/orders?selected={mã}`; không còn trang chi tiết riêng hay popup chi tiết.
 2. Hệ thống cho phép Nhân viên kết hợp đồng thời các nhóm điều kiện theo AND:
    - lọc theo trạng thái đơn;
    - lọc theo phương thức thanh toán (`payment.payment_name`: `COD` | `QR`);
@@ -39,14 +44,14 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
    - các trường mã đơn, tên khách hàng và số điện thoại kết hợp bằng OR;
    - UI debounce 300ms rồi gửi yêu cầu tìm `[GD]`.
 4. Bộ lọc **Phương thức TT**:
-   - Label mặc định trên UI: **Phương thức TT**; mặc định: không lọc (không gửi `payment_method`).
-   - Dùng `<select>` native. Các lựa chọn: Phương thức TT (tất cả), **COD**, **QR CODE** (`payment_method=QR`).
+   - Label mặc định trên UI: **PTTT**; mặc định: không lọc (không gửi `payment_method`).
+   - Dùng `<select>` native. Các lựa chọn: PTTT (tất cả), **COD**, **QR CODE** (`payment_method=QR`).
    - Query/API: `payment_method` ∈ {`COD`,`QR`}; map xuống `payment.payment_name`. Không gửi `payment_status` từ trang danh sách đơn.
    - Không áp dụng bộ lọc phương thức này cho tab Danh sách hóa đơn (UC-27 giữ lọc phương thức riêng).
 5. Bộ lọc thời gian gồm: Tất cả thời gian (mặc định), Hôm nay, 7 ngày gần đây, 30 ngày gần đây, 90 ngày gần đây, Tháng này, Tháng trước, và Tùy chỉnh với hai trường Từ ngày / Đến ngày. Khi lọc theo khoảng ngày, bao gồm toàn bộ ngày kết thúc (`created_at`, `Asia/Ho_Chi_Minh`).
 6. Bộ lọc tổng thanh toán gồm: Tất cả giá trị (mặc định); Dưới 500.000đ; 500.000đ đến dưới 1.000.000đ; 1.000.000đ đến dưới 2.000.000đ; 2.000.000đ đến dưới 5.000.000đ; Từ 5.000.000đ trở lên; Tùy chỉnh với Giá trị từ / Giá trị đến. Lọc theo `order_total_price` (số nguyên VND trên đơn, không tính lại từ giá catalog hiện tại). Khoảng tùy chỉnh: không âm, min ≤ max, gồm cả hai biên; khoảng không hợp lệ không gửi yêu cầu lọc.
 7. Bố cục bộ lọc danh sách đơn (UI portal Nhân viên):
-   - **Hàng chính** (ổn định kích thước/vị trí), thứ tự trái → phải: **Thời gian**, **Trạng thái**, **Phương thức TT**, **Giá trị**, **ô tìm kiếm**, nút **Đặt lại**.
+   - **Hàng chính** (ổn định kích thước/vị trí), nằm trên cả hai khung danh sách và chi tiết, thứ tự trái → phải: **ô tìm kiếm**, **Ngày đặt** (lọc thời gian), **Trạng thái**, **PTTT**, **Tổng thanh toán** (lọc giá trị), nút **Đặt lại**. Tìm kiếm, đổi bộ lọc và Đặt lại đều về trang 1.
    - Ô tìm rộng hơn các dropdown để hiện đủ placeholder; các control cùng chiều cao; khoảng cách giữa các control đồng đều; một hàng khi đủ chiều rộng; wrap khi hẹp; không giảm font để ép một hàng; không để khoảng trống tại vị trí bộ lọc đã bỏ; không cắt/tràn khỏi container.
    - **Vùng tùy chỉnh** nằm **dưới** hàng chính (không chèn vào hàng chính): chỉ hiện khi có ít nhất một dropdown đang là Tùy chỉnh. Nhóm khoảng thời gian (Từ ngày, Đến ngày) và nhóm khoảng giá trị (Giá trị từ, Giá trị đến) độc lập; desktop có thể xếp cạnh nhau, hẹp thì xếp dọc. Không chọn Tùy chỉnh thì ẩn hoàn toàn vùng này (không để khoảng trắng thừa).
 8. Điều kiện hiện/ẩn và xóa state tùy chỉnh:
@@ -238,12 +243,12 @@ When: URL còn sót `payment_status=PAID` (bookmark / link cũ)
 Then: trang danh sách đơn **bỏ qua** `payment_status`; không lọc theo trạng thái thanh toán
 And: tab Danh sách hóa đơn không dùng bộ lọc Phương thức TT của trang đơn hàng
 
-### AC-24: Layout bảng danh sách đơn 8 cột
+### AC-24: Màn hình main–sub — danh sách 5 cột và chi tiết đơn đang chọn
 Given: Nhân viên mở danh sách đơn có dữ liệu
-When: xem bảng
-Then: đủ 8 cột đúng thứ tự; cột Khách ưu tiên rộng hơn; tên không xuống quá 2 dòng (ellipsis nếu dài hơn); mã đơn, SĐT, số tiền không bị ngắt bất hợp lý
-And: ngày đặt tách ngày/giờ hai dòng; badge trạng thái hiển thị đủ; chiều cao dòng tối ưu (padding ~12–16px)
-And: bảng có thể cuộn ngang trong container khi hẹp; không ảnh hưởng bảng danh sách hóa đơn
+When: xem màn hình "Quản lý đơn hàng"
+Then: danh sách bên trái có đúng 5 cột theo thứ tự Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT; ngày đặt chỉ hiện `DD/MM/YYYY` dưới mã đơn; SĐT dưới tên khách; tối đa 10 đơn/trang kèm "Hiển thị X–Y / N đơn"
+And: đơn đầu trang được chọn sẵn (dòng tô nổi bật) và khung chi tiết bên phải hiện "Chi tiết đơn hàng #MÃ" cùng các nút thao tác hợp lệ
+And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó mà không mở popup, giữ bộ lọc và trang; mở `/admin/orders/{mã}` thì chuyển sang `/admin/orders?selected={mã}`
 
 ## Dependencies
 - **Upstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR, UC-25 Tự đối soát chuyển khoản qua webhook SePay
@@ -254,7 +259,7 @@ And: bảng có thể cuộn ngang trong container khi hẹp; không ảnh hư�
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung): danh sách portal không cache.
 - Tìm kiếm, lọc trạng thái đơn, lọc Phương thức TT, lọc thời gian, lọc tổng thanh toán và phân trang thực hiện phía Backend.
 - Ô tìm kiếm và ô nhập tiền tùy chỉnh sau debounce 300ms gọi Backend bằng HTMX (partial): chỉ cập nhật vùng danh sách + phân trang; không reload toàn trang; giữ focus và vị trí con trỏ trong ô tìm (đã chốt 01/12/2026 theo đề xuất A; bổ sung debounce tiền 01/12/2026).
-- Contract query danh sách đơn: `q`, `status`, `payment_method` (`COD`|`QR`, omit = không lọc), `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int VND), `page`. Không dùng `payment_status` trên trang danh sách đơn.
+- Contract query danh sách đơn: `q`, `status`, `payment_method` (`COD`|`QR`, omit = không lọc), `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int VND), `page`, `selected` (mã đơn đang chọn ở khung chi tiết). Không dùng `payment_status` trên trang danh sách đơn.
 
 ### Quyết định đã chốt
 - Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; Đã hủy (đã chốt 15/11/2026, cập nhật 20/11/2026).
@@ -268,9 +273,9 @@ And: bảng có thể cuộn ngang trong container khi hẹp; không ảnh hư�
 - Tìm kiếm, lọc trạng thái đơn, lọc Phương thức TT (`payment_method`), lọc thời gian và lọc tổng thanh toán (`order_total_price`) kết hợp AND giữa các nhóm; đổi bất kỳ điều kiện nào thì reset về trang 1; sắp xếp mặc định `created_at` DESC; xử lý phía Backend; empty state: "Không tìm thấy đơn hàng phù hợp" (đã chốt 01/12/2026; bổ sung lọc tổng 01/12/2026; bổ sung Phương thức TT 01/12/2026; bỏ lọc trạng thái thanh toán trên thanh bộ lọc 04/12/2026).
 - Tìm kiếm danh sách đơn Nhân viên dùng HTMX partial (không full-page reload) để giữ focus ô tìm sau debounce (đã chốt 01/12/2026).
 - Bộ lọc tổng thanh toán đơn: Tất cả giá trị (mặc định); Dưới 500.000đ; 500.000đ–dưới 1.000.000đ; 1.000.000đ–dưới 2.000.000đ; 2.000.000đ–dưới 5.000.000đ; Từ 5.000.000đ; Tùy chỉnh Giá trị từ–đến; nguồn `order_total_price` (đã chốt 01/12/2026).
-- UI bộ lọc danh sách đơn: hàng chính (Thời gian → Trạng thái → Phương thức TT → Giá trị → Tìm kiếm → Đặt lại) + vùng tùy chỉnh bên dưới; ẩn/xóa state khi rời Tùy chỉnh; ngày UI DD/MM/YYYY (API YYYY-MM-DD); cấm ngày tương lai; copy lỗi ngày/tiền thống nhất FE/BE; format tiền Việt + `đ` trên input; debounce 300ms ô tiền; Đặt lại chỉ tab đơn (đã chốt 01/12/2026; sắp xếp lại & bỏ Thanh toán 04/12/2026).
+- UI bộ lọc danh sách đơn: hàng chính (Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại; sắp xếp lại 07/12/2026) + vùng tùy chỉnh bên dưới; ẩn/xóa state khi rời Tùy chỉnh; ngày UI DD/MM/YYYY (API YYYY-MM-DD); cấm ngày tương lai; copy lỗi ngày/tiền thống nhất FE/BE; format tiền Việt + `đ` trên input; debounce 300ms ô tiền; Đặt lại chỉ tab đơn (đã chốt 01/12/2026; sắp xếp lại & bỏ Thanh toán 04/12/2026).
 - Bỏ dropdown lọc trạng thái thanh toán / dropdown Thanh toán kết hợp trên trang Quản lý đơn hàng; chỉ giữ Phương thức TT (COD, QR CODE); cột trạng thái thanh toán trên bảng và nghiệp vụ thanh toán không đổi (đã chốt 04/12/2026).
-- Layout bảng danh sách đơn: 8 cột fixed % mục tiêu; khách 20%; ngày/giờ 2 dòng; ellipsis tên; không áp dụng cho bảng hóa đơn (đã chốt 01/12/2026).
+- ~~Layout bảng danh sách đơn: 8 cột fixed % mục tiêu; khách 20%; ngày/giờ 2 dòng; ellipsis tên; không áp dụng cho bảng hóa đơn (đã chốt 01/12/2026).~~ Thay bằng màn hình main–sub: danh sách 5 cột (Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT), 10 đơn/trang, chi tiết đơn đang chọn bên phải; bỏ trang chi tiết riêng và popup, `/admin/orders/{mã}` chuyển hướng sang `?selected={mã}`; hàng lọc: Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại (đã chốt 07/12/2026).
 
 ### Giả định [GD]
 - UI debounce 300ms trước khi gọi Backend khi nhập ô tìm hoặc ô tiền tùy chỉnh.
@@ -294,3 +299,4 @@ And: bảng có thể cuộn ngang trong container khi hẹp; không ảnh hư�
 - v12.1 (2026-12-01): làm rõ cách nhập tiền (chữ số / dán có chấm nghìn) và placeholder `VD: 500.000`.
 - v13 (2026-12-01): dropdown Thanh toán (9 lựa chọn → `payment_method`/`payment_status`); layout bảng 8 cột; AC-22 → AC-24.
 - v14 (2026-12-04): bỏ lọc trạng thái thanh toán / dropdown Thanh toán kết hợp trên thanh bộ lọc; chỉ giữ Phương thức TT (COD, QR CODE); sắp xếp lại hàng chính Thời gian → Trạng thái → Phương thức TT → Giá trị → Tìm kiếm → Đặt lại; cập nhật AC-13, AC-21–AC-23 và contract query (không `payment_status`).
+- v15 (2026-12-07): màn hình main–sub (danh sách ~40% | chi tiết ~60%); danh sách 5 cột, 10 đơn/trang, chọn đơn bằng `selected`; bỏ trang chi tiết riêng/popup (URL cũ chuyển hướng); hàng lọc Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại; viết lại Main Flow 1 và AC-24.

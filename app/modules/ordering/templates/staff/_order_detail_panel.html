@@ -1,0 +1,149 @@
+{# Biến bắt buộc: selected_order (dict từ get_staff_order), list_next (URL danh sách hiện tại). #}
+{% set order = selected_order %}
+<header class="order-detail-head">
+  <div class="order-detail-title">
+    <h2 id="order-detail-title" class="order-detail-heading">
+      Chi tiết đơn hàng <span class="order-code">#{{ order.order_code }}</span>
+    </h2>
+    <span class="badge badge-{{ order.order_status }}">{{ order.status_label }}</span>
+  </div>
+  <dl class="order-detail-meta">
+    <div><dt>Ngày đặt</dt><dd>{{ order.created_label }}</dd></div>
+    <div>
+      <dt>Hóa đơn</dt>
+      <dd>
+        {% if order.invoice_id %}
+        <a class="order-invoice-link" href="{{ request.url_for('staff_invoices').path }}?selected={{ order.invoice_id|urlencode }}">{{ order.invoice_id }}</a>
+        {% else %}
+        Chưa có
+        {% endif %}
+      </dd>
+    </div>
+  </dl>
+  {% if order.can_confirm or order.can_cancel or order.can_handoff %}
+  <div class="order-detail-actions">
+    {% if order.can_confirm %}
+    <form method="post" action="{{ request.url_for('employee_confirm_order', order_code=order.order_code).path }}">
+      <input type="hidden" name="next" value="{{ list_next }}">
+      <button class="btn-confirm" type="submit">Xác nhận</button>
+    </form>
+    {% endif %}
+    {% if order.can_handoff %}
+    <form method="post" action="{{ request.url_for('employee_handoff_order', order_code=order.order_code).path }}">
+      <input type="hidden" name="next" value="{{ list_next }}">
+      <button class="btn-handoff" type="submit">Bàn giao vận chuyển</button>
+    </form>
+    {% endif %}
+    {% if order.can_cancel %}
+    <button
+      class="btn-cancel"
+      type="button"
+      data-open-list-cancel
+      data-cancel-action="{{ request.url_for('employee_cancel_order', order_code=order.order_code).path }}"
+      data-paid-qr="{% if order.paid_qr %}1{% else %}0{% endif %}"
+    >Hủy đơn</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+<section class="order-block" aria-labelledby="order-lines-title">
+  <h3 id="order-lines-title">Sản phẩm ({{ order.line_count }})</h3>
+  <div class="table-wrap order-lines-wrap">
+    <table class="order-lines-table">
+      <thead>
+        <tr>
+          <th class="col-product">Sản phẩm</th>
+          <th class="col-qty">SL</th>
+          <th class="num col-money">Đơn giá</th>
+          <th class="num col-money">Giảm giá</th>
+          <th class="num col-money">Thành tiền</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in order.lines %}
+        <tr>
+          <td class="col-product">
+            <div class="order-line-product">
+              {% if line.image_url %}
+              <img class="line-thumb" src="{{ line.image_url }}" alt="" width="40" height="40" loading="lazy">
+              {% else %}
+              <span class="line-thumb line-thumb--empty" aria-hidden="true"></span>
+              {% endif %}
+              <div class="order-line-text">
+                <span class="order-line-name">{{ line.name }}</span>
+                <span class="order-line-sub muted">
+                  {% if line.sku %}SKU: {{ line.sku }}{% endif %}{% if line.sku and line.variant_label != '—' %} · {% endif %}{% if line.variant_label != '—' %}{{ line.variant_label }}{% endif %}
+                </span>
+              </div>
+            </div>
+          </td>
+          <td class="col-qty">{{ line.quantity }}</td>
+          <td class="num col-money">{{ line.original_unit_price | vnd_admin }}</td>
+          <td class="num col-money">{% if line.line_discount %}−{{ line.line_discount | vnd_admin }}{% else %}—{% endif %}</td>
+          <td class="num col-money">{{ line.line_total | vnd_admin }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="empty">Không có dòng hàng</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <dl class="order-totals">
+    <div><dt>Tạm tính</dt><dd>{{ order.subtotal | vnd_admin }}</dd></div>
+    {% if order.product_discount %}
+    <div><dt>Giảm giá sản phẩm</dt><dd>−{{ order.product_discount | vnd_admin }}</dd></div>
+    {% endif %}
+    <div><dt>Giảm giá đơn</dt><dd>{% if order.order_discount %}−{{ order.order_discount | vnd_admin }}{% else %}—{% endif %}</dd></div>
+    <div><dt>Phí vận chuyển</dt><dd>{{ order.shipping_fee | vnd_admin }}</dd></div>
+    <div class="order-totals-grand"><dt>Tổng thanh toán</dt><dd>{{ order.total | vnd_admin }}</dd></div>
+  </dl>
+</section>
+
+<section class="order-block order-card" aria-labelledby="order-payment-title">
+  <h3 id="order-payment-title">Thanh toán</h3>
+  <dl class="order-payment-row">
+    <dt>Phương thức thanh toán</dt>
+    <dd>
+      <span class="order-payment-method">{{ order.payment_label }}</span>
+      <span class="badge badge-paystatus-{{ order.order_payment_status }}">{{ order.payment_status_label }}</span>
+    </dd>
+  </dl>
+</section>
+
+<section class="order-block order-card" aria-labelledby="order-customer-title">
+  <h3 id="order-customer-title">Khách hàng &amp; giao hàng</h3>
+  <div class="order-contact-grid">
+    <dl class="order-contact">
+      <div><dt>Họ tên</dt><dd>{{ order.account_name or order.customer_name }}</dd></div>
+      <div><dt>Email</dt><dd class="order-contact-email">{{ order.email or "—" }}</dd></div>
+    </dl>
+    <dl class="order-contact">
+      <div><dt>Người nhận</dt><dd>{{ order.customer_name }}</dd></div>
+      <div><dt>SĐT</dt><dd>{{ order.phone or "—" }}</dd></div>
+      <div class="order-contact-stacked"><dt>Địa chỉ giao hàng</dt><dd class="order-contact-address">{{ order.address or "—" }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="order-block order-card" aria-labelledby="order-history-title">
+  <h3 id="order-history-title">Lịch sử trạng thái</h3>
+  {% if order.history %}
+  <ol class="order-timeline">
+    {% for item in order.history %}
+    <li class="order-timeline-item{% if item.to_value in ('CANCELLED', 'DELIVERY_FAILED') %} is-danger{% endif %}">
+      <span class="order-timeline-dot" aria-hidden="true"></span>
+      <div class="order-timeline-body">
+        <strong>{{ item.to_label }}</strong>
+        <span class="muted">{{ item.source_label }}{% if item.actor_name %}: {{ item.actor_name }}{% endif %}</span>
+        {% if item.note %}<span class="history-note">{% if item.to_value == 'CANCELLED' %}Lý do hủy{% elif item.to_value == 'DELIVERY_FAILED' %}Lý do giao không thành công{% else %}Ghi chú{% endif %}: {{ item.note }}</span>{% endif %}
+      </div>
+      <time class="order-timeline-time">{{ item.time_label }}</time>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">Chưa có lịch sử trạng thái.</p>
+  {% endif %}
+</section>

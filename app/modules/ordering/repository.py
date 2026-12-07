@@ -603,6 +603,34 @@ async def list_staff_orders(
     return [dict(row) for row in (await db.exec(statement)).mappings().all()]
 
 
+async def locate_staff_order(
+    db, code: str, *, status: str | None = None, created_from=None, created_to=None,
+    q: str | None = None, amount_min: int | None = None, amount_max: int | None = None,
+    amount_max_exclusive: bool = False, payment_method: str | None = None,
+) -> int | None:
+    """Vị trí (1-based) của đơn trong danh sách Nhân viên đã lọc, cùng thứ tự với list_staff_orders."""
+    o, payment, join_on = _staff_orders_join()
+    filters = _staff_filters(
+        status=status, created_from=created_from, created_to=created_to, q=q,
+        amount_min=amount_min, amount_max=amount_max,
+        amount_max_exclusive=amount_max_exclusive, payment_method=payment_method,
+    )
+    ranked = (
+        select(
+            o.order_code.label("order_code"),
+            func.row_number().over(
+                order_by=(o.order_created_date.desc(), o.order_code.desc()),
+            ).label("position"),
+        )
+        .select_from(o)
+        .join(payment, join_on)
+        .where(*filters)
+        .subquery()
+    )
+    statement = select(ranked.c.position).where(ranked.c.order_code == code)
+    return (await db.exec(statement)).first()
+
+
 async def get_order_by_code(db, order_code: str, *, for_update: bool = False):
     o, payment, join_on = _staff_orders_join()
     statement = (

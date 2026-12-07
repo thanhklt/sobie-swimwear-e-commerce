@@ -30,5 +30,5 @@ sequenceDiagram
             R-->>NV: 303 ?notice=confirmed
         end
     end
-    Note over R,NV: Đích 303: next nếu đúng đường dẫn /admin/orders (không scheme/host), giữ bộ lọc; ngược lại về chi tiết đơn
+    Note over R,NV: Đích 303: /admin/orders + bộ lọc/trang lấy từ next (chỉ nhận đường dẫn /admin/orders, không scheme/host) + selected={code}; next sai hoặc thiếu thì /admin/orders?selected={code}
 ```

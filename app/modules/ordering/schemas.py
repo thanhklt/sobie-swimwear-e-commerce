@@ -169,14 +169,15 @@ class StaffOrdersQuery(BaseModel):
     date_from: date | None = None
     date_to: date | None = None
     q: str = ""
-    page: int = Field(default=1, ge=1)
+    page: int | None = Field(default=None, ge=1)
     amount_preset: AmountPreset = "all"
     amount_from: int | None = None
     amount_to: int | None = None
     payment_method: PaymentMethod | None = None
+    selected: str | None = Field(default=None, max_length=32)
 
     @field_validator(
-        "status", "date_from", "date_to", "payment_method",
+        "status", "date_from", "date_to", "payment_method", "page", "selected",
         mode="before",
     )
     @classmethod

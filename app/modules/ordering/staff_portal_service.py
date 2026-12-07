@@ -26,7 +26,7 @@ STAFF_ORDER_STATUS_LABELS = {
     "CANCELLED": "Đã hủy",
 }
 STAFF_CANCELLABLE = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
-STAFF_PAGE_SIZE = 20
+STAFF_PAGE_SIZE = 10
 STAFF_INVOICE_PAGE_SIZE = 20
 STAFF_TIME_PRESETS = (
     ("all", "Tất cả thời gian"),
@@ -349,13 +349,15 @@ async def list_staff_orders(
     date_from: date | None = None,
     date_to: date | None = None,
     q: str = "",
-    page: int = 1,
+    page: int | None = None,
     amount_preset: str = "all",
     amount_from: int | None = None,
     amount_to: int | None = None,
     payment_method: str | None = None,
     payment_status: str | None = None,
+    selected: str | None = None,
 ):
+    """`page` bỏ trống + có `selected` thì mở đúng trang chứa đơn đó trong danh sách đã lọc."""
     if status is not None and status not in STAFF_ORDER_STATUS_LABELS:
         raise ValueError("Trạng thái đơn không hợp lệ.")
     method = (payment_method or "").strip() or None
@@ -374,7 +376,16 @@ async def list_staff_orders(
     )
     page_no = page if page and page > 0 else 1
     keyword = (q or "").strip()
+    selected_code = (selected or "").strip().lstrip("#").upper() or None
     async with session_factory() as db, transaction(db):
+        if selected_code and page is None:
+            position = await repository.locate_staff_order(
+                db, selected_code, status=status, created_from=created_from, created_to=created_to,
+                q=keyword, amount_min=amount_min, amount_max=amount_max,
+                amount_max_exclusive=amount_max_exclusive, payment_method=method,
+            )
+            if position:
+                page_no = (position - 1) // STAFF_PAGE_SIZE + 1
         total = await repository.count_staff_orders(
             db, status=status, created_from=created_from, created_to=created_to, q=keyword,
             amount_min=amount_min, amount_max=amount_max,
@@ -437,7 +448,11 @@ async def list_staff_orders(
             })
     range_from = ((page_no - 1) * STAFF_PAGE_SIZE + 1) if total else 0
     range_to = min(page_no * STAFF_PAGE_SIZE, total) if total else 0
+    if selected_code is None and orders:
+        selected_code = orders[0]["order_code"]
     return {
+        "selected": selected_code or "",
+        "base_query": _filter_query(filters),
         "orders": orders,
         "total": total,
         "page": page_no,
@@ -460,6 +475,8 @@ async def list_staff_orders(
 def empty_staff_orders_page(filters: dict[str, str]) -> dict:
     """Trang danh sách rỗng khi tham số lọc sai; không truy vấn DB."""
     return {
+        "selected": "",
+        "base_query": "",
         "orders": [],
         "total": 0,
         "page": 1,
@@ -517,6 +534,10 @@ async def get_staff_order(session_factory, order_code: str):
             await catalog_facade.invoice_variant_details(db, variant_keys) if variant_keys else {}
         )
         email = await identity_facade.account_email(db, order["order_account_key"])
+        names = await identity_facade.account_display_names(db, [
+            order["order_account_key"],
+            *(row.get("order_status_history_changed_by_key") for row in history_rows),
+        ])
         invoice = await repository.get_invoice_by_order_code(db, code)
     lines = []
     subtotal = 0
@@ -529,6 +550,7 @@ async def get_staff_order(session_factory, order_code: str):
         lines.append({
             "name": variant.get("product_name") or "Sản phẩm",
             "product_id": variant.get("product_id"),
+            "sku": variant.get("variant_id") or "",
             "color": color,
             "size": size,
             "variant_label": " / ".join(part for part in (color, size) if part) or "—",
@@ -542,18 +564,22 @@ async def get_staff_order(session_factory, order_code: str):
         to_value = row["order_status_history_to_value"]
         note = (row.get("order_status_history_note") or "").strip()
         history.append({
+            "to_value": to_value,
             "from_label": STAFF_ORDER_STATUS_LABELS.get(from_value, "—") if from_value else "—",
             "to_label": STAFF_ORDER_STATUS_LABELS.get(to_value, to_value),
             "source_label": _HISTORY_SOURCE_LABELS.get(
                 row["order_status_history_source"], row["order_status_history_source"],
             ),
+            "actor_name": names.get(row.get("order_status_history_changed_by_key"), ""),
             "time_label": changed.strftime("%d/%m/%Y %H:%M"),
             "note": note,
         })
+    history.reverse()
     status = order["order_status"]
     shipping_fee = int(order["order_shipping_fee"])
     total = int(order["order_total_price"])
     discount = max(0, subtotal - (total - shipping_fee))
+    order_discount = int(order.get("order_discount_amount") or 0)
     address = ", ".join(filter(None, [
         order["order_customer_house_number"],
         order["order_customer_ward"],
@@ -569,6 +595,7 @@ async def get_staff_order(session_factory, order_code: str):
         "order_payment_status": order["order_payment_status"],
         "payment_status_label": _payment_status_label(order["order_payment_status"]),
         "customer_name": order["order_customer_name"],
+        "account_name": names.get(order["order_account_key"], "") or order["order_customer_name"],
         "phone": order["order_customer_phone_number"],
         "email": email,
         "address": address,
@@ -578,6 +605,8 @@ async def get_staff_order(session_factory, order_code: str):
         "history": history,
         "subtotal": subtotal,
         "discount_amount": discount,
+        "product_discount": max(0, discount - order_discount),
+        "order_discount": order_discount,
         "shipping_fee": shipping_fee,
         "total": total,
         "has_invoice": invoice is not None,
@@ -585,6 +614,11 @@ async def get_staff_order(session_factory, order_code: str):
         "paid_qr": order["payment_name"] == "QR" and order["order_payment_status"] == "PAID",
         **actions,
     }
+
+
+async def staff_order_exists(session_factory, order_code: str) -> bool:
+    async with session_factory() as db:
+        return await repository.order_status_by_code(db, order_code.strip().upper()) is not None
 
 
 async def confirm_order(session_factory, order_code: str, employee_key):
@@ -765,39 +799,6 @@ async def list_staff_invoices(
     }
 
 
-async def _enrich_invoice_images(db, order_code: str, items: list[dict]) -> None:
-    if not items or all(item.get("image_url") for item in items):
-        return
-    order = await repository.get_order_by_code(db, order_code)
-    if order is None:
-        return
-    details = await repository.list_order_details(db, order["order_key"])
-    variant_keys = [row["order_detail_variant_key"] for row in details]
-    variants = (
-        await catalog_facade.invoice_variant_details(db, variant_keys) if variant_keys else {}
-    )
-    by_variant_id: dict[str, str] = {}
-    by_name_size: dict[tuple[str, str], str] = {}
-    for row in details:
-        variant = variants.get(row["order_detail_variant_key"], {})
-        url = (variant.get("image_url") or variant.get("gallery_url") or "").strip()
-        if not url:
-            continue
-        if variant.get("variant_id"):
-            by_variant_id.setdefault(str(variant["variant_id"]), url)
-        key = ((variant.get("product_name") or "").strip(), (variant.get("size_name") or "").strip())
-        by_name_size.setdefault(key, url)
-    for item in items:
-        if item.get("image_url"):
-            continue
-        if item.get("variant_id"):
-            matched = by_variant_id.get(str(item["variant_id"]))
-        else:
-            matched = by_name_size.get((item.get("product_name") or "", item.get("size") or ""))
-        if matched:
-            item["image_url"] = matched
-
-
 async def get_staff_invoice(session_factory, order_code: str):
     code = order_code.strip().upper()
     async with session_factory() as db, transaction(db):
@@ -808,7 +809,6 @@ async def get_staff_invoice(session_factory, order_code: str):
                 raise LookupError("Không tìm thấy đơn hàng.")
             raise LookupError("Đơn chưa có hóa đơn")
         snapshot = _normalize_invoice_snapshot(invoice["invoice_snapshot_json"])
-        await _enrich_invoice_images(db, code, snapshot["items"])
     customer = snapshot["customer"]
     lines = [
         {

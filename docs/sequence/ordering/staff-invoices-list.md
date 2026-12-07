@@ -54,10 +54,8 @@ sequenceDiagram
             P-->>S: Snapshot chi tiết
         end
         S->>S: Chuẩn hóa snapshot + line_total / payment_status / image_url
-        opt Dòng snapshot chưa có image_url (snapshot cũ)
-            S->>P: list_order_details
-            S->>S: Ghép ảnh catalog theo variant_id; snapshot không có variant_id thì theo tên + size; không ghép theo thứ tự dòng
-        end
+        Note over S: Chỉ đọc snapshot (UC-27): image_url lấy từ snapshot, không tra ảnh catalog hiện tại
+        Note over NV,R: Dòng không có image_url hiện placeholder 40×40; ảnh tải lỗi được JS thay bằng placeholder; ảnh ẩn khi in
         Note over NV,R: Link mã hóa đơn ở popup / trang chi tiết đơn trỏ tới /admin/invoices?selected={invoice_id hoặc order_code} (không kèm page). Form lọc luôn gửi page=1.
         alt HX-Request
             R-->>NV: Fragment list+detail no-store

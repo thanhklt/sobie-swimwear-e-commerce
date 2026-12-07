@@ -3012,6 +3012,8 @@ FROM ordering."order" o WHERE o.order_code = 'S5D00011';
 WITH invoice_items AS (
   SELECT d.order_detail_order_key AS order_key, d.order_detail_variant_key AS variant_key,
          p.product_name, v.variant_id, s.size_name, d.order_detail_quantity AS quantity,
+         (SELECT g.gallery_url FROM catalog.gallery g WHERE g.gallery_product_key = p.product_key
+          ORDER BY g.gallery_order_no, g.gallery_key LIMIT 1) AS image_url,
          d.order_detail_unit_price AS unit_price,
          round(d.order_detail_unit_price * (100 - coalesce(pp.product_promotion_discount_percentage, 0)) / 100)
            AS discounted_unit_price
@@ -3025,7 +3027,7 @@ WITH invoice_items AS (
          sum((unit_price - discounted_unit_price) * quantity) AS product_discount,
          jsonb_agg(jsonb_build_object(
            'product_name', product_name, 'variant_id', variant_id, 'color', NULL, 'size', size_name,
-           'unit_price', unit_price, 'discounted_unit_price', discounted_unit_price,
+           'image_url', image_url, 'unit_price', unit_price, 'discounted_unit_price', discounted_unit_price,
            'quantity', quantity, 'discount_amount', (unit_price - discounted_unit_price) * quantity
          ) ORDER BY variant_key) AS items
   FROM invoice_items GROUP BY order_key

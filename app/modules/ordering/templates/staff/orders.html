@@ -48,10 +48,10 @@
       >
     </label>
     <label class="filter-time">
-      <span class="sr-only">Khoảng thời gian</span>
-      <select name="preset" data-auto-submit aria-label="Khoảng thời gian">
+      <span class="sr-only">Ngày đặt</span>
+      <select name="preset" data-auto-submit aria-label="Ngày đặt">
         {% for code, label in presets %}
-        <option value="{{ code }}" {% if filters.preset == code %}selected{% endif %}>{% if code == 'all' %}Thời gian{% else %}{{ label }}{% endif %}</option>
+        <option value="{{ code }}" {% if filters.preset == code %}selected{% endif %}>{% if code == 'all' %}Ngày đặt{% else %}{{ label }}{% endif %}</option>
         {% endfor %}
       </select>
     </label>
@@ -67,16 +67,16 @@
     <label class="filter-pay-method">
       <span class="sr-only">Phương thức thanh toán</span>
       <select name="payment_method" data-auto-submit aria-label="Phương thức thanh toán">
-        <option value="" {% if not filters.payment_method %}selected{% endif %}>Phương thức TT</option>
+        <option value="" {% if not filters.payment_method %}selected{% endif %}>PTTT</option>
         <option value="COD" {% if filters.payment_method == 'COD' %}selected{% endif %}>COD</option>
         <option value="QR" {% if filters.payment_method == 'QR' %}selected{% endif %}>QR CODE</option>
       </select>
     </label>
     <label class="filter-amount">
-      <span class="sr-only">Giá trị đơn hàng</span>
-      <select name="amount_preset" data-auto-submit aria-label="Giá trị đơn hàng">
+      <span class="sr-only">Tổng thanh toán</span>
+      <select name="amount_preset" data-auto-submit aria-label="Tổng thanh toán">
         {% for code, label in amount_presets %}
-        <option value="{{ code }}" {% if filters.amount_preset == code %}selected{% endif %}>{% if code == 'all' %}Giá trị{% else %}{{ label }}{% endif %}</option>
+        <option value="{{ code }}" {% if filters.amount_preset == code %}selected{% endif %}>{% if code == 'all' %}Tổng thanh toán{% else %}{{ label }}{% endif %}</option>
         {% endfor %}
       </select>
     </label>
@@ -90,33 +90,35 @@
   {% include "ordering/staff/_orders_results.html" %}
 </div>
 
-<dialog id="list-cancel-dialog" class="cancel-dialog" aria-labelledby="list-cancel-title">
-  <form id="list-cancel-form" method="post" action="">
-    <input type="hidden" name="next" value="">
+{% set reopen_cancel = reason_error and selected_order %}
+<dialog id="list-cancel-dialog" class="cancel-dialog" aria-labelledby="list-cancel-title"{% if reopen_cancel %} data-open="1"{% endif %}>
+  <form id="list-cancel-form" method="post" action="{% if reopen_cancel %}{{ request.url_for('employee_cancel_order', order_code=selected_order.order_code).path }}{% endif %}">
+    <input type="hidden" name="next" value="{% if reopen_cancel %}{{ list_next }}{% endif %}">
     <h2 id="list-cancel-title">Hủy đơn</h2>
-    <p class="alert" data-paid-qr-warning hidden>Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống.</p>
+    <p class="alert" data-paid-qr-warning{% if not (reopen_cancel and selected_order.paid_qr) %} hidden{% endif %}>Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống.</p>
     <label class="cancel-dialog__field">
       <span>Lý do hủy</span>
-      <textarea name="reason" maxlength="500" required rows="4" placeholder="Nhập lý do hủy đơn…"></textarea>
+      <textarea name="reason" maxlength="500" required rows="4" placeholder="Nhập lý do hủy đơn…"{% if reopen_cancel %} aria-invalid="true" aria-describedby="list-cancel-error"{% endif %}>{{ reason }}</textarea>
     </label>
+    <p id="list-cancel-error" class="field-error" role="alert" data-cancel-error{% if not reopen_cancel %} hidden{% endif %}>{{ reason_error or "" }}</p>
     <div class="dialog-actions">
       <button class="button-ghost" type="button" data-close-list-cancel>Đóng</button>
       <button class="cancel-dialog__submit" type="submit">Xác nhận hủy</button>
     </div>
   </form>
 </dialog>
-
-<div id="staff-order-detail-host"></div>
 </div>
 
 <script defer src="{{ request.url_for('static_js', path='/ordering-staff-filters.js').path }}"></script>
-<script defer src="{{ request.url_for('static_js', path='/ordering-staff-order-detail.js').path }}"></script>
+<script defer src="{{ request.url_for('static_js', path='/ordering-staff-orders.js').path }}"></script>
 <script>
 (function () {
   var dialog = document.getElementById("list-cancel-dialog");
   var form = document.getElementById("list-cancel-form");
   if (!dialog || !form) return;
   var warning = form.querySelector("[data-paid-qr-warning]");
+  var errorText = form.querySelector("[data-cancel-error]");
+  var reason = form.querySelector("textarea[name='reason']");
   var closeBtn = form.querySelector("[data-close-list-cancel]");
   document.addEventListener("click", function (event) {
     var trigger = event.target.closest("[data-open-list-cancel]");
@@ -127,11 +129,14 @@
     if (warning) {
       warning.hidden = trigger.getAttribute("data-paid-qr") !== "1";
     }
-    form.querySelector("textarea[name='reason']").value = "";
+    if (errorText) errorText.hidden = true;
+    reason.removeAttribute("aria-invalid");
+    reason.value = "";
     form.querySelector("input[name='next']").value = window.location.pathname + window.location.search;
     dialog.showModal();
   });
   if (closeBtn) closeBtn.addEventListener("click", function () { dialog.close(); });
+  if (dialog.getAttribute("data-open") === "1") dialog.showModal();
 })();
 (function () {
   var flashKeys = ["notice", "error", "cancel_error"];

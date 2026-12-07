@@ -11,6 +11,7 @@ __all__ = (
     "Role",
     "SessionPortal",
     "account_checkout_profile",
+    "account_display_names",
     "account_email",
     "authenticate_session",
     "load_account_summary",
@@ -45,6 +46,12 @@ async def load_account_summary(request: Request) -> dict | None:
 async def account_email(db, account_key) -> str:
     account = await AccountRepository().find_account(db, account_key=account_key)
     return account.email if account is not None else ""
+
+
+async def account_display_names(db, account_keys) -> dict:
+    """Tên tài khoản (hoặc email khi chưa có tên) theo khóa; khóa không tồn tại thì bỏ qua."""
+    keys = [key for key in dict.fromkeys(account_keys) if key is not None]
+    return await AccountRepository().display_names(db, keys)
 
 
 async def account_checkout_profile(db, account_key) -> dict | None:

@@ -117,6 +117,7 @@ And: không đổi bộ lọc tab danh sách đơn
 - Nhân viên có trang danh sách hóa đơn: mới nhất trước, phân trang; mỗi dòng có mã hóa đơn, mã đơn, khách, ngày xuất, tổng thanh toán, phương thức thanh toán; tìm OR theo mã hóa đơn, mã đơn, tên khách, SĐT; lọc AND theo phương thức thanh toán, ngày xuất (`invoice_created_date`, `Asia/Ho_Chi_Minh`) và tổng thanh toán trong snapshot hóa đơn (đã chốt 01/12/2026).
 - UI bộ lọc danh sách hóa đơn đồng bộ danh sách đơn về vùng tùy chỉnh thời gian/giá trị: hàng chính + vùng tùy chỉnh bên dưới; clear khi rời Tùy chỉnh; cấm ngày tương lai; DD/MM/YYYY UI / YYYY-MM-DD API; format tiền Việt + `đ`; debounce 300ms ô tìm và ô tiền; copy lỗi thống nhất; Đặt lại chỉ tab hóa đơn; contract query không đổi (đã chốt 01/12/2026).
 - Danh sách hóa đơn **không** dùng dropdown Thanh toán kết hợp (method+status) của UC-23; chỉ lọc phương thức Tất cả/COD/QR như 1a; không lọc `payment_status` trên list HĐ (đã chốt 01/12/2026).
+- Panel chi tiết hóa đơn của Nhân viên: mỗi dòng hàng có ảnh thu nhỏ 40×40 bên trái tên, lấy từ URL ảnh trong snapshot. Snapshot không có ảnh hoặc ảnh tải lỗi thì hiện ô placeholder 40×40. Ảnh và placeholder ẩn khi in hóa đơn (đã chốt 07/12/2026).
 
 ### Giả định [GD]
 - Cách kỹ thuật hiển thị DD/MM/YYYY (ví dụ dual-input text + `type=date` ẩn, không thư viện date picker mới) do triển khai chọn, miễn AC-9 đạt.
@@ -131,3 +132,4 @@ And: không đổi bộ lọc tab danh sách đơn
 - v7 (2026-12-01): UI bộ lọc 2 tầng; clear khi rời Tùy chỉnh; cấm ngày tương lai; DD/MM/YYYY UI; format tiền + debounce; copy lỗi; AC-8 → AC-10.
 - v7.1 (2026-12-01): làm rõ cách nhập tiền và placeholder `VD: 500.000`.
 - v7.2 (2026-12-01): ghi rõ list HĐ không dùng dropdown Thanh toán kết hợp UC-23; không lọc payment_status trên list.
+- v8 (2026-12-07): panel chi tiết hóa đơn Nhân viên hiện ảnh thu nhỏ 40×40 từ snapshot, placeholder 40×40 khi không có ảnh hoặc ảnh lỗi; ẩn ảnh khi in.

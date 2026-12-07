@@ -149,6 +149,18 @@ def _view(**overrides):
     return view
 
 
+def _empty_listing():
+    async def listing(_session_factory, **kwargs):
+        return {
+            "orders": [], "total": 0, "page": 1, "page_size": 10, "page_count": 1,
+            "range_from": 0, "range_to": 0, "pager_items": [], "prev_query": None, "next_query": None,
+            "filters": {}, "statuses": (), "presets": (), "amount_presets": (), "payment_combos": (),
+            "today_hcm": "2026-12-01", "base_query": "", "selected": kwargs.get("selected") or "",
+        }
+
+    return listing
+
+
 @contextmanager
 def _client(monkeypatch, **methods):
     from fastapi.testclient import TestClient
@@ -221,7 +233,11 @@ def test_uc23_ac2_detail_actions_are_confirm_and_cancel(monkeypatch):
     monkeypatch.setattr(ordering_repository, "list_order_details", empty)
     monkeypatch.setattr(ordering_repository, "list_status_history", empty)
     monkeypatch.setattr(ordering_repository, "get_invoice_by_order_code", no_invoice)
+    async def names(*_args, **_kwargs):
+        return {}
+
     monkeypatch.setattr(identity_facade, "account_email", email)
+    monkeypatch.setattr(identity_facade, "account_display_names", names)
     detail = asyncio.run(portal_service.get_staff_order(_sf(object()), "7K3M9Q2X"))
     assert detail["can_confirm"] is True
     assert detail["can_cancel"] is True
@@ -236,16 +252,28 @@ def test_uc23_ac2_detail_page_has_no_reject_button(monkeypatch):
     async def detail(_db, _code):
         return _view()
 
-    with _client(monkeypatch, get_staff_order=detail) as client:
-        response = client.get("/admin/orders/7K3M9Q2X")
+    with _client(monkeypatch, get_staff_order=detail, list_staff_orders=_empty_listing()) as client:
+        response = client.get("/admin/orders?selected=7K3M9Q2X")
     assert response.status_code == 200
     assert "Từ chối" not in response.text
-    assert ">Xác nhận<" in response.text
-    assert ">Hủy đơn<" in response.text
-    # Sidebar portal vẫn có mục Bàn giao; chi tiết đơn PENDING không có nút bàn giao.
-    assert 'name="employee_handoff_order"' not in response.text
-    assert "data-handoff" not in response.text
-    assert "Xem hóa đơn" not in response.text
+    panel = response.text.split("data-order-detail-scroll", 1)[1].split('<dialog id="list-cancel-dialog"', 1)[0]
+    assert ">Xác nhận<" in panel
+    assert ">Hủy đơn<" in panel
+    # Đơn PENDING không có nút bàn giao.
+    assert "/handoff" not in panel
+    assert "Bàn giao" not in panel
+
+
+def test_uc23_ac2_old_detail_url_opens_the_main_sub_screen(monkeypatch):
+    async def exists(_sf, code):
+        return code == "7K3M9Q2X"
+
+    with _client(monkeypatch, staff_order_exists=exists) as client:
+        found = client.get("/admin/orders/7K3M9Q2X?notice=confirmed")
+        missing = client.get("/admin/orders/ZZZZZZZZ")
+    assert found.status_code == 303
+    assert found.headers["location"] == "/admin/orders?selected=7K3M9Q2X&notice=confirmed"
+    assert missing.status_code == 404
 
 
 # UC-23 AC-3: Không xác nhận đơn QR chưa thanh toán
@@ -326,7 +354,7 @@ def test_uc23_ac6_status_filter_is_applied_on_the_server(monkeypatch):
     params = _list_params(db)
     values = _bind_values(params)
     assert "PENDING" in values
-    assert 20 in values
+    assert portal_service.STAFF_PAGE_SIZE in values
     assert 0 in values
     sql = db.statements[-1][0].lower()
     assert "order_status" in sql
@@ -707,7 +735,7 @@ def test_uc23_ac17_amount_filter_uses_order_total_price(monkeypatch):
     assert len(calls) == 2
     assert page_html.status_code == 200
     assert 'name="amount_preset"' in page_html.text
-    assert "Giá trị đơn hàng" in page_html.text
+    assert "Tổng thanh toán" in page_html.text
     assert 'class="filters-primary"' in page_html.text
     assert 'data-filters-custom' in page_html.text
     assert 'hidden' in page_html.text
@@ -843,7 +871,7 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
         cod_only = client.get("/admin/orders?payment_method=COD")
     assert page.status_code == 200
     assert "Phương thức thanh toán" in page.text
-    assert "Phương thức TT" in page.text
+    assert ">PTTT</option>" in page.text
     assert 'name="payment_method"' in page.text
     assert "QR CODE" in page.text
     assert 'name="payment_status"' not in page.text
@@ -856,7 +884,7 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
     assert calls[-1].get("payment_status") in (None, "")
 
 
-# UC-23 AC-24 (điều chỉnh UI staff): 7 cột + thao tác Xác nhận/Hủy trên list
+# UC-23 AC-24: main–sub — danh sách 5 cột bên trái, chi tiết đơn đang chọn bên phải
 def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
     _patch_tx(monkeypatch)
     row = {
@@ -878,6 +906,9 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
     assert order["can_confirm"] is True
     assert order["can_cancel"] is True
     assert order["payment_label"] == "COD"
+    # Không có đơn chỉ định thì chọn đơn đầu trang.
+    assert page["selected"] == "7K3M9Q2X"
+    assert page["page_size"] == 10
 
     async def listing(_db, **_kwargs):
         return {
@@ -885,17 +916,28 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
             "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
         }
 
-    with _client(monkeypatch, list_staff_orders=listing) as client:
+    opened = []
+
+    async def detail(_db, code):
+        opened.append(code)
+        return _view(order_code=code)
+
+    with _client(monkeypatch, list_staff_orders=listing, get_staff_order=detail) as client:
         html = client.get("/admin/orders")
     assert html.status_code == 200
-    assert "orders-table" in html.text
-    assert "col-customer" in html.text
-    assert "orders-card" in html.text
-    assert "<th>Trạng thái thanh toán</th>" not in html.text
-    assert "<th>Phương thức TT</th>" in html.text
-    assert "01/12/2026 10:00" in html.text
-    assert "customer-name" in html.text
-    assert "btn-confirm" in html.text
-    assert "btn-cancel" in html.text
-    assert "pager-numbered" in html.text
+    assert opened == ["7K3M9Q2X"]
+    head = html.text.split('class="order-list-table"', 1)[1].split("</thead>", 1)[0]
+    assert head.count("<th ") == 5
+    for title in ("Mã đơn / Ngày đặt", "Khách hàng", "Tổng tiền", "Trạng thái", "PTTT"):
+        assert title in head
+    assert "Thao tác" not in head
+    row = html.text.split('data-order-code="7K3M9Q2X"', 1)[1].split("</tr>", 1)[0]
+    assert "01/12/2026" in row and "10:00" not in row
+    assert "0901234567" in row
+    assert "selected=7K3M9Q2X" in html.text
+    assert 'class="order-row is-selected"' in html.text
+    assert "Hiển thị 1–1 / 1 đơn" in html.text
+    panel = html.text.split("data-order-detail-scroll", 1)[1].split('<dialog id="list-cancel-dialog"', 1)[0]
+    assert "Chi tiết đơn hàng" in panel and "#7K3M9Q2X" in panel
+    assert "btn-confirm" in panel and "btn-cancel" in panel
     assert "Danh sách hóa đơn" not in html.text

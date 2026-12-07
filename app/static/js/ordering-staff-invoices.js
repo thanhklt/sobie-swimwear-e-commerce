@@ -315,6 +315,20 @@
     bindPrint(scope);
   }
 
+  // Sự kiện error của <img> không nổi bọt nên phải nghe ở pha capture; ảnh lỗi đổi sang ô placeholder.
+  document.addEventListener(
+    "error",
+    (event) => {
+      const img = event.target;
+      if (!(img instanceof HTMLImageElement) || !img.hasAttribute("data-invoice-thumb")) return;
+      const placeholder = document.createElement("span");
+      placeholder.className = "invoice-line-thumb invoice-line-thumb--empty";
+      placeholder.setAttribute("aria-hidden", "true");
+      img.replaceWith(placeholder);
+    },
+    true,
+  );
+
   let listScrollBeforeSwap = null;
 
   document.addEventListener("DOMContentLoaded", () => {

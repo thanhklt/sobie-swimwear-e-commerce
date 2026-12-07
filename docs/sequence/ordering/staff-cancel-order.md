@@ -19,7 +19,9 @@ sequenceDiagram
     S->>S: EmployeeCancellation: 1–500 ký tự
     alt Lý do trống hoặc quá 500 ký tự
         S-->>R: CancellationReasonError ("Vui lòng nhập lý do hủy." / "Lý do hủy tối đa 500 ký tự.")
-        R-->>NV: 422 chi tiết đơn, mở popup, giữ nội dung đã nhập
+        R->>R: _render_orders(bộ lọc/trang từ next + selected={code})
+        Note over R: Gọi list_staff_orders + get_staff_order như GET /admin/orders
+        R-->>NV: 422 trang danh sách đang xem, chi tiết đơn bên phải, mở lại hộp thoại hủy kèm lỗi, giữ nội dung đã nhập
     else Lý do hợp lệ
         S->>P: lock_order FOR UPDATE
         alt Không có đơn
@@ -40,5 +42,5 @@ sequenceDiagram
             end
         end
     end
-    Note over R,NV: Đích 303: next nếu đúng đường dẫn /admin/orders (không scheme/host), giữ bộ lọc; ngược lại về chi tiết đơn
+    Note over R,NV: Đích 303: /admin/orders + bộ lọc/trang lấy từ next (chỉ nhận đường dẫn /admin/orders, không scheme/host) + selected={code}; next sai hoặc thiếu thì /admin/orders?selected={code}
 ```

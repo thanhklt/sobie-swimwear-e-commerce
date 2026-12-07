@@ -84,6 +84,20 @@ def _client(monkeypatch, **methods):
         app.dependency_overrides.pop(cancellation_router._employee_auth, None)
 
 
+def _listing(seen=None):
+    async def listing(_session_factory, **kwargs):
+        if seen is not None:
+            seen.append(kwargs)
+        return {
+            "orders": [], "total": 0, "page": 1, "page_size": 10, "page_count": 1,
+            "range_from": 0, "range_to": 0, "pager_items": [], "prev_query": None, "next_query": None,
+            "filters": {}, "statuses": (), "presets": (), "amount_presets": (), "payment_combos": (),
+            "today_hcm": "2026-12-01", "base_query": "", "selected": kwargs.get("selected") or "",
+        }
+
+    return listing
+
+
 def _wire_cancel(monkeypatch, order, lines, restocked, history, refunds):
     async def lock_order(_db, code, *, account_key=None):
         assert code == order.order_code
@@ -186,10 +200,13 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
             "can_handoff": False, "can_view_invoice": False,
         }
 
-    with _client(monkeypatch, cancel_order=cancel, get_staff_order=detail) as client:
+    seen = []
+    with _client(
+        monkeypatch, cancel_order=cancel, get_staff_order=detail, list_staff_orders=_listing(seen),
+    ) as client:
         page = client.post(
             "/admin/orders/7K3M9Q2X/cancel",
-            data={"reason": "   "},
+            data={"reason": "   ", "next": "/admin/orders?status=PENDING&page=2"},
             headers={"Origin": "http://testserver"},
         )
     assert calls == [True]
@@ -197,6 +214,10 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
     assert "Vui lòng nhập lý do hủy." in page.text
     assert 'name="reason"' in page.text
     assert 'data-open="1"' in page.text
+    # Hộp thoại mở lại trên đúng danh sách đang lọc, đơn đang chọn vẫn ở khung chi tiết.
+    assert seen[0]["status"] == "PENDING" and seen[0]["page"] == 2
+    assert seen[0]["selected"] == "7K3M9Q2X"
+    assert "Chi tiết đơn hàng" in page.text and "#7K3M9Q2X" in page.text
 
 
 # UC-22 AC-10: Nhân viên hủy đơn "Chờ lấy hàng"
@@ -248,11 +269,13 @@ def test_uc22_ac11_shipping_detail_has_no_cancel_button(monkeypatch):
             "can_handoff": False, "can_view_invoice": False,
         }
 
-    with _client(monkeypatch, get_staff_order=detail) as client:
-        response = client.get("/admin/orders/B6TQ2R5D")
+    with _client(monkeypatch, get_staff_order=detail, list_staff_orders=_listing()) as client:
+        response = client.get("/admin/orders?selected=B6TQ2R5D")
     assert response.status_code == 200
-    assert "Hủy đơn" not in response.text
-    assert "Xem hóa đơn" not in response.text
+    panel = response.text.split("data-order-detail-scroll", 1)[1].split('<dialog id="list-cancel-dialog"', 1)[0]
+    assert "#B6TQ2R5D" in panel
+    assert "data-open-list-cancel" not in panel
+    assert "Hủy đơn" not in panel
 
 
 # UC-22 AC-12: Khách không thấy lý do hủy

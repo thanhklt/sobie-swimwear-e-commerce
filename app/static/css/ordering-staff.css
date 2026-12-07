@@ -588,7 +588,8 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 .invoice-address-row { grid-column: 1 / -1; }
 .invoice-product-name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 .invoice-lines-table .col-qty { text-align: center; }
 .invoice-lines-table tbody tr { border-bottom: 1px solid var(--line); }
@@ -743,496 +744,428 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   }
 }
 
-.staff-orders-page .orders-card.panel {
-  margin: 0;
-  padding: 0;
-  border-radius: 12px;
-  overflow: hidden;
+.staff-orders-page {
+  --teal: #0f766e;
+  --teal-soft: #e6f4f2;
+  --lime-soft: #eaf3d0;
+  container-type: inline-size;
+  container-name: orders;
 }
+
+/* Main–sub: danh sách ~40% | chi tiết ~60%. Mức tối thiểu 470px / 478px là bề rộng nhỏ nhất
+   còn hiện đủ 5 cột mỗi bảng; tổng 960px là ngưỡng xếp dọc ở @container orders bên dưới. */
+.staff-orders-page .order-layout {
+  display: grid;
+  grid-template-columns: minmax(470px, 2fr) minmax(478px, 3fr);
+  gap: 12px;
+  width: 100%;
+  align-items: start;
+}
+.staff-orders-page .order-list,
+.staff-orders-page .order-detail {
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 12px 10px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+/* Danh sách cao theo nội dung (trang cuộn dọc); chi tiết dính ở đầu màn hình để luôn thấy cạnh đơn đang chọn. */
+.staff-orders-page .order-detail {
+  container: order-detail / inline-size;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.staff-orders-page .order-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.staff-orders-page .order-list-head h2,
+.staff-orders-page .order-detail-heading {
+  margin: 0;
+  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+.staff-orders-page .order-list-count { margin: 0; font-size: 12px; }
+.staff-orders-page .order-empty { margin: 24px 0; text-align: center; color: var(--muted); }
+
 .staff-orders-page .table-wrap {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
-/* Cột cố định theo nội dung, cột khách hàng nhận phần còn lại; dưới 900px thì cuộn ngang trong .table-wrap. */
-.staff-orders-page table.orders-table {
-  table-layout: fixed;
+/* Bảng vừa đúng bề rộng khung (portal.css đặt table min-width 850px nên phải ghi đè). */
+.staff-orders-page .order-list-table {
   width: 100%;
-  min-width: 900px;
+  min-width: 0;
   border-collapse: collapse;
+  table-layout: fixed;
 }
-.staff-orders-page .orders-table .col-code { width: 108px; }
-.staff-orders-page .orders-table .col-date { width: 128px; }
-.staff-orders-page .orders-table .col-customer { width: auto; }
-.staff-orders-page .orders-table .col-total { width: 112px; }
-.staff-orders-page .orders-table .col-order-status { width: 168px; }
-.staff-orders-page .orders-table .col-method { width: 124px; }
-.staff-orders-page .orders-table .col-actions { width: 148px; }
-
-.staff-orders-page .orders-table thead th {
-  height: auto;
-  padding: 8px;
-  background: #fafbfa;
+.staff-orders-page .order-list-table thead th {
+  padding: 6px 3px;
+  background: #eef2ef;
   border-bottom: 1px solid var(--line);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .03em;
-  line-height: 1.3;
+  letter-spacing: .02em;
   text-align: left;
-  vertical-align: middle;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-sizing: border-box;
-}
-.staff-orders-page .orders-table thead th.num { text-align: right; }
-.staff-orders-page .orders-table thead th.col-actions { text-align: right; }
-
-.staff-orders-page .orders-table tbody td {
-  height: auto;
-  padding: 8px;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.35;
-  text-align: left;
-  vertical-align: middle;
-  box-sizing: border-box;
-}
-.staff-orders-page .orders-table tbody tr:last-child td { border-bottom: 0; }
-
-.staff-orders-page .orders-table .code,
-.staff-orders-page .orders-table .code-link {
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.staff-orders-page .orders-table .cell-date {
-  white-space: nowrap;
   color: var(--ink);
-}
-.staff-orders-page .orders-table .cell-customer {
-  min-width: 0;
-}
-.staff-orders-page .orders-table .cell-customer .customer-name {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-.staff-orders-page .orders-table .cell-customer .customer-phone {
-  display: block;
-  margin-top: 1px;
-  font-size: 12px;
-  font-weight: 500;
+  white-space: normal;
   line-height: 1.3;
+}
+.staff-orders-page .order-list-table th.num,
+.staff-orders-page .order-list-table td.num { text-align: right; white-space: nowrap; }
+.staff-orders-page .order-list-table .col-code { width: 90px; }
+.staff-orders-page .order-list-table .col-customer { width: auto; }
+.staff-orders-page .order-list-table .col-total { width: 96px; }
+.staff-orders-page .order-list-table .col-status { width: 22%; }
+.staff-orders-page .order-list-table .col-method { width: 68px; }
+.staff-orders-page .order-list-table tbody td {
+  padding: 5px 3px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.staff-orders-page .order-row { cursor: pointer; }
+.staff-orders-page .order-row:hover { background: #f7faf8; }
+.staff-orders-page .order-row:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.staff-orders-page .order-row.is-selected {
+  background: var(--teal-soft);
+  box-shadow: inset 3px 0 var(--lime);
+}
+.staff-orders-page .order-code {
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+.staff-orders-page .cell-code .order-code {
+  display: block;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.staff-orders-page .order-date,
+.staff-orders-page .customer-phone {
+  display: block;
+  margin-top: 0;
+  font-size: 11.5px;
+  line-height: 1.25;
   color: var(--muted);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.staff-orders-page .orders-table .cell-total {
-  font-size: 13px;
+.staff-orders-page .customer-name {
+  display: block;
   font-weight: 600;
-  text-align: right;
-  white-space: nowrap;
+  color: var(--ink);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.staff-orders-page .cell-total {
+  color: var(--teal);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  padding-right: 14px;
 }
-.staff-orders-page .orders-table .cell-date {
-  font-variant-numeric: tabular-nums;
-}
-.staff-orders-page .orders-table .cell-status {
-  min-width: 0;
-  padding-left: 12px;
-  overflow: hidden;
-}
-.staff-orders-page .orders-table .cell-method {
-  white-space: nowrap;
-}
-.staff-orders-page .orders-table .cell-actions,
-.staff-orders-page .orders-table td.col-actions {
-  width: 1%;
-  white-space: nowrap;
-  text-align: right;
-  vertical-align: middle;
-}
-
-.staff-orders-page .orders-table .badge {
+.staff-orders-page .badge {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: fit-content;
   max-width: 100%;
-  min-width: 0;
   min-height: 22px;
   height: auto;
   padding: 2px 8px;
   border-radius: 6px;
-  border-width: 1px;
-  border-style: solid;
+  border: 1px solid transparent;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
-  text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
-@media (max-width: 1100px) {
-  .staff-orders-page .orders-table .badge {
-    height: auto;
-    min-height: 22px;
-    white-space: normal;
-    overflow-wrap: break-word;
-    word-break: break-word;
-  }
-}
+/* Badge trạng thái dài tự cân hai dòng ("Giao không" / "thành công") khi cột hẹp; badge PTTT luôn một dòng. */
+.staff-orders-page .order-list-table .badge { padding: 2px 5px; font-size: 11.5px; text-wrap: balance; }
+.staff-orders-page .order-list-table .cell-method .badge { padding: 2px 4px; font-size: 11px; white-space: nowrap; }
+.staff-orders-page .order-list-table th.col-status,
+.staff-orders-page .order-list-table td.cell-status { text-align: center; vertical-align: middle; }
+.staff-orders-page .order-list-table td.cell-status .badge { justify-content: center; text-align: center; }
 
-.staff-orders-page .row-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  width: auto;
-  min-width: 0;
-}
-.staff-orders-page .btn-confirm,
-.staff-orders-page .btn-cancel,
-.staff-orders-page button.btn-confirm,
-.staff-orders-page button.btn-cancel {
-  min-height: 28px;
-  height: 28px;
-  padding: 4px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.staff-orders-page .pager-numbered {
+.staff-orders-page .order-pager {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+  margin-top: 10px;
 }
-.staff-orders-page .pager-summary {
+.staff-orders-page .pager-summary { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.staff-orders-page .order-pager-pages { display: flex; flex-wrap: wrap; gap: 4px; }
+.staff-orders-page .pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
+  text-decoration: none;
+  box-sizing: border-box;
 }
+.staff-orders-page a.pager-btn:hover { border-color: var(--teal); color: var(--teal); }
+.staff-orders-page .pager-btn.is-active { background: var(--navy); border-color: var(--navy); color: #fff; }
+.staff-orders-page .pager-btn.is-disabled { color: var(--muted); opacity: .5; }
+.staff-orders-page .pager-ellipsis { align-self: center; padding: 0 4px; color: var(--muted); }
 
-@media (max-width: 720px) {
-  .staff-orders-page .page-title { font-size: 24px; }
-}
-
-/* —— Modal chi tiết đơn hàng —— */
-html.order-detail-open,
-body.order-detail-open {
-  overflow: hidden;
-}
-
-.order-detail-dialog {
-  width: min(90vw, 1200px);
-  max-width: 1200px;
-  max-height: 90vh;
-  margin: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: #fff;
-  color: var(--ink);
-  box-shadow: 0 16px 48px rgba(11, 32, 43, .18);
-}
-.order-detail-dialog::backdrop {
-  background: rgba(11, 32, 43, .4);
-}
-
-.order-detail-shell {
-  display: flex;
-  flex-direction: column;
-  max-height: 90vh;
-  min-height: 0;
-}
-.order-detail-shell--loading {
-  position: relative;
-  min-height: 160px;
-  padding: 48px 24px;
-  text-align: center;
-}
-
-.order-detail-header {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 18px 22px 14px;
+/* Khung chi tiết */
+.staff-orders-page .order-detail-head {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
-  background: #fff;
 }
-.order-detail-header__title {
+.staff-orders-page .order-detail-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 8px 10px;
 }
-.order-detail-header h2 {
+.staff-orders-page .order-detail-heading { font-size: 18px; font-weight: 700; }
+.staff-orders-page .order-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
   margin: 0;
-  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -.01em;
-  text-transform: none;
-  color: var(--ink);
+  font-size: 13px;
 }
-.order-detail-header .badge {
-  height: 26px;
-  min-height: 26px;
+.staff-orders-page .order-detail-meta > div { display: flex; gap: 6px; }
+.staff-orders-page .order-detail-meta dt { color: var(--muted); }
+.staff-orders-page .order-detail-meta dd { margin: 0; font-weight: 600; }
+.staff-orders-page .order-invoice-link { color: var(--teal); font-weight: 600; }
+.staff-orders-page .order-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-
-.order-detail-close {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--muted);
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-}
-.order-detail-close:hover {
-  background: #f3f6f4;
-  color: var(--ink);
+.staff-orders-page .order-detail-actions form { margin: 0; }
+.staff-orders-page .order-detail-actions button {
+  min-height: 34px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.order-detail-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 16px 22px 8px;
-  background: #f7f8f6;
+.staff-orders-page .order-block {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
 }
-
-.order-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.order-detail-card {
-  margin: 0;
-  padding: 14px 16px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  min-width: 0;
-}
-.order-detail-card h3 {
-  margin: 0 0 12px;
+.staff-orders-page .order-block:last-child { border-bottom: 0; padding-bottom: 0; }
+.staff-orders-page .order-block h3 {
+  margin: 0 0 10px;
   font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
   font-size: 15px;
   font-weight: 600;
-  line-height: 1.3;
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink);
 }
-.order-detail-card--table {
-  margin-bottom: 16px;
-}
 
-.order-detail-facts {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-.order-detail-facts > div {
-  display: grid;
-  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
-  gap: 10px 12px;
-  align-items: start;
-}
-.order-detail-facts dt {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-.order-detail-facts dd {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.order-detail-facts .order-detail-wrap {
-  text-align: right;
-  font-weight: 500;
-  line-height: 1.45;
-}
-.order-detail-total dt,
-.order-detail-total dd {
-  font-size: 14px;
-  font-weight: 700;
-}
-.order-detail-total dd {
-  color: #0f766e;
-}
-
-.order-detail-table-wrap {
-  overflow-x: auto;
-  max-width: 100%;
-}
-.order-detail-lines {
+/* Cột cố định: SL gọn, ba cột tiền đủ chỗ cho "−9.999.999 đ"; cột Sản phẩm nhận phần còn lại.
+   min-width chỉ phát huy khi khung chi tiết hẹp hơn mức của @container (màn rất hẹp) → cuộn ngang trong .table-wrap. */
+.staff-orders-page .order-lines-table {
   width: 100%;
-  min-width: 720px;
+  min-width: 450px;
   border-collapse: collapse;
-  background: #fff;
-  font-size: 13px;
+  table-layout: fixed;
+  font-size: 12.5px;
 }
-.order-detail-lines th,
-.order-detail-lines td {
-  padding: 10px 12px;
+.staff-orders-page .order-lines-table .col-product { width: auto; }
+.staff-orders-page .order-lines-table .col-qty { width: 36px; }
+.staff-orders-page .order-lines-table .col-money { width: 90px; }
+.staff-orders-page .order-lines-table th,
+.staff-orders-page .order-lines-table td {
+  padding: 8px 6px;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: middle;
 }
-.order-detail-lines thead th {
+.staff-orders-page .order-lines-table thead th {
   background: #f3f5f4;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: .02em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
-.order-detail-lines tbody tr {
-  height: 56px;
-}
-/* Căn lề cột: Sản phẩm trái; STT / Phân loại / SL giữa; tiền phải */
-.order-detail-lines th:nth-child(2),
-.order-detail-lines td:nth-child(2) {
-  text-align: left;
-  vertical-align: middle;
-}
-.order-detail-lines th:nth-child(1),
-.order-detail-lines td:nth-child(1),
-.order-detail-lines th:nth-child(3),
-.order-detail-lines td:nth-child(3),
-.order-detail-lines th:nth-child(6),
-.order-detail-lines td:nth-child(6) {
-  text-align: center;
-  vertical-align: middle;
-}
-.order-detail-lines th:nth-child(4),
-.order-detail-lines td:nth-child(4),
-.order-detail-lines th:nth-child(5),
-.order-detail-lines td:nth-child(5),
-.order-detail-lines th:nth-child(7),
-.order-detail-lines td:nth-child(7) {
+.staff-orders-page .order-lines-table .num {
+  padding-inline: 5px;
+  font-size: 12px;
   text-align: right;
-  vertical-align: middle;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.order-detail-lines .num { text-align: right; white-space: nowrap; }
-.order-detail-lines .col-stt {
-  width: 48px;
-  text-align: center;
-  vertical-align: middle;
-}
-.order-detail-lines .col-qty {
-  width: 56px;
-  text-align: center;
-  vertical-align: middle;
-}
-.order-detail-product {
+.staff-orders-page .order-lines-table th.col-qty,
+.staff-orders-page .order-lines-table td.col-qty { text-align: center; }
+.staff-orders-page .order-line-product { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.staff-orders-page .order-line-product .line-thumb { flex: 0 0 36px; width: 36px; height: 36px; }
+.staff-orders-page .order-line-text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.staff-orders-page .order-line-name,
+.staff-orders-page .order-line-sub { word-break: normal; overflow-wrap: break-word; }
+.staff-orders-page .order-line-name { font-weight: 600; color: var(--ink); line-height: 1.35; }
+.staff-orders-page .order-line-sub { font-size: 12px; }
+
+.staff-orders-page .order-totals {
   display: grid;
-  gap: 2px;
+  gap: 6px;
+  width: min(100%, 340px);
+  margin: 12px 0 0 auto;
+  font-size: 13px;
+}
+.staff-orders-page .order-totals > div { display: flex; justify-content: space-between; gap: 12px; }
+.staff-orders-page .order-totals dt { color: var(--muted); }
+.staff-orders-page .order-totals dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.staff-orders-page .order-totals-grand {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.staff-orders-page .order-totals-grand dt { color: var(--ink); font-weight: 700; }
+.staff-orders-page .order-totals-grand dd { color: var(--teal); font-size: 15px; font-weight: 700; }
+
+/* Ba khối dưới bảng Sản phẩm (Thanh toán, Khách hàng & giao hàng, Lịch sử trạng thái): mỗi khối một thẻ riêng. */
+.staff-orders-page .order-block.order-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8faf9;
+}
+.staff-orders-page .order-block.order-card h3 { margin-bottom: 8px; font-size: 14px; }
+
+.staff-orders-page .order-payment-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.staff-orders-page .order-payment-row dt { color: var(--muted); }
+.staff-orders-page .order-payment-row dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.staff-orders-page .order-payment-method { font-weight: 600; color: var(--ink); white-space: nowrap; }
+
+.staff-orders-page .order-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px 16px;
+}
+.staff-orders-page .order-contact { display: grid; gap: 6px; margin: 0; min-width: 0; font-size: 13px; }
+.staff-orders-page .order-contact + .order-contact { padding-left: 16px; border-left: 1px solid var(--line); }
+.staff-orders-page .order-contact > div {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
   min-width: 0;
 }
-.order-detail-product__name {
+.staff-orders-page .order-contact > .order-contact-stacked { grid-template-columns: 1fr; gap: 2px; }
+.staff-orders-page .order-contact dt { color: var(--muted); }
+.staff-orders-page .order-contact dd {
+  margin: 0;
   font-weight: 600;
+  line-height: 1.4;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
-.order-detail-product__code {
+/* Email không có khoảng trắng: cho phép ngắt giữa chuỗi để không tràn cột. */
+.staff-orders-page .order-contact .order-contact-email { font-weight: 500; overflow-wrap: anywhere; }
+
+.staff-orders-page .order-timeline { display: grid; margin: 0; padding: 0; list-style: none; }
+.staff-orders-page .order-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding-bottom: 10px;
+  font-size: 13px;
+}
+.staff-orders-page .order-timeline-item:last-child { padding-bottom: 0; }
+.staff-orders-page .order-timeline-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--line);
+}
+.staff-orders-page .order-timeline-dot {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin: 4px 0 0 1px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 2px var(--teal-soft);
+}
+.staff-orders-page .order-timeline-item.is-danger .order-timeline-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 2px #fde8ee;
+}
+.staff-orders-page .order-timeline-item.is-danger strong { color: var(--danger); }
+.staff-orders-page .order-timeline-body { display: grid; gap: 1px; min-width: 0; line-height: 1.35; }
+.staff-orders-page .order-timeline-body .muted { font-size: 12px; }
+.staff-orders-page .order-timeline-body .history-note { font-size: 12.5px; overflow-wrap: break-word; }
+.staff-orders-page .order-timeline-time {
   font-size: 12px;
-  font-weight: 500;
   color: var(--muted);
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
 }
 
-.order-detail-history {
-  margin: 0 0 8px;
-  padding: 10px 14px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+/* 470 + 12 (gap) + 478 = 960px: hẹp hơn thì xếp dọc thay vì ép hai bảng. */
+@container orders (max-width: 959px) {
+  .staff-orders-page .order-layout { grid-template-columns: 1fr; }
+  .staff-orders-page .order-detail { position: static; max-height: none; overflow: visible; }
 }
-.order-detail-history > summary {
-  cursor: pointer;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  list-style: none;
-}
-.order-detail-history > summary::-webkit-details-marker { display: none; }
-.order-detail-history > summary::after {
-  content: "▾";
-  float: right;
-  color: var(--muted);
-}
-.order-detail-history[open] > summary::after { content: "▴"; }
-.order-detail-history .timeline {
-  margin-top: 12px;
-}
-
-.order-detail-footer {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 12px 22px 16px;
-  border-top: 1px solid var(--line);
-  background: #fff;
-}
-.order-detail-footer__close {
-  min-height: 38px;
-  height: 38px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--lime);
-  color: var(--navy);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.order-detail-footer__close:hover { filter: brightness(.97); }
-
-@media (max-width: 900px) {
-  .order-detail-dialog {
-    width: min(94vw, 1200px);
+@container order-detail (max-width: 440px) {
+  .staff-orders-page .order-contact-grid { grid-template-columns: 1fr; }
+  .staff-orders-page .order-contact + .order-contact {
+    padding: 8px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
-  .order-detail-grid {
-    grid-template-columns: 1fr;
-  }
-  .order-detail-header,
-  .order-detail-body,
-  .order-detail-footer {
-    padding-inline: 16px;
-  }
-  .order-detail-header h2 { font-size: 18px; }
+}
+@container order-detail (max-width: 400px) {
+  .staff-orders-page .order-timeline-item { grid-template-columns: 12px minmax(0, 1fr); }
+  .staff-orders-page .order-timeline-time { grid-column: 2; text-align: left; }
+}
+@media (max-width: 720px) {
+  .staff-orders-page .page-title { font-size: 24px; }
 }
 
 /* �� Qu?n l� h�a don (split pane) �� */
@@ -1596,9 +1529,22 @@ body.order-detail-open {
   font-weight: 600;
   text-align: left;
 }
-.invoice-lines-table .col-product { width: 30%; overflow-wrap: anywhere; }
-.invoice-lines-table .col-qty { width: 7%; text-align: center; }
-.invoice-lines-table .col-money { width: 21%; text-align: right; white-space: nowrap; }
+.invoice-lines-table .col-product { width: auto; }
+.invoice-lines-table .col-qty { width: 40px; text-align: center; }
+.invoice-lines-table .col-money { width: 96px; text-align: right; white-space: nowrap; }
+.invoice-line-product { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.invoice-line-thumb {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #eef1ef;
+}
+.invoice-line-thumb--empty { display: inline-block; }
+.invoice-line-text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .invoice-variant {
   display: block;
   margin-top: 2px;
@@ -1643,7 +1589,6 @@ body.order-detail-open {
 
 @media print {
   body { background: #fff !important; }
-  .sidebar,
   .portal-topbar,
   .invoice-missing,
   .skip-link,
@@ -1665,6 +1610,7 @@ body.order-detail-open {
     box-shadow: none !important;
   }
   .invoice-lines-table { min-width: 0; }
+  .invoice-line-thumb { display: none !important; }
 }
 
 /* —— Modal hủy đơn (danh sách + chi tiết) —— */

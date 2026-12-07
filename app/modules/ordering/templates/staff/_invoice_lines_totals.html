@@ -14,10 +14,19 @@
       {% for item in inv.lines %}
       <tr>
         <td class="col-product">
-          <span class="invoice-product-name">{{ item.name }}</span>
-          {% if item.variant_label %}
-          <span class="invoice-variant muted">{{ item.variant_label }}</span>
-          {% endif %}
+          <div class="invoice-line-product">
+            {% if item.image_url %}
+            <img class="invoice-line-thumb" src="{{ item.image_url }}" alt="" width="40" height="40" loading="lazy" data-invoice-thumb>
+            {% else %}
+            <span class="invoice-line-thumb invoice-line-thumb--empty" aria-hidden="true"></span>
+            {% endif %}
+            <div class="invoice-line-text">
+              <span class="invoice-product-name">{{ item.name }}</span>
+              {% if item.variant_label %}
+              <span class="invoice-variant muted">{{ item.variant_label }}</span>
+              {% endif %}
+            </div>
+          </div>
         </td>
         <td class="col-qty">{{ item.quantity }}</td>
         <td class="num col-money">{{ item.unit_price | vnd_admin }}</td>

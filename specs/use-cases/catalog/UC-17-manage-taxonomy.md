@@ -19,10 +19,10 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 1. Nhân viên chọn loại cần quản lý: Danh mục hoặc Bộ sưu tập.
 2. Hệ thống hiển thị danh sách hiện có của loại đó: tên mục và số lượng sản phẩm đang liên kết. Tab Bộ sưu tập hiển thị thêm ảnh banner xem trước, mô tả banner, vị trí trên trang chủ và khối "Hiển thị trên trang chủ (n/5)".
 3. Nhân viên chọn thêm mới và nhập tên mục.
-   - Tại tab Danh mục, nút "Thêm danh mục" mở popup: ô Tên danh mục ở trên, bên dưới là danh sách sản phẩm để tick chọn, có tìm theo tên/mã sản phẩm và lọc theo danh mục hiện tại. Danh sách gồm cả Đang bán và Ngừng bán; lựa chọn được giữ khi thay đổi bộ lọc. Có thể không chọn sản phẩm để tạo danh mục rỗng như trước.
+   - Hai tab có nút "Thêm danh mục" hoặc "Thêm bộ sưu tập" mở popup: ô tên ở trên, bên dưới là danh sách sản phẩm để tick chọn, có tìm theo tên/mã sản phẩm và lọc theo danh mục hiện tại. Danh sách gồm cả Đang bán và Ngừng bán; lựa chọn được giữ khi thay đổi bộ lọc. Có thể không chọn sản phẩm để tạo mục rỗng như trước.
    - Bộ lọc "Bộ sưu tập" chỉ hiển thị các sản phẩm thuộc bộ đã chọn, kết hợp với từ khóa và bộ lọc danh mục hiện tại. Mặc định "Tất cả bộ sưu tập". Nhân viên tự tick từng sản phẩm; đổi bộ lọc không tự tick hay bỏ tick sản phẩm. Bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp." Khi lưu, gắn tất cả sản phẩm đang được tick, kể cả sản phẩm đang bị bộ lọc ẩn.
    - Hai bộ lọc có lựa chọn "Chưa thuộc danh mục nào" và "Chưa thuộc bộ sưu tập nào". Chọn cả hai chỉ hiện sản phẩm không có liên kết với cả hai loại; có thể kết hợp với từ khóa. "Tất cả" vẫn bao gồm cả sản phẩm đã được gắn và chưa được gắn.
-   - Khi thêm bộ sưu tập, Nhân viên phải chọn tệp "Ảnh banner" và có thể nhập "Mô tả banner" tối đa 300 ký tự trong biểu mẫu multipart.
+   - Khi thêm bộ sưu tập, popup có thêm tệp "Ảnh banner" bắt buộc và "Mô tả banner" tùy chọn, tối đa 300 ký tự, trong biểu mẫu multipart.
 4. Hệ thống chuẩn hóa tên (cắt khoảng trắng đầu/cuối - trim, gom nhiều khoảng trắng liên tiếp bên trong thành một khoảng trắng đơn) và kiểm tra dữ liệu:
    - Tên không được để trống (xem E1).
    - Độ dài tên tối đa 255 ký tự (xem E1).
@@ -30,11 +30,11 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
    - Ảnh banner tối đa 5 MB, được nhận diện JPEG, PNG hoặc WebP bằng chữ ký tệp. Ảnh hợp lệ được lưu với tên UUID do hệ thống sinh.
    - Tên không trùng lặp (so sánh không phân biệt hoa/thường - case-insensitive) với các mục đã có trong cùng loại (xem E1).
 5. Hệ thống lưu bản ghi mới vào cơ sở dữ liệu PostgreSQL trong một transaction:
-   - Khi tạo danh mục, kiểm tra mọi sản phẩm đã chọn còn tồn tại, tạo danh mục và ghi các liên kết `catalog.product_category` trong cùng transaction. Khóa sản phẩm trùng trong request chỉ tạo một liên kết. Nếu một sản phẩm không còn tồn tại hoặc ghi liên kết thất bại, rollback toàn bộ, không tạo danh mục hay liên kết nào và không gửi `DEL`.
+   - Khi tạo danh mục hoặc bộ sưu tập, kiểm tra mọi sản phẩm đã chọn còn tồn tại, tạo mục và ghi các liên kết `catalog.product_category` hoặc `catalog.product_collection` trong cùng transaction. Khóa sản phẩm trùng trong request chỉ tạo một liên kết. Nếu một sản phẩm không còn tồn tại hoặc ghi liên kết thất bại, rollback toàn bộ, không tạo mục hay liên kết nào và không gửi `DEL`; ảnh banner mới cũng được dọn khi tạo bộ sưu tập thất bại.
    - Việc kiểm tra trùng tên trên chuỗi đã chuẩn hóa (không phân biệt hoa/thường) phải được đảm bảo nguyên tử khi ghi (kể cả khi có thao tác đồng thời tạo mục cùng tên). Nếu trùng tên hoặc lỗi kết nối, transaction rollback, hệ thống dừng xử lý, không gửi `DEL`, chuyển sang E1 hoặc báo lỗi hệ thống.
    - Sau khi cơ sở dữ liệu commit thành công: hệ thống xóa hai key `catalog:taxa` và `catalog:products` bằng `DEL` để làm mới cache storefront. Nếu Redis gặp sự cố, hệ thống xử lý theo E4.
 6. Hệ thống báo thêm thành công và chuyển tới trang chi tiết của mục vừa tạo để Nhân viên thêm sản phẩm (luồng 2c). [GD-1]
-   - Với Danh mục, trang chi tiết đã có sẵn các sản phẩm tick trong popup. Khi tên hoặc lựa chọn không hợp lệ, popup tự mở lại với thông báo lỗi, giữ tên và các sản phẩm đã chọn còn tồn tại. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
+   - Trang chi tiết đã có sẵn các sản phẩm tick trong popup. Khi biểu mẫu không hợp lệ, popup tự mở lại với thông báo lỗi, giữ tên, mô tả banner và các sản phẩm đã chọn còn tồn tại. Trình duyệt không giữ tệp banner sau khi tải lại biểu mẫu nên cần chọn lại ảnh; popup có hướng dẫn. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
 
 ## Alternative Flows
 - **2a. Tìm theo tên:**
@@ -361,6 +361,30 @@ When: Nhân viên chọn "Chưa thuộc danh mục nào" hoặc "Chưa thuộc b
 Then: danh sách chỉ hiện sản phẩm chưa có liên kết tương ứng, kết hợp với từ khóa và điều kiện lọc còn lại
 And: chọn đồng thời cả hai chỉ hiện sản phẩm chưa thuộc cả hai loại; chuyển về "Tất cả" bỏ điều kiện tương ứng; các checkbox đã chọn vẫn được giữ, không tự tick thêm
 
+### AC-54: Popup thêm bộ sưu tập có banner và bộ lọc sản phẩm
+Given: Nhân viên đang ở tab Bộ sưu tập
+When: bấm "Thêm bộ sưu tập"
+Then: popup có tên và ảnh banner bắt buộc cùng một hàng trên màn hình rộng; ô mô tả nhiều dòng rộng toàn hàng ở dưới, tối đa 300 ký tự; bên dưới là danh sách sản phẩm để tick
+And: tìm theo tên/mã, lọc danh mục/bộ sưu tập và các lựa chọn Chưa thuộc... hoạt động như popup Danh mục, giữ checkbox khi đổi bộ lọc; Hủy hoặc Escape không lưu dữ liệu
+
+### AC-55: Tạo bộ sưu tập cùng các sản phẩm đã chọn
+Given: tên và banner hợp lệ, có thể đã tick nhiều sản phẩm
+When: Nhân viên bấm "Tạo bộ sưu tập"
+Then: bộ sưu tập và các liên kết sản phẩm được lưu trong cùng transaction, không trùng liên kết và không thay đổi danh mục/bộ sưu tập cũ của sản phẩm
+And: sau commit mới gửi DEL; trang chi tiết hiển thị các sản phẩm đã chọn; không tick sản phẩm vẫn tạo được bộ rỗng, vị trí trang chủ mặc định để trống
+
+### AC-56: Xử lý lỗi popup tạo bộ sưu tập
+Given: Nhân viên đang nhập tên, mô tả, banner và tick sản phẩm
+When: tên trùng, banner thiếu/không hợp lệ, sản phẩm không còn tồn tại hoặc ghi liên kết thất bại
+Then: không lưu bộ sưu tập hay liên kết mới, ảnh vừa ghi được dọn và không gửi DEL
+And: popup tự mở lại với lỗi, giữ tên/mô tả và checkbox còn hợp lệ, yêu cầu chọn lại banner khi cần
+
+### AC-57: Xem trước ảnh banner ngay trong ô chọn tệp
+Given: Nhân viên đang ở popup Thêm bộ sưu tập
+When: chọn một ảnh banner
+Then: ảnh thu nhỏ hiển thị ngay trong ô chọn tệp, cùng tên tệp và nút chọn ảnh ở bên phải
+And: đổi ảnh cập nhật bản xem trước; xóa lựa chọn ẩn ảnh cũ; tệp không đọc được không hiển thị ảnh lỗi hoặc giữ ảnh cũ; chọn tệp không tự gửi lên server
+
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-14 Quản lý sản phẩm (cung cấp danh sách sản phẩm để chọn)
 - **Downstream UC:** UC-09 Xem trang chủ, UC-10 Xem sản phẩm theo danh mục, UC-11 Tìm kiếm sản phẩm, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm (bộ lọc danh mục), UC-39 Xem tồn kho (bộ lọc danh mục)
@@ -376,6 +400,7 @@ And: chọn đồng thời cả hai chỉ hiện sản phẩm chưa thuộc cả
 - Out of Scope (BR-GIAIDOAN1): Mega menu, danh mục phân cấp nhiều tầng (chỉ dùng danh mục 1 cấp).
 
 ### Quyết định đã chốt
+- Dev yêu cầu 07/12/2026: đổi Thêm bộ sưu tập thành popup có tên, banner, mô tả và chọn/lọc sản phẩm tương tự Danh mục.
 - Dev yêu cầu 07/12/2026: thêm lọc sản phẩm chưa thuộc danh mục hoặc bộ sưu tập trong popup Thêm danh mục.
 - Dev chốt 07/12/2026: trong popup Thêm danh mục, thay chọn cả bộ bằng bộ lọc Bộ sưu tập; Nhân viên tự tick sản phẩm.
 - Dev yêu cầu 07/12/2026: thay khối thêm Danh mục bằng nút mở popup nhập tên và chọn sản phẩm, có tìm kiếm và bộ lọc.
@@ -424,3 +449,6 @@ And: chọn đồng thời cả hai chỉ hiện sản phẩm chưa thuộc cả
 - v18 (2026-12-07): thêm chọn cả bộ sưu tập để tick các sản phẩm trong popup Danh mục; bổ sung AC-52.
 - v19 (2026-12-07): theo yêu cầu mới, thay chọn cả bộ bằng bộ lọc Bộ sưu tập và cập nhật AC-52; đổi bộ lọc chỉ thay danh sách hiển thị, giữ nguyên checkbox.
 - v20 (2026-12-07): thêm lựa chọn Chưa thuộc danh mục nào/Chưa thuộc bộ sưu tập nào và AC-53.
+- v21 (2026-12-07): dùng popup chung cho Danh mục/Bộ sưu tập; giữ upload banner và tạo bộ sưu tập cùng liên kết sản phẩm trong một transaction; bổ sung AC-54–56.
+- v22 (2026-12-07): đặt tên và banner cùng hàng, đổi mô tả thành ô nhiều dòng rộng phía dưới trong popup Bộ sưu tập; giữ nội dung xuống dòng khi mở lại để sửa.
+- v23 (2026-12-07): hiển thị ảnh banner thu nhỏ trong ô chọn tệp, cập nhật khi đổi/xóa lựa chọn; bổ sung AC-57.

@@ -343,6 +343,7 @@ class CollectionForm(TaxonomyNameForm):
 
 class CollectionCreateForm(CollectionForm):
     banner_image: UploadFile
+    product_key: list[UUID] = Field(default_factory=list)
 
 
 class CollectionHomeOrderForm(BaseModel):

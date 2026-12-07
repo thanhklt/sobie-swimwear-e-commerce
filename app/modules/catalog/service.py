@@ -680,14 +680,14 @@ class CatalogService:
                 items = [item for item in home_collections if matched is None or item["key"] in matched]
             else:
                 items = await self._repository.list_taxonomy(db, kind, q)
-                creation_categories = await self._repository.list_taxonomy(db, kind) if q else items
-                creation_products = await self._repository.search_products(db, {"sort": "name_asc"}, staff=True)
-                creation_collections = await self._repository.list_taxonomy(db, "collections")
-                memberships = await self._repository.product_taxa(
-                    db, "collections", [product["product_key"] for product in creation_products],
-                ) if creation_products else {}
-                for product in creation_products:
-                    product["collections"] = memberships.get(product["product_key"], [])
+            creation_categories = items if kind == "categories" and not q else await self._repository.list_taxonomy(db, "categories")
+            creation_products = await self._repository.search_products(db, {"sort": "name_asc"}, staff=True)
+            creation_collections = home_collections if kind == "collections" else await self._repository.list_taxonomy(db, "collections")
+            memberships = await self._repository.product_taxa(
+                db, "collections", [product["product_key"] for product in creation_products],
+            ) if creation_products else {}
+            for product in creation_products:
+                product["collections"] = memberships.get(product["product_key"], [])
             counts = await self._repository.list_taxonomy_product_counts(db, kind)
             items = [{**item, "product_count": counts.get(item["key"], 0)} for item in items]
             items.sort(key=lambda item: (_fold_accents(item["name"]), str(item["key"])))
@@ -760,7 +760,7 @@ class CatalogService:
         return removed
 
     async def _require_taxonomy_products(
-        self, db: AsyncSession, body: schemas.TaxonomyProductsForm | schemas.CategoryCreateForm,
+        self, db: AsyncSession, body: schemas.TaxonomyProductsForm | schemas.CategoryCreateForm | schemas.CollectionCreateForm,
     ) -> list[UUID]:
         keys = sorted(set(body.product_key))
         if await self._repository.count_products_by_keys(db, keys) != len(keys):
@@ -839,7 +839,7 @@ class CatalogService:
         async with self._taxonomy_write(kind, body) as (db, image_url):
             await self._require_unique_taxonomy_name(db, kind, body.name)
             keys = []
-            if kind == "categories" and isinstance(body, schemas.CategoryCreateForm) and body.product_key:
+            if isinstance(body, (schemas.CategoryCreateForm, schemas.CollectionCreateForm)) and body.product_key:
                 keys = await self._require_taxonomy_products(db, body)
             if kind == "collections" and isinstance(body, schemas.CollectionForm):
                 key = await self._repository.insert_collection(db, body.name, image_url, body.banner_description)

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
 from app.config.settings import Config
@@ -66,13 +67,14 @@ def test_uc17_ac3_ac5_ac29_collection_banner_create_edit(pr25, monkeypatch, tmp_
         assert not first.exists() and second.read_bytes() == JPEG
 
         assert client.post(
-            edit_url, headers=pr25.origin, data={"name": name, "banner_description": "Mô tả mới"},
+            edit_url, headers=pr25.origin, data={"name": name, "banner_description": "Mô tả mới\nDòng thứ hai"},
         ).status_code == 303
         saved = pr25.sql("""
             SELECT collection_banner_image_url, collection_banner_description
             FROM catalog.collection WHERE collection_key = $1
         """, key)[0]
-        assert tuple(saved) == (second_url, "Mô tả mới")
+        assert tuple(saved) == (second_url, "Mô tả mới\nDòng thứ hai")
+        assert '>Mô tả mới\nDòng thứ hai</textarea>' in client.get(f"{COLLECTIONS}/{key}").text
         assert second.read_bytes() == JPEG
         assert 'name="remove_banner"' not in page.text
     finally:
@@ -113,6 +115,109 @@ def test_uc17_ac31_creation_requires_banner_and_keeps_name(monkeypatch):
     assert 'aria-describedby="taxonomy-create-image-error"' in response.text
     assert 'id="taxonomy-create-image-error" role="alert">Vui lòng chọn ảnh banner' in response.text
     catalog.create_taxonomy.assert_not_awaited()
+
+
+# UC-17 AC-54: Popup Bộ sưu tập có banner và các bộ lọc sản phẩm
+def test_uc17_ac54_collection_creation_popup(pr25, monkeypatch):
+    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    products = [pr25.product(status=status) for status in ("ACTIVE", "INACTIVE")]
+    response = pr25.client().get(COLLECTIONS)
+    assert response.status_code == 200
+    assert 'data-category-create-open>+ Thêm bộ sưu tập</button>' in response.text
+    assert 'collection-create-dialog' in response.text
+    assert 'class="collection-banner-upload"' in response.text
+    assert 'data-banner-upload' in response.text
+    assert 'enctype="multipart/form-data"' in response.text
+    assert '<option value="none">Chưa thuộc danh mục nào</option>' in response.text
+    assert '<option value="none">Chưa thuộc bộ sưu tập nào</option>' in response.text
+    assert all(f'aria-label="Chọn {product.id}"' in response.text for product in products)
+
+
+# UC-17 AC-55: Tạo bộ sưu tập cùng sản phẩm, hoặc bộ rỗng
+@pytest.mark.parametrize("with_products", [False, True])
+def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path, with_products):
+    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
+    first, second = pr25.product(), pr25.product(status="INACTIVE")
+    name = f"Popup collection {uuid4().hex}"
+    delete = AsyncMock()
+    monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
+    previous = pr25.sql("SELECT product_category_product_key, product_category_category_key FROM catalog.product_category WHERE product_category_product_key = ANY($1::uuid[]) ORDER BY product_category_product_key", [first.key, second.key])
+    try:
+        response = pr25.client().post(
+            COLLECTIONS, headers=pr25.origin,
+            data={"name": name, "banner_description": "Bộ sưu tập mới", "product_key": [str(first.key), str(second.key), str(first.key)] if with_products else []},
+            files={"banner_image": ("banner.png", PNG, "image/png")},
+        )
+        assert response.status_code == 303
+        key, image, description, home_order = pr25.sql("SELECT collection_key, collection_banner_image_url, collection_banner_description, collection_home_order_no FROM catalog.collection WHERE collection_name = $1", name)[0]
+        members = {row[0] for row in pr25.sql("SELECT product_collection_product_key FROM catalog.product_collection WHERE product_collection_collection_key = $1", key)}
+        assert members == ({first.key, second.key} if with_products else set())
+        assert (tmp_path / Path(image).name).read_bytes() == PNG
+        assert description == "Bộ sưu tập mới" and home_order is None
+        current = pr25.sql("SELECT product_category_product_key, product_category_category_key FROM catalog.product_category WHERE product_category_product_key = ANY($1::uuid[]) ORDER BY product_category_product_key", [first.key, second.key])
+        assert current == previous
+        delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)
+    finally:
+        pr25.sql("DELETE FROM catalog.product_collection WHERE product_collection_collection_key IN (SELECT collection_key FROM catalog.collection WHERE collection_name = $1)", name)
+        pr25.sql("DELETE FROM catalog.collection WHERE collection_name = $1", name)
+
+
+# UC-17 AC-56: Lỗi liên kết rollback bộ sưu tập và dọn banner mới
+@pytest.mark.parametrize("missing_product", [False, True])
+def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path, missing_product):
+    from app.modules.catalog.repository import CatalogRepository
+
+    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
+    product = pr25.product()
+    name = f"Rollback collection {uuid4().hex}"
+    delete = AsyncMock()
+    monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
+    if not missing_product:
+        original = CatalogRepository.add_taxonomy_products
+
+        async def fail_after_insert(repo, db, kind, key, keys):
+            await original(repo, db, kind, key, keys)
+            raise SQLAlchemyError("Simulated membership write failure")
+
+        monkeypatch.setattr(CatalogRepository, "add_taxonomy_products", fail_after_insert)
+    response = pr25.client().post(
+        COLLECTIONS, headers=pr25.origin,
+        data={"name": name, "banner_description": "Mô tả giữ lại", "product_key": [str(product.key), str(uuid4())] if missing_product else [str(product.key)]},
+        files={"banner_image": ("banner.png", PNG, "image/png")},
+    )
+    assert response.status_code == (404 if missing_product else 503)
+    assert not pr25.sql("SELECT collection_key FROM catalog.collection WHERE collection_name = $1", name)
+    assert not list(tmp_path.iterdir())
+    assert 'data-reopen="true"' in response.text
+    assert '>Mô tả giữ lại</textarea>' in response.text
+    assert f'value="{product.key}" aria-label="Chọn {product.id}" checked' in response.text
+    delete.assert_not_awaited()
+
+
+# UC-17 AC-56: Lỗi tên/ảnh giữ dữ liệu popup, không lưu tệp mới
+@pytest.mark.parametrize("invalid", ["missing_banner", "invalid_banner", "duplicate_name"])
+def test_uc17_ac56_collection_errors_keep_selection(pr25, monkeypatch, tmp_path, invalid):
+    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+    monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
+    product = pr25.product()
+    name = f"Collection error {uuid4().hex}"
+    existing = None
+    if invalid == "duplicate_name":
+        existing = pr25.sql("INSERT INTO catalog.collection (collection_name, collection_banner_image_url) VALUES ($1, '/static/images/collections/demo.jpg') RETURNING collection_key", name)[0][0]
+    try:
+        files = {} if invalid == "missing_banner" else {"banner_image": ("banner.png", b"invalid image" if invalid == "invalid_banner" else PNG, "image/png")}
+        response = pr25.client().post(COLLECTIONS, headers=pr25.origin, data={"name": name, "banner_description": "Giữ mô tả", "product_key": [str(product.key)]}, files=files)
+        assert response.status_code == (409 if invalid == "duplicate_name" else 400)
+        assert 'data-reopen="true"' in response.text
+        assert f'value="{name}"' in response.text and '>Giữ mô tả</textarea>' in response.text
+        assert f'value="{product.key}" aria-label="Chọn {product.id}" checked' in response.text
+        assert not list(tmp_path.iterdir())
+        assert pr25.sql("SELECT count(*) FROM catalog.collection WHERE collection_name = $1", name)[0][0] == (1 if existing else 0)
+    finally:
+        if existing:
+            pr25.sql("DELETE FROM catalog.collection WHERE collection_key = $1", existing)
 
 
 @pytest.fixture

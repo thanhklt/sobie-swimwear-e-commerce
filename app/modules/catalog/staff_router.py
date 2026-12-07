@@ -394,7 +394,7 @@ async def staff_taxonomy_create(
         request, model, partial(catalog.create_taxonomy, params.kind),
         lambda key: request.url_for("staff_taxonomy_detail", kind=params.kind, key=key).path + "?created=1",
         page="taxonomy", load=partial(catalog.get_taxonomy_page, params.kind), section="create", redirect_303=True,
-        repeated=("product_key",) if params.kind == "categories" else (),
+        repeated=("product_key",),
     )
 
 

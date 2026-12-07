@@ -1,6 +1,6 @@
 # C18 — POST /api/v1/catalog/staff/taxonomy/{kind}
 
-Bộ sưu tập nhận `name`, ảnh `banner_image` bắt buộc và `banner_description` tùy chọn qua multipart. Popup Danh mục nhận `name` và danh sách `product_key` tùy chọn. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Hai popup nhận `name` và danh sách `product_key` tùy chọn. Bộ sưu tập nhận thêm ảnh `banner_image` bắt buộc và `banner_description` tùy chọn qua multipart. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -24,10 +24,10 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
-    Route->>Route: CollectionCreateForm cho Bộ sưu tập multipart, CategoryCreateForm với product_key lặp cho Danh mục
+    Route->>Route: CollectionCreateForm hoặc CategoryCreateForm; đọc product_key lặp cho cả hai loại
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
-        Route-->>Client: HTML 400, giữ tên/lựa chọn; popup Danh mục tự mở lại. Thiếu ảnh Bộ sưu tập báo lỗi tại ô ảnh
+        Route-->>Client: HTML 400, popup tự mở lại, giữ tên/mô tả/lựa chọn; thiếu banner báo lỗi tại ô ảnh
     end
     Route->>Service: create_taxonomy(kind, body)
     opt Tạo bộ sưu tập
@@ -38,7 +38,7 @@ sequenceDiagram
     Service->>Service: Kiểm tra giới hạn tên theo loại
     Service->>Repo: Khóa tên theo loại và tìm trùng tên
     Repo->>DB: pg_advisory_xact_lock và SELECT tên
-    opt Danh mục có sản phẩm được chọn
+    opt Có sản phẩm được chọn
         Service->>Repo: count_products_by_keys(db, khóa không trùng)
         Repo->>DB: SELECT COUNT sản phẩm còn tồn tại
         break Có sản phẩm không còn tồn tại
@@ -48,10 +48,10 @@ sequenceDiagram
     end
     Service->>Repo: insert_collection với URL ảnh hoặc insert_taxonomy khi tên chưa tồn tại
     Repo->>DB: INSERT mục phân loại và trả khóa
-    opt Danh mục có sản phẩm được chọn
+    opt Có sản phẩm được chọn
         Service->>Repo: add_taxonomy_products trong cùng transaction
-        Repo->>DB: INSERT catalog.product_category
-        Note over Service,DB: Lỗi liên kết rollback cả danh mục và liên kết; lỗi FK do sản phẩm bị xóa trả thông báo 404.
+        Repo->>DB: INSERT catalog.product_category hoặc catalog.product_collection
+        Note over Service,DB: Lỗi liên kết rollback cả mục và liên kết; lỗi FK do sản phẩm bị xóa trả thông báo 404. Banner mới được dọn khi rollback.
     end
     alt Thành công
         Service->>Service: Commit transaction
@@ -64,7 +64,7 @@ sequenceDiagram
             Service->>Files: Xóa ảnh vừa ghi
         end
         Service-->>Route: CatalogError với status tương ứng
-        Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập khi form còn truy cập được
+        Route-->>Client: HTML lỗi, mở lại popup và giữ tên/mô tả/checkbox; banner cần chọn lại
     end
     Note over Service,Redis: DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
 ```

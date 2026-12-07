@@ -12,6 +12,37 @@
   const createDialog = document.getElementById('category-create-dialog');
   if (createDialog) {
     const form = document.getElementById('category-create-form');
+    const banner = form.querySelector('[name="banner_image"]');
+    const bannerUpload = form.querySelector('[data-banner-upload]');
+    if (banner && bannerUpload) {
+      let previewUrl = null;
+      let bannerPreview = null;
+      const releasePreview = () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+        bannerPreview?.remove();
+        bannerPreview = null;
+      };
+      banner.addEventListener('change', () => {
+        releasePreview();
+        const file = banner.files[0];
+        if (!file) return;
+        const image = new Image();
+        const imageUrl = URL.createObjectURL(file);
+        previewUrl = imageUrl;
+        image.className = 'collection-banner-preview';
+        image.dataset.bannerPreview = '';
+        image.alt = 'Ảnh banner: ' + file.name;
+        image.onload = () => {
+          if (previewUrl !== imageUrl) return;
+          bannerUpload.prepend(image);
+          bannerPreview = image;
+        };
+        image.onerror = () => { if (previewUrl === imageUrl) releasePreview(); };
+        image.src = imageUrl;
+      });
+      window.addEventListener('pagehide', () => { if (previewUrl) URL.revokeObjectURL(previewUrl); });
+    }
     const name = document.getElementById('category-create-name');
     const search = document.getElementById('category-product-search');
     const category = document.getElementById('category-product-filter');

@@ -277,7 +277,27 @@ th.numeric,td.numeric{text-align:right}
 .category-create-products strong { overflow-wrap: anywhere; }
 .category-create-products .taxonomy-candidate small { display: block; margin-top: 3px; }
 .category-create-dialog .taxonomy-footer { flex-shrink: 0; background: var(--surface); }
+.collection-create-body { min-height: 0; overflow: auto; }
+.collection-create-body .category-create-products { overflow: visible; }
+.collection-create-dialog .category-create-header { flex-shrink: 0; }
+.collection-create-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.collection-create-details > label { margin-bottom: 0; }
+.collection-create-details small { display: block; margin-top: 4px; font-size: 12px; }
+.collection-create-description { grid-column: 1 / -1; }
+.collection-create-dialog .collection-create-description textarea { min-height: 80px; height: 80px; }
+.collection-create-dialog .category-create-product-heading { margin-top: 14px; }
+.taxonomy-edit > .collection-create-description { flex-basis: 100%; }
+.collection-create-details > label > input, .collection-create-description textarea { margin-top: 6px; }
+.collection-create-details input[type=file] { direction: rtl; text-align: right; }
+.collection-create-details input[type=file]::file-selector-button { direction: ltr; margin: 0 0 0 8px; }
+.collection-banner-upload { display: flex; align-items: center; gap: 10px; min-height: 46px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.collection-create-details .collection-banner-upload input[type=file] { flex: 1; min-width: 0; min-height: 30px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.collection-banner-preview { flex: 0 0 64px; width: 64px; height: 44px; object-fit: contain; border-radius: 4px; background: var(--surface-soft); }
+.collection-banner-upload:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }
+.collection-banner-upload input:focus-visible { outline: none; }
+.collection-create-upload-notice { margin: 8px 0 0; font-size: 12px; }
 @media (max-width: 635px) {
+  .collection-create-details { grid-template-columns: minmax(0, 1fr); }
   .category-create-header, .category-create-fields, .category-create-products { padding-inline: 16px; }
   .category-create-filters { grid-template-columns: minmax(0, 1fr); }
   .category-create-products .taxonomy-candidate { grid-template-columns: auto auto minmax(0, 1fr); }

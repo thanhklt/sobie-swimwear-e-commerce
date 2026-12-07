@@ -48,6 +48,21 @@ def home_db(pr25, monkeypatch):
 
 
 @pytest.fixture
+def no_active_seed_products(pr25):
+    existing = pr25.sql("""
+        UPDATE catalog.product SET product_status = 'INACTIVE'
+        WHERE product_status = 'ACTIVE' RETURNING product_key
+    """)
+    try:
+        yield
+    finally:
+        pr25.sql("""
+            UPDATE catalog.product SET product_status = 'ACTIVE'
+            WHERE product_key = ANY($1::uuid[])
+        """, [row["product_key"] for row in existing])
+
+
+@pytest.fixture
 def deliveries(pr25):
     customer = pr25.customer()
     now = datetime.now(UTC)
@@ -223,7 +238,7 @@ def test_uc09_ac14_shows_three_eligible_cards(pr25, home_db):
 
 
 # UC-09 AC-15: Khối Hàng mới ưu tiên còn hàng trước khi lấy tối đa 8
-def test_uc09_ac15_newest_cards_put_in_stock_first(pr25, home_db):
+def test_uc09_ac15_newest_cards_put_in_stock_first(pr25, home_db, no_active_seed_products):
     stocked = [pr25.product(variants=STOCKED_VARIANT) for _ in range(7)]
     sold_out = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)]
     products = stocked + sold_out
@@ -253,21 +268,30 @@ def test_uc09_ac18_uses_placeholder_without_primary_image(pr25, home_db):
 
 
 # UC-09 AC-19: Fallback khi Redis mất dữ liệu hoặc lỗi kết nối cache
-def test_uc09_ac19_fallback_when_cache_empty(pr25, home_db, deliveries, monkeypatch, caplog):
-    product = pr25.product(variants=ACTIVE_VARIANT)
+def test_uc09_ac19_fallback_when_cache_empty(
+    pr25, home_db, deliveries, monkeypatch, caplog, no_active_seed_products,
+):
+    product = pr25.product(variants=STOCKED_VARIANT)
     deliveries.record(product.sizes["M"], 999)
     catalog_redis = SimpleNamespace(get=AsyncMock(return_value=None), set=AsyncMock())
     monkeypatch.setattr(catalog_cache, "get_redis", lambda: catalog_redis)
     home_db.redis.get.return_value = None
-    assert card_for(home_db.home(), product)
-    assert {call.args[0] for call in catalog_redis.set.await_args_list} == {
+    response = home_db.home()
+    assert card_for(response, product)
+    assert [card.product_id for card in response.context["home"].new_arrivals] == [product.id]
+    writes = {call.args[0]: call.kwargs["ex"] for call in catalog_redis.set.await_args_list}
+    assert writes.keys() == {
         catalog_cache.PRODUCTS, catalog_cache.TAXA, catalog_cache.HOME_VOUCHERS,
     }
+    assert all(ttl > 0 for ttl in writes.values())
     home_db.redis.get.side_effect = RedisError("offline")
     catalog_redis.get.side_effect = RedisError("offline")
     catalog_redis.set.side_effect = RedisError("offline")
-    assert card_for(home_db.home(), product)
+    response = home_db.home()
+    assert card_for(response, product)
+    assert [card.product_id for card in response.context["home"].new_arrivals] == [product.id]
     home_db.redis.set.assert_not_called()
+    assert "Could not read top sellers from Redis" in caplog.text
     assert "Redis GET catalog:products failed" in caplog.text
     assert "Redis SET catalog:home_vouchers failed" in caplog.text
 
@@ -280,17 +304,18 @@ def test_uc09_ac23_inactive_stock_does_not_remove_sold_out_label(pr25, home_db):
 
 
 # UC-09 AC-24: Tạm ẩn sản phẩm cha ACTIVE không còn biến thể ACTIVE có giá > 0 và bù suất hiển thị
-def test_uc09_ac24_new_arrivals_fill_from_eligible_products(pr25, home_db):
+def test_uc09_ac24_new_arrivals_fill_from_eligible_products(pr25, home_db, no_active_seed_products):
     eligible = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(8)]
     invalid = pr25.product(variants=(("L", None, 0, "ACTIVE"),))
     newer = datetime.now(UTC) + timedelta(hours=1)
-    pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = ANY($1::uuid[])",
-             [product.key for product in eligible], newer)
+    for index, product in enumerate(eligible):
+        pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = $1",
+                 product.key, newer - timedelta(seconds=index))
     pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = $1",
              invalid.key, newer + timedelta(seconds=1))
-    assert {card.product_id for card in home_db.home().context["home"].new_arrivals} == {
-        product.id for product in eligible
-    }
+    cards = home_db.home().context["home"].new_arrivals
+    assert len(cards) == 8
+    assert {card.product_id for card in cards} == {product.id for product in eligible}
     assert pr25.sql("SELECT product_status FROM catalog.product WHERE product_key = $1", invalid.key)[0][0] == "ACTIVE"
 
 

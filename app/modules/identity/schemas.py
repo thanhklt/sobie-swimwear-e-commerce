@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 
 AccountGroup = Literal["all", "employees", "customers"]
+AccountStatusFilter = Literal["all", "active", "locked"]
 
 
 class AccountListQuery(BaseModel):
@@ -20,6 +21,8 @@ class AccountListQuery(BaseModel):
 class EmployeeAccountListQuery(BaseModel):
     q: str = ""
     page: int = 1
+    status: AccountStatusFilter = "all"
+    selected: str = ""
 
 
 class AccountParams(BaseModel):

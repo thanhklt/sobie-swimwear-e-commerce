@@ -135,6 +135,7 @@ async def _lock_action(
     form = await request.form()
     is_admin = actor.role == Role.ADMIN
     from_accounts = is_admin and form.get("source") == "accounts"
+    from_customers = not is_admin and form.get("source") == "customers"
     query: dict[str, str | int] = {}
     if from_accounts:
         submitted_group = str(form.get("group", "all"))
@@ -150,6 +151,16 @@ async def _lock_action(
             page = 1
         destination = request.url_for("admin_accounts").path
         query = {"group": group, "q": q, "page": page}
+    elif from_customers:
+        submitted_status = str(form.get("status", "all"))
+        status_val = submitted_status if submitted_status in ("all", "active", "locked") else "all"
+        q = str(form.get("q", "")).replace('\x00', '').strip()[:255]
+        try:
+            page = max(1, min(int(str(form.get("page", "1"))), 1000000))
+        except ValueError:
+            page = 1
+        destination = request.url_for("employee_customers").path
+        query = {"selected": str(account_key), "status": status_val, "q": q, "page": page}
     else:
         route = "edit_account_form" if is_admin else "employee_customer"
         destination = request.url_for(route, account_key=account_key).path

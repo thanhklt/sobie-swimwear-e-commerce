@@ -3,12 +3,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, update
+from sqlalchemy import case, func, or_, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from ..models import IdentityAccount, IdentityRole
-from ..schemas import Account, Role
+from ..schemas import Account, AccountStatus, Role
 
 
 class AccountRepository:
@@ -63,18 +63,33 @@ class AccountRepository:
             for key, name, email in (await db.exec(query)).all()
         }
 
-    async def list_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str, offset: int, limit: int):
-        query = select(IdentityAccount, IdentityRole.role_code).join(
-            IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
-        )
-        query = query.where(IdentityRole.role_code.in_(roles))
+    def _accounts_filter(self, roles: tuple[Role, ...], search: str, status: AccountStatus | None):
+        conditions = [IdentityRole.role_code.in_(roles)]
+        if status is not None:
+            conditions.append(IdentityAccount.account_status == status.value)
         if search:
-            query = query.where(or_(
+            conditions.append(or_(
                 IdentityAccount.account_name.icontains(search, autoescape=True),
                 IdentityAccount.account_email.icontains(search, autoescape=True),
                 IdentityAccount.account_phone_number.icontains(search, autoescape=True),
             ))
+        return conditions
+
+    async def list_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str, offset: int, limit: int,
+                            status: AccountStatus | None = None):
+        query = select(IdentityAccount, IdentityRole.role_code).join(
+            IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
+        ).where(*self._accounts_filter(roles, search, status))
         return (await db.exec(query.order_by(IdentityAccount.account_id).offset(offset).limit(limit))).all()
+
+    async def account_status_counts(self, db: AsyncSession, *, roles: tuple[Role, ...]) -> tuple[int, int, int]:
+        active_col = func.coalesce(func.sum(case((IdentityAccount.account_status == "ACTIVE", 1), else_=0)), 0)
+        locked_col = func.coalesce(func.sum(case((IdentityAccount.account_status == "LOCKED", 1), else_=0)), 0)
+        query = select(func.count(IdentityAccount.account_key), active_col, locked_col).join(
+            IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
+        ).where(IdentityRole.role_code.in_(roles))
+        total, active, locked = (await db.exec(query)).one()
+        return int(total), int(active), int(locked)
 
     async def role_key(self, db: AsyncSession, role: Role, *, lock: bool = False) -> UUID:
         query = select(IdentityRole.role_key).where(IdentityRole.role_code == role)

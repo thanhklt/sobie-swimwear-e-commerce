@@ -34,15 +34,23 @@ sequenceDiagram
         end
         I-->>O: Có biến thể chuyển tồn từ 0 lên dương hay không
     else Giao thành công
-        O->>P: Đọc dòng hàng kèm order_detail_net_amount
-        O->>C: Lấy tên, variant_id, size và URL ảnh biến thể
-        O->>O: Giá dòng từ net_amount đã lưu (không đọc % khuyến mãi hiện tại)
-        Note over O: Thành tiền dòng = net_amount; nhóm đơn giá phân bổ theo số lượng và phần dư; tổng giảm theo sản phẩm = tạm tính gốc − (tổng − ship + giảm đơn)
-        O->>O: payment_status = PAID nếu COD, ngược lại lấy trạng thái thanh toán của đơn
-        O->>P: Tạo snapshot hóa đơn (có image_url, payment_status, line_total, unit_price_groups); chỉ COD chuyển sang đã thanh toán
+        O->>P: Đánh dấu đã thanh toán nếu là COD và lưu tác vụ xuất hóa đơn
     end
     O->>P: Cập nhật trạng thái và ghi lịch sử
     O->>DB: COMMIT
+    opt Giao thành công
+        O->>P: Nhận tác vụ đã commit qua FOR UPDATE SKIP LOCKED
+        O->>DB: Mở savepoint cho phần phát hành
+        O->>P: Kiểm tra hóa đơn hiện có và đọc dòng hàng kèm net_amount
+        O->>C: Đọc tên, mã biến thể, size và URL ảnh
+        O->>P: Lưu một hóa đơn từ dữ liệu thời điểm phát hành
+        alt Phát hành thành công hoặc hóa đơn đã có
+            O->>P: Xóa tác vụ hoàn tất
+        else Phát hành lỗi
+            O->>DB: Rollback savepoint và lưu thời điểm thử lại
+            Note over O,DB: Tiến trình nền nhận lại tác vụ khi đến hạn. Trạng thái giao và thanh toán đã được commit.
+        end
+    end
     opt Giao không thành công và có biến thể chuyển tồn từ 0 lên dương
         O->>C: invalidate_product_list()
         C->>Redis: DEL catalog:products

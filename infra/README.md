@@ -15,6 +15,19 @@ if ($LASTEXITCODE -ne 0) { throw 'Không thể bổ sung bảng shopping.cart_me
 
 Lệnh chạy trong một transaction và có thể chạy lại khi bảng đã tồn tại.
 
+## Bổ sung bảng tác vụ hóa đơn cho PostgreSQL hiện hữu
+
+Volume mới nhận bảng `ordering.invoice_job` từ `init.sql`. Với volume hiện hữu, chạy đoạn PowerShell từ thư mục gốc trước khi khởi động bản mới. Lệnh chỉ bổ sung bảng và chỉ mục, có thể chạy lại.
+
+```powershell
+$schema = Get-Content -LiteralPath 'infra/postgres/init.sql' -Raw
+$invoiceJob = [regex]::Match($schema, '(?s)CREATE TABLE IF NOT EXISTS ordering[.]invoice_job \(.*?CREATE INDEX IF NOT EXISTS invoice_job_retry_idx\s+ON ordering[.]invoice_job \(invoice_job_retry_at, invoice_job_order_key\);')
+if (-not $invoiceJob.Success) { throw 'Không tìm thấy định nghĩa ordering.invoice_job trong init.sql.' }
+
+$invoiceJob.Value | docker compose -f infra/docker-compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -'
+if ($LASTEXITCODE -ne 0) { throw 'Không thể bổ sung bảng ordering.invoice_job.' }
+```
+
 ## Tài khoản test
 
 | Vai trò | Email | Mật khẩu |

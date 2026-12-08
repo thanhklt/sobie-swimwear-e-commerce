@@ -5,13 +5,12 @@ Không truy vấn bảng của module khác.
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Numeric, String, Uuid, any_, bindparam, cast, func, literal, or_, text, update
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, insert
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -200,19 +199,57 @@ async def order_lines_for_delivery(db, order_key) -> list[dict[str, Any]]:
     return [dict(row) for row in result.mappings().all()]
 
 
+async def mark_delivered_cod_paid(db, order_key: UUID) -> None:
+    order = models.Order
+    payment = models.Payment
+    cod_payment = select(payment.payment_key).where(payment.payment_name == "COD").scalar_subquery()
+    await db.exec(
+        update(order).where(order.order_key == order_key, order.order_payment_key == cod_payment)
+        .values(order_payment_status="PAID")
+    )
+
+
+async def enqueue_invoice(db, order_key: UUID) -> None:
+    db.add(models.InvoiceJob(invoice_job_order_key=order_key))
+
+
+async def claim_invoice(db, *, order_key: UUID | None = None) -> models.InvoiceJob | None:
+    job = models.InvoiceJob
+    statement = select(job).where(job.invoice_job_retry_at <= func.now())
+    if order_key is not None:
+        statement = statement.where(job.invoice_job_order_key == order_key)
+    return (await db.exec(
+        statement.order_by(job.invoice_job_retry_at, job.invoice_job_order_key)
+        .limit(1).with_for_update(skip_locked=True)
+    )).one_or_none()
+
+
+async def invoice_exists_for_order(db, order_key: UUID) -> bool:
+    invoice = models.Invoice
+    return (await db.exec(
+        select(invoice.invoice_order_key).where(invoice.invoice_order_key == order_key)
+    )).one_or_none() is not None
+
+
+async def get_delivered_order_for_invoice(db, order_key: UUID) -> dict:
+    order, payment = models.Order, models.Payment
+    row, payment_name = (await db.exec(
+        select(order, payment.payment_name)
+        .join(payment, payment.payment_key == order.order_payment_key)
+        .where(order.order_key == order_key, order.order_status == "DELIVERED")
+    )).one()
+    return row.model_dump() | {"payment_name": payment_name}
+
+
 async def create_delivery_invoice(db, order: dict[str, Any], snapshot: dict[str, Any]) -> None:
-    await db.exec(text('''
-        UPDATE ordering."order" AS order_row SET order_payment_status = 'PAID'
-        WHERE order_key = :order_key AND :payment_name = 'COD' AND EXISTS (
-            SELECT 1 FROM ordering.payment
-            WHERE payment_key = order_row.order_payment_key AND payment_name = :payment_name
-        )
-    '''), params={"order_key": order["order_key"], "payment_name": order["payment_name"]})
-    await db.exec(text('''
-        INSERT INTO ordering.invoice (invoice_id, invoice_order_key, invoice_snapshot_json)
-        VALUES (:invoice_id, :order_key, CAST(:snapshot AS jsonb))
-        ON CONFLICT (invoice_order_key) DO NOTHING
-    '''), params={"invoice_id": f"HD-{order['order_code']}", "order_key": order["order_key"], "snapshot": json.dumps(snapshot, ensure_ascii=False, default=str)})
+    invoice = models.Invoice
+    await db.exec(
+        insert(invoice).values(
+            invoice_id=f"HD-{order['order_code']}",
+            invoice_order_key=order["order_key"],
+            invoice_snapshot_json=snapshot,
+        ).on_conflict_do_nothing(index_elements=[invoice.invoice_order_key])
+    )
 
 
 async def handoff_order(db, order_code: str, employee_key) -> str | None:

@@ -2,9 +2,16 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from app.modules.ordering import service as ordering_service
+
+
+@asynccontextmanager
+async def _savepoint():
+    yield
 
 
 def _patch_tx(monkeypatch, module):
@@ -68,13 +75,24 @@ def test_uc36_ac4_delivery_creates_invoice_and_sets_cod_paid(monkeypatch):
                         lambda *_args: asyncio.sleep(0, result={}))
     monkeypatch.setattr(ordering_service.identity_service, "account_email",
                         lambda *_args: asyncio.sleep(0, result="guest@example.test"))
+    order = _shipping_order("DELIVERED") | {"order_payment_status": "PAID"}
+    job = SimpleNamespace(invoice_job_order_key=order["order_key"])
+    db = SimpleNamespace(begin_nested=lambda: _savepoint(), delete=AsyncMock())
+    monkeypatch.setattr(ordering_service.repository, "mark_delivered_cod_paid", AsyncMock())
+    monkeypatch.setattr(ordering_service.repository, "enqueue_invoice", AsyncMock())
+    monkeypatch.setattr(ordering_service.repository, "claim_invoice", AsyncMock(return_value=job))
+    monkeypatch.setattr(ordering_service.repository, "invoice_exists_for_order", AsyncMock(return_value=False))
+    monkeypatch.setattr(ordering_service.repository, "get_delivered_order_for_invoice", AsyncMock(return_value=order))
     invoices, changed = [], []
     async def save_invoice(_db, order, snapshot):
         invoices.append(snapshot)
     async def update(*args): changed.append(args[2:])
     monkeypatch.setattr(ordering_service.repository, "create_delivery_invoice", save_invoice)
     monkeypatch.setattr(ordering_service.repository, "update_shipping_status", update)
-    asyncio.run(ordering_service.update_shipping_status(object(), "7K3M9Q2X", "delivered"))
+    asyncio.run(ordering_service.update_shipping_status(db, "7K3M9Q2X", "delivered"))
+    ordering_service.repository.mark_delivered_cod_paid.assert_awaited_once_with(db, order["order_key"])
+    ordering_service.repository.enqueue_invoice.assert_awaited_once_with(db, order["order_key"])
+    db.delete.assert_awaited_once_with(job)
     snapshot, = invoices
     assert snapshot["order_code"] == "7K3M9Q2X"
     assert snapshot["total_payment"] == 480_000
@@ -222,25 +240,6 @@ def test_admin_shipping_page_is_not_cached(monkeypatch):
     assert response.headers["cache-control"] == "no-store"
 
 
-def test_delivery_invoice_sql_marks_only_cod_orders_paid(monkeypatch):
-    from app.modules.ordering import repository
-
-    statements = []
-
-    class FakeDb:
-        async def exec(self, statement, params):
-            statements.append((str(statement), params))
-
-    asyncio.run(repository.create_delivery_invoice(
-        FakeDb(), {"order_key": "qr-order", "order_code": "7K3M9Q2X", "payment_name": "QR"}, {},
-    ))
-    update_sql, params = statements[0]
-    assert params["payment_name"] == "QR"
-    assert "AND :payment_name = 'COD'" in update_sql
-    assert "AND EXISTS" in update_sql
-    assert "payment_name = :payment_name" in update_sql
-
-
 def test_delivery_invoice_cod_guard_in_postgresql():
     import os
     from sqlalchemy import text
@@ -269,10 +268,7 @@ def test_delivery_invoice_cod_guard_in_postgresql():
                     qr_payment = (await db.exec(text('''
                         SELECT payment_key FROM ordering.payment WHERE payment_name = 'QR'
                     '''))).mappings().one()
-                    cod = next(row for row in rows if row["payment_name"] == "COD")
-                    qr = next(row for row in rows if row["order_key"] != cod["order_key"])
-                    qr = dict(qr)
-                    qr["payment_name"] = "QR"
+                    cod, qr = rows
                     await db.exec(text('''
                         UPDATE ordering."order"
                         SET order_payment_key = :qr_payment_key, order_payment_status = 'UNPAID'
@@ -283,8 +279,8 @@ def test_delivery_invoice_cod_guard_in_postgresql():
                         WHERE order_key = :cod_key
                     '''), params={"cod_key": cod["order_key"]})
 
-                    await repository.create_delivery_invoice(db, dict(cod), {})
-                    await repository.create_delivery_invoice(db, qr, {})
+                    await repository.mark_delivered_cod_paid(db, cod["order_key"])
+                    await repository.mark_delivered_cod_paid(db, qr["order_key"])
                     statuses = (await db.exec(text('''
                         SELECT o.order_code, o.order_payment_status
                         FROM ordering."order" o

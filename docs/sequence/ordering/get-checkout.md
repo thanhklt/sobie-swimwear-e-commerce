@@ -36,7 +36,8 @@ sequenceDiagram
         Service->>ShoppingFacade: Tổng hợp báo giá trên dòng còn bán và còn hàng, tách giảm theo sản phẩm
         Service->>Service: Đánh dấu checkout bị chặn nếu có dòng ngừng bán, hết hàng hoặc vượt tồn
         Service->>Identity: Lấy dữ liệu hồ sơ và kiểm tra độ đầy đủ
-        Service-->>Route: Giỏ tài khoản, báo giá và hồ sơ
+        Service->>Service: Ký báo giá theo từng dòng và ưu đãi cho tài khoản
+        Service-->>Route: Giỏ tài khoản, báo giá, quote_token và hồ sơ
         Route->>Config: Đọc QR_PAYMENT_ENABLED khi render checkout
         alt Cờ tắt
             Route-->>Browser: 200 checkout, QR hiển thị mờ và vô hiệu với dòng Sắp ra mắt, biểu mẫu chỉ gửi POST /checkout/cod
@@ -56,5 +57,42 @@ sequenceDiagram
             Browser->>Browser: Script storefront dùng chung gộp giỏ (xem post-cart-merge.md)
             Browser->>Browser: Tải lại checkout cùng voucher đã chọn và hiện thông báo nếu có điều chỉnh
         end
+    end
+```
+
+## POST /api/v1/ordering/discount-preview
+
+```mermaid
+sequenceDiagram
+    actor Browser as Trình duyệt
+    participant Route as Ordering router
+    participant Service as Ordering service
+    participant DB as PostgreSQL
+    Browser->>Route: Voucher và giỏ local nếu là khách vãng lai
+    Route->>Service: Dựng báo giá theo dữ liệu giỏ và ưu đãi
+    Service->>DB: Đọc giỏ, giá, tồn và điều kiện khuyến mãi
+    Service->>Service: Ký quote_token khi khách đã đăng nhập và giỏ hợp lệ
+    Route-->>Browser: JSON báo giá và quote_token cho checkout
+```
+
+## POST /api/v1/ordering/checkout/cod
+
+```mermaid
+sequenceDiagram
+    actor Browser as Trình duyệt
+    participant Route as Ordering router
+    participant Service as Ordering service
+    participant DB as PostgreSQL
+    Browser->>Route: Thông tin nhận hàng, voucher và quote_token
+    Route->>Service: Xác nhận đặt đơn COD
+    Service->>DB: Khóa giỏ và sản phẩm, đọc lại giá từng dòng và ưu đãi
+    Service->>Service: So sánh chữ ký báo giá với giỏ và giá hiện hành
+    alt Thiếu mã báo giá hoặc báo giá thay đổi
+        Service->>DB: Rollback transaction
+        Route-->>Browser: 409 và báo giá mới, giữ thông tin nhận hàng
+    else Báo giá giữ nguyên
+        Service->>DB: Trừ tồn, ghi lượt ưu đãi, tạo đơn và lịch sử, xóa giỏ
+        Service->>DB: Commit
+        Route-->>Browser: 303 tới trang đặt hàng thành công
     end
 ```

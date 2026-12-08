@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from functools import partial
 
 import pytest
 
@@ -55,16 +54,18 @@ def test_uc37_ac12_statistics_uses_net_checkout_revenue(reporting_db, place_orde
         SELECT promotion_key, 'STATS10', 10, 0 FROM promotion_row
         """
     )
-    order = data.portal.call(
-        partial(
-            place_order,
-            session_factory,
-            account_key=customer,
-            shipping=SHIPPING,
-            voucher_code="STATS10",
-            previous_quote={"subtotal": 250_007, "selected_discount": 25_001, "selected_source": "CODE"},
+    async def place_from_quote():
+        quote = await ordering.build_checkout_quote(session_factory, customer, voucher_code="STATS10")
+        assert (quote["subtotal"], quote["discount_amount"], quote["selected_source"]) == (250_007, 25_001, "CODE")
+        return await place_order(
+            session_factory, account_key=customer, shipping=SHIPPING, voucher_code="STATS10",
+            previous_quote={
+                "subtotal": quote["subtotal"], "selected_discount": quote["discount_amount"],
+                "selected_source": quote["selected_source"], "quote_token": quote["quote_token"],
+            },
         )
-    )
+
+    order = data.portal.call(place_from_quote)
     order_key = order["order_key"]
     data._execute(
         """

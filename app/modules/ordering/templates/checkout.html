@@ -116,6 +116,7 @@
         <form method="post" id="place-form" class="co-pay-form"
               action="{{ request.url_for('checkout_qr' if qr_payment_enabled and payment_method == 'qr' else 'checkout_cod').path }}">
           <input type="hidden" name="voucher_code" id="place-voucher" value="{{ quote.voucher_code }}">
+          <input type="hidden" name="quote_token" value="{{ quote.quote_token or '' }}">
           <input type="hidden" name="quoted_subtotal" value="{{ quote.subtotal }}">
           <input type="hidden" name="quoted_discount" value="{{ quote.discount_amount }}">
           <input type="hidden" name="quoted_source" value="{{ quote.selected_source }}">
@@ -228,7 +229,8 @@
   if (form) {
     const placeButton = document.querySelector('[type="submit"][form="place-form"]');
     const quotedLines = {{ quote.lines | tojson }};
-    const lineState = ({variant_key, quantity, sellable, available}) => [variant_key, quantity, sellable, available];
+    const lineState = ({variant_key, quantity, sellable, available, original_unit_price, line_total, product_promotion_key}) =>
+      [variant_key, quantity, sellable, available, original_unit_price, line_total, product_promotion_key];
     {% if qr_payment_enabled %}
     const cod = {{ request.url_for('checkout_cod').path | tojson }};
     const qr = {{ request.url_for('checkout_qr').path | tojson }};
@@ -326,6 +328,7 @@
           return;
         }
         placeVoucher.value = quote.voucher_code;
+        form.elements.quote_token.value = quote.quote_token || "";
         form.elements.quoted_subtotal.value = quote.subtotal;
         form.elements.quoted_discount.value = quote.discount_amount;
         form.elements.quoted_source.value = quote.selected_source;

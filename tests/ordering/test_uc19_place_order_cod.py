@@ -152,6 +152,7 @@ def checkout(monkeypatch):
 def _previous_quote(checkout_quote):
     return {
         "subtotal": checkout_quote["subtotal"],
+        "quote_token": checkout_quote["quote_token"],
         "selected_discount": checkout_quote["discount_amount"],
         "selected_source": checkout_quote["selected_source"],
     }
@@ -173,6 +174,48 @@ def test_uc19_ac9_reconfirm_when_discount_changed(checkout, previous_quote):
     checkout.consume.assert_not_awaited()
     checkout.create_order.assert_not_awaited()
     assert checkout.transaction_outcomes == ["rollback"]
+
+
+# UC-19 AC-9: Hai đơn giá thay đổi nhưng tạm tính giữ nguyên.
+def test_uc19_ac9_reconfirm_when_item_prices_change_with_same_subtotal(
+    checkout, checkout_browser, monkeypatch,
+):
+    second_variant = SimpleNamespace(**vars(checkout.variant))
+    second_key = "second-variant"
+    quantities = {_VARIANT_KEY: 1, second_key: 1}
+    variants = {_VARIANT_KEY: checkout.variant, second_key: second_variant}
+    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
+    monkeypatch.setattr(ordering_service, "get_cart_variants", AsyncMock(return_value=variants))
+    monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
+    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value=quantities))
+    monkeypatch.setattr(
+        ordering_service.catalog_facade, "lock_stock",
+        AsyncMock(return_value={key: {"quantity": 1} for key in quantities}),
+    )
+    old_quote = asyncio.run(checkout.preview())
+    checkout.variant.variant_sell_price -= 20_000
+    second_variant.variant_sell_price += 20_000
+    new_quote = asyncio.run(checkout.preview())
+    assert old_quote["subtotal"] == new_quote["subtotal"] == 1_000_000
+    assert old_quote["quote_token"] != new_quote["quote_token"]
+
+    response = _checkout_form(checkout_browser, old_quote, "cod", _SHIPPING)
+
+    assert response.status_code == 409
+    assert f'name="quote_token" value="{new_quote["quote_token"]}"' in response.text
+    assert _SHIPPING["name"] in response.text
+    checkout.deduct.assert_not_awaited()
+    checkout.consume.assert_not_awaited()
+    checkout.create_order.assert_not_awaited()
+    assert checkout.transaction_outcomes == ["rollback"]
+
+    response = _checkout_form(checkout_browser, new_quote, "cod", _SHIPPING)
+
+    assert response.status_code == 303
+    assert checkout.transaction_outcomes == ["rollback", "commit"]
+    assert {
+        call.kwargs["variant_key"]: call.kwargs["unit_price"] for call in checkout.add_detail.await_args_list
+    } == {_VARIANT_KEY: 480_000, second_key: 520_000}
 
 
 # UC-19 AC-11: Lượt giảm nhưng khuyến mãi vẫn hợp lệ
@@ -273,6 +316,7 @@ def _checkout_form(client, quote, method, recipient):
         data=recipient | {
             "voucher_code": quote["voucher_code"],
             "quoted_subtotal": quote["subtotal"],
+            "quote_token": quote["quote_token"],
             "quoted_discount": quote["discount_amount"],
             "quoted_source": quote["selected_source"],
         },

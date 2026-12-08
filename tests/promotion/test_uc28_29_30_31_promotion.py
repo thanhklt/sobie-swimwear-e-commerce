@@ -259,13 +259,24 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     increment_used = AsyncMock(return_value=False)
     monkeypatch.setattr(promotions, "increment_used", increment_used)
 
+    monkeypatch.setattr(shopping_service, "get_checkout_items", AsyncMock(return_value=[{
+        "variant_key": "variant-key", "quantity": 1, "original_unit_price": 400_000, "line_total": 400_000,
+        "product_promotion_key": None, "sellable": True, "in_stock": True, "available": 1,
+    }]))
+    monkeypatch.setattr(ordering_service.identity_service, "account_checkout_profile", AsyncMock(return_value=None))
+    quote = asyncio.run(ordering_service.build_checkout_quote(session_factory, "customer-key", voucher_code="SUMMER10"))
+    assert (quote["subtotal"], quote["discount_amount"], quote["selected_source"]) == (400_000, 40_000, "CODE")
+
     with pytest.raises(ordering_service.DiscountChangedError, match="Khuyến mãi vừa hết lượt"):
         asyncio.run(ordering_service.place_cod_order(
             session_factory,
             account_key="customer-key",
             shipping={"name": "Khách", "phone": "0900000000", "house_number": "1 A", "ward": "B", "city": "C"},
             voucher_code="SUMMER10",
-            previous_quote={"subtotal": 400_000, "selected_discount": 40_000, "selected_source": "CODE"},
+            previous_quote={
+                "subtotal": quote["subtotal"], "selected_discount": quote["discount_amount"],
+                "selected_source": quote["selected_source"], "quote_token": quote["quote_token"],
+            },
         ))
 
     increment_used.assert_awaited_once_with(db, "voucher-key")

@@ -446,6 +446,13 @@ CREATE TABLE ordering.invoice (
   invoice_snapshot_json jsonb       NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ordering.invoice_job (
+  invoice_job_order_key uuid        PRIMARY KEY REFERENCES ordering."order" (order_key) ON DELETE CASCADE,
+  invoice_job_retry_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS invoice_job_retry_idx
+  ON ordering.invoice_job (invoice_job_retry_at, invoice_job_order_key);
+
 -- ---------------------------------------------------------------------
 -- payment
 -- ---------------------------------------------------------------------

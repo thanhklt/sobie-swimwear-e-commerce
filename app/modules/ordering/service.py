@@ -10,6 +10,9 @@ Chỉ gọi repository của chính module này; dữ liệu module khác lấy 
 
 from __future__ import annotations
 
+import hmac
+import json
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
@@ -32,6 +35,10 @@ from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import facade as shopping_facade
 from app.utils import discounted_price
+
+
+logger = logging.getLogger(__name__)
+_INVOICE_RETRY_DELAY = timedelta(seconds=30)
 
 
 async def delivered_variant_sales(db, since: datetime):
@@ -147,6 +154,19 @@ def _new_order_code() -> str:
     return "".join(secrets.choice(_CROCKFORD) for _ in range(8))
 
 
+def _quote_token(account_key, lines, discount, shipping_fee: int, voucher_code: str | None) -> str:
+    """Ký đúng báo giá khách đã xem, độc lập với số lượt sử dụng ưu đãi."""
+    payload = json.dumps(
+        [
+            str(account_key), sorted(lines), voucher_code,
+            discount["selected_source"], str(discount.get("selected_promotion_key") or ""),
+            int(discount.get("selected_discount") or 0), shipping_fee,
+        ],
+        separators=(",", ":"),
+    )
+    return hmac.digest(Config.SECRET_KEY.encode(), ("checkout-quote:" + payload).encode(), "sha256").hex()
+
+
 async def build_checkout_quote(
     session_factory, account_key, *, voucher_code: str | None = None,
     guest_quantities: dict[UUID, int] | None = None,
@@ -174,10 +194,23 @@ async def build_checkout_quote(
         )
     shipping_fee = int(STORE_SHIPPING_FEE)
     discount_amount = int(discount.get("selected_discount") or 0)
+    blocked = any(not line["sellable"] or line["quantity"] > line["available"] for line in lines)
+    quote_token = None
+    if account_key is not None and lines and not blocked:
+        quote_token = _quote_token(
+            account_key,
+            (
+                (line["variant_key"], line["quantity"], line["original_unit_price"], line["line_total"],
+                 line["product_promotion_key"] or "")
+                for line in lines
+            ),
+            discount, shipping_fee, code,
+        )
     return {
         "lines": lines,
+        "quote_token": quote_token,
         "item_count": cart["cart_count"],
-        "has_blocked_lines": any(not line["sellable"] or line["quantity"] > line["available"] for line in lines),
+        "has_blocked_lines": blocked,
         "subtotal": subtotal,
         "original_subtotal": cart["original_subtotal"],
         "product_discount": cart["product_discount"],
@@ -301,9 +334,24 @@ async def _place_order(
             raise DiscountChangedError(
                 "Vui lòng xác nhận lại tổng thanh toán trước khi đặt hàng."
             )
+        shipping_fee = int(STORE_SHIPPING_FEE)
+        if payment_name == "COD":
+            submitted_token = previous_quote.get("quote_token")
+            current_token = _quote_token(
+                account_key,
+                (
+                    (str(line.variant_key), line.quantity, line.unit_price, line.subtotal,
+                     str(line.product_promotion_key or ""))
+                    for line in lines
+                ),
+                discount, shipping_fee, code,
+            )
+            if not isinstance(submitted_token, str) or not submitted_token.isascii() or not hmac.compare_digest(
+                submitted_token, current_token,
+            ):
+                raise DiscountChangedError("Vui lòng xác nhận lại tổng thanh toán trước khi đặt hàng.")
         discount_amount = int(discount.get("selected_discount") or 0)
         net_amounts = _allocate_net_amounts(lines, subtotal, discount_amount)
-        shipping_fee = int(STORE_SHIPPING_FEE)
         total_price = subtotal - discount_amount + shipping_fee
         payment_key = await repository.payment_key_by_name(db, payment_name)
         order_promo_key = (
@@ -640,71 +688,102 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
             raise LookupError("Không tìm thấy đơn hàng.")
         if order["order_status"] != old_status:
             raise ShippingStatusConflict(order["order_status"])
-        lines = await repository.order_lines_for_delivery(db, order["order_key"])
         if new_status == "DELIVERY_FAILED":
+            lines = await repository.order_lines_for_delivery(db, order["order_key"])
             stock_restored = await inventory_facade.restore_failed_delivery_stock(
                 db, [(line["order_detail_variant_key"], line["order_detail_quantity"]) for line in lines]
             )
         if new_status == "DELIVERED":
-            variants = await catalog_facade.invoice_variant_details(
-                db, [line["order_detail_variant_key"] for line in lines]
-            )
-            items = []
-            subtotal = 0
-            for line in lines:
-                variant = variants.get(line["order_detail_variant_key"], {})
-                amounts = net_line_amounts(line)
-                subtotal += amounts["original_unit_price"] * amounts["quantity"]
-                groups = amounts["unit_price_groups"]
-                items.append({
-                    "product_name": variant.get("product_name", "Sản phẩm"),
-                    "variant_id": variant.get("variant_id"),
-                    "color": variant.get("color_name"),
-                    "size": variant.get("size_name"),
-                    "image_url": variant.get("image_url"),
-                    "unit_price": amounts["original_unit_price"],
-                    "discounted_unit_price": groups[0]["unit_price"] if len(groups) == 1 else None,
-                    "unit_price_groups": groups,
-                    "quantity": amounts["quantity"],
-                    "discount_amount": amounts["line_discount"],
-                    "line_total": amounts["line_total"],
-                })
-            order_discount = int(order["order_discount_amount"] or 0)
-            shipping_fee = int(order["order_shipping_fee"])
-            total_payment = int(order["order_total_price"])
-            snapshot = {
-                "order_code": order["order_code"],
-                "created_at": datetime.now(UTC).isoformat(),
-                "items": items,
-                "subtotal": subtotal,
-                "product_discount": max(0, subtotal - (total_payment - shipping_fee + order_discount)),
-                "order_discount": order_discount,
-                "shipping_fee": shipping_fee,
-                "total_payment": total_payment,
-                "customer": {
-                    "name": order["order_customer_name"],
-                    "phone": order["order_customer_phone_number"],
-                    "address": ", ".join(
-                        filter(
-                            None,
-                            [
-                                order["order_customer_house_number"],
-                                order["order_customer_ward"],
-                                order["order_customer_city"],
-                                order.get("order_customer_country"),
-                            ],
-                        )
-                    ),
-                    "email": await identity_service.account_email(db, order["order_account_key"]),
-                },
-                "payment_method": order["payment_name"],
-                "payment_status": "PAID" if order["payment_name"] == "COD" else order["order_payment_status"],
-            }
-            await repository.create_delivery_invoice(db, order, snapshot)
+            await repository.mark_delivered_cod_paid(db, order["order_key"])
+            await repository.enqueue_invoice(db, order["order_key"])
         await repository.update_shipping_status(db, order["order_key"], old_status, new_status)
+    if new_status == "DELIVERED":
+        try:
+            await process_pending_invoice(db, order_key=order["order_key"])
+        except Exception:
+            logger.exception("Could not run invoice task for order %s", order_code)
     if stock_restored:
         await catalog_facade.invalidate_product_list()
     return ORDER_STATUS_LABELS[new_status]
+
+
+async def _build_invoice_snapshot(db, order: dict) -> dict:
+    lines = await repository.order_lines_for_delivery(db, order["order_key"])
+    variants = await catalog_facade.invoice_variant_details(
+        db, [line["order_detail_variant_key"] for line in lines]
+    )
+    items = []
+    subtotal = 0
+    for line in lines:
+        variant = variants.get(line["order_detail_variant_key"], {})
+        amounts = net_line_amounts(line)
+        subtotal += amounts["original_unit_price"] * amounts["quantity"]
+        groups = amounts["unit_price_groups"]
+        items.append({
+            "product_name": variant.get("product_name", "Sản phẩm"),
+            "variant_id": variant.get("variant_id"),
+            "color": variant.get("color_name"),
+            "size": variant.get("size_name"),
+            "image_url": variant.get("image_url"),
+            "unit_price": amounts["original_unit_price"],
+            "discounted_unit_price": groups[0]["unit_price"] if len(groups) == 1 else None,
+            "unit_price_groups": groups,
+            "quantity": amounts["quantity"],
+            "discount_amount": amounts["line_discount"],
+            "line_total": amounts["line_total"],
+        })
+    order_discount = int(order["order_discount_amount"] or 0)
+    shipping_fee = int(order["order_shipping_fee"])
+    total_payment = int(order["order_total_price"])
+    return {
+        "order_code": order["order_code"],
+        "created_at": datetime.now(UTC).isoformat(),
+        "items": items,
+        "subtotal": subtotal,
+        "product_discount": max(0, subtotal - (total_payment - shipping_fee + order_discount)),
+        "order_discount": order_discount,
+        "shipping_fee": shipping_fee,
+        "total_payment": total_payment,
+        "customer": {
+            "name": order["order_customer_name"],
+            "phone": order["order_customer_phone_number"],
+            "address": ", ".join(
+                filter(
+                    None,
+                    [
+                        order["order_customer_house_number"],
+                        order["order_customer_ward"],
+                        order["order_customer_city"],
+                        order.get("order_customer_country"),
+                    ],
+                )
+            ),
+            "email": await identity_service.account_email(db, order["order_account_key"]),
+        },
+        "payment_method": order["payment_name"],
+        "payment_status": order["order_payment_status"],
+    }
+
+
+async def process_pending_invoice(db, *, order_key: UUID | None = None) -> bool:
+    """Claim one task and retain it for another attempt if issuing the invoice fails."""
+    async with transaction(db):
+        job = await repository.claim_invoice(db, order_key=order_key)
+        if job is None:
+            return False
+        key = job.invoice_job_order_key
+        try:
+            async with db.begin_nested():
+                if not await repository.invoice_exists_for_order(db, key):
+                    order = await repository.get_delivered_order_for_invoice(db, key)
+                    snapshot = await _build_invoice_snapshot(db, order)
+                    await repository.create_delivery_invoice(db, order, snapshot)
+        except Exception:
+            job.invoice_job_retry_at = datetime.now(UTC) + _INVOICE_RETRY_DELAY
+            logger.exception("Invoice issuance failed for order %s; scheduled another attempt", key)
+        else:
+            await db.delete(job)
+    return True
 
 
 async def handoff_order(db, order_code: str, employee_key) -> bool:

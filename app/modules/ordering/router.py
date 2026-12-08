@@ -91,7 +91,10 @@ async def _previous_quote_from_request(request: Request) -> dict | None:
     ):
         return None
     try:
-        return {"subtotal": int(subtotal), "selected_discount": int(discount), "selected_source": source}
+        return {
+            "subtotal": int(subtotal), "selected_discount": int(discount), "selected_source": source,
+            "quote_token": form.get("quote_token"),
+        }
     except ValueError:
         return None
 
@@ -152,6 +155,7 @@ async def discount_preview(request: Request):
     return JSONResponse(
         {
             "subtotal": quote["subtotal"],
+            "quote_token": quote["quote_token"],
             "original_subtotal": quote["original_subtotal"],
             "product_discount": quote["product_discount"],
             "has_blocked_lines": quote["has_blocked_lines"],

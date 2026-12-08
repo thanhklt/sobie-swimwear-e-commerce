@@ -114,11 +114,16 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
         await inventory.confirm_receipt(first_receipt)
         with pytest.raises(inventory.InventoryError, match="Nháp"):
             await inventory.confirm_receipt(first_receipt)
+        quote = await ordering.build_checkout_quote(session_factory, account)
+        assert (quote["subtotal"], quote["discount_amount"], quote["selected_source"]) == (300_000, 0, "NONE")
         placed = await ordering.place_cod_order(
             session_factory,
             account_key=account,
             shipping={"name": "Khách", "phone": "0900000000", "house_number": "1", "ward": "Phường", "city": "TP.HCM"},
-            previous_quote={"subtotal": 300_000, "selected_discount": 0, "selected_source": "NONE"},
+            previous_quote={
+                "subtotal": quote["subtotal"], "selected_discount": quote["discount_amount"],
+                "selected_source": quote["selected_source"], "quote_token": quote["quote_token"],
+            },
         )
         await inventory.confirm_receipt(repricing_receipt)
         return placed["order_key"]

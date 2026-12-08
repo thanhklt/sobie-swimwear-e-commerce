@@ -27,6 +27,7 @@ from app.modules.inventory.router import router as inventory_router
 from app.modules.notification import facade as notification_facade
 from app.modules.ordering.cancellation_router import router as ordering_cancellation_router
 from app.modules.ordering.invoice_router import router as ordering_invoice_router
+from app.modules.ordering.jobs import start_invoice_job
 from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
@@ -59,12 +60,16 @@ OPENAPI_TAGS = [
 @asynccontextmanager
 async def life_span(app: FastAPI):
     print("Server is starting")
+    invoice_job = start_invoice_job(session_factory)
     top_sellers_job = None
     if Config.TOP_SELLERS_JOB_ENABLED:
         top_sellers_job = start_top_sellers_job(session_factory, get_redis)
     try:
         yield
     finally:
+        invoice_job.cancel()
+        with suppress(asyncio.CancelledError):
+            await invoice_job
         if top_sellers_job is not None:
             top_sellers_job.cancel()
             with suppress(asyncio.CancelledError):

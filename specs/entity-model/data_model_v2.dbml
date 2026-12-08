@@ -46,7 +46,7 @@
 //                   product_category, product_collection, variant, gallery
 //       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
 //       ordering  : payment (phương thức), order, order_detail,
-//                   order_status_history, invoice
+//                   order_status_history, invoice, invoice_job
 //       payment   : bank_transaction
 //       promotion : promotion, product_promotion, order_promotion, code_promotion
 //       inventory : supplier, goods_receipt, goods_receipt_detail
@@ -621,13 +621,25 @@ Table ordering.invoice {
   invoice_key           uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   invoice_id            varchar(11) [not null, unique, note: '[KEY][MOI] mã hóa đơn, hệ thống cấp, không sửa (đã chốt Q21): HD-<order_code>, ví dụ HD-7K3M9Q2X; dùng để tìm hóa đơn (UC-27)']
   invoice_order_key     uuid [not null, unique, note: 'Mỗi đơn tối đa 1 hóa đơn']
-  invoice_created_date  timestamptz [not null, default: `now()`, note: '[SUA] thay invoice_payment_date: thời điểm xuất = lúc đơn chuyển DELIVERED']
+  invoice_created_date  timestamptz [not null, default: `now()`, note: '[SUA] thay invoice_payment_date: thời điểm phát hành sau khi đơn chuyển DELIVERED']
   invoice_snapshot_json jsonb [not null, note: '[MOI] (đã chốt Q4) chụp tên SP, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT. Dòng mới lưu line_total và unit_price_groups (quantity, unit_price)']
 
   Note: 'Tự xuất khi đơn sang "Giao thành công"; chỉ xem, không sửa / xuất lại (BR-003).'
 }
 
 Ref: ordering.invoice.invoice_order_key - ordering.order.order_key [delete: restrict]
+
+Table ordering.invoice_job {
+  invoice_job_order_key uuid [pk]
+  invoice_job_retry_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (invoice_job_retry_at, invoice_job_order_key) [name: 'invoice_job_retry_idx']
+  }
+
+  Note: 'Tác vụ phát hành hóa đơn ghi cùng kết quả giao hàng, được xóa sau khi phát hành thành công.'
+}
+Ref: ordering.invoice_job.invoice_job_order_key - ordering.order.order_key [delete: cascade]
 
 Table payment.bank_transaction {
   bank_transaction_key            uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']

@@ -17,13 +17,14 @@ sequenceDiagram
         Session-->>Client: HTTP 403
     end
     Session->>Route: Xác thực portal_session và chuyển yêu cầu
-    break Thiếu phiên khi CATALOG_DEMO tắt
+    break Thiếu phiên
         Route-->>Client: HTML 401 có liên kết đăng nhập portal
     end
-    break Sai vai trò khi CATALOG_DEMO tắt
+    break Sai vai trò
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
+    Note over Route: Biểu mẫu sửa trong menu ⋯ gửi kèm các tham số của hai khung.
     Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho Danh mục
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
@@ -49,7 +50,8 @@ sequenceDiagram
             Service->>Files: Dọn ảnh cũ trong thư mục nếu hết tham chiếu
         end
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về danh sách hoặc chi tiết, kèm saved=1
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect về hai khung với khóa đã sửa, tham số lọc, trang và saved=1
+        Note over Client,Route: Trang danh sách chọn mục còn phù hợp nếu tên mới nằm ngoài kết quả lọc.
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         opt Đã ghi ảnh mới

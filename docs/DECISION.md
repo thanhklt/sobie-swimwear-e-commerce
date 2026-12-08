@@ -162,6 +162,42 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 | D17 | Template sidebar theo vai trò đặt tại `app/shared/web/templates/_{admin,employee,customer}/sidebar.html` và dùng id `side-bar`. CSS đặt tại `app/shared/static/css/_{admin,employee,customer}/sidebar.css`, phục vụ qua `/static/shared`. Module không chép lại hay ghi đè rule sidebar. |
 | D18 | Nạp CSS bằng `<link>` và JS bằng `<script src>` tới file tĩnh qua `request.url_for(<mount>, path=…)`. Không nhúng CSS/JS bằng Jinja include, không viết `<style>` trong template và không đặt file `.css`, `.js` trong `templates/`. Không đánh phiên bản `?v=` theo quyết định ngày 07/12/2026. |
 
+## 07/12/2026 — Trang hóa đơn nhân viên UC-27 (dev chốt giữ như hiện tại)
+
+| # | Quyết định |
+|---|---|
+| H-1 | Khung danh sách hóa đơn bên trái cao `clamp(320px, calc(100vh - 240px), 680px)`, tự cuộn, tiêu đề bảng dính trên cùng. |
+| H-2 | Mở hóa đơn bằng `?selected=` mà bộ lọc hiện tại ẩn hóa đơn đó (và không có `page`) thì bỏ bộ lọc, hiện hóa đơn kèm thông báo "Đã bỏ bộ lọc để hiển thị hóa đơn …". Không tìm thấy thì báo "Không tìm thấy hóa đơn …" và không hiện hóa đơn khác. |
+| H-3 | URL vẫn giữ các tham số bộ lọc cũ sau khi server bỏ bộ lọc ở H-2. |
+| H-4 | Nút "Đặt lại" trên mobile giữ bố cục hiện tại. |
+| H-5 | Bản in hóa đơn giữ phần đầu hiển thị mã hóa đơn; ẩn sidebar, thanh portal, bộ lọc và danh sách. |
+
+## 07/12/2026 — Màn hình Quản lý đơn hàng dạng main–sub (UC-23 v15)
+
+| # | Quyết định |
+|---|---|
+| O-1 | Danh sách đơn bên trái (~40%), chi tiết đơn đang chọn bên phải (~60%) trên cùng trang `/admin/orders`; hẹp hơn 960px thì xếp dọc. Danh sách 5 cột: Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT; 10 đơn/trang. Thay layout 8 cột của UC-23 v13, bỏ bản sửa review "8 cột". |
+| O-2 | Đơn đang chọn nằm trong query `selected`. Không có `selected` thì chọn đơn đầu trang. Có `selected` mà không có `page` thì mở trang chứa đơn đó trong danh sách đã lọc (cùng thứ tự `order_created_date desc, order_code desc`). Link phân trang không mang `selected` nên đổi trang sẽ chọn đơn đầu trang mới. |
+| O-3 | Bỏ trang chi tiết riêng `detail.html` và popup chi tiết. `GET /admin/orders/{mã}` trả 303 sang `/admin/orders?selected={mã}` (giữ `notice`/`error`/`cancel_error`), mã không tồn tại thì trang 404. |
+| O-4 | Xác nhận / Hủy / Bàn giao nhận `next` (URL danh sách đang xem) và quay về đúng danh sách đó với `selected` là đơn vừa thao tác. Lý do hủy không hợp lệ trả 422 với trang danh sách đang xem, mở lại hộp thoại hủy kèm lỗi. |
+| O-5 | Empty state giữ "Không tìm thấy đơn hàng phù hợp" theo spec; khung chi tiết hiện "Chưa có đơn hàng được chọn". |
+| O-6 | Nhãn bộ lọc: "Ngày đặt", "PTTT", "Tổng thanh toán"; thứ tự Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại. |
+
+Giả định chờ dev duyệt:
+
+- [GD] Bảng tổng tiền chỉ hiện dòng "Giảm giá sản phẩm" khi lớn hơn 0 (= tổng giảm giá − giảm giá đơn); dòng "Giảm giá đơn" luôn hiện ("—" khi bằng 0). Cột "Giảm giá" từng dòng sản phẩm lấy từ `net_line_amounts`, đã gồm phần giảm giá đơn được phân bổ, giống trang chi tiết cũ.
+- [GD] Khi đơn được chọn không còn nằm trong danh sách đã lọc (ví dụ vừa hủy một đơn trong khi đang lọc "Chưa xử lý"), khung chi tiết vẫn hiện đơn đó nhưng không có dòng nào được tô.
+- [GD] "Khách hàng" trong khối D lấy tên tài khoản (`account_name`, rỗng thì email), "Người nhận" lấy `order_customer_name`; người thực hiện trên timeline lấy tên tài khoản của `changed_by`.
+
+## 07/12/2026 — Ảnh dòng hàng trong panel Chi tiết hóa đơn (UC-27 v8)
+
+| # | Quyết định |
+|---|---|
+| I-1 | Panel chi tiết hóa đơn chỉ đọc ảnh từ snapshot (UC-27 Notes), không tra ảnh hiện tại của catalog; bỏ `_enrich_invoice_images`. Chi tiết đơn hàng vẫn lấy ảnh hiện tại từ catalog vì đơn không phải snapshot. |
+| I-2 | Dòng có ảnh trong snapshot hiện ảnh 40×40 bên trái tên; không có ảnh hoặc ảnh tải lỗi hiện placeholder 40×40. |
+| I-3 | Ảnh và placeholder ẩn khi in hóa đơn. |
+| I-4 | `seed.sql` lưu `image_url` (ảnh gallery đầu tiên của sản phẩm) vào snapshot hóa đơn mẫu cho khớp UC-26 v8 và `ordering.service`. |
+
 ## Thay đổi API chưa có trên API Contract (Drive)
 
 | Endpoint | Thay đổi | Đồng bộ Drive |

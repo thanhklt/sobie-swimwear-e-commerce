@@ -167,6 +167,34 @@ def pr25(monkeypatch):
                 browser.cookies.set("storefront_session", token)
             return browser
 
+        def staff_client():
+            suffix = uuid4()
+            account_key = create_row("""
+                INSERT INTO identity.account (
+                    account_id, account_role_key, account_email, account_hash_password,
+                    account_name, account_phone_number, account_date_of_birth
+                )
+                SELECT $1, role_key, $2, crypt($3, gen_salt('bf', 4)),
+                       'Nhân viên kiểm thử PR25', $4, DATE '1990-01-01'
+                FROM identity.role WHERE role_code = 'employee'
+                RETURNING account_key
+            """, (
+                f"NV-PR25{suffix.hex.upper()}-19900101-0001", f"test-pr25-staff-{suffix.hex}@example.com",
+                token_urlsafe(18), f"09{suffix.int % 10**8:08d}",
+            ), "DELETE FROM identity.account WHERE account_key = $1")
+
+            token = token_urlsafe(32)
+            now = datetime.now(UTC)
+            sql("""
+                INSERT INTO identity.session (
+                    session_account_key, session_token_hash, session_created_at,
+                    session_last_seen_at, session_expires_at
+                ) VALUES ($1, $2, $3, $3, $4)
+            """, account_key, sha256(token.encode()).hexdigest(), now, now + timedelta(hours=1))
+            browser = client()
+            browser.cookies.set("portal_session", token)
+            return browser
+
         def wishlist(account, product):
             return sql("""
                 SELECT wishlist_item_key FROM shopping.wishlist_item
@@ -188,7 +216,7 @@ def pr25(monkeypatch):
 
         yield SimpleNamespace(
             sql=sql, product=product, customer=customer, client=client, next_product_id=next_product_id,
-            sessions=sessions,
+            sessions=sessions, staff_client=staff_client,
             origin={"Origin": "https://testserver"}, wishlist=wishlist, seed_like=seed_like, page_data=page_data,
         )
 

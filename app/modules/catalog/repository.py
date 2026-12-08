@@ -117,6 +117,22 @@ def _normalized_taxonomy_name(name):
     return func.lower(func.regexp_replace(func.trim(name), "[[:space:]]+", " ", "g"))
 
 
+def _product_sell_prices():
+    return (
+        select(
+            func.min(models.Variant.variant_sell_price).label("min_price"),
+            func.max(models.Variant.variant_sell_price).label("max_price"),
+        )
+        .where(
+            models.Variant.variant_product_key == models.Product.product_key,
+            models.Variant.variant_status == "ACTIVE",
+            models.Variant.variant_sell_price > 0,
+        )
+        .correlate(models.Product)
+        .lateral("prices")
+    )
+
+
 def _inventory_variants_query():
     variant = models.Variant
     product = models.Product
@@ -504,10 +520,6 @@ class CatalogRepository:
             query = query.where(key_column != exclude_key)
         return (await db.exec(query.limit(1))).first()
 
-    async def taxonomy_product_count(self, db: AsyncSession, kind: str, item_key: UUID) -> int:
-        _, _, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
-        return (await db.exec(select(func.count()).where(taxon_column == item_key))).one()
-
     async def list_taxonomy_product_counts(self, db: AsyncSession, kind: str) -> dict[UUID, int]:
         _, _, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
         return dict((await db.exec(select(taxon_column, func.count()).group_by(taxon_column))).all())
@@ -515,6 +527,7 @@ class CatalogRepository:
     async def search_taxonomy_products(
         self, db: AsyncSession, kind: str, item_key: UUID, *, q: str, candidates: bool = False,
         category_key: UUID | None = None, page: int = 1, limit: int = 20,
+        status: str | None = None,
     ) -> tuple[list[dict], int]:
         product, gallery = models.Product, models.Gallery
         _, product_column, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
@@ -526,6 +539,26 @@ class CatalogRepository:
             conditions.append(_product_keyword(q, staff=True))
         if category_key is not None:
             conditions.append(_has_category(models.ProductCategory.product_category_category_key == category_key))
+        if status is not None:
+            conditions.append(product.product_status == status)
+        total = 0 if candidates else (
+            await db.exec(select(func.count()).select_from(product).where(*conditions))
+        ).one()
+        offset = min(page - 1, (max(total, 1) - 1) // limit) * limit
+        query = select(
+            product.product_key, product.product_id, product.product_name, product.product_status,
+        ).where(*conditions).order_by(product.product_name, product.product_id).offset(offset).limit(limit)
+        if not candidates:
+            prices = _product_sell_prices()
+            query = query.add_columns(
+                prices.c.min_price.label("product_display_price"), prices.c.max_price.label("product_max_price"),
+            ).outerjoin(prices, true())
+            rows = [dict(row) for row in (await db.exec(query)).mappings()]
+            for row in rows:
+                for field in ("product_display_price", "product_max_price"):
+                    if row[field] is not None:
+                        row[field] = int(row[field])
+            return rows, total
         image = (
             select(gallery.gallery_url)
             .where(gallery.gallery_product_key == product.product_key)
@@ -534,13 +567,7 @@ class CatalogRepository:
             .correlate(product)
             .scalar_subquery()
         )
-        total = 0 if candidates else (
-            await db.exec(select(func.count()).select_from(product).where(*conditions))
-        ).one()
-        offset = min(page - 1, (max(total, 1) - 1) // limit) * limit
-        query = select(
-            product.product_key, product.product_id, product.product_name, product.product_status, image.label("image"),
-        ).where(*conditions).order_by(product.product_name, product.product_id).offset(offset).limit(limit)
+        query = query.add_columns(image.label("image"))
         rows = [dict(row) for row in (await db.exec(query)).mappings()]
         categories = await self.product_taxa(db, "categories", [row["product_key"] for row in rows]) if rows else {}
         for row in rows:
@@ -648,19 +675,7 @@ class CatalogRepository:
         return list(await db.exec(query))
 
     async def search_products(self, db: AsyncSession, filters: Mapping[str, Any], *, staff: bool = False):
-        prices = (
-            select(
-                func.min(models.Variant.variant_sell_price).label("min_price"),
-                func.max(models.Variant.variant_sell_price).label("max_price"),
-            )
-            .where(
-                models.Variant.variant_product_key == models.Product.product_key,
-                models.Variant.variant_status == "ACTIVE",
-                models.Variant.variant_sell_price > 0,
-            )
-            .correlate(models.Product)
-            .lateral("prices")
-        )
+        prices = _product_sell_prices()
         image = (
             select(models.Gallery.gallery_url)
             .where(
@@ -873,7 +888,14 @@ class CatalogRepository:
 
 
 _INVOICE_VARIANTS = text("""
-    SELECT v.variant_key, v.variant_id, p.product_name, NULL AS color_name, s.size_name
+    SELECT v.variant_key, v.variant_id, p.product_id, p.product_name, NULL AS color_name, s.size_name,
+           (
+             SELECT g.gallery_url
+             FROM catalog.gallery g
+             WHERE g.gallery_product_key = p.product_key
+             ORDER BY g.gallery_order_no, g.gallery_key
+             LIMIT 1
+           ) AS image_url
     FROM catalog.variant v
     JOIN catalog.product p ON p.product_key = v.variant_product_key
     JOIN catalog.size s ON s.size_key = v.variant_size_key

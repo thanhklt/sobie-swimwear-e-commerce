@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "app/static/css/catalog-staff.css"
+        ],
+        "createdAt": "2026-12-07T02:58:27.542Z",
+        "reason": "Agent review: HEAD already contains this border on semantic .notice/.error/.success messages; templates use role=alert or role=status. Preserve the existing status-message design; the sorting change only adds search/sort layout styles."
+      }
+    ]
+  }
+}

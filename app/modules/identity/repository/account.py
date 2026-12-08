@@ -52,6 +52,17 @@ class AccountRepository:
         row = (await db.exec(query)).one_or_none()
         return (row[0], Role(row[1])) if row else None
 
+    async def display_names(self, db: AsyncSession, keys: list[UUID]) -> dict[UUID, str]:
+        if not keys:
+            return {}
+        query = select(
+            IdentityAccount.account_key, IdentityAccount.account_name, IdentityAccount.account_email,
+        ).where(IdentityAccount.account_key.in_(keys))
+        return {
+            key: (name or "").strip() or (email or "")
+            for key, name, email in (await db.exec(query)).all()
+        }
+
     def _accounts_filter(self, roles: tuple[Role, ...], search: str, status: AccountStatus | None):
         conditions = [IdentityRole.role_code.in_(roles)]
         if status is not None:

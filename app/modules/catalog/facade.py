@@ -172,7 +172,7 @@ async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
     return await service.get_low_stock(db, threshold)
 
 
-async def invoice_variant_details(db, variant_keys):
+async def invoice_variant_details(db: AsyncSession, variant_keys):
     from . import service
 
     return await service.invoice_variant_details(db, variant_keys)

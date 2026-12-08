@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 from redis.exceptions import RedisError
 from sqlmodel import select
 
-from app.config.settings import Config
 from app.main import app
 from app.modules.catalog import cache, models, service as catalog_service
 from app.modules.catalog.service import CatalogService
@@ -79,14 +78,13 @@ def test_uc11_ac14_search_reads_product_list_from_cache(redis, monkeypatch, hx):
 
 # UC-11 AC-27: Nhân viên thay đổi sản phẩm làm mới danh sách cache
 def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     # Mô phỏng kiểm tra phiếu nhập chưa triển khai: sản phẩm chưa có phiếu CONFIRMED.
     monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
     product = pr25.product(variants=(("M", 300_000, 1, "ACTIVE"),))
     gender = pr25.sql("""
         SELECT product_gender_key FROM catalog.product WHERE product_key = $1
     """, product.key)[0][0]
-    client = pr25.client()
+    client = pr25.staff_client()
     before = client.get(SEARCH, params={"q": product.name}, headers=HTML)
     assert before.status_code == 200 and product.name in before.text
     assert redis.ttls[cache.PRODUCTS] == 3600
@@ -117,14 +115,13 @@ def test_uc11_ac28_redis_down_falls_back_to_db(pr25, redis, monkeypatch, caplog,
 
 # UC-14 AC-26: Xử lý lỗi xóa key Redis sau khi commit DB thành công
 def test_uc14_ac26_delete_failure_preserves_committed_status(pr25, redis, monkeypatch, caplog):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     # Mô phỏng sản phẩm chưa có phiếu CONFIRMED trong phần kiểm tra chưa triển khai.
     monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
     product = pr25.product(variants=(("M", 300_000, 1, "ACTIVE"),))
     monkeypatch.setattr(reporting, "get_top_sellers", AsyncMock(
         return_value=[TopSeller(product_id=product.id, quantity=10)],
     ))
-    client = pr25.client()
+    client = pr25.staff_client()
     assert product.name in client.get(SEARCH, params={"q": product.name}, headers=HTML).text
     original = redis.data[cache.PRODUCTS]
     delete = AsyncMock(side_effect=RedisError("offline"))
@@ -145,7 +142,6 @@ def test_uc14_ac26_delete_failure_preserves_committed_status(pr25, redis, monkey
 
 # UC-17 AC-20: Xóa cache storefront sau commit cập nhật phân loại
 def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monkeypatch, tmp_path):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     monkeypatch.setattr(catalog_service, "_BANNER_DIR", tmp_path)
     redis.data.update({cache.PRODUCTS: b"[]", cache.TAXA: b"{}"})
     name = f"Bộ sưu tập {uuid4().hex}"
@@ -161,7 +157,7 @@ def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monke
 
     monkeypatch.setattr(redis, "delete", delete_after_commit)
     try:
-        response = pr25.client().post(
+        response = pr25.staff_client().post(
             f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name},
             files={"banner_image": ("banner.png", b"\x89PNG\r\n\x1a\n", "image/png")},
         )
@@ -173,12 +169,11 @@ def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monke
 
 # UC-17 AC-24: Xử lý lỗi Redis sau khi cơ sở dữ liệu đã commit thành công
 def test_uc17_ac24_redis_delete_failure_preserves_taxonomy(pr25, redis, monkeypatch, caplog):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     delete = AsyncMock(side_effect=RedisError("offline"))
     monkeypatch.setattr(redis, "delete", delete)
     name = f"Kính bơi {uuid4().hex}"
     try:
-        response = pr25.client().post(f"{STAFF}/taxonomy/categories", headers=pr25.origin, data={"name": name})
+        response = pr25.staff_client().post(f"{STAFF}/taxonomy/categories", headers=pr25.origin, data={"name": name})
         assert response.status_code == 303
         assert pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = $1", name)
         delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)

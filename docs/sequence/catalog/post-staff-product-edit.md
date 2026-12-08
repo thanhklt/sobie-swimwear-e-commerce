@@ -16,10 +16,10 @@ sequenceDiagram
         Session-->>Client: HTTP 403
     end
     Session->>Route: Xác thực portal_session và chuyển yêu cầu
-    break Thiếu phiên khi CATALOG_DEMO tắt
+    break Thiếu phiên
         Route-->>Client: HTML 401 có liên kết đăng nhập portal
     end
-    break Sai vai trò khi CATALOG_DEMO tắt
+    break Sai vai trò
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form

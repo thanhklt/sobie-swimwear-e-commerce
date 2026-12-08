@@ -1,12 +1,18 @@
 {% from "catalog/staff/components.html" import field_error, field_attributes %}
-{% macro banner_fields(description, errors, field_prefix, required=false) %}
+{% macro banner_fields(description, errors, field_prefix, required=false, multiline=false, preview=false) %}
   <label>Ảnh banner{% if required %} <span class="required" aria-hidden="true">*</span>{% endif %}
+    {% if preview %}<span class="collection-banner-upload" data-banner-upload>{% endif %}
     <input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp"{% if required %} required{% endif %} {{ field_attributes(errors, 'banner_image', field_prefix ~ '-image-error') }}>
+    {% if preview %}</span>{% endif %}
     {{ field_error(errors, 'banner_image', field_prefix ~ '-image-error') }}
     <small class="muted">JPEG, PNG hoặc WebP, tối đa 5 MB.</small>
   </label>
-  <label>Mô tả banner
+  <label{% if multiline %} class="collection-create-description"{% endif %}>Mô tả banner
+    {% if multiline %}
+    <textarea name="banner_description" rows="4" maxlength="300" {{ field_attributes(errors, 'banner_description', field_prefix ~ '-description-error') }}>{{ description or '' }}</textarea>
+    {% else %}
     <input name="banner_description" maxlength="300" value="{{ description or '' }}" {{ field_attributes(errors, 'banner_description', field_prefix ~ '-description-error') }}>
+    {% endif %}
     {{ field_error(errors, 'banner_description', field_prefix ~ '-description-error') }}
     <small class="muted">Tối đa 300 ký tự.</small>
   </label>
@@ -17,7 +23,7 @@
     <input name="name" required maxlength="255" value="{{ name }}" {{ field_attributes(errors, 'name', error_prefix ~ '-name-error') }}>
     {{ field_error(errors, 'name', error_prefix ~ '-name-error') }}
   </label>
-  {% if is_collection %}{{ banner_fields(description, errors, error_prefix) }}{% endif %}
+  {% if is_collection %}{{ banner_fields(description, errors, error_prefix, multiline=true) }}{% endif %}
   <button class="button button-primary" type="submit">Lưu</button>
   <button class="button button-secondary" type="button" data-taxonomy-close>Hủy</button>
 </form>

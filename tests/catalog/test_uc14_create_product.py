@@ -3,7 +3,6 @@ from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.config.settings import Config
 from app.modules.catalog import cache
 from app.modules.catalog.repository import CatalogRepository
 
@@ -18,10 +17,9 @@ def product_form(pr25):
 
 
 # UC-14 AC-21: Tạo sản phẩm với 1 giới tính, nhiều size, chưa thuộc danh mục/bộ sưu tập
-def test_uc14_ac21_creates_initial_variants(pr25, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
+def test_uc14_ac21_creates_initial_variants(pr25):
     data = product_form(pr25)
-    client = pr25.client()
+    client = pr25.staff_client()
     page = client.get(f"{PRODUCTS}/new")
     assert page.status_code == 200
     assert 'name="category_key"' not in page.text and 'name="collection_key"' not in page.text
@@ -51,7 +49,6 @@ def test_uc14_ac21_creates_initial_variants(pr25, monkeypatch):
 
 # UC-14 AC-32: Tạo sản phẩm và biến thể nguyên tử
 def test_uc14_ac32_rolls_back_product_and_variants(pr25, monkeypatch):
-    monkeypatch.setattr(Config, "CATALOG_DEMO", True)
     inserted = []
 
     async def fail_second_variant(self, db, variants):
@@ -64,7 +61,7 @@ def test_uc14_ac32_rolls_back_product_and_variants(pr25, monkeypatch):
     monkeypatch.setattr(CatalogRepository, "insert_variants", fail_second_variant)
     monkeypatch.setattr(cache, "invalidate", invalidate)
     data = product_form(pr25)
-    response = pr25.client().post(f"{PRODUCTS}/new", headers=pr25.origin, data=data)
+    response = pr25.staff_client().post(f"{PRODUCTS}/new", headers=pr25.origin, data=data)
     assert response.status_code == 503 and "vui lòng thử lại" in response.text
     assert len(inserted) == 1
     assert not pr25.sql("SELECT 1 FROM catalog.variant WHERE variant_key = $1", inserted[0])

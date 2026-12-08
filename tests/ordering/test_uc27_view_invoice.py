@@ -30,13 +30,14 @@ SNAPSHOT = {
         "email": "saved@example.com",
     },
     "payment_method": "COD",
+    "payment_status": "PAID",
 }
 
 
 @pytest.fixture
 def invoices(pr25):
     with ExitStack() as cleanup:
-        def order(account, *, status="DELIVERED", snapshot=SNAPSHOT, issued_at=None, code=None):
+        def order(account, *, status="DELIVERED", snapshot=SNAPSHOT, issued_at=None, code=None, payment="COD"):
             code = code or uuid4().hex[:8].upper()
             key = pr25.sql("""
                 INSERT INTO ordering."order" (
@@ -44,11 +45,11 @@ def invoices(pr25):
                     order_customer_phone_number, order_customer_house_number, order_customer_ward,
                     order_customer_city, order_shipping_fee, order_total_price, order_status
                 )
-                SELECT $1, $2, payment_key, 'Tên hiện hành', '0901234567', 'Địa chỉ hiện hành',
+                SELECT $1, $2, payment_key, 'Tên hiện hành', '0919999999', 'Địa chỉ hiện hành',
                        'Sài Gòn', 'Hồ Chí Minh', 12000, 362000, $3
-                FROM ordering.payment WHERE payment_name = 'COD'
+                FROM ordering.payment WHERE payment_name = $4
                 RETURNING order_key
-            """, code, account.key, status)[0][0]
+            """, code, account.key, status, payment)[0][0]
             cleanup.callback(pr25.sql, 'DELETE FROM ordering."order" WHERE order_key = $1', key)
             invoice_id = f"HD-{code}"
             if snapshot is not None:
@@ -108,6 +109,34 @@ def test_uc27_ac1_customer_sees_saved_invoice(pr25, invoices):
     assert "Địa chỉ hiện hành" not in response.text
 
 
+# UC-27 AC-1 và AC-3: Đơn giá theo nhóm và thành tiền đã lưu hiển thị đúng cho cả hai vai trò.
+def test_uc27_saved_price_groups_are_displayed(pr25, invoices):
+    owner = pr25.customer()
+    snapshot = {
+        **SNAPSHOT,
+        "items": [{
+            "product_name": "Áo bơi theo nhóm đơn giá", "quantity": 3,
+            "unit_price": 100_000, "discounted_unit_price": None, "discount_amount": 2,
+            "line_total": 299_998,
+            "unit_price_groups": [
+                {"quantity": 2, "unit_price": 99_999}, {"quantity": 1, "unit_price": 100_000},
+            ],
+        }],
+        "subtotal": 300_000, "product_discount": 2, "order_discount": 0,
+        "total_payment": 311_998,
+    }
+    invoice = invoices.order(owner, snapshot=snapshot)
+
+    customer = pr25.client(owner).get(invoice.storefront)
+    assert customer.status_code == 200
+    assert "2 × 99.999₫ + 1 × 100.000₫" in customer.text
+    assert "299.998₫" in customer.text
+    employee = invoices.portal("employee").get(STAFF_LIST, params={"selected": invoice.id})
+    assert employee.status_code == 200
+    assert "2 × 99.999 đ + 1 × 100.000 đ" in employee.text
+    assert "299.998 đ" in employee.text
+
+
 # UC-27 AC-2: Khách không xem được hóa đơn của người khác.
 def test_uc27_ac2_customer_cannot_open_another_invoice(pr25, invoices):
     invoice = invoices.order(pr25.customer())
@@ -135,10 +164,57 @@ def test_uc27_ac3_employee_sees_invoices_across_accounts(pr25, invoices):
     assert response.text.index(second.id) < response.text.index(first.id)
     filtered = employee.get(STAFF_LIST, params={"q": first.id.lower()})
     assert first.id in filtered.text and second.id not in filtered.text
-    assert employee.get(second.portal).status_code == 200
+    deep_link = employee.get(second.portal)
+    assert deep_link.status_code == 303
+    assert deep_link.headers["location"] == f"{STAFF_LIST}?selected={second.id}"
+    detail = employee.get(deep_link.headers["location"])
+    assert detail.status_code == 200
+    assert f'<p class="invoice-detail-id">{second.id}</p>' in detail.text
+    for text in ("0901234567", "11 Đường Hồ Chí Minh", "Đã thanh toán"):
+        assert text in detail.text
+    assert "Địa chỉ hiện hành" not in detail.text
+    assert "0919999999" not in detail.text
+    assert employee.get(f"{STAFF_LIST}/HD-{uuid4().hex[:8]}").status_code == 404
     admin = invoices.portal("admin")
     assert admin.get(STAFF_LIST).status_code == 403
     assert admin.get(second.portal).status_code == 403
+
+
+# UC-27 AC-7: Khung chi tiết theo trang đã lọc, liên kết trực tiếp vẫn mở đúng hóa đơn.
+def test_uc27_ac7_selected_invoice_follows_filtered_page(pr25, invoices, monkeypatch):
+    from app.modules.ordering import staff_portal_service
+
+    monkeypatch.setattr(staff_portal_service, "STAFF_INVOICE_PAGE_SIZE", 1)
+    prefix = uuid4().hex[:5].upper()
+    owner = pr25.customer()
+    qr = invoices.order(
+        owner, code=f"{prefix}001", payment="QR", snapshot={**SNAPSHOT, "payment_method": "QR"},
+        issued_at=datetime(2026, 12, 1, 18, tzinfo=UTC),
+    )
+    cod = invoices.order(
+        owner, code=f"{prefix}002", issued_at=datetime(2026, 12, 1, 19, tzinfo=UTC),
+    )
+    employee = invoices.portal("employee")
+
+    for params in (
+        {"page": 1, "payment": "QR", "selected": cod.id},
+        {"page": 1, "sort": "issued_asc", "selected": cod.id},
+        {"page": 2, "selected": cod.id},
+    ):
+        result = employee.get(STAFF_LIST, params={"q": prefix, **params}, headers={"HX-Request": "true"})
+        assert result.status_code == 200
+        assert f'<p class="invoice-detail-id">{qr.id}</p>' in result.text
+        assert cod.id not in result.text
+        assert f'/admin/orders/{qr.id[3:]}/invoice.pdf' in result.text
+
+    direct = employee.get(STAFF_LIST, params={"q": cod.id, "selected": qr.id})
+    assert f'<p class="invoice-detail-id">{qr.id}</p>' in direct.text
+    assert "Đã bỏ bộ lọc" in direct.text
+
+    empty = employee.get(STAFF_LIST, params={"q": f"missing-{prefix}", "page": 1, "selected": cod.id})
+    assert "Không tìm thấy hóa đơn phù hợp" in empty.text
+    assert "Chưa có hóa đơn được chọn" in empty.text
+    assert "data-pdf-download" not in empty.text
 
 
 # UC-27 AC-4: Hóa đơn chỉ đọc.

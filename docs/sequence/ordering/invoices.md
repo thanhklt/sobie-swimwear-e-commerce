@@ -32,43 +32,28 @@ sequenceDiagram
 
 ## GET /admin/invoices
 
-```mermaid
-sequenceDiagram
-    actor Employee as Nhân viên
-    participant Route
-    participant Service
-    participant Repository
-    participant DB as PostgreSQL
-    Employee->>Route: Mở danh sách hoặc nhập mã để tìm
-    Route->>Route: Kiểm tra phiên portal và vai trò nhân viên
-    Route->>Service: Bộ lọc và trang
-    Service->>Repository: Lấy trang hóa đơn theo mã đơn hoặc mã hóa đơn
-    Repository->>DB: Đếm kết quả và đọc trang theo thời điểm mới nhất
-    DB-->>Repository: Mã hóa đơn, mã đơn và ngày phát hành
-    Repository-->>Service: Dữ liệu và phân trang
-    Service-->>Route: Danh sách hóa đơn
-    Route-->>Employee: HTML staff_invoices.html trong portal chung, active_nav=invoices, no-store
-```
+Giao diện quản lý hóa đơn (main–sub form): xem `staff-invoices-list.md`.
 
 ## GET /admin/invoices/{invoice_id}
 
+Link cũ tới một hóa đơn; chuyển sang giao diện quản lý hóa đơn và chọn sẵn hóa đơn đó.
+
 ```mermaid
 sequenceDiagram
     actor Employee as Nhân viên
-    participant Route
-    participant Service
-    participant Repository
+    participant Route as invoice_router
+    participant Service as invoice_service
+    participant Repository as invoice_repository
     participant DB as PostgreSQL
-    Employee->>Route: Mở một hóa đơn
-    Route->>Route: Kiểm tra phiên portal và vai trò nhân viên
-    Route->>Service: Mã hóa đơn
-    Service->>Repository: Tìm hóa đơn theo mã
+    Employee->>Route: GET /admin/invoices/{invoice_id}
+    Route->>Route: Kiểm tra phiên portal và vai trò nhân viên; mã sai định dạng thì trang 404
+    Route->>Service: get_staff_invoice(invoice_id)
+    Service->>Repository: staff_invoice_by_id
     Repository->>DB: SELECT hóa đơn và mã đơn liên quan
     DB-->>Repository: Kết quả
     Repository-->>Service: Hóa đơn nếu có
     alt Hóa đơn tồn tại
-        Service-->>Route: Snapshot trên hóa đơn
-        Route-->>Employee: HTML staff_invoice.html trong portal chung, active_nav=invoices, no-store
+        Route-->>Employee: 303 tới /admin/invoices?selected={invoice_id}, no-store
     else Hóa đơn không tồn tại
         Route-->>Employee: 404, Không tìm thấy hóa đơn
     end

@@ -31,10 +31,15 @@ templates = Jinja2Templates(
 
 
 def format_vnd(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".") + "₫"
+    return f"{int(amount):,}".replace(",", ".") + "₫"
+
+
+def format_vnd_admin(amount: int) -> str:
+    return f"{int(amount):,}".replace(",", ".") + " đ"
 
 
 templates.env.filters["vnd"] = format_vnd
+templates.env.filters["vnd_admin"] = format_vnd_admin
 templates.env.filters["vntime"] = lambda value: value.astimezone(timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y %H:%M")
 templates.env.globals["store"] = {
     "hotline": STORE_HOTLINE,

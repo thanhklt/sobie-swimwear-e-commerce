@@ -1,6 +1,6 @@
 """Điểm khởi tạo ứng dụng gồm 10 module và đăng ký các router.
 
-Website giả lập vận chuyển công khai chạy riêng qua app/shipping_main.py.
+Website giả lập vận chuyển chạy từ dự án shipping_mock/.
 """
 
 import asyncio
@@ -32,6 +32,7 @@ from app.modules.promotion.router import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
 from app.modules.reporting.router import router as reporting_router
 from app.modules.shipping.router import router as shipping_router
+from app.modules.shipping.router import SIMULATOR_STATUS_PATH
 from app.modules.identity import facade as identity_facade
 from app.modules.shopping import facade as shopping_facade
 from app.modules.shopping.router import router as shopping_router
@@ -88,6 +89,7 @@ app.state.catalog = CatalogService(session_factory)
 app.add_middleware(
     SessionMiddleware,
     api_prefix=API_PREFIX,
+    origin_exempt_paths={SIMULATOR_STATUS_PATH},
     public_path_prefixes=("/static/",),
     portal_path_prefixes=("/admin", INVENTORY_PORTAL_PREFIX),
 )

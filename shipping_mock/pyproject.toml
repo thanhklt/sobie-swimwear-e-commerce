@@ -1,0 +1,24 @@
+[project]
+name = "sobie-shipping-mock"
+version = "0.1.0"
+description = "Sobie Shipping Simulator"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi[standard]>=0.165.0,<0.166.0",
+    "httpx>=0.28,<1",
+    "pydantic-settings>=2.16.3,<3",
+]
+
+[dependency-groups]
+test = ["pytest>=8.3,<10"]
+
+[tool.poetry]
+packages = [{ include = "shipping_mock" }]
+include = [
+    { path = "shipping_mock/static", format = ["sdist", "wheel"] },
+    { path = "shipping_mock/templates", format = ["sdist", "wheel"] },
+]
+
+[build-system]
+requires = ["poetry-core>=2,<3"]
+build-backend = "poetry.core.masonry.api"

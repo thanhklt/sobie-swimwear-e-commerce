@@ -22,14 +22,16 @@
     </div>
   </header>
 
+  <div class="ship-banner">
+    <img src="/static/images/shipping-ghtk-banner.png" alt="Giao Hàng Tiết Kiệm (GHTK)">
+  </div>
+
   <section class="ship-hero">
-    <img class="ship-hero__bg" src="/static/images/home/hero.jpg" alt="">
-    <div class="ship-hero__scrim"></div>
     <div class="wrap ship-hero__grid">
       <div>
         <p class="eyebrow">Website Vận Chuyển Độc Lập · UC-36</p>
         <h1 class="hero-title">Cập nhật<br>Giao hàng.</h1>
-        <p class="hero-desc">Chỉ hiển thị mã đơn và trạng thái của đơn «Chờ lấy hàng» và «Đang giao». Không công khai tên, số điện thoại, địa chỉ hay số tiền của khách.</p>
+        <p class="hero-desc">Hiển thị mã đơn và trạng thái «Chờ lấy hàng», «Đang giao» hoặc «Giao hàng thất bại». Không công khai tên, số điện thoại, địa chỉ hay số tiền của khách.</p>
       </div>
       <div class="hero-kpis">
         <div class="hero-kpi hero-kpi--lime">
@@ -69,6 +71,7 @@
             <option value="">Tất cả đơn đang giao nhận</option>
             <option value="AWAITING_PICKUP" {{ 'selected' if status == 'AWAITING_PICKUP' }}>Chờ lấy hàng</option>
             <option value="SHIPPING" {{ 'selected' if status == 'SHIPPING' }}>Đang giao</option>
+            <option value="DELIVERY_FAILED" {{ 'selected' if status == 'DELIVERY_FAILED' }}>Giao hàng thất bại</option>
           </select>
         </label>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -112,7 +115,7 @@
           {% else %}
             <tr>
               <td colspan="3" style="text-align:center;padding:38px;color:var(--sobie-muted)">
-                Chưa có đơn hàng ở trạng thái «Chờ lấy hàng» hoặc «Đang giao».
+                Không tìm thấy đơn hàng phù hợp.
               </td>
             </tr>
           {% endfor %}
@@ -167,10 +170,9 @@
         if (nextQ) params.set("q", nextQ);
         if (nextStatus) params.set("status", nextStatus);
         const res = await fetch(`/?${params.toString()}`, { headers: { Accept: "application/json" } });
-        if (res.ok) {
-          const data = await res.json();
-          setOrders(data.orders || []);
-        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Không thể tải danh sách đơn.");
+        setOrders(data.orders);
       };
 
       useEffect(() => {
@@ -182,7 +184,12 @@
           const stVal = document.getElementById("filter-status")?.value || "";
           setQ(qVal);
           setStatusFilter(stVal);
-          await reloadList(qVal, stVal);
+          setFeedback(null);
+          try {
+            await reloadList(qVal, stVal);
+          } catch (error) {
+            setFeedback({ kind: "err", msg: error.message });
+          }
         };
         form.addEventListener("submit", onSubmit);
         return () => form.removeEventListener("submit", onSubmit);
@@ -203,10 +210,8 @@
           const data = await res.json();
           if (!res.ok || !data.ok) {
             setFeedback({ kind: "err", msg: data.error || "Không thể cập nhật trạng thái đơn." });
-            if (data.terminal) {
-              setOrders((prev) =>
-                prev.map((o) => (o.order_code === orderCode ? { ...o, ...data.terminal } : o))
-              );
+            if (res.status === 409 || res.status === 404) {
+              await reloadList(q, statusFilter);
             }
             return;
           }
@@ -215,7 +220,11 @@
             kind: "ok",
             msg: `Đã cập nhật #${updated.order_code} → «${updated.status_label}».`,
           });
-          setOrders((prev) => prev.map((o) => (o.order_code === orderCode ? updated : o)));
+          if (updated.status === "DELIVERED" || (statusFilter && updated.status !== statusFilter)) {
+            setOrders((prev) => prev.filter((o) => o.order_code !== orderCode));
+          } else {
+            setOrders((prev) => prev.map((o) => (o.order_code === orderCode ? updated : o)));
+          }
         } catch (_err) {
           setFeedback({ kind: "err", msg: "Lỗi kết nối khi cập nhật vận đơn." });
         } finally {
@@ -243,19 +252,17 @@
                 ? html`
                     <tr>
                       <td colSpan="3" style=${{ textAlign: "center", padding: "38px", color: "var(--sobie-muted)" }}>
-                        Không có đơn hàng chờ lấy / đang giao phù hợp (${q || statusFilter ? "thử xóa bộ lọc" : "chờ Saler bàn giao UC-40"}).
+                        Không tìm thấy đơn hàng phù hợp.
                       </td>
                     </tr>
                   `
                 : orders.map((order) => html`
-                    <tr key=${order.order_code} className=${`ship-row ${order.is_terminal ? "is-terminal" : ""}`}>
+                    <tr key=${order.order_code} className="ship-row">
                       <td><span className="order-code">${order.order_code}</span></td>
                       <td><span className=${`status-pill status-pill--${order.status}`}>${order.status_label}</span></td>
                       <td>
                         <div className="action-group">
-                          ${order.is_terminal
-                            ? html`<span className="terminal-lock">Đã kết thúc · Khóa thao tác</span>`
-                            : order.status === "AWAITING_PICKUP"
+                          ${order.status === "AWAITING_PICKUP"
                               ? html`
                                   <button
                                     type="button"

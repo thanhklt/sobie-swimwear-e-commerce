@@ -13,13 +13,14 @@ Người demo thao tác trên website giả lập vận chuyển riêng, không 
 Người demo mở website giả lập vận chuyển riêng để xem các đơn đang giao và cập nhật trạng thái giao hàng.
 
 ## Preconditions
-- Đơn đã được Nhân viên bàn giao cho vận chuyển (UC-40), ở trạng thái "Chờ lấy hàng" hoặc "Đang giao".
+- Đơn đã được Nhân viên bàn giao cho vận chuyển (UC-40). Các thao tác cập nhật áp dụng cho đơn "Chờ lấy hàng" hoặc "Đang giao".
 
 ## Main Flow
 1. Người demo mở trang giả lập vận chuyển; trang không yêu cầu đăng nhập.
-2. Trang hiển thị danh sách đơn "Chờ lấy hàng" và "Đang giao": mã đơn và trạng thái hiện tại. Không hiển thị thông tin cá nhân hoặc số tiền của khách trên website giả lập công khai. Nút theo trạng thái:
+2. Trang hiển thị mã đơn và trạng thái của các đơn "Chờ lấy hàng", "Đang giao" và "Giao hàng thất bại". Có thể lọc theo mã đơn và trạng thái. Chọn "Tất cả đơn đang giao nhận" và để trống mã đơn sẽ hiển thị toàn bộ danh sách vận chuyển. Không hiển thị thông tin cá nhân hoặc số tiền của khách trên website giả lập công khai. Nút theo trạng thái:
    - Đơn "Chờ lấy hàng": nút "Đã nhận hàng" (đơn vị vận chuyển đã lấy được hàng từ cửa hàng).
    - Đơn "Đang giao": nút "Đã giao" và "Giao không thành công".
+   - Đơn "Giao hàng thất bại": chỉ hiển thị trạng thái.
 3. Người demo bấm một nút cho một đơn.
 4. Hệ thống kiểm tra đơn vẫn ở trạng thái tương ứng với nút, cập nhật đơn trên website sang trạng thái mới và lưu lịch sử trạng thái đơn.
 5. Trang cập nhật lại danh sách; khách thấy trạng thái mới khi theo dõi đơn (UC-21).
@@ -27,7 +28,7 @@ Người demo mở website giả lập vận chuyển riêng để xem các đơ
 ## Alternative Flows
 - **3a. Đã nhận hàng:** đơn "Chờ lấy hàng" chuyển "Đang giao"; đơn vẫn trên trang, giờ có nút "Đã giao" / "Giao không thành công". Từ lúc này Nhân viên không hủy được đơn (UC-22).
 - **3b. Đã giao:** đơn "Đang giao" chuyển "Giao thành công"; hệ thống tự xuất hóa đơn (UC-26); đơn biến mất khỏi trang.
-- **3c. Giao không thành công:** đơn "Đang giao" chuyển "Giao không thành công"; hệ thống tự cộng lại hàng vào tồn kho (UC-35); đơn biến mất khỏi trang.
+- **3c. Giao không thành công:** đơn "Đang giao" chuyển "Giao không thành công"; hệ thống tự cộng lại hàng vào tồn kho (UC-35). Đơn hiển thị là "Giao hàng thất bại" khi bộ lọc phù hợp.
 
 ## Exceptions
 - **E1. Đơn không còn ở trạng thái tương ứng với nút:** đơn đã được cập nhật trước đó (ví dụ bấm hai lần hoặc hai tab), hoặc Nhân viên vừa hủy đơn "Chờ lấy hàng" — hệ thống từ chối, đơn giữ trạng thái hiện tại.
@@ -86,6 +87,13 @@ Then: hệ thống từ chối, đơn vẫn "Chờ lấy hàng"
 Given: đơn 7K3M9Q2X ở "Chờ lấy hàng" đang hiện trên trang giả lập
 When: Nhân viên hủy 7K3M9Q2X (UC-22), sau đó người demo bấm "Đã nhận hàng"
 Then: hệ thống từ chối, đơn vẫn "Đã hủy"
+
+### AC-9: Lọc đơn giao thất bại và xem toàn bộ danh sách
+Given: danh sách vận chuyển có đơn "Chờ lấy hàng", "Đang giao" và "Giao hàng thất bại"
+When: người demo để trống mã đơn, chọn "Tất cả đơn đang giao nhận" và bấm "Tìm đơn"
+Then: trang hiển thị toàn bộ đơn ở ba trạng thái trên
+When: người demo chọn "Giao hàng thất bại" và bấm "Tìm đơn"
+Then: trang chỉ hiển thị các đơn giao thất bại và không hiện nút cập nhật cho các đơn đó
 
 ## Dependencies
 - **Upstream UC:** UC-40 Bàn giao đơn cho vận chuyển

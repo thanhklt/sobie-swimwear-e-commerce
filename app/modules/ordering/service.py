@@ -615,6 +615,13 @@ async def list_shipping_orders(db):
     ]
 
 
+class ShippingStatusConflict(ValueError):
+    def __init__(self, status: str):
+        self.status = status
+        self.status_label = ORDER_STATUS_LABELS[status]
+        super().__init__(f"Đơn đang ở trạng thái {self.status_label}; không thể thực hiện thao tác này.")
+
+
 # UC-36 Cập nhật trạng thái giao hàng — Xóa cache sau khi cộng tồn thành công (specs/use-cases/shipping/UC-36-update-shipment-status.md)
 # UC-35 Tự cộng lại tồn kho khi giao không thành công — Hoàn tồn cùng transaction cập nhật đơn (specs/use-cases/inventory/UC-35-restock-failed-delivery.md)
 async def update_shipping_status(db, order_code: str, action: str) -> str:
@@ -632,9 +639,7 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
         if order is None:
             raise LookupError("Không tìm thấy đơn hàng.")
         if order["order_status"] != old_status:
-            raise ValueError(
-                f"Đơn đang ở trạng thái {ORDER_STATUS_LABELS[order['order_status']]}; không thể thực hiện thao tác này."
-            )
+            raise ShippingStatusConflict(order["order_status"])
         lines = await repository.order_lines_for_delivery(db, order["order_key"])
         if new_status == "DELIVERY_FAILED":
             stock_restored = await inventory_facade.restore_failed_delivery_stock(

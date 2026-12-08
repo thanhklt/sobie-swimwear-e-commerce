@@ -24,9 +24,14 @@ sequenceDiagram
         Service->>Repo: Lưu hồ sơ, giữ email, vai trò, mã, mật khẩu và phiên
         Repo->>DB: UPDATE và COMMIT
         Route-->>Browser: 303 về danh sách Khách hàng (?selected=...&saved=1) nếu source=customers, hoặc về hồ sơ Khách hàng (?saved=1)
+        opt Sửa từ danh sách Khách hàng
+            Browser->>Route: GET danh sách với q, status, page, selected và saved=1
+            Note over Browser,Route: GET chọn đúng hồ sơ trong danh sách hoặc chuyển tới hồ sơ nếu khách đã rời trang kết quả
+        end
     else Dữ liệu không hợp lệ hoặc trùng
         Service->>DB: ROLLBACK
         Route-->>Browser: 400 sub-form trên danh sách hoặc form sửa riêng giữ nội dung đã nhập và lỗi theo trường
+        Note over Browser: Trên giao diện hai khung, tìm kiếm, lọc và phân trang gửi GET tới endpoint danh sách Khách hàng
     else Ngoài quyền hoặc phiên không hợp lệ
         Service->>DB: ROLLBACK
         Route-->>Browser: 403 không thay đổi dữ liệu

@@ -88,8 +88,24 @@ td:nth-child(2) { min-width: 220px; }
   .profile-details dd { margin-bottom: 10px; }
 }
 
+.skip-link { position: absolute; left: 16px; top: -70px; z-index: 5; padding: 10px 16px; background: var(--paper); color: var(--navy); }
+.skip-link:focus { top: 12px; }
+.workspace { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.main { min-width: 0; }
+.content { max-width: 1540px; margin-inline: auto; padding: 26px 30px 40px; }
+
+@media (max-width: 1150px) {
+  .workspace { grid-template-columns: 187px minmax(0, 1fr); }
+  .content { padding-inline: 20px; }
+}
+
+@media (max-width: 635px) {
+  .workspace { display: block; }
+  .content { padding: 16px 12px 24px; }
+}
+
 /* Main / Sub layout cho Portal Nhân viên (Khách hàng & Nhân viên) */
-[hidden] { display: none !important; }
+.portal-accounts [hidden] { display: none !important; }
 
 .portal-accounts {
   --md-navy: #0b1f2a;
@@ -257,7 +273,7 @@ td:nth-child(2) { min-width: 220px; }
 .md-btn--danger-outline { background: #fff; border-color: var(--md-red-line); color: var(--md-red); }
 .md-btn--sm { min-height: 31px; padding: 5px 11px; font-size: 12px; }
 
-.master-detail {
+.portal-accounts .master-detail {
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(370px, 0.96fr);
   gap: 20px;
@@ -505,7 +521,7 @@ td:nth-child(2) { min-width: 220px; }
 .md-lock-box__btns { display: flex; gap: 8px; flex-wrap: wrap; }
 
 @media (max-width: 1100px) {
-  .master-detail { grid-template-columns: 1fr; }
+  .portal-accounts .master-detail { grid-template-columns: 1fr; }
   .md-detail-column { position: static; }
 }
 

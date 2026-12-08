@@ -57,17 +57,36 @@ async def _account_list(
     q = query.q.replace('\x00', '').strip()[:255]
     status_filter = _STATUS_FILTERS[query.status]
     accounts, has_next = await service.search_accounts(roles=(role,), search=q, page=page, status=status_filter)
-    summary = await service.account_status_summary(roles=(role,))
-    group = "customers" if role == Role.CUSTOMER else "employees"
+    is_customer = role == Role.CUSTOMER
+    group = "customers" if is_customer else "employees"
+    list_url = request.url_for("employee_customers" if is_customer else "employee_accounts").path
     account_keys = {str(a["key"]) for a in accounts}
     requested_selected = str(edit_account_key) if edit_account_key else query.selected.strip()
+
+    result: dict[str, str] = {}
+    if is_customer and request.method == "GET" and requested_selected:
+        if request.query_params.get("saved") == "1":
+            result["saved"] = "1"
+        elif request.query_params.get("lock") == "locked":
+            result["lock"] = "locked"
+    if result:
+        try:
+            requested_selected = str(UUID(requested_selected))
+        except ValueError:
+            result.clear()
+        else:
+            if requested_selected not in account_keys:
+                detail_url = request.url_for("employee_customer", account_key=requested_selected).path
+                detail_query = urlencode({"q": q, "status": query.status, "page": page, **result})
+                return _redirect(f"{detail_url}?{detail_query}")
+
     selected_key = requested_selected if requested_selected in account_keys else (str(accounts[0]["key"]) if accounts else "")
+    summary = await service.account_status_summary(roles=(role,))
     return _protected_page(request, "identity/employee/accounts.html", {
         "accounts": accounts, "has_next": has_next, "page": page, "q": q,
         "status_filter": query.status, "summary": summary, "fields": PROFILE_FIELDS,
-        "selected_key": selected_key,
-        "saved": edit_error is None and request.query_params.get("saved") == "1",
-        "lock_notice": request.query_params.get("lock", "") if edit_error is None else "",
+        "list_url": list_url, "selected_key": selected_key,
+        "saved": "saved" in result, "locked": "lock" in result,
         "edit_account_key": str(edit_account_key) if edit_account_key else "",
         "edit_values": edit_values or {},
         "edit_error": edit_error,
@@ -89,10 +108,20 @@ async def employee_accounts(request: Request, admin_service: AdminServiceDep, ac
 
 async def _account_page(request: Request, service: AccountService, key: UUID, role: Role) -> Response:
     account = await _get_account(service, key, role=role)
-    group = "customers" if role == Role.CUSTOMER else "employees"
+    is_customer = role == Role.CUSTOMER
+    group = "customers" if is_customer else "employees"
+    list_url = request.url_for("employee_customers" if is_customer else "employee_accounts").path
+    params = request.query_params
+    if is_customer and any(field in params for field in ("q", "status", "page")):
+        list_query = _clean_list_query(
+            q=params.get("q", ""),
+            status_raw=params.get("status", "all"),
+            page_raw=params.get("page", "1"),
+        )
+        list_url += "?" + urlencode(list_query.model_dump(include={"q", "status", "page"}))
     return _protected_page(request, "identity/employee/account.html", {
         "account": account, "fields": PROFILE_FIELDS, "group": group, "active_nav": group,
-        "saved": role == Role.CUSTOMER and request.query_params.get("saved") == "1",
+        "list_url": list_url, "saved": is_customer and params.get("saved") == "1",
     })
 
 

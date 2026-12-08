@@ -27,8 +27,6 @@
       </div>
     </div>
 
-    {% if saved %}<p class="notice" role="status">Đã lưu thông tin khách hàng.</p>{% endif %}
-    {% if lock_notice == 'locked' %}<p class="notice" role="status">Đã khóa tài khoản.</p>{% endif %}
     {% if edit_error and not edit_error.field %}<p class="notice notice-error" role="alert">{{ edit_error }}</p>{% endif %}
 
     <section class="md-toolbar" aria-label="Lọc và tìm kiếm {{ page_title | lower }}">
@@ -38,18 +36,18 @@
           <span class="md-hint">Hiển thị {{ accounts | length }} tài khoản</span>
         </div>
         <div class="md-filter-pills" role="navigation" aria-label="Lọc theo trạng thái">
-          <a class="md-filter-pill {{ 'is-active' if status_filter == 'all' }}" href="{{ request.url.path }}?status=all{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Tất cả</a>
-          <a class="md-filter-pill {{ 'is-active' if status_filter == 'active' }}" href="{{ request.url.path }}?status=active{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Hoạt động</a>
-          <a class="md-filter-pill {{ 'is-active' if status_filter == 'locked' }}" href="{{ request.url.path }}?status=locked{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Bị khóa</a>
+          <a class="md-filter-pill {{ 'is-active' if status_filter == 'all' }}" href="{{ list_url }}?status=all{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Tất cả</a>
+          <a class="md-filter-pill {{ 'is-active' if status_filter == 'active' }}" href="{{ list_url }}?status=active{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Hoạt động</a>
+          <a class="md-filter-pill {{ 'is-active' if status_filter == 'locked' }}" href="{{ list_url }}?status=locked{% if q %}&amp;q={{ q | urlencode }}{% endif %}">Bị khóa</a>
         </div>
       </div>
-      <form method="get" class="md-search-form">
+      <form method="get" action="{{ list_url }}" class="md-search-form">
         <input type="hidden" name="status" value="{{ status_filter }}">
         <label class="sr-only" for="q">Tìm theo họ tên, email hoặc số điện thoại</label>
         <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Tìm theo họ tên, email hoặc số điện thoại…">
         <button class="md-btn md-btn--navy" type="submit">Tìm kiếm</button>
         {% if q or status_filter != 'all' %}
-          <a class="md-btn" href="{{ request.url.path }}">Xóa lọc</a>
+          <a class="md-btn" href="{{ list_url }}">Xóa lọc</a>
         {% endif %}
       </form>
     </section>
@@ -106,10 +104,10 @@
           <span>Trang {{ page }} · {{ accounts | length }} tài khoản</span>
           <div class="md-page-btns">
             {% if page > 1 %}
-              <a class="md-btn md-btn--sm" href="?status={{ status_filter }}&amp;q={{ q | urlencode }}&amp;page={{ page - 1 }}">← Trang trước</a>
+              <a class="md-btn md-btn--sm" href="{{ list_url }}?status={{ status_filter }}&amp;q={{ q | urlencode }}&amp;page={{ page - 1 }}">← Trang trước</a>
             {% endif %}
             {% if has_next %}
-              <a class="md-btn md-btn--sm" href="?status={{ status_filter }}&amp;q={{ q | urlencode }}&amp;page={{ page + 1 }}">Trang sau →</a>
+              <a class="md-btn md-btn--sm" href="{{ list_url }}?status={{ status_filter }}&amp;q={{ q | urlencode }}&amp;page={{ page + 1 }}">Trang sau →</a>
             {% endif %}
           </div>
         </nav>
@@ -125,6 +123,8 @@
             {% set form_values = edit_values if is_editing else account %}
             <article class="md-detail-card" data-detail-for="{{ acc_key }}" {% if not is_selected %}hidden{% endif %}>
               <div data-view-panel {% if is_editing %}hidden{% endif %}>
+                {% if is_selected and saved %}<p class="notice" role="status">Đã lưu thông tin khách hàng.</p>{% endif %}
+                {% if is_selected and locked %}<p class="notice" role="status">Đã khóa tài khoản.</p>{% endif %}
                 <div class="md-detail-head">
                   <div>
                     <p class="md-detail-eyebrow">{{ 'Hồ sơ khách hàng' if is_customers else 'Hồ sơ nhân viên' }}</p>

@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -199,6 +200,44 @@ def test_uc07_ac17_employee_edits_customer_profile_and_preserves_email(world):
     assert customer.get("/api/v1/identity/account/profile").status_code == 200
 
 
+@pytest.mark.parametrize(("search", "new_name", "stays_listed"), [
+    ("Sobie Test", "Sobie Test Cập Nhật", True),
+    ("Sobie Test", "Nguyễn Minh Anh", False),
+    ("Khách Cần Sửa", "Nguyễn Minh Anh", False),
+])
+def test_uc07_ac17_employee_sees_updated_customer_after_edit_from_list(world, search, new_name, stays_listed):
+    world.seed_member("staff@example.com", role="employee", phone="0901000001")
+    world.seed_member("other@example.com", phone="0901000002")
+    key = world.seed_member("customer@example.com", phone="0901000003")
+    if search == "Khách Cần Sửa":
+        world.sql("UPDATE identity.account SET account_name=$1 WHERE account_key=$2", search, key, fetch=False)
+    staff = signed_in(world, "staff@example.com", portal=True)
+    listing = "/api/v1/identity/portal/customers"
+    detail = f"{listing}/{key}"
+    params = {"q": search, "status": "active", "page": "1"}
+    page = staff.get(listing, params=params)
+    response = post_from_page(staff, page, f"{detail}/edit", source="customers", name=new_name, **params)
+    assert response.status_code == 303
+
+    after_save = staff.get(response.headers["location"], follow_redirects=False)
+    if stays_listed:
+        assert after_save.context["selected_key"] == str(key)
+    else:
+        assert after_save.status_code == 303
+        destination = urlparse(after_save.headers["location"])
+        assert destination.path == detail
+        assert parse_qs(destination.query) == {name: [value] for name, value in (params | {"saved": "1"}).items()}
+        after_save = staff.get(after_save.headers["location"])
+        assert after_save.context["account"]["key"] == key
+        return_url = urlparse(after_save.context["list_url"])
+        assert return_url.path == listing
+        assert parse_qs(return_url.query) == {name: [value] for name, value in params.items()}
+
+    assert after_save.status_code == 200
+    assert new_name in after_save.text
+    assert after_save.text.count("Đã lưu thông tin khách hàng.") == 1
+
+
 @pytest.mark.parametrize(("fields", "expected"), [
     ({"email": "attempted@example.com"}, 403),
     ({"role": "customer"}, 403),
@@ -218,6 +257,30 @@ def test_uc07_ac18_ac19_employee_rejected_edit_keeps_customer_profile(world, fie
     if expected == 400:
         assert "Số điện thoại đã được sử dụng" in response.text
         assert 'type="email" readonly' in response.text
+
+
+def test_uc07_ac18_employee_edit_from_list_retains_invalid_values_for_correct_customer(world):
+    world.seed_member("staff@example.com", role="employee", phone="0901000001")
+    world.seed_member("other@example.com", phone="0901000002")
+    key = world.seed_member("customer@example.com", phone="0901000003")
+    staff = signed_in(world, "staff@example.com", portal=True)
+    listing = "/api/v1/identity/portal/customers"
+    params = {"q": "Sobie Test", "status": "active", "page": "1"}
+    page = staff.get(listing, params=params)
+    response = post_from_page(
+        staff, page, f"{listing}/{key}/edit",
+        source="customers", name="Tên đang nhập", phone_number="0901000002", **params,
+    )
+
+    assert response.status_code == 400
+    assert response.context["selected_key"] == response.context["edit_account_key"] == str(key)
+    assert response.context["edit_error"].field == "phone_number"
+    assert 'value="Tên đang nhập"' in response.text
+    assert 'value="0901000002"' in response.text
+    assert "Số điện thoại đã được sử dụng" in response.text
+    assert world.sql("SELECT account_name, account_phone_number FROM identity.account WHERE account_key=$1", key)[0][:] == (
+        "Sobie Test", "0901000003",
+    )
 
 
 def test_uc07_ac15_ac16_ac20_employee_directory_shows_complete_read_only_profile(world):

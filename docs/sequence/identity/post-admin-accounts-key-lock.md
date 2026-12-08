@@ -21,5 +21,9 @@ sequenceDiagram
         Service->>Data: Ghi LOCKED và xóa mọi phiên trong cùng transaction
         Service-->>Route: Kết quả xử lý
         Route-->>Browser: 303 về trang xuất phát (kèm lock=locked và selected khi source=customers) hoặc đăng nhập lại khi tự khóa, 400 nếu vướng ràng buộc Admin, 403 nếu ngoài phạm vi
+        opt Khóa thành công từ danh sách Khách hàng
+            Browser->>Route: GET danh sách với q, status, page, selected và lock=locked
+            Note over Browser,Route: GET chọn đúng hồ sơ trong danh sách hoặc chuyển tới hồ sơ nếu khách đã rời trang kết quả
+        end
     end
 ```

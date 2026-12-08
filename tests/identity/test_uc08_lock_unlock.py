@@ -129,6 +129,39 @@ def test_uc08_ac6_ac8_ac9_employee_can_only_lock_customer(world):
     assert login(world.new_client(), "customer@example.com").status_code == 403
 
 
+@pytest.mark.parametrize("status", ["all", "active"])
+def test_uc08_ac8_employee_sees_locked_customer_after_lock_from_list(world, status):
+    world.seed_member("staff@example.com", role="employee", phone="0901000001")
+    other = world.seed_member("other@example.com")
+    key = world.seed_member("customer@example.com")
+    staff = signed_in(world, "staff@example.com", portal=True)
+    listing = f"{PORTAL}/customers"
+    params = {"q": "Sobie Test", "status": status, "page": "1"}
+    page = staff.get(listing, params=params)
+    response = post_from_page(
+        staff, page, f"{PORTAL}/accounts/{key}/lock", source="customers", confirm="yes", **params,
+    )
+    assert response.status_code == 303
+
+    after_lock = staff.get(response.headers["location"], follow_redirects=False)
+    if status == "all":
+        assert after_lock.context["selected_key"] == str(key)
+    else:
+        assert after_lock.status_code == 303
+        destination = urlparse(after_lock.headers["location"])
+        assert destination.path == f"{listing}/{key}"
+        assert parse_qs(destination.query) == {name: [value] for name, value in (params | {"lock": "locked"}).items()}
+        after_lock = staff.get(after_lock.headers["location"])
+        assert after_lock.context["account"]["key"] == key
+        assert after_lock.context["account"]["status"] == "LOCKED"
+        filtered = staff.get(after_lock.context["list_url"])
+        assert filtered.context["selected_key"] == str(other)
+        assert "Đã khóa tài khoản." not in filtered.text
+
+    assert after_lock.status_code == 200
+    assert after_lock.text.count("Đã khóa tài khoản.") == 1
+
+
 def test_uc08_ac10_lock_and_demotion_leave_an_active_admin(world):
     first = world.seed_member("one@example.com", role="admin", phone="0901000001")
     second = world.seed_member("two@example.com", role="admin", phone="0901000002")

@@ -1,3 +1,2 @@
-{% if demo %}<div class="demo-label"><span class="status-dot" aria-hidden="true"></span> Bản demo <span>· Vai trò Nhân viên · Không cần đăng nhập</span></div>{% endif %}
 {% if request.method == 'GET' and request.query_params.get('saved') == '1' %}<p class="success" role="status">Đã lưu thành công.</p>{% endif %}
 {% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}

@@ -67,8 +67,9 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
 ## Exceptions
 - **E1. Tên danh mục không tồn tại:**
   - Điểm xuất phát: Bước 2 trong Main Flow.
-  - Điều kiện vào: Một giá trị `category` không khớp tên danh mục trong cơ sở dữ liệu.
+  - Điều kiện vào: Một giá trị `category` không khớp tên danh mục trong cơ sở dữ liệu, kể cả liên kết cũ tới danh mục đã xóa theo UC-17.
   - Xử lý: Hệ thống bỏ qua giá trị đó. Nếu không còn tên danh mục hợp lệ, bỏ tiêu chí Danh mục và tiếp tục theo từ khóa và các bộ lọc hợp lệ còn lại (UC-11 E3).
+  - Sản phẩm vẫn xuất hiện khi lọc theo các danh mục còn liên kết nếu đáp ứng điều kiện duyệt ở bước 3.
 - **E2. Số trang yêu cầu không hợp lệ hoặc vượt quá tổng số trang:**
   - Điểm xuất phát: Bước 5 trong Main Flow (hoặc khi người dùng truy cập trực tiếp URL có tham số `page`).
   - Xử lý:

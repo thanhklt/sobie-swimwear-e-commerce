@@ -5,8 +5,6 @@
 <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
 {{ super() }}
 {% endblock %}
-{% from "catalog/staff/components.html" import field_error, field_attributes %}
-{% from "catalog/staff/_taxonomy_components.html" import banner_fields, edit_form %}
 {% macro home_order_item(item, selected) %}
   <li data-collection="{{ item.key }}">
     <input type="hidden" name="collection_key" value="{{ item.key }}"{% if not selected %} disabled{% endif %}>
@@ -30,13 +28,28 @@
 {% set index_url = request.url_for('staff_taxonomy', kind=kind).path %}
 {% set create_form = form if form_section == 'create' else {} %}
 {% set create_errors = errors if form_section == 'create' else {} %}
-<div class="page-heading">
-  <div><p class="eyebrow">CATALOG / PHÂN LOẠI</p><h1 id="staff-heading">{{ kind_label }}</h1>
-    <p class="muted">{{ 'Thêm, sửa, xóa bộ sưu tập và chọn tối đa 5 bộ hiển thị trên trang chủ.' if is_collection else 'Thêm, đổi tên, xóa danh mục và chọn sản phẩm cho từng danh mục.' }}</p>
+{% set key = selected_item.key if selected_item else none %}
+{% set write_query = '?' ~ taxonomy_query_string if taxonomy_query_string else '' %}
+{% set create_url = index_url ~ write_query %}
+<div class="{{ 'collection-content' if is_collection else 'category-content' }}">
+<div class="page-heading category-page-heading">
+  <div>
+    <h1 id="staff-heading">{{ kind_label }}</h1>
+    <p class="muted">{{ 'Quản lý banner, sản phẩm và vị trí hiển thị trên Trang chủ.' if is_collection else 'Thêm, đổi tên, xóa danh mục và chọn sản phẩm cho từng danh mục.' }}</p>
   </div>
+  <button class="button button-primary" type="button" data-category-create-open aria-haspopup="dialog">+ Thêm {{ label }}</button>
 </div>
 {% if request.query_params.get('missing') == '1' %}<p class="error" role="alert">Không tìm thấy {{ label }}</p>{% endif %}
-{% if kind == 'collections' %}
+{% if request.query_params.get('created') == '1' %}<p class="success" role="status">Thêm {{ label }} thành công.</p>{% endif %}
+{% if request.query_params.get('deleted') == '1' %}<p class="success" role="status">Đã xóa {{ label }}.</p>{% endif %}
+{% set added = request.query_params.get('added') %}
+{% set removed = request.query_params.get('removed') %}
+{% set item_key_param = 'collection_key' if is_collection else 'category_key' %}
+{% set feedback_name = selected_item.name if selected_item and request.query_params.get(item_key_param) == key|string else none %}
+{% if added is not none %}<p class="success" role="status">Đã thêm {{ added|int }} sản phẩm vào {{ label }}{% if feedback_name %} “{{ feedback_name }}”{% endif %}.</p>{% endif %}
+{% if removed is not none %}<p class="success" role="status">Đã gỡ {{ removed|int }} sản phẩm khỏi {{ label }}{% if feedback_name %} “{{ feedback_name }}”{% endif %}.</p>{% endif %}
+{% if form_section in ('membership', 'delete') and errors %}<p class="error" role="alert">{{ errors.values()|join(' ') }}</p>{% endif %}
+{% if is_collection %}
   {% set selected = home_collections|selectattr('home_order_no')|sort(attribute='home_order_no') %}
   {% set order_errors = {
     'too_many': 'Chỉ chọn tối đa 5 bộ sưu tập',
@@ -50,7 +63,7 @@
     <div class="panel-heading">
       <h2 id="collection-home-order-heading">Hiển thị trên trang chủ (<span id="collection-home-order-count" aria-live="polite">{{ selected|length }}/5</span>)</h2>
     </div>
-    <form id="collection-home-order" method="post" action="{{ request.url_for('staff_collection_home_order').path }}">
+    <form id="collection-home-order" method="post" action="{{ request.url_for('staff_collection_home_order').path ~ write_query }}">
       <div class="collection-home-order__columns">
         <div>
           <h3 id="collection-home-list-heading">Trang chủ</h3>
@@ -71,78 +84,9 @@
     </form>
   </section>
 {% endif %}
-<section class="panel taxonomy-panel">
-  <div class="panel-heading"><h2>Thêm {{ label }}</h2></div>
-  <form method="post" action="{{ request.url_for('staff_taxonomy_create', kind=kind).path }}" class="taxonomy-create actions" novalidate{% if is_collection %} enctype="multipart/form-data"{% endif %}>
-    <label>Tên {{ label }} <span class="required" aria-hidden="true">*</span>
-      <input name="name" required maxlength="255" placeholder="Nhập tên {{ label }}" value="{{ create_form.get('name', '') }}" {{ field_attributes(create_errors, 'name', 'taxonomy-create-name-error') }}>
-      {{ field_error(create_errors, 'name', 'taxonomy-create-name-error') }}
-    </label>
-    {% if is_collection %}{{ banner_fields(create_form.get('banner_description'), create_errors, 'taxonomy-create', required=true) }}{% endif %}
-    <button class="button button-primary" type="submit">+ Thêm mới</button>
-    <small class="muted">Tối đa 255 ký tự. Sau khi lưu, bạn có thể thêm sản phẩm ở trang chi tiết.</small>
-  </form>
-</section>
-<section class="panel taxonomy-panel">
-  <div class="panel-heading"><h2>Danh sách {{ label }}</h2><span class="muted">{{ items|length }} {{ label }}</span></div>
-  <form method="get" action="{{ index_url }}" class="search-form taxonomy-search">
-    <div class="search-field"><label for="taxonomy-q">Tìm theo tên {{ label }}</label>
-      <input id="taxonomy-q" name="q" type="search" value="{{ q }}" placeholder="Nhập tên {{ label }}…">
-    </div>
-    <button class="button button-dark">Tìm kiếm</button>
-    {% if q %}<a class="button button-secondary" href="{{ index_url }}">Xóa tìm kiếm</a>{% endif %}
-  </form>
-  {% if items %}
-  <div class="table-scroll">
-    <table{% if not is_collection %} class="taxonomy-category-list"{% endif %}>
-      <thead><tr>
-        {% if is_collection %}<th scope="col">Banner</th>{% endif %}
-        <th scope="col">{{ 'Tên & mô tả banner' if is_collection else 'Tên danh mục' }}</th>
-        <th scope="col">Số sản phẩm</th>
-        {% if is_collection %}<th scope="col">Trang chủ</th>{% endif %}
-        <th scope="col">Thao tác</th>
-      </tr></thead>
-      <tbody>
-        {% for item in items %}
-        {% set editing = form_section == 'edit' and form_item_key|string == item.key|string %}
-        {% set detail_url = request.url_for('staff_taxonomy_detail', kind=kind, key=item.key).path %}
-        <tr data-taxonomy-row{% if editing %} hidden{% endif %}>
-          {% if is_collection %}
-            <td>{% if item.banner_image %}<img class="taxonomy-banner" width="96" height="54" src="{{ item.banner_image }}" alt="Banner {{ item.name }}" loading="lazy">{% else %}—{% endif %}</td>
-          {% endif %}
-          <td>
-            <a class="taxonomy-name" href="{{ detail_url }}">{{ item.name }}</a>
-            {% if is_collection %}<small class="muted">{{ item.banner_description or 'Chưa có mô tả banner' }}</small>{% endif %}
-          </td>
-          <td>{{ item.product_count }}</td>
-          {% if is_collection %}<td>{% if item.home_order_no %}<span class="taxonomy-chip">Trang chủ #{{ item.home_order_no }}</span>{% else %}—{% endif %}</td>{% endif %}
-          <td>
-            <div class="taxonomy-row-actions">
-              <a class="button button-secondary" href="{{ detail_url }}">Sản phẩm →</a>
-              <button class="button button-secondary" type="button" data-taxonomy-toggle aria-controls="edit-{{ item.key }}" aria-expanded="{{ 'true' if editing else 'false' }}">{{ 'Sửa' if is_collection else 'Đổi tên' }}</button>
-              <form method="post" action="{{ request.url_for('staff_taxonomy_delete', kind=kind, key=item.key).path }}" onsubmit="return confirm('Xác nhận xóa mục này?')">
-                <input type="hidden" name="confirm" value="yes">
-                <button class="button button-danger" type="submit"{% if item.product_count %} disabled title="Chỉ xóa khi mục chưa có sản phẩm"{% endif %}>Xóa</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-        <tr id="edit-{{ item.key }}" class="taxonomy-edit-row"{% if not editing %} hidden{% endif %}>
-          <td colspan="{{ 5 if is_collection else 3 }}">
-            {% set edit_url = request.url_for('staff_taxonomy_edit', kind=kind, key=item.key).path ~ '?' ~ ({'q': q}|urlencode) %}
-            {{ edit_form(edit_url, form.get('name', '') if editing else item.name,
-                         form.get('banner_description') if editing else item.banner_description,
-                         errors if editing else {}, is_collection, 'taxonomy-' ~ item.key) }}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <div class="empty-state"><h3>{{ 'Không tìm thấy mục phù hợp' if q else 'Chưa có ' ~ label }}</h3></div>
-  {% endif %}
-</section>
+{% include "catalog/staff/_taxonomy_create.html" %}
+{% include "catalog/staff/_taxonomy_workspace.html" %}
+</div>
 <script defer src="{{ request.url_for('static_js', path='/staff-taxonomy.js').path }}"></script>
 {% if kind == 'collections' %}
 <script>

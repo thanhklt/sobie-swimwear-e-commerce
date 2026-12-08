@@ -51,6 +51,7 @@ _BANNER_DIR = Path(__file__).resolve().parents[2] / "static" / "images" / "colle
 _BANNER_PREFIX = "/static/images/collections/"
 _MAX_BANNER_BYTES = 5 * 1024 * 1024
 _BANNER_FILENAME = re.compile(r"[a-zA-Z0-9_-]+\.(?:jpe?g|png|webp)")
+_COLLECTION_PAGE_SIZE = 7
 
 
 @dataclass(frozen=True)
@@ -665,42 +666,141 @@ class CatalogService:
     async def _taxonomies(self, db: AsyncSession) -> dict:
         return {kind: await self._repository.list_taxonomy(db, kind) for kind in _TAXONOMY_TABLES}
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Bước 2 và luồng 2a, xem danh sách và tìm theo tên (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
-    async def get_taxonomy_page(self, kind: schemas.TaxonomyKind, q: str = "") -> dict:
+    # UC-17 Quản lý danh mục và bộ sưu tập — Bước 2 và luồng 2a/2c, lọc hai khung danh mục và bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    async def get_taxonomy_page(
+        self, kind: schemas.TaxonomyKind, query: schemas.TaxonomyListQuery | None = None,
+        *, required_key: UUID | None = None,
+    ) -> dict:
+        query = query if query is not None else schemas.TaxonomyListQuery()
+        q = query.q
+        sort = query.sort or "count_desc"
         async with self._read_session() as db:
             home_collections = []
             if kind == "collections":
                 home_collections = await self._repository.list_staff_collections(db)
-                matched = {row["key"] for row in await self._repository.list_taxonomy(db, kind, q)} if q else None
-                items = [item for item in home_collections if matched is None or item["key"] in matched]
+                items = self._match_collection_names(home_collections, await self._collection_name_keys(db, q))
             else:
                 items = await self._repository.list_taxonomy(db, kind, q)
-            counts = await self._repository.list_taxonomy_product_counts(db, kind)
-            return {
-                "kind": kind, "q": q, "home_collections": home_collections,
-                "items": [{**item, "product_count": counts.get(item["key"], 0)} for item in items],
+            if required_key is not None:
+                await self._require_taxonomy_item(db, kind, required_key)
+            creation_categories = items if kind == "categories" and not q else await self._repository.list_taxonomy(db, "categories")
+            creation_products = await self._repository.search_products(db, {"sort": "name_asc"}, staff=True)
+            creation_collections = home_collections if kind == "collections" else await self._repository.list_taxonomy(db, "collections")
+            memberships = await self._repository.product_taxa(
+                db, "collections", [product["product_key"] for product in creation_products],
+            ) if creation_products else {}
+            for product in creation_products:
+                product["collections"] = memberships.get(product["product_key"], [])
+            items = await self._sort_taxonomy_items(db, kind, items, sort)
+            context = {
+                "kind": kind, "q": q, "sort": sort, "home_collections": home_collections,
+                "categories": creation_categories,
+                "creation_products": creation_products, "creation_categories": creation_categories,
+                "creation_collections": creation_collections,
             }
+            context.update(await self._taxonomy_panels(db, kind, items, query))
+            return context
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2c, xem sản phẩm trong mục (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
-    async def get_taxonomy_detail(
-        self, kind: schemas.TaxonomyKind, item_key: UUID, query: schemas.TaxonomyDetailQuery,
+    async def _collection_name_keys(self, db: AsyncSession, q: str) -> set[UUID] | None:
+        if q:
+            return {row["key"] for row in await self._repository.list_taxonomy(db, "collections", q)}
+        return None
+
+    @staticmethod
+    def _match_collection_names(items: list[dict], keys: set[UUID] | None) -> list[dict]:
+        return items if keys is None else [item for item in items if item["key"] in keys]
+
+    async def _sort_taxonomy_items(
+        self, db: AsyncSession, kind: schemas.TaxonomyKind, items: list[dict], sort: schemas.TaxonomySort,
+    ) -> list[dict]:
+        counts = await self._repository.list_taxonomy_product_counts(db, kind)
+        items = [{**item, "product_count": counts.get(item["key"], 0)} for item in items]
+        items.sort(key=lambda item: (_fold_accents(item["name"]), item["key"]))
+        if sort == "name_desc":
+            items.sort(key=lambda item: _fold_accents(item["name"]), reverse=True)
+        elif sort in ("count_asc", "count_desc"):
+            items.sort(key=lambda item: item["product_count"], reverse=sort == "count_desc")
+        return items
+
+    @staticmethod
+    def _filter_taxonomy_items(kind: schemas.TaxonomyKind, items: list[dict], query: schemas.TaxonomyListQuery) -> list[dict]:
+        if query.availability != "all":
+            with_products = query.availability == "with_products"
+            items = [item for item in items if bool(item["product_count"]) == with_products]
+        if kind == "collections" and query.home != "all":
+            shown = query.home == "shown"
+            items = [item for item in items if (item["home_order_no"] is not None) == shown]
+        return items
+
+    async def _taxonomy_panels(
+        self, db: AsyncSession, kind: schemas.TaxonomyKind, items: list[dict], query: schemas.TaxonomyListQuery,
     ) -> dict:
-        async with self._read_session() as db:
-            item = await self._require_taxonomy_item(db, kind, item_key)
-            items, filtered_total = await self._repository.search_taxonomy_products(
-                db, kind, item_key, q=query.q, page=query.page,
+        items = self._filter_taxonomy_items(kind, items, query)
+        selected_key = query.collection_key if kind == "collections" else query.category_key
+        selected_position = next((position for position, item in enumerate(items) if item["key"] == selected_key), None)
+        collection_context = {}
+        if kind == "collections":
+            requested = query.collection_page if selected_position is None else selected_position // _COLLECTION_PAGE_SIZE + 1
+            collection_page, collection_pages, window = _pagination(len(items), requested, page_size=_COLLECTION_PAGE_SIZE)
+            collection_context = {
+                "home": query.home, "collection_page": collection_page, "collection_pages": collection_pages,
+                "collection_total": len(items), "collection_start": window.start + 1 if items else 0,
+                "collection_end": min(window.stop, len(items)),
+            }
+            selected = items[selected_position] if selected_position is not None else next(iter(items[window]), None)
+            items = items[window]
+        else:
+            selected = items[selected_position] if selected_position is not None else next(iter(items), None)
+        products, total = [], 0
+        requested_page = query.page if selected_position is not None else 1
+        page_size = 10
+        if selected:
+            products, total = await self._repository.search_taxonomy_products(
+                db, kind, selected["key"], q=query.product_q, page=requested_page, limit=page_size,
+                status=None if query.product_status == "all" else query.product_status.upper(),
             )
-            total = (
-                await self._repository.taxonomy_product_count(db, kind, item_key) if query.q else filtered_total
-            )
-            categories = await self._repository.list_taxonomy(db, "categories")
-        page, pages, _ = _pagination(filtered_total, query.page, page_size=20)
+        page, pages, window = _pagination(total, requested_page, page_size=page_size)
         return {
-            "kind": kind, "item": item, "key": item_key, "items": items, "q": query.q,
-            "total": total, "page": page, "pages": pages, "categories": categories,
+            **collection_context, "items": items, "selected_item": selected,
+            "selected_category": selected if kind == "categories" else None,
+            "products": products, "product_total": total,
+            "availability": query.availability, "product_q": query.product_q, "product_status": query.product_status,
+            "page": page, "pages": pages, "page_start": window.start + 1 if total else 0,
+            "page_end": min(window.stop, total),
         }
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d.1, tìm sản phẩm chưa thuộc mục (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2c, chuyển trạng thái chi tiết cũ sang hai khung (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    def get_taxonomy_detail(
+        self, kind: schemas.TaxonomyKind, item_key: UUID, query: schemas.TaxonomyListQuery,
+    ) -> schemas.TaxonomyListQuery:
+        selection = "category_key" if kind == "categories" else "collection_key"
+        return query.model_copy(update={selection: item_key, "q": "", "product_q": query.product_q or query.q})
+
+    async def get_created_collection_query(self, key: UUID, query: schemas.TaxonomyListQuery) -> schemas.TaxonomyListQuery:
+        query = query.model_copy(update={"collection_key": key, "collection_page": 1, "page": 1})
+        try:
+            async with self._read_session() as db:
+                collections = await self._repository.list_staff_collections(db)
+                items = await self._sort_taxonomy_items(db, "collections", collections, query.sort or "count_desc")
+                matched = await self._collection_name_keys(db, query.q)
+        except schemas.CatalogError:
+            # The create has committed. Use a view that can show the new collection on reload.
+            return query.model_copy(update={"q": "", "availability": "all", "home": "all"})
+
+        created = next((item for item in items if item["key"] == key), None)
+        if created is None:
+            return query
+        if matched is not None and key not in matched:
+            query = query.model_copy(update={"q": ""})
+            matched = None
+        if query.availability != "all" and bool(created["product_count"]) != (query.availability == "with_products"):
+            query = query.model_copy(update={"availability": "all"})
+        if query.home != "all" and (created["home_order_no"] is not None) != (query.home == "shown"):
+            query = query.model_copy(update={"home": "all"})
+        filtered = self._filter_taxonomy_items("collections", self._match_collection_names(items, matched), query)
+        position = next(position for position, item in enumerate(filtered) if item["key"] == key)
+        return query.model_copy(update={"collection_page": position // _COLLECTION_PAGE_SIZE + 1})
+
     async def get_taxonomy_candidates(
         self, kind: schemas.TaxonomyKind, item_key: UUID, query: schemas.TaxonomyCandidatesQuery,
     ) -> dict:
@@ -738,7 +838,9 @@ class CatalogService:
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         return removed
 
-    async def _require_taxonomy_products(self, db: AsyncSession, body: schemas.TaxonomyProductsForm) -> list[UUID]:
+    async def _require_taxonomy_products(
+        self, db: AsyncSession, body: schemas.TaxonomyProductsForm | schemas.CategoryCreateForm | schemas.CollectionCreateForm,
+    ) -> list[UUID]:
         keys = sorted(set(body.product_key))
         if await self._repository.count_products_by_keys(db, keys) != len(keys):
             raise schemas.CatalogError("Có sản phẩm không còn tồn tại, vui lòng tải lại danh sách", 404)
@@ -815,10 +917,20 @@ class CatalogService:
             raise schemas.CatalogError("Vui lòng chọn ảnh banner")
         async with self._taxonomy_write(kind, body) as (db, image_url):
             await self._require_unique_taxonomy_name(db, kind, body.name)
+            keys = []
+            if isinstance(body, (schemas.CategoryCreateForm, schemas.CollectionCreateForm)) and body.product_key:
+                keys = await self._require_taxonomy_products(db, body)
             if kind == "collections" and isinstance(body, schemas.CollectionForm):
                 key = await self._repository.insert_collection(db, body.name, image_url, body.banner_description)
             else:
                 key = await self._repository.insert_taxonomy(db, kind, body.name)
+            if keys:
+                try:
+                    await self._repository.add_taxonomy_products(db, kind, key, keys)
+                except IntegrityError as exc:
+                    if getattr(exc.orig, "sqlstate", None) == "23503":
+                        raise schemas.CatalogError("Có sản phẩm không còn tồn tại, vui lòng tải lại danh sách", 404) from exc
+                    raise
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         return key
 
@@ -855,23 +967,15 @@ class CatalogService:
             await self._repository.replace_collection_home_order(db, collections, [by_key[key] for key in keys])
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Xóa phân loại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3b, xóa mục cùng liên kết sản phẩm (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def delete_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.ConfirmForm) -> None:
         unused_image = None
         async with self._write_transaction() as db:
             await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES[kind]}")
             item = await self._require_taxonomy_item(db, kind, item_key, lock=True)
-            try:
-                async with db.begin_nested():
-                    await self._repository.delete_taxonomy(db, kind, item_key)
-            except IntegrityError as exc:
-                if getattr(exc.orig, "sqlstate", None) != "23503":
-                    raise
-                count = await self._repository.taxonomy_product_count(db, kind, item_key)
-                label = "thuộc danh mục" if kind == "categories" else "gắn bộ sưu tập"
-                raise schemas.CatalogError(f"Đang có {count} sản phẩm {label} này, không thể xóa", 409) from exc
             if kind == "collections":
                 unused_image = item.collection_banner_image_url
+            await self._repository.delete_taxonomy(db, kind, item_key)
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         await self._remove_unused_banner(unused_image)
 

@@ -7,11 +7,10 @@ Phạm vi đã chốt ngày 26/11/2026: catalog và UI HTML; không mở rộng 
 1. Cài dependency đã khóa: `poetry install --no-root`.
 2. Chuẩn bị PostgreSQL bằng hướng dẫn hiện có trong README. Database mới chạy `infra/postgres/init.sql` rồi `seed.sql`; `init.sql` đã bật extension `unaccent` và tạo các unique index chuẩn hóa tên. Database tạo từ `init.sql` cũ (thiếu `unaccent`) cần tạo lại từ `init.sql` hiện tại. Database màu × size cũ cần chuyển dữ liệu riêng.
 3. Chép `.env.example` thành `.env`, điền DATABASE_URL đúng database thực tế (Compose mặc định dùng sobieDB), SECRET_KEY và các cấu hình có sẵn.
-4. Đặt `CATALOG_DEMO=true` trong `.env` để dùng vai trò Nhân viên không đăng nhập. Chỉ bật trên máy demo.
-5. Chạy `poetry run uvicorn app.main:app --host 127.0.0.1 --port 8000`.
-6. Mở trang chủ tại http://127.0.0.1:8000/ hoặc portal tại http://127.0.0.1:8000/api/v1/catalog/staff/products.
+4. Chạy `poetry run uvicorn app.main:app --host 127.0.0.1 --port 8000`.
+5. Mở trang chủ tại http://127.0.0.1:8000/ hoặc portal tại http://127.0.0.1:8000/api/v1/catalog/staff/products. Đăng nhập portal bằng tài khoản Nhân viên từ `seed.sql` được liệt kê trong [README](../README.md#tài-khoản-test-dev--demo).
 
-`CATALOG_DEMO` mặc định là `false`. Portal dùng vai trò Nhân viên và cookie `portal_session`. GET thiếu phiên chuyển đến `/api/v1/identity/portal/login`. POST thiếu phiên trả HTML 401 kèm liên kết đăng nhập. URL gốc `/` trả trang chủ khi `Accept` chứa `text/html` và trả JSON cho request API.
+Portal yêu cầu vai trò Nhân viên và cookie `portal_session`. GET thiếu phiên chuyển đến `/api/v1/identity/portal/login`. POST thiếu phiên trả HTML 401 kèm liên kết đăng nhập. URL gốc `/` trả trang chủ khi `Accept` chứa `text/html` và trả JSON cho request API.
 
 ## Có thể thử trực tiếp
 
@@ -19,7 +18,7 @@ Phạm vi đã chốt ngày 26/11/2026: catalog và UI HTML; không mở rộng 
 
 `python infra/postgres/seed_catalog_demo.py` tạo `.artifact/catalog-demo-seed.sql` từ sản phẩm nhập, giá và gallery đã có trong `seed.sql`, không kết nối hay tự ghi database. SQL chỉ cho phép chạy trong database tên `catalog_demo`; khi chạy sẽ xóa dữ liệu ứng dụng cũ của database demo trong một transaction rồi tạo bộ catalog mới. Sao lưu trước khi nạp nếu cần giữ dữ liệu đang thử. Không chạy lại seed gốc trên database đã có dữ liệu.
 
-Bộ mới theo seed main có 197 sản phẩm ACTIVE, 501 biến thể, 1.241 ảnh và 9 danh mục; mỗi biến thể có dòng tồn kho ban đầu bằng 0. Dùng schema size-only của main; không tự chuyển đổi database màu × size cũ. Không tạo tài khoản hoặc đơn hàng mới; truy cập qua `CATALOG_DEMO=true`.
+Bộ mới theo seed main có 197 sản phẩm ACTIVE, 501 biến thể, 1.241 ảnh và 9 danh mục; mỗi biến thể có dòng tồn kho ban đầu bằng 0. Dùng schema size-only của main; không tự chuyển đổi database màu × size cũ. SQL thay bộ dữ liệu demo xóa cả tài khoản hiện có. Để thử portal Nhân viên, dùng database đã chuẩn bị bằng `init.sql` và `seed.sql` theo mục Chạy.
 
 Các ảnh của bộ nhập dùng URL bên ngoài có sẵn trong repo. Khi nạp ngày 28/11/2026, URL ảnh đại diện kiểm tra trả 403; dữ liệu sản phẩm/giá vẫn hiển thị nhưng ảnh bên ngoài có thể chưa tải được.
 

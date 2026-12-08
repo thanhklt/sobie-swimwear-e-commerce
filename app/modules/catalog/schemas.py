@@ -258,7 +258,10 @@ class StaffProductListQuery(BaseModel):
         return value.strip()[:100]
 
 
-class TaxonomyListQuery(BaseModel):
+TaxonomySort = Literal["name_asc", "name_desc", "count_asc", "count_desc"]
+
+
+class TaxonomySearchQuery(BaseModel):
     q: str = ""
 
     @field_validator("q")
@@ -267,15 +270,31 @@ class TaxonomyListQuery(BaseModel):
         return " ".join(value.split())
 
 
-class TaxonomyDetailQuery(TaxonomyListQuery):
+class TaxonomyDetailQuery(TaxonomySearchQuery):
     page: _page_number = 1
 
 
-class TaxonomyEditQuery(TaxonomyDetailQuery):
+class TaxonomyListQuery(TaxonomyDetailQuery):
+    availability: Literal["all", "with_products", "empty"] = "all"
+    home: Literal["all", "shown", "hidden"] = "all"
+    sort: TaxonomySort | None = None
+    category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
+    collection_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
+    collection_page: _page_number = 1
+    product_q: str = ""
+    product_status: Literal["all", "active", "inactive"] = "all"
+
+    @field_validator("product_q")
+    @classmethod
+    def normalize_product_query(cls, value: str) -> str:
+        return cls.normalize_query(value)
+
+
+class TaxonomyEditQuery(TaxonomyListQuery):
     source: Literal["list", "detail"] = "list"
 
 
-class TaxonomyCandidatesQuery(TaxonomyListQuery):
+class TaxonomyCandidatesQuery(TaxonomySearchQuery):
     category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
 
 
@@ -324,6 +343,10 @@ class TaxonomyNameForm(BaseModel):
         return " ".join(value.split()) if isinstance(value, str) else value
 
 
+class CategoryCreateForm(TaxonomyNameForm):
+    product_key: list[UUID] = Field(default_factory=list)
+
+
 class CollectionForm(TaxonomyNameForm):
     banner_image: UploadFile | None = None
     banner_description: Annotated[str | None, Field(max_length=300), BeforeValidator(_blank_to_none)] = None
@@ -331,6 +354,7 @@ class CollectionForm(TaxonomyNameForm):
 
 class CollectionCreateForm(CollectionForm):
     banner_image: UploadFile
+    product_key: list[UUID] = Field(default_factory=list)
 
 
 class CollectionHomeOrderForm(BaseModel):

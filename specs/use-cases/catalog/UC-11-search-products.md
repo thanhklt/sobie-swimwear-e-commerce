@@ -22,6 +22,7 @@ Người dùng gửi yêu cầu từ ô tìm kiếm trên thanh điều hướng
    - **Quy tắc lọc tập sản phẩm hợp lệ:** Hệ thống loại trừ các sản phẩm cha ACTIVE không còn bất kỳ biến thể nào ở trạng thái ACTIVE có `variant_sell_price > 0` khỏi tập kết quả tìm kiếm TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và thực hiện phân trang LIMIT/OFFSET (đồng bộ ngày 23/11/2026). Hệ thống không ẩn sản phẩm chỉ vì hết tồn kho. Nếu sau khi loại trừ, tập kết quả rỗng thì chuyển sang Alternative Flow 3a.
    - `exclude_accessories` là tham số boolean tùy chọn, mặc định `false`. Khi bằng `true`, hệ thống loại các sản phẩm thuộc danh mục tên "Phụ kiện" (kể cả khi sản phẩm thuộc thêm danh mục khác) trước khi đếm và phân trang. Sản phẩm chưa thuộc danh mục nào không bị loại.
    - `best_sellers=week` lấy top 15 từ reporting, kiểm tra tính hợp lệ hiện hành và lấy tối đa 10 theo hạng trước khi áp dụng các tiêu chí khác theo AND.
+   - Khi Nhân viên xóa danh mục cuối của một sản phẩm theo UC-17, sản phẩm vẫn có thể xuất hiện trong tìm kiếm chung nếu đáp ứng điều kiện ở bước này.
 4. Trước khi phân trang, sản phẩm còn hàng (có biến thể ACTIVE với giá > 0 và tồn kho > 0) đứng trước sản phẩm hết hàng. Trong mỗi nhóm, áp dụng tiêu chí sắp xếp đã chọn và khóa phụ `product_id ASC`. Khi thiếu `sort`, dùng thứ hạng tuần trong tập `best_sellers=week` hoặc `product_created_at DESC` cho các kết quả khác.
 5. Hệ thống hiển thị trang kết quả tìm kiếm gồm:
    - H1 và tiêu đề trình duyệt cố định "Tìm kiếm nâng cao". Breadcrumb hiển thị `Trang chủ / Tìm kiếm nâng cao`.

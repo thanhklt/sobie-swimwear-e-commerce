@@ -3,6 +3,7 @@
 {% from "_storefront/order_icons.html" import order_icon %}
 {% from "ordering/_order_totals.html" import order_totals %}
 
+{% from "ordering/_partials/discounted_unit_price.html" import discounted_unit_price %}
 {% block title %}Chi tiết đơn hàng · Sobie{% endblock %}
 
 {% block head %}
@@ -120,10 +121,10 @@
                 <p class="muted">
                   Size {{ "Một cỡ (OSFA)" if line.size == "OSFA" else line.size }}
                   · x{{ line.quantity }}
-                  · {% if line.original_unit_price != line.unit_price %}
+                  · {% if line.line_discount %}
                       <s>{{ line.original_unit_price | vnd }}</s>
                     {% endif %}
-                  {{ line.unit_price | vnd }}/sp
+                  {{ discounted_unit_price(line.unit_price_groups) }}{% if line.unit_price_groups | length == 1 %}/sp{% endif %}
                 </p>
               </div>
               <div class="order-line__price">{{ line.line_total | vnd }}</div>

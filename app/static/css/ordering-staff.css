@@ -1597,7 +1597,6 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   .invoice-filters,
   .invoice-list,
   .invoice-pager,
-  .no-print-actions,
   .invoice-detail-actions {
     display: none !important;
   }

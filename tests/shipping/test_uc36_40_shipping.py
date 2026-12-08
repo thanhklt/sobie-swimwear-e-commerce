@@ -75,22 +75,48 @@ def test_uc36_ac3_received_order_changes_to_shipping(monkeypatch):
 
 def test_uc36_ac4_delivery_creates_invoice_and_sets_cod_paid(monkeypatch):
     _patch_tx(monkeypatch, ordering_service)
+    lines = [
+        {
+            "order_detail_variant_key": "variant-a", "order_detail_quantity": 3,
+            "order_detail_unit_price": 100_000, "order_detail_net_amount": 299_998,
+        },
+        {
+            "order_detail_variant_key": "variant-b", "order_detail_quantity": 2,
+            "order_detail_unit_price": 120_000, "order_detail_net_amount": 150_002,
+        },
+    ]
     monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("SHIPPING")))
     monkeypatch.setattr(ordering_service.repository, "order_lines_for_delivery",
-                        lambda *_args: asyncio.sleep(0, result=[]))
+                        lambda *_args: asyncio.sleep(0, result=lines))
     monkeypatch.setattr(ordering_service.catalog_facade, "invoice_variant_details",
                         lambda *_args: asyncio.sleep(0, result={}))
     monkeypatch.setattr(ordering_service.identity_service, "account_email",
                         lambda *_args: asyncio.sleep(0, result="guest@example.test"))
     invoices, changed = [], []
     async def save_invoice(_db, order, snapshot):
-        invoices.append((order["order_code"], snapshot["total_payment"], snapshot["payment_method"], snapshot["customer"]["email"]))
+        invoices.append(snapshot)
     async def update(*args): changed.append(args[2:])
     monkeypatch.setattr(ordering_service.repository, "create_delivery_invoice", save_invoice)
     monkeypatch.setattr(ordering_service.repository, "update_shipping_status", update)
     asyncio.run(ordering_service.update_shipping_status(object(), "7K3M9Q2X", "delivered"))
-    assert invoices == [("7K3M9Q2X", 480_000, "COD", "guest@example.test")]
+    snapshot, = invoices
+    assert snapshot["order_code"] == "7K3M9Q2X"
+    assert snapshot["total_payment"] == 480_000
+    assert snapshot["payment_method"] == "COD"
+    assert snapshot["payment_status"] == "PAID"
+    assert snapshot["customer"]["email"] == "guest@example.test"
+    split, uniform = snapshot["items"]
+    assert split["discounted_unit_price"] is None
+    assert split["unit_price_groups"] == [
+        {"quantity": 2, "unit_price": 99_999}, {"quantity": 1, "unit_price": 100_000},
+    ]
+    assert uniform["discounted_unit_price"] == 75_001
+    assert uniform["unit_price_groups"] == [{"quantity": 2, "unit_price": 75_001}]
+    for item in snapshot["items"]:
+        groups = item["unit_price_groups"]
+        assert sum(group["quantity"] for group in groups) == item["quantity"]
+        assert sum(group["quantity"] * group["unit_price"] for group in groups) == item["line_total"]
     assert changed == [("SHIPPING", "DELIVERED")]
 
 

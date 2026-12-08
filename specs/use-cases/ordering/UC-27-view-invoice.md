@@ -11,7 +11,7 @@ Khách hàng, Nhân viên
 
 ## Trigger
 - Khách hàng bấm "Xem hóa đơn" trong chi tiết đơn đã giao thành công.
-- Nhân viên mở trang danh sách hóa đơn hoặc bấm "Xem hóa đơn" trong chi tiết đơn.
+- Nhân viên mở danh sách hóa đơn tại `/admin/invoices` hoặc bấm mã hóa đơn trong chi tiết đơn.
 
 ## Preconditions
 - Người xem đã đăng nhập.
@@ -29,8 +29,9 @@ Khách hàng, Nhân viên
   - **Clear khi rời Tùy chỉnh:** ẩn nhóm tương ứng; xóa giá trị và lỗi; không gửi `date_*` / `amount_*` tương ứng; Backend bỏ qua tham số tùy chỉnh sót khi preset ≠ `custom`.
   - **Ngày tùy chỉnh:** Từ ngày ≤ Đến ngày; cấm ngày tương lai (`Asia/Ho_Chi_Minh`); UI **DD/MM/YYYY**; query vẫn **YYYY-MM-DD**; chỉ lọc khi đủ và hợp lệ. Lỗi dưới nhóm ngày: `"Vui lòng nhập ngày theo định dạng DD/MM/YYYY."`; `"Từ ngày không được lớn hơn Đến ngày."`; `"Không được chọn ngày trong tương lai."`
   - **Giá trị tùy chỉnh:** số nguyên VND ≥ 0; từ ≤ đến. Cách nhập: gõ chữ số hoặc dán có dấu chấm nghìn kiểu Việt (ví dụ `1.500.000`); không nhập `đ`/thập phân trong ô; blur thì format lại nghìn Việt; `đ` là suffix bên phải ô. Placeholder cả hai ô: `VD: 500.000`. Backend nhận int thuần; debounce 300ms ô tiền và ô tìm. Lỗi dưới nhóm tiền: `"Giá trị không được là số âm."`; `"Vui lòng nhập số tiền nguyên hợp lệ."`; `"Giá trị từ không được lớn hơn Giá trị đến."`
-  - **Đặt lại bộ lọc:** chỉ tab hóa đơn — xóa từ khóa/lọc/ngày/tiền/lỗi; ẩn vùng tùy chỉnh; xóa query param; trang 1; tải danh sách mặc định (`?view=invoices`). Không reset tab danh sách đơn.
-  - **Contract query không đổi:** `view=invoices`, `q`, `payment`, `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int), `page`.
+  - **Đặt lại bộ lọc:** chỉ tab hóa đơn — xóa từ khóa/lọc/ngày/tiền/lỗi; ẩn vùng tùy chỉnh; xóa query param; trang 1; tải danh sách mặc định (`/admin/invoices`). Không reset tab danh sách đơn.
+  - **Query của `GET /admin/invoices`:** `q`, `payment`, `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int), `sort`, `page`, `selected` (mã hóa đơn hoặc mã đơn).
+  - Khi lọc, sắp xếp hoặc đổi trang, giữ hóa đơn đang xem nếu còn trên trang kết quả. Nếu không, chọn hóa đơn đầu trang. Nếu trang rỗng, để trống khung chi tiết. Liên kết trực tiếp có `selected` và không có `page` mở trang chứa hóa đơn, bỏ bộ lọc đang che hóa đơn nếu cần.
 
 ## Exceptions
 - **E1. Khách xem hóa đơn của người khác:** hệ thống từ chối, báo không tìm thấy hóa đơn.
@@ -75,6 +76,7 @@ Then: danh sách chỉ còn hóa đơn khớp ít nhất một trong các trư�
 Given: có nhiều hóa đơn với phương thức, ngày xuất và tổng thanh toán snapshot khác nhau
 When: Nhân viên chọn COD, khoảng thời gian "30 ngày gần đây" và khoảng tổng "1.000.000đ đến dưới 2.000.000đ"
 Then: chỉ hiện hóa đơn thỏa đồng thời cả ba điều kiện; tổng dùng để lọc lấy từ snapshot hóa đơn, không tính lại từ giá catalog hiện tại
+And: nếu hóa đơn đang mở rời kết quả, khung chi tiết chọn hóa đơn đầu trang hoặc để trống khi trang rỗng
 And: khoảng tùy chỉnh không hợp lệ (âm, min > max, không phải số nguyên VND) không được gửi yêu cầu lọc
 
 ### AC-8: Vùng tùy chỉnh danh sách hóa đơn ẩn mặc định và độc lập
@@ -133,3 +135,4 @@ And: không đổi bộ lọc tab danh sách đơn
 - v7.1 (2026-12-01): làm rõ cách nhập tiền và placeholder `VD: 500.000`.
 - v7.2 (2026-12-01): ghi rõ list HĐ không dùng dropdown Thanh toán kết hợp UC-23; không lọc payment_status trên list.
 - v8 (2026-12-07): panel chi tiết hóa đơn Nhân viên hiện ảnh thu nhỏ 40×40 từ snapshot, placeholder 40×40 khi không có ảnh hoặc ảnh lỗi; ẩn ảnh khi in.
+- v9 (2026-12-08): dùng `/admin/invoices` cho danh sách và đồng bộ khung chi tiết với trang kết quả.

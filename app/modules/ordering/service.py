@@ -475,15 +475,19 @@ def _payment_status_label(status: str) -> str:
     return "Đã thanh toán" if status == "PAID" else "Chưa thanh toán"
 
 
-def net_line_amounts(row: dict) -> dict[str, int]:
-    """Giá dòng theo order_detail_net_amount: đã trừ KM sản phẩm và phần giảm đơn phân bổ cho dòng."""
+def net_line_amounts(row: dict) -> dict:
+    """Phân bổ thành tiền đã giảm thành các nhóm đơn giá nguyên VND."""
     original = int(row["order_detail_unit_price"])
     quantity = int(row["order_detail_quantity"])
     net = int(row["order_detail_net_amount"])
+    unit_price, remainder = divmod(net, quantity)
+    groups = [{"quantity": quantity - remainder, "unit_price": unit_price}]
+    if remainder:
+        groups.append({"quantity": remainder, "unit_price": unit_price + 1})
     return {
         "original_unit_price": original,
         "quantity": quantity,
-        "unit_price": net // quantity if quantity else net,
+        "unit_price_groups": groups,
         "line_discount": max(0, original * quantity - net),
         "line_total": net,
     }
@@ -512,7 +516,8 @@ async def get_customer_order(session_factory, account_key, order_code: str):
             "size": variant.size_name if variant else "",
             "quantity": amounts["quantity"],
             "original_unit_price": amounts["original_unit_price"],
-            "unit_price": amounts["unit_price"],
+            "unit_price_groups": amounts["unit_price_groups"],
+            "line_discount": amounts["line_discount"],
             "line_total": amounts["line_total"],
             "image_url": getattr(variant, "image_url", None) if variant else None,
         })
@@ -645,6 +650,7 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
                 variant = variants.get(line["order_detail_variant_key"], {})
                 amounts = net_line_amounts(line)
                 subtotal += amounts["original_unit_price"] * amounts["quantity"]
+                groups = amounts["unit_price_groups"]
                 items.append({
                     "product_name": variant.get("product_name", "Sản phẩm"),
                     "variant_id": variant.get("variant_id"),
@@ -652,7 +658,8 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
                     "size": variant.get("size_name"),
                     "image_url": variant.get("image_url"),
                     "unit_price": amounts["original_unit_price"],
-                    "discounted_unit_price": amounts["unit_price"],
+                    "discounted_unit_price": groups[0]["unit_price"] if len(groups) == 1 else None,
+                    "unit_price_groups": groups,
                     "quantity": amounts["quantity"],
                     "discount_amount": amounts["line_discount"],
                     "line_total": amounts["line_total"],

@@ -1,4 +1,5 @@
 {# Biến bắt buộc: inv (dict hóa đơn đã chuẩn hóa). #}
+{% from "ordering/_partials/discounted_unit_price.html" import discounted_unit_price %}
 <div class="table-wrap invoice-lines-wrap">
   <table class="invoice-lines-table">
     <thead>
@@ -24,6 +25,9 @@
               <span class="invoice-product-name">{{ item.name }}</span>
               {% if item.variant_label %}
               <span class="invoice-variant muted">{{ item.variant_label }}</span>
+              {% endif %}
+              {% if item.line_discount %}
+              <span class="invoice-variant muted">Sau giảm: {{ discounted_unit_price(item.unit_price_groups, item.discounted_unit_price, admin=true) }}</span>
               {% endif %}
             </div>
           </div>

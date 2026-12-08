@@ -1,0 +1,13 @@
+{% macro discounted_unit_price(groups, unit_price=none, admin=false) -%}
+  {%- if groups | length > 1 -%}
+    {%- for group in groups -%}
+      {{ group.quantity }} × {{ group.unit_price | vnd_admin if admin else group.unit_price | vnd }}{{ " + " if not loop.last else "" }}
+    {%- endfor -%}
+  {%- elif groups -%}
+    {{ groups[0].unit_price | vnd_admin if admin else groups[0].unit_price | vnd }}
+  {%- elif unit_price is not none -%}
+    {{ unit_price | vnd_admin if admin else unit_price | vnd }}
+  {%- else -%}
+    —
+  {%- endif -%}
+{%- endmacro %}

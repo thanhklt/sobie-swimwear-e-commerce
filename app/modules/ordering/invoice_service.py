@@ -34,15 +34,20 @@ def _invoice_view(invoice: models.Invoice, order_code: str) -> dict:
     items = []
     for line in snapshot.get("items") or snapshot.get("lines") or []:
         unit_price = _vnd_amount(line.get("unit_price"))
+        discounted_price = _vnd_amount(line.get("discounted_unit_price", line.get("unit_price")))
+        quantity = line.get("quantity")
+        line_total = _vnd_amount(line.get("line_total"))
+        if line_total is None and isinstance(quantity, int) and discounted_price is not None:
+            line_total = discounted_price * quantity
         items.append({
             "name": line.get("product_name") or line.get("label") or line.get("variant_id"),
             "variant_id": line.get("variant_id"),
             "size": line.get("size"),
-            "quantity": line.get("quantity"),
+            "quantity": quantity,
             "unit_price": unit_price,
-            "discounted_unit_price": (
-                _vnd_amount(line["discounted_unit_price"]) if "discounted_unit_price" in line else unit_price
-            ),
+            "discounted_unit_price": discounted_price,
+            "unit_price_groups": line.get("unit_price_groups") or [],
+            "line_total": line_total,
             "discount_amount": _vnd_amount(line.get("discount_amount")),
         })
     payment_method = snapshot.get("payment_method")

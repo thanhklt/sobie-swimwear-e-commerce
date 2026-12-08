@@ -89,6 +89,7 @@ And: các lần thử lại tiếp theo không tạo thêm hóa đơn
 - Mỗi đơn có tối đa 1 hóa đơn (theo ERD).
 - Mỗi lần đơn đổi trạng thái, hệ thống lưu lịch sử: trạng thái cũ, trạng thái mới, nguồn thay đổi, người đổi (nếu có), thời điểm (theo ERD).
 - Thay đổi trạng thái thanh toán không được ghi lịch sử; `order_status_history` chỉ lưu trạng thái đơn (đã chốt 15/11/2026).
+- Mỗi dòng của snapshot mới có `line_total` và `unit_price_groups`. Mỗi nhóm lưu `quantity` và `unit_price` theo số nguyên VND. Tổng số lượng và tổng tiền của các nhóm bằng số lượng và thành tiền của dòng. `discounted_unit_price` lưu đơn giá nếu có một nhóm, để `null` nếu có hai nhóm.
 - Mã hóa đơn hiển thị sinh từ `invoice_id`, không có cột riêng (data model v1).
 
 ### Giả định [GD]
@@ -104,3 +105,4 @@ And: các lần thử lại tiếp theo không tạo thêm hóa đơn
 - v6 (2026-11-22): bỏ ngoại lệ E3 trùng; làm rõ chống tạo hóa đơn đồng thời và cập nhật AC-6.
 - v7 (2026-11-22): làm rõ COD đã thanh toán khi giao thành công, độc lập với lỗi xuất hóa đơn.
 - v8 (2026-12-01): snapshot bổ sung URL ảnh sản phẩm (nếu có) và trạng thái thanh toán tại thời điểm xuất (đồng bộ UI Manager UC-27).
+- v9 (2026-12-08): snapshot lưu các nhóm đơn giá nguyên VND để hiển thị đúng thành tiền khi phần giảm phân bổ không chia hết cho số lượng.

@@ -11,7 +11,7 @@ sequenceDiagram
     participant S as ordering.staff_portal_service
     participant P as ordering.repository
     participant DB as PostgreSQL
-    NV->>R: POST /admin/orders/{code}/confirm (+ next)
+    NV->>R: POST /admin/orders/{order_code}/confirm (+ next)
     R->>R: EMPLOYEE; Origin; OrderCodeParams
     R->>S: confirm_order(session_factory, code, employee_key)
     S->>P: get_order_by_code FOR UPDATE
@@ -20,12 +20,15 @@ sequenceDiagram
         R-->>NV: 303 ?error=not_found|not_pending|unpaid_qr
     else Hợp lệ
         S->>P: confirm_order UPDATE PENDING to CONFIRMED
-        alt UPDATE không đổi đúng 1 dòng
-            S-->>R: RuntimeError
-            R-->>NV: 303 ?error=confirm_failed
-        else Đổi 1 dòng
+        opt UPDATE đổi đúng một dòng
             S->>P: add_status_history EMPLOYEE (ORM)
-            P->>DB: commit trong transaction
+        end
+        alt UPDATE sai số dòng hoặc lưu DB thất bại
+            S->>DB: ROLLBACK
+            S-->>R: RuntimeError hoặc SQLAlchemyError
+            R-->>NV: 303 ?error=confirm_failed
+        else Lưu thành công
+            S->>DB: COMMIT
             S-->>R: CONFIRMED
             R-->>NV: 303 ?notice=confirmed
         end

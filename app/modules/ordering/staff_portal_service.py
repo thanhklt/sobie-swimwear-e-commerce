@@ -42,7 +42,7 @@ STAFF_INVOICE_TIME_PRESETS = STAFF_TIME_PRESETS[:-1] + (("custom", "Thời gian 
 STAFF_INVOICE_PAYMENT_FILTERS = (
     ("", "Tất cả phương thức"),
     ("COD", "COD"),
-    ("QR", "QR CODE"),
+    ("QR", "Chuyển khoản QR"),
 )
 STAFF_INVOICE_AMOUNT_PRESETS = (
     ("all", "Tất cả giá trị"),
@@ -170,7 +170,7 @@ def _filter_query(filters: dict, page: int | None = None) -> str:
     return urlencode(items)
 
 
-def _invoice_filter_query(filters: dict, page: int | None = None, selected: str | None = None) -> str:
+def _invoice_filter_query(filters: dict, page: int | None = None) -> str:
     items: list[tuple[str, str]] = []
     if filters.get("payment"):
         items.append(("payment", filters["payment"]))
@@ -192,8 +192,6 @@ def _invoice_filter_query(filters: dict, page: int | None = None, selected: str 
         items.append(("sort", filters["sort"]))
     if page and page > 1:
         items.append(("page", str(page)))
-    if selected:
-        items.append(("selected", selected))
     return urlencode(items)
 
 
@@ -275,6 +273,7 @@ def _normalize_invoice_snapshot(raw) -> dict:
         quantity = int(item.get("quantity") or 0)
         unit_price = int(item.get("unit_price") or 0)
         discounted = item.get("discounted_unit_price")
+        groups = item.get("unit_price_groups") or []
         sale_price = int(discounted) if discounted is not None else unit_price
         line_discount = item.get("discount_amount")
         if line_discount is None:
@@ -293,7 +292,8 @@ def _normalize_invoice_snapshot(raw) -> dict:
             "image_url": str(image_url).strip() if image_url else "",
             "quantity": quantity,
             "unit_price": unit_price,
-            "discounted_unit_price": sale_price,
+            "discounted_unit_price": sale_price if discounted is not None or not groups else None,
+            "unit_price_groups": groups,
             "discount_amount": line_discount,
             "line_total": int(line_total) if line_total is not None else sale_price * quantity,
         })
@@ -517,7 +517,7 @@ def empty_staff_invoices_page(filters: dict[str, str]) -> dict:
         "pager_items": [],
         "prev_query": None,
         "next_query": None,
-        "base_query": _invoice_filter_query(filters, None, None),
+        "base_query": _invoice_filter_query(filters),
     }
 
 
@@ -683,7 +683,8 @@ async def list_staff_invoices(
     selected_code = (selected or "").strip().upper() or None
     filters_cleared = False
     async with session_factory() as db, transaction(db):
-        if selected_code:
+        # Chỉ liên kết trực tiếp mới đổi trang hoặc bỏ bộ lọc để mở hóa đơn đã chọn.
+        if selected_code and page is None:
             located = await repository.locate_staff_invoice(
                 db, selected_code, q=keyword, payment=payment_filter,
                 issued_from=issued_from, issued_to=issued_to,
@@ -691,22 +692,17 @@ async def list_staff_invoices(
                 amount_max_exclusive=amount_max_exclusive, sort=sort_key,
             )
             if located is None:
-                anywhere = await repository.locate_staff_invoice(db, selected_code, sort=sort_key)
-                if anywhere:
-                    selected_code = anywhere["order_code"]
-                    # Mở từ link (không có page): bỏ bộ lọc đang ẩn hóa đơn để dòng hiện trong danh sách.
-                    if page is None:
-                        keyword, payment_filter = "", None
-                        time_preset, money_preset = "all", "all"
-                        use_dates, use_amounts = (None, None), (None, None)
-                        issued_from = issued_to = amount_min = amount_max = None
-                        amount_max_exclusive = False
-                        located = anywhere
-                        filters_cleared = True
+                located = await repository.locate_staff_invoice(db, selected_code, sort=sort_key)
+                if located:
+                    keyword, payment_filter = "", None
+                    time_preset, money_preset = "all", "all"
+                    use_dates, use_amounts = (None, None), (None, None)
+                    issued_from = issued_to = amount_min = amount_max = None
+                    amount_max_exclusive = False
+                    filters_cleared = True
             if located:
                 selected_code = located["order_code"]
-                if page is None:
-                    page_no = (located["position"] - 1) // page_size + 1
+                page_no = (located["position"] - 1) // page_size + 1
         total = await repository.count_staff_invoices(
             db, q=keyword, payment=payment_filter,
             issued_from=issued_from, issued_to=issued_to,
@@ -750,10 +746,15 @@ async def list_staff_invoices(
         "amount_to": "" if use_amounts[1] is None else str(use_amounts[1]),
         "sort": sort_key,
     }
-    if selected_code is None and invoices:
-        selected_code = invoices[0]["order_code"]
+    selected_row = next(
+        (row for row in invoices if selected_code in (row["order_code"], row["invoice_id"])),
+        None,
+    )
+    selected_missing = selected_code if page is None and selected_row is None else None
+    if selected_row is None and invoices and selected_missing is None:
+        selected_row = invoices[0]
+    selected_code = selected_row["order_code"] if selected_row else None
     selected_invoice = None
-    selected_missing = None
     if selected_code:
         try:
             selected_invoice = await get_staff_invoice(session_factory, selected_code)
@@ -769,7 +770,7 @@ async def list_staff_invoices(
                 "ellipsis": False,
                 "page": num,
                 "current": num == page_no,
-                "query": _invoice_filter_query(filters, num, selected_code),
+                "query": _invoice_filter_query(filters, num),
             })
     return {
         "invoices": invoices,
@@ -789,13 +790,13 @@ async def list_staff_invoices(
         "filters_cleared": filters_cleared and selected_invoice is not None,
         "pager_items": pager_items,
         "prev_query": (
-            _invoice_filter_query(filters, page_no - 1, selected_code) if page_no > 1 else None
+            _invoice_filter_query(filters, page_no - 1) if page_no > 1 else None
         ),
         "next_query": (
-            _invoice_filter_query(filters, page_no + 1, selected_code)
+            _invoice_filter_query(filters, page_no + 1)
             if page_no < page_count else None
         ),
-        "base_query": _invoice_filter_query(filters, None, None),
+        "base_query": _invoice_filter_query(filters),
     }
 
 
@@ -822,6 +823,7 @@ async def get_staff_invoice(session_factory, order_code: str):
             "quantity": item["quantity"],
             "unit_price": item["unit_price"],
             "discounted_unit_price": item["discounted_unit_price"],
+            "unit_price_groups": item["unit_price_groups"],
             "line_discount": item["discount_amount"],
             "line_total": item["line_total"],
         }

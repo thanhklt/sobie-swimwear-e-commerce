@@ -737,8 +737,8 @@ def _staff_invoice_order_by(sort: str):
     options = {
         "issued_desc": (invoice.invoice_created_date.desc(), invoice.invoice_id.desc()),
         "issued_asc": (invoice.invoice_created_date.asc(), invoice.invoice_id.asc()),
-        "total_asc": (total.asc().nulls_last(), invoice.invoice_created_date.desc()),
-        "total_desc": (total.desc().nulls_last(), invoice.invoice_created_date.desc()),
+        "total_asc": (total.asc().nulls_last(), invoice.invoice_created_date.desc(), invoice.invoice_id.desc()),
+        "total_desc": (total.desc().nulls_last(), invoice.invoice_created_date.desc(), invoice.invoice_id.desc()),
     }
     return options.get(sort) or options["issued_desc"]
 

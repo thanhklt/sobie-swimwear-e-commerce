@@ -24,4 +24,16 @@
     <dt>Email</dt>
     <dd class="invoice-email">{{ inv.email or "—" }}</dd>
   </div>
+  <div>
+    <dt>Số điện thoại</dt>
+    <dd>{{ inv.phone or "—" }}</dd>
+  </div>
+  <div>
+    <dt>Địa chỉ giao hàng</dt>
+    <dd>{{ inv.address or "—" }}</dd>
+  </div>
+  <div>
+    <dt>Trạng thái thanh toán</dt>
+    <dd>{{ inv.payment_status_label or "—" }}</dd>
+  </div>
 </div>

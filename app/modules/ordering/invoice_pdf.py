@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 
 from fpdf import FPDF
+from fpdf.enums import MethodReturnValue, XPos, YPos
 
 _FONT_DIR = Path(__file__).resolve().parents[2] / "static" / "fonts"
 _FONT_REGULAR = _FONT_DIR / "DejaVuSans.ttf"
@@ -29,6 +30,17 @@ class _InvoicePDF(FPDF):
         self.set_font("Invoice", size=8)
         self.set_text_color(90, 90, 90)
         self.cell(0, 8, f"Trang {self.page_no()}/{{nb}}", align="C")
+
+
+def _draw_table_header(pdf: FPDF, widths: tuple[int, ...]) -> None:
+    headers = ("Sản phẩm", "SL", "Đơn giá gốc", "Giảm giá", "Thành tiền")
+    pdf.set_fill_color(236, 241, 238)
+    pdf.set_font("Invoice", style="B", size=8)
+    pdf.set_text_color(11, 32, 43)
+    for title, width, align in zip(headers, widths, ("L", "C", "R", "R", "R")):
+        pdf.cell(width, 7, title, fill=True, align=align)
+    pdf.ln()
+    pdf.set_font("Invoice", size=9)
 
 
 def build_invoice_pdf(invoice: dict) -> bytes:
@@ -93,38 +105,35 @@ def build_invoice_pdf(invoice: dict) -> bytes:
             pdf.set_y(y + 4 + left_h + 3)
 
     pdf.ln(2)
-    headers = ["Sản phẩm", "SL", "Đơn giá gốc", "Giảm giá", "Thành tiền"]
-    widths = [70, 14, 32, 32, 32]
-    pdf.set_fill_color(236, 241, 238)
-    pdf.set_font("Invoice", style="B", size=8)
-    pdf.set_text_color(11, 32, 43)
-    for title, width in zip(headers, widths):
-        align = "L" if title == "Sản phẩm" else ("C" if title == "SL" else "R")
-        pdf.cell(width, 7, title, border=0, fill=True, align=align)
-    pdf.ln()
-
-    pdf.set_font("Invoice", size=9)
+    widths = (70, 14, 32, 32, 32)
+    _draw_table_header(pdf, widths)
     for item in invoice.get("lines") or []:
-        name = item.get("name") or "Sản phẩm"
-        variant = (item.get("variant_label") or "").strip()
-        if variant:
-            name = f"{name}\n{variant}"
-        start_y = pdf.get_y()
-        if start_y > 260:
-            pdf.add_page()
-            start_y = pdf.get_y()
-        x = pdf.get_x()
-        pdf.multi_cell(widths[0], 5, name, border=0)
-        name_h = pdf.get_y() - start_y
-        row_h = max(name_h, 8)
+        name = " ".join((item.get("name") or "").split())
+        description = [name or "Sản phẩm"]
+        if variant := " ".join((item.get("variant_label") or "").split()):
+            description.append(variant)
         line_discount = int(item.get("line_discount") or 0)
-        discount_label = _vnd(line_discount) if line_discount else "—"
-        pdf.set_xy(x + widths[0], start_y)
-        pdf.cell(widths[1], row_h, str(item.get("quantity") or 0), align="C")
-        pdf.cell(widths[2], row_h, _vnd(item.get("unit_price") or 0), align="R")
-        pdf.cell(widths[3], row_h, discount_label, align="R")
-        pdf.cell(widths[4], row_h, _vnd(item.get("line_total") or 0), align="R")
-        pdf.ln(row_h)
+        groups = item.get("unit_price_groups") or []
+        discounted_price = item.get("discounted_unit_price")
+        if len(groups) > 1:
+            allocation = " + ".join(f"{group['quantity']} × {_vnd(group['unit_price'])}" for group in groups)
+            description.append(f"Sau giảm: {allocation}")
+        elif line_discount and discounted_price is not None:
+            description.append(f"Sau giảm: {_vnd(discounted_price)}")
+        name = "\n".join(description)
+        name_height = pdf.multi_cell(widths[0], 5, name, dry_run=True, output=MethodReturnValue.HEIGHT)
+        row_height = max(name_height, 8)
+        if pdf.will_page_break(row_height):
+            pdf.add_page()
+            _draw_table_header(pdf, widths)
+        start_x, start_y = pdf.get_x(), pdf.get_y()
+        pdf.multi_cell(widths[0], 5, name, new_x=XPos.RIGHT, new_y=YPos.TOP)
+        pdf.set_xy(start_x + widths[0], start_y)
+        pdf.cell(widths[1], 5, str(item.get("quantity") or 0), align="C")
+        pdf.cell(widths[2], 5, _vnd(item.get("unit_price") or 0), align="R")
+        pdf.cell(widths[3], 5, _vnd(line_discount) if line_discount else "—", align="R")
+        pdf.cell(widths[4], 5, _vnd(item.get("line_total") or 0), align="R")
+        pdf.set_xy(start_x, start_y + row_height)
 
     pdf.ln(4)
     summary = [

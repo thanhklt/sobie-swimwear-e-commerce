@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy.exc import IntegrityError
+
 from app.modules.identity import facade as identity_facade
 from app.modules.ordering import repository as ordering_repository
 from app.modules.ordering import service as ordering_service
@@ -390,9 +392,12 @@ def test_uc23_ac7_confirm_does_not_touch_stock(monkeypatch):
 
 
 # UC-23 AC-8: Xác nhận thất bại phải rollback
-def test_uc23_ac8_history_failure_rolls_back(monkeypatch):
+def test_uc23_ac8_history_failure_rolls_back_and_shows_error(monkeypatch):
+    from app.main import app
+
     outcomes = []
     _tracking_tx(monkeypatch, outcomes)
+    monkeypatch.setitem(app.state._state, "shopping_session_factory", _sf(object()))
 
     async def get_order(*_args, **_kwargs):
         return _pending()
@@ -401,13 +406,24 @@ def test_uc23_ac8_history_failure_rolls_back(monkeypatch):
         return 1
 
     async def add_history(*_args, **_kwargs):
-        raise RuntimeError("history failed")
+        raise IntegrityError("INSERT order_status_history", {}, ValueError("history failed"))
+
+    async def detail(*_args):
+        return None
 
     monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
     monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
     monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
-    with pytest.raises(RuntimeError, match="history failed"):
-        asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
+    with _client(monkeypatch, list_staff_orders=_empty_listing(), get_staff_order=detail) as client:
+        response = client.post(
+            "/admin/orders/7K3M9Q2X/confirm",
+            headers={"Origin": "http://testserver"},
+            data={"next": "/admin/orders?status=PENDING&page=2"},
+        )
+        assert response.status_code == 303
+        location = response.headers["location"]
+        assert location == "/admin/orders?status=PENDING&page=2&selected=7K3M9Q2X&error=confirm_failed"
+        assert "Xác nhận không thành công." in client.get(location).text
     assert outcomes == ["rollback"]
 
 

@@ -10,7 +10,7 @@ sequenceDiagram
     participant R as ordering.invoice_router
     participant S as ordering.staff_portal_service
     participant PDF as ordering.invoice_pdf
-    NV->>R: GET /admin/orders/{code}/invoice.pdf
+    NV->>R: GET /admin/orders/{order_code}/invoice.pdf
     R->>R: EMPLOYEE; validate OrderCodeParams
     R->>S: get_staff_invoice(session_factory, code)
     alt Không có hóa đơn
@@ -19,6 +19,7 @@ sequenceDiagram
     else Có snapshot
         S-->>R: invoice dict
         R->>PDF: build_invoice_pdf(invoice)
+        PDF->>PDF: Đo chiều cao dòng trước khi vẽ; chuyển trang và lặp tiêu đề nếu cần
         PDF-->>R: bytes
         R-->>NV: application/pdf attachment
     end

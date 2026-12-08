@@ -13,9 +13,7 @@
     const selected = form.querySelector("[data-selected-input]");
     if (!selected) return;
     const row = document.querySelector(".invoice-row.is-selected");
-    if (row && row.dataset.orderCode) {
-      selected.value = row.dataset.orderCode;
-    }
+    selected.value = row?.dataset.orderCode || "";
   }
 
   function closeAllPopovers(form) {
@@ -212,7 +210,6 @@
     });
 
     form.addEventListener("htmx:configRequest", (event) => {
-      syncSelected(form);
       // Cho phép đổi dropdown / mở popover mà không bị chặn bởi custom còn thiếu giá trị.
       const trigger = event.detail && event.detail.elt;
       const sourceEvent = event.detail && event.detail.requestConfig && event.detail.requestConfig.triggeringEvent;

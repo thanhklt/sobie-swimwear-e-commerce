@@ -51,6 +51,15 @@
       >
     </label>
 
+    <label>
+      <span class="visually-hidden">Phương thức thanh toán</span>
+      <select name="payment" data-auto-submit>
+        {% for code, label in payments %}
+        <option value="{{ code }}" {% if filters.payment == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
     <div class="filter-popover-wrap" data-popover-wrap>
       <label>
         <span class="visually-hidden">Thời gian</span>

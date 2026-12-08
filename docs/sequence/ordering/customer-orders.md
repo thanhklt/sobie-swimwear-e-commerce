@@ -138,7 +138,7 @@ sequenceDiagram
   Service->>Repo: get_order_for_account + details + status_history
   Repo->>DB: SELECT order / detail / history
   Service->>Catalog: get_cart_variants (ảnh dòng)
-  Service->>Service: net_line_amounts: thành tiền dòng = order_detail_net_amount, đơn giá = net // số lượng
+  Service->>Service: net_line_amounts: phân bổ order_detail_net_amount thành một hoặc hai nhóm đơn giá nguyên VND
   Note over Service: DELIVERY_FAILED kết thúc bằng bước Giao thất bại với thời điểm trong lịch sử trạng thái
   Note over Service: Tạm tính lấy giá gốc từng dòng; suy ra giảm theo sản phẩm từ tổng đơn đã lưu, phí vận chuyển và giảm giá đơn
   Note over Service: VietQR chỉ hiện khi QR chưa trả tiền, PENDING và chưa đến hạn UTC

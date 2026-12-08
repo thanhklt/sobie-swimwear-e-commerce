@@ -6,6 +6,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from fastapi import APIRouter, Depends, Form, Path, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.identity.facade import AuthenticatedSession, Role
@@ -230,7 +231,7 @@ async def employee_confirm_order(
         if "Chưa xử lý" in message or "không còn" in message.lower():
             error_code = "not_pending"
         return _action_redirect(request, code, {"error": error_code}, next_url)
-    except RuntimeError:
+    except (RuntimeError, SQLAlchemyError):
         return _action_redirect(request, code, {"error": "confirm_failed"}, next_url)
     return _action_redirect(request, code, {"notice": "confirmed"}, next_url)
 

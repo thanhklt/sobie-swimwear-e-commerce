@@ -1,3 +1,5 @@
+{% from "ordering/_partials/discounted_unit_price.html" import discounted_unit_price %}
+
 {% macro money(value) -%}
   {% if value is not none %}{{ value | vnd }}{% else %}—{% endif %}
 {%- endmacro %}
@@ -34,6 +36,7 @@
             <th scope="col">Đơn giá gốc</th>
             <th scope="col">Đơn giá sau giảm</th>
             <th scope="col">Tiền giảm</th>
+            <th scope="col">Thành tiền</th>
           </tr>
         </thead>
         <tbody>
@@ -46,8 +49,9 @@
             </td>
             <td>{{ item.quantity or "—" }}</td>
             <td>{{ money(item.unit_price) }}</td>
-            <td>{{ money(item.discounted_unit_price) }}</td>
+            <td>{{ discounted_unit_price(item.unit_price_groups, item.discounted_unit_price) }}</td>
             <td>{{ money(item.discount_amount) }}</td>
+            <td>{{ money(item.line_total) }}</td>
           </tr>
           {% endfor %}
         </tbody>

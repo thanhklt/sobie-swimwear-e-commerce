@@ -58,4 +58,3 @@ sequenceDiagram
         Route-->>Employee: 404, Không tìm thấy hóa đơn
     end
 ```
-

@@ -622,7 +622,7 @@ Table ordering.invoice {
   invoice_id            varchar(11) [not null, unique, note: '[KEY][MOI] mã hóa đơn, hệ thống cấp, không sửa (đã chốt Q21): HD-<order_code>, ví dụ HD-7K3M9Q2X; dùng để tìm hóa đơn (UC-27)']
   invoice_order_key     uuid [not null, unique, note: 'Mỗi đơn tối đa 1 hóa đơn']
   invoice_created_date  timestamptz [not null, default: `now()`, note: '[SUA] thay invoice_payment_date: thời điểm xuất = lúc đơn chuyển DELIVERED']
-  invoice_snapshot_json jsonb [not null, note: '[MOI] (đã chốt Q4) chụp tên SP, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT — để hóa đơn không đổi khi sản phẩm bị sửa']
+  invoice_snapshot_json jsonb [not null, note: '[MOI] (đã chốt Q4) chụp tên SP, size, đơn giá gốc / sau giảm, SL, tiền giảm, phí ship, tổng, người nhận, email, phương thức TT. Dòng mới lưu line_total và unit_price_groups (quantity, unit_price)']
 
   Note: 'Tự xuất khi đơn sang "Giao thành công"; chỉ xem, không sửa / xuất lại (BR-003).'
 }

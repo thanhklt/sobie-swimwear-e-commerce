@@ -40,3 +40,7 @@
   #side-bar .portal-icon { flex-basis: 18px; }
   #side-bar .portal-group h2, #side-bar .sidebar-footer { display: none; }
 }
+
+@media print {
+  #side-bar { display: none !important; }
+}

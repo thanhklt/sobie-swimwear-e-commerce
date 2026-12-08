@@ -15,6 +15,7 @@ from sqlalchemy import func
 from sqlmodel import select
 
 from app.modules.ordering import cancellation_service
+from app.modules.promotion import service as promotion_service
 
 
 @pytest.fixture
@@ -147,12 +148,15 @@ def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders
     order = orders.create(owner, status=status)
     reason = "Khách gọi điện đổi ý"
 
-    assert message(cancel(employee_browser, order.employee_detail, pr25.origin, reason=reason)) == {"cancelled": ["1"]}
+    cancelled = cancel(employee_browser, order.employee_detail, pr25.origin, reason=reason)
+    assert message(cancelled) == {"notice": ["cancelled"], "selected": [order.code]}
     assert orders.state(order) == (
         ("CANCELLED", "UNPAID"), 5, [(status, "CANCELLED", "EMPLOYEE", employee_key, reason)], None,
     )
-    assert order.code in employee_browser.get('/admin/orders').text
-    assert reason in employee_browser.get(order.employee_detail).text
+    detail = employee_browser.get(cancelled.headers["location"])
+    assert detail.status_code == 200
+    assert order.code in detail.text
+    assert reason in detail.text
     assert reason not in pr25.client(owner).get(order.detail).text
     if status == "AWAITING_PICKUP":
         from app.main import app
@@ -174,13 +178,19 @@ def test_uc22_ac5_ac9_ac11_e4_reject_invalid_cancellation(pr25, orders):
     assert cancel(visitor, order.detail, pr25.origin).status_code == 404
     assert message(cancel(pr25.client(owner), order.detail, pr25.origin))["cancel_error"] == ["status_confirmed"]
     invalid = cancel(employee_browser, order.employee_detail, pr25.origin, reason="  ")
-    assert invalid.status_code == 422 and 'id="cancel-reason-error"' in invalid.text
+    assert invalid.status_code == 422
+    assert 'id="list-cancel-error"' in invalid.text
+    assert "Vui lòng nhập lý do hủy." in invalid.text
     assert orders.state(order) == (("CONFIRMED", "UNPAID"), 3, [], None)
 
     pr25.sql('UPDATE ordering."order" SET order_status = \'SHIPPING\' WHERE order_key = $1', order.key)
-    assert 'id="open-cancel-order"' not in employee_browser.get(order.employee_detail).text
+    shipping = employee_browser.get(order.employee_detail, follow_redirects=True)
+    assert shipping.status_code == 200
+    assert f'data-selected-order="{order.code}"' in shipping.text
+    assert "data-open-list-cancel" not in shipping.text.split('id="order-detail-title"', 1)[1].split("</section>", 1)[0]
     response = cancel(employee_browser, order.employee_detail, pr25.origin, reason="Xin hủy")
-    assert "Đang giao" in message(response)["cancel_error"][0]
+    assert message(response)["cancel_error"] == ["status_shipping"]
+    assert "Đơn đang ở trạng thái Đang giao. Không thể hủy đơn." in employee_browser.get(response.headers["location"]).text
     assert orders.state(order) == (("SHIPPING", "UNPAID"), 3, [], None)
 
 
@@ -205,7 +215,7 @@ def test_uc22_ac13_rolls_back_stock_when_promotion_refund_fails(pr25, orders, mo
     async def fail(_db, _key):
         raise ValueError("Không thể hoàn lượt.")
 
-    monkeypatch.setattr(cancellation_service.promotion_service, "refund_promotion", fail)
+    monkeypatch.setattr(promotion_service, "refund_promotion", fail)
     response = cancel(pr25.client(owner), order.detail, pr25.origin)
     assert message(response)["cancel_error"] == ["failed"]
     assert orders.state(order) == before

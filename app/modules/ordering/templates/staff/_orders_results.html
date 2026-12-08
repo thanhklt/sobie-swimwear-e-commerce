@@ -1,0 +1,109 @@
+{% set list_url = request.url_for('employee_orders').path %}
+{% if action_notice %}
+<p class="notice" role="status" data-action-flash>{{ action_notice }}</p>
+{% endif %}
+{% if action_error %}
+<p class="alert" role="alert" data-action-flash>{{ action_error }}</p>
+{% endif %}
+{% if error %}
+<p class="alert" role="alert">{{ error }}</p>
+{% endif %}
+{% if selected_missing %}
+<p class="alert" role="alert">Không tìm thấy đơn hàng #{{ selected_missing }}.</p>
+{% endif %}
+
+<div class="order-layout" id="order-workspace">
+  <section class="panel order-list" aria-labelledby="order-list-title">
+    <div class="order-list-head">
+      <h2 id="order-list-title">Danh sách đơn hàng</h2>
+      <p class="order-list-count muted">{{ total }} đơn</p>
+    </div>
+
+    {% if total == 0 and not error %}
+    <p class="empty order-empty">Không tìm thấy đơn hàng phù hợp</p>
+    {% elif orders %}
+    <div class="table-wrap order-list-table-wrap" data-order-list-scroll>
+      <table class="order-list-table">
+        <thead>
+          <tr>
+            <th class="col-code">Mã đơn / Ngày đặt</th>
+            <th class="col-customer">Khách hàng</th>
+            <th class="num col-total">Tổng tiền</th>
+            <th class="col-status">Trạng thái</th>
+            <th class="col-method">PTTT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+          {% set row_url = list_url ~ '?' ~ ((base_query ~ '&') if base_query else '') ~ 'page=' ~ page ~ '&selected=' ~ order.order_code %}
+          <tr
+            class="order-row{% if selected == order.order_code %} is-selected{% endif %}"
+            data-order-code="{{ order.order_code }}"
+            tabindex="0"
+            {% if selected == order.order_code %}aria-current="true"{% endif %}
+            hx-get="{{ row_url }}"
+            hx-target="#staff-order-results"
+            hx-swap="innerHTML"
+            hx-push-url="true"
+            hx-trigger="click, keyup[key=='Enter']"
+          >
+            <td class="cell-code">
+              <a class="order-code" href="{{ row_url }}" data-order-row-link>#{{ order.order_code }}</a>
+              <span class="order-date">{{ order.created_date_label }}</span>
+            </td>
+            <td class="cell-customer">
+              <span class="customer-name">{{ order.customer_name }}</span>
+              {% if order.phone %}<span class="customer-phone">{{ order.phone }}</span>{% endif %}
+            </td>
+            <td class="num cell-total">{{ order.total_label }}</td>
+            <td class="cell-status"><span class="badge badge-{{ order.order_status }}">{{ order.status_label }}</span></td>
+            <td class="cell-method"><span class="badge badge-pay-{{ order.payment_name }}">{{ order.payment_label }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <nav class="order-pager" aria-label="Phân trang">
+      <p class="pager-summary">Hiển thị {{ range_from }}–{{ range_to }} / {{ total }} đơn</p>
+      {% if page_count > 1 %}
+      <div class="order-pager-pages">
+        {% if prev_query is not none %}
+        <a class="pager-btn" href="{{ list_url }}?{{ prev_query }}" hx-get="{{ list_url }}?{{ prev_query }}"
+           hx-target="#staff-order-results" hx-swap="innerHTML" hx-push-url="true" aria-label="Trang trước">‹</a>
+        {% else %}
+        <span class="pager-btn is-disabled" aria-disabled="true">‹</span>
+        {% endif %}
+        {% for item in pager_items %}
+          {% if item.ellipsis %}
+          <span class="pager-ellipsis">…</span>
+          {% elif item.page == page %}
+          <span class="pager-btn is-active" aria-current="page">{{ item.page }}</span>
+          {% else %}
+          <a class="pager-btn" href="{{ list_url }}{% if item.query %}?{{ item.query }}{% endif %}"
+             hx-get="{{ list_url }}{% if item.query %}?{{ item.query }}{% endif %}"
+             hx-target="#staff-order-results" hx-swap="innerHTML" hx-push-url="true">{{ item.page }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if next_query is not none %}
+        <a class="pager-btn" href="{{ list_url }}?{{ next_query }}" hx-get="{{ list_url }}?{{ next_query }}"
+           hx-target="#staff-order-results" hx-swap="innerHTML" hx-push-url="true" aria-label="Trang sau">›</a>
+        {% else %}
+        <span class="pager-btn is-disabled" aria-disabled="true">›</span>
+        {% endif %}
+      </div>
+      {% endif %}
+    </nav>
+    {% endif %}
+  </section>
+
+  <section class="panel order-detail" aria-labelledby="order-detail-title" data-order-detail-scroll
+           data-selected-order="{{ selected_order.order_code if selected_order else '' }}">
+    {% if selected_order %}
+    {% include "ordering/staff/_order_detail_panel.html" %}
+    {% else %}
+    <h2 id="order-detail-title" class="order-detail-heading">Chi tiết đơn hàng</h2>
+    <p class="empty order-empty">Chưa có đơn hàng được chọn</p>
+    {% endif %}
+  </section>
+</div>

@@ -218,7 +218,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Đại diện:** hóa đơn của một đơn đã giao thành công.
 - **Bảng:** `ordering.invoice`
 - **Mã:** `HD-<order_code>`
-- **Trường:** created_date (thời điểm xuất), snapshot (tên sản phẩm, size, đơn giá gốc / sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng, người nhận, email, phương thức thanh toán)
+- **Trường:** created_date (thời điểm xuất), snapshot (tên sản phẩm, URL ảnh sản phẩm nếu có, size, đơn giá gốc / sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng, người nhận, email, phương thức thanh toán, trạng thái thanh toán)
 - **Thuộc:** Order (mỗi đơn tối đa 1 hóa đơn)
 - **Quy tắc:** tự xuất khi đơn sang Giao thành công, trong cùng transaction đổi trạng thái; chỉ xem, không sửa, không xuất lại. Admin không xem hóa đơn.
 

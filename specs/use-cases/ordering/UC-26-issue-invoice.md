@@ -17,7 +17,7 @@ Hệ thống
 
 ## Main Flow
 1. Sau khi UC-36 ghi nhận đơn "Giao thành công", hệ thống nhận sự kiện; với đơn COD, ghi nhận "Đã thanh toán" theo giả định hiện có, không ghi lịch sử cho thay đổi thanh toán. Việc ghi nhận này độc lập với kết quả xuất hóa đơn.
-2. Hệ thống tạo hóa đơn cho đơn gồm mã hóa đơn, mã đơn, thời điểm xuất và snapshot tại thời điểm xuất: tên sản phẩm, đơn giá gốc, đơn giá sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng thanh toán, địa chỉ, người đặt, số điện thoại, email, phương thức thanh toán.
+2. Hệ thống tạo hóa đơn cho đơn gồm mã hóa đơn, mã đơn, thời điểm xuất và snapshot tại thời điểm xuất: tên sản phẩm, URL ảnh sản phẩm (nếu có), đơn giá gốc, đơn giá sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng thanh toán, địa chỉ, người đặt, số điện thoại, email, phương thức thanh toán, trạng thái thanh toán.
 3. Trước khi tạo hoặc thử xuất lại, hệ thống kiểm tra hóa đơn hiện có và bảo đảm mỗi đơn chỉ có một hóa đơn.
 4. Hóa đơn ở chế độ chỉ đọc, không sửa và không xóa; mỗi đơn có tối đa một hóa đơn kể cả khi sự kiện được gửi lại.
 
@@ -40,7 +40,7 @@ Hệ thống
 Given: đơn 7K3M9Q2X "Đang giao", tổng thanh toán 480.000đ
 When: Trang giả lập vận chuyển cập nhật 7K3M9Q2X sang "Giao thành công"
 Then: hệ thống tạo 1 hóa đơn cho 7K3M9Q2X với tổng 480.000đ
-And: hóa đơn có đủ tên sản phẩm, đơn giá gốc, đơn giá sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng thanh toán, địa chỉ, người đặt, số điện thoại, email, phương thức thanh toán
+And: hóa đơn có đủ tên sản phẩm, URL ảnh sản phẩm (nếu có), đơn giá gốc, đơn giá sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng thanh toán, địa chỉ, người đặt, số điện thoại, email, phương thức thanh toán, trạng thái thanh toán
 
 ### AC-2: Không xuất hóa đơn khi giao không thành công
 Given: đơn 4HZP8W1N "Đang giao"
@@ -85,10 +85,11 @@ And: các lần thử lại tiếp theo không tạo thêm hóa đơn
 - Tiền tính bằng số nguyên VND.
 
 ### Quyết định đã chốt
-- Hóa đơn lưu snapshot tại thời điểm xuất gồm: tên sản phẩm, đơn giá gốc, đơn giá sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng thanh toán, địa chỉ, người đặt, số điện thoại, email, phương thức thanh toán (theo ERD).
+- Hóa đơn lưu snapshot tại thời điểm xuất gồm: tên sản phẩm, URL ảnh sản phẩm (nếu có), đơn giá gốc, đơn giá sau giảm, số lượng, tiền giảm, phí vận chuyển, tổng thanh toán, địa chỉ, người đặt, số điện thoại, email, phương thức thanh toán, trạng thái thanh toán (theo ERD; bổ sung ảnh và trạng thái thanh toán 01/12/2026).
 - Mỗi đơn có tối đa 1 hóa đơn (theo ERD).
 - Mỗi lần đơn đổi trạng thái, hệ thống lưu lịch sử: trạng thái cũ, trạng thái mới, nguồn thay đổi, người đổi (nếu có), thời điểm (theo ERD).
 - Thay đổi trạng thái thanh toán không được ghi lịch sử; `order_status_history` chỉ lưu trạng thái đơn (đã chốt 15/11/2026).
+- Mỗi dòng của snapshot mới có `line_total` và `unit_price_groups`. Mỗi nhóm lưu `quantity` và `unit_price` theo số nguyên VND. Tổng số lượng và tổng tiền của các nhóm bằng số lượng và thành tiền của dòng. `discounted_unit_price` lưu đơn giá nếu có một nhóm, để `null` nếu có hai nhóm.
 - Mã hóa đơn hiển thị sinh từ `invoice_id`, không có cột riêng (data model v1).
 
 ### Giả định [GD]
@@ -103,3 +104,5 @@ And: các lần thử lại tiếp theo không tạo thêm hóa đơn
 - v5 (2026-11-22): làm rõ thứ tự với UC-36, kiểm tra hóa đơn trước khi tạo và xử lý retry; thêm AC-6, AC-7.
 - v6 (2026-11-22): bỏ ngoại lệ E3 trùng; làm rõ chống tạo hóa đơn đồng thời và cập nhật AC-6.
 - v7 (2026-11-22): làm rõ COD đã thanh toán khi giao thành công, độc lập với lỗi xuất hóa đơn.
+- v8 (2026-12-01): snapshot bổ sung URL ảnh sản phẩm (nếu có) và trạng thái thanh toán tại thời điểm xuất (đồng bộ UI Manager UC-27).
+- v9 (2026-12-08): snapshot lưu các nhóm đơn giá nguyên VND để hiển thị đúng thành tiền khi phần giảm phân bổ không chia hết cho số lượng.

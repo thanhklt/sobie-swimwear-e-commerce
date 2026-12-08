@@ -1,0 +1,66 @@
+{# Biến bắt buộc: inv (dict hóa đơn đã chuẩn hóa). #}
+{% from "ordering/_partials/discounted_unit_price.html" import discounted_unit_price %}
+<div class="table-wrap invoice-lines-wrap">
+  <table class="invoice-lines-table">
+    <thead>
+      <tr>
+        <th class="col-product">Sản phẩm</th>
+        <th class="col-qty">SL</th>
+        <th class="num col-money">Đơn giá gốc</th>
+        <th class="num col-money">Giảm giá</th>
+        <th class="num col-money">Thành tiền</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in inv.lines %}
+      <tr>
+        <td class="col-product">
+          <div class="invoice-line-product">
+            {% if item.image_url %}
+            <img class="invoice-line-thumb" src="{{ item.image_url }}" alt="" width="40" height="40" loading="lazy" data-invoice-thumb>
+            {% else %}
+            <span class="invoice-line-thumb invoice-line-thumb--empty" aria-hidden="true"></span>
+            {% endif %}
+            <div class="invoice-line-text">
+              <span class="invoice-product-name">{{ item.name }}</span>
+              {% if item.variant_label %}
+              <span class="invoice-variant muted">{{ item.variant_label }}</span>
+              {% endif %}
+              {% if item.line_discount %}
+              <span class="invoice-variant muted">Sau giảm: {{ discounted_unit_price(item.unit_price_groups, item.discounted_unit_price, admin=true) }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </td>
+        <td class="col-qty">{{ item.quantity }}</td>
+        <td class="num col-money">{{ item.unit_price | vnd_admin }}</td>
+        <td class="num col-money">{% if item.line_discount %}{{ item.line_discount | vnd_admin }}{% else %}—{% endif %}</td>
+        <td class="num col-money">{{ item.line_total | vnd_admin }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">Không có dòng hàng</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="invoice-pay-summary">
+  <div class="invoice-pay-row">
+    <span>Tạm tính</span>
+    <span class="money">{{ inv.subtotal | vnd_admin }}</span>
+  </div>
+  <div class="invoice-pay-row">
+    <span>Giảm giá</span>
+    {% set disc = (inv.discount_total if inv.discount_total is defined else (inv.product_discount|default(0) + inv.order_discount|default(0)))|int %}
+    {% if disc < 0 %}{% set disc = -disc %}{% endif %}
+    <span class="money">{% if disc > 0 %}−{{ disc | vnd_admin }}{% else %}{{ 0 | vnd_admin }}{% endif %}</span>
+  </div>
+  <div class="invoice-pay-row">
+    <span>Phí vận chuyển</span>
+    <span class="money">{{ inv.shipping_fee | vnd_admin }}</span>
+  </div>
+  <div class="invoice-pay-total">
+    <span>Tổng thanh toán</span>
+    <strong>{{ inv.total | vnd_admin }}</strong>
+  </div>
+</div>

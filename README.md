@@ -55,7 +55,7 @@ Một module nghiệp vụ dùng chung **một tên** cho: thư mục use case `
 | `payment` | BR-006 | Webhook SePay, tự đối soát chuyển khoản | bank_transaction | UC-25 |
 | `promotion` | BR-004 | Khuyến mãi theo sản phẩm, theo hóa đơn, voucher | promotion, product_promotion, order_promotion, code_promotion | UC-28 → 31 |
 | `inventory` | BR-005 | Nhà cung cấp, phiếu nhập, tồn kho, giá vốn | supplier, goods_receipt, goods_receipt_detail, stock | UC-32 → 35, 39 |
-| `shipping` | BR-006 | Bàn giao vận chuyển, trang giả lập vận chuyển | (không có) | UC-36, 40 |
+| `shipping` | BR-006 | Bàn giao vận chuyển, API dành cho `shipping_mock/` | (không có) | UC-36, 40 |
 | `reporting` | BR-007 | Dashboard, chỉ đọc | (không có) | UC-37 |
 | `notification` | Không có BR riêng | Gửi email | Không có bảng | UC-01 và giai đoạn 2 (nhắc giỏ hàng, báo giảm giá) |
 
@@ -122,3 +122,11 @@ Request đi theo luồng `Route → Service → Repository → Database`. Module
 - Chưa chọn framework web, ORM, công cụ migration; `pyproject.toml` chưa khai báo thư viện.
 - `init.sql` và `seed.sql` đã chạy thử trên PostgreSQL 16 (21/11/2026).
 - Docker Compose chạy PostgreSQL 16 và tự nạp `init.sql` rồi `seed.sql` khi volume còn trống (`docker compose -f infra/docker-compose.yml up -d`).
+
+## Chạy Shipping Simulator (UC-36)
+
+1. Đặt `SHIPPING_MOCK_TOKEN` trong `.env` của Sobie. Từ gốc repo, chạy `python -m uvicorn app.main:app --port 8000` trong môi trường Python của Sobie.
+2. Trong thư mục `shipping_mock/`, sao chép `.env.example` thành `.env`. Đặt `SOBIE_SHIPPING_TOKEN` cùng giá trị với `SHIPPING_MOCK_TOKEN`. Nếu đổi địa chỉ Sobie, cập nhật `SOBIE_BASE_URL`.
+3. Tạo môi trường Python riêng trong `shipping_mock/`, chạy `python -m pip install .`, rồi chạy `python -m uvicorn shipping_mock.main:app --port 8001`. Mở [Shipping Simulator](http://127.0.0.1:8001).
+
+Nhân viên bàn giao đơn trên Sobie tại `/admin/shipping`. Đơn sẽ xuất hiện trên simulator với mã và trạng thái. Simulator giao tiếp qua HTTP với Sobie và chỉ cần URL cùng token.

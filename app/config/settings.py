@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str
 
     SHIPPING_FEE: str
+    SHIPPING_MOCK_TOKEN: str = Field(default="", repr=False)
     SEPAY_API_KEY: str
     # Bật khi có webhook SePay (UC-25).
     QR_PAYMENT_ENABLED: bool = False

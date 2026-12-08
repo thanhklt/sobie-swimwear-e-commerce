@@ -34,31 +34,6 @@ def test_uc36_ac2_public_simulator_data_contains_no_customer_pii(monkeypatch):
     assert result == [{"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"}]
 
 
-def test_uc36_ac1_ac2_shipping_website_renders_public_order_status(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.shipping_main import app
-    from app.modules.shipping import public_router as shipping_router
-
-    async def orders(_db):
-        return [{"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"}]
-    async def fake_db():
-        yield object()
-
-    monkeypatch.setattr(ordering_service, "list_shipping_orders", orders)
-    app.dependency_overrides[shipping_router._db] = fake_db
-    try:
-        response = TestClient(app).get("/")
-    finally:
-        app.dependency_overrides.pop(shipping_router._db, None)
-    assert response.status_code == 200
-    assert response.headers["cache-control"] == "no-store"
-    assert "7K3M9Q2X" in response.text
-    assert "Chờ lấy hàng" in response.text
-    assert "0900000000" not in response.text
-    assert "name=\"action\" value=\"received\"" in response.text
-    assert 'action="/orders/7K3M9Q2X/status"' in response.text
-
-
 def test_uc36_ac3_received_order_changes_to_shipping(monkeypatch):
     _patch_tx(monkeypatch, ordering_service)
     monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
@@ -141,8 +116,38 @@ def test_uc36_ac6_stale_order_status_is_rejected(monkeypatch):
     _patch_tx(monkeypatch, ordering_service)
     monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("DELIVERED")))
-    with pytest.raises(ValueError, match="không thể thực hiện"):
+    with pytest.raises(ordering_service.ShippingStatusConflict, match="không thể thực hiện") as err:
         asyncio.run(ordering_service.update_shipping_status(object(), "7K3M9Q2X", "failed"))
+    assert err.value.status == "DELIVERED"
+
+
+def test_uc36_api_auth_and_stale_status(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.config.settings import Config
+    from app.main import app
+    from app.modules.shipping import router as shipping_router
+
+    async def update(_db, _code, _action):
+        raise ordering_service.ShippingStatusConflict("DELIVERED")
+
+    async def fake_db():
+        yield object()
+
+    monkeypatch.setattr(Config, "SHIPPING_MOCK_TOKEN", "test-token")
+    monkeypatch.setattr(ordering_service, "update_shipping_status", update)
+    monkeypatch.setitem(app.dependency_overrides, shipping_router._db, fake_db)
+    client = TestClient(app)
+    path = shipping_router.SIMULATOR_STATUS_PATH
+    payload = {"order_code": "7K3M9Q2X", "action": "failed"}
+    assert client.post(path, json=payload).status_code == 401
+    assert client.get(shipping_router.SIMULATOR_ORDERS_PATH).status_code == 401
+    headers = {"Authorization": "Bearer test-token"}
+    assert client.post(path, json={**payload, "action": "invalid"}, headers=headers).status_code == 422
+    response = client.post(path, json=payload, headers=headers)
+    assert response.status_code == 409
+    assert response.json()["detail"]["status"] == "DELIVERED"
+    assert response.json()["detail"]["is_terminal"] is True
+    assert client.post("/admin/shipping/7K3M9Q2X/handoff").status_code == 403
 
 
 def test_uc40_ac1_handoff_writes_only_confirmed_order(monkeypatch):
@@ -184,33 +189,15 @@ def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
         return [
             {"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"},
             {"order_code": "4HZP8W1N", "status": "SHIPPING", "status_label": "Đang giao"},
+            {"order_code": "6M3P9Q2X", "status": "DELIVERY_FAILED", "status_label": "Giao không thành công"},
         ]
     monkeypatch.setattr(ordering_service, "list_shipping_orders", orders)
     filtered = asyncio.run(shipping_service.list_simulator_orders(object(), q="7K3M", status="AWAITING_PICKUP"))
     assert [row["order_code"] for row in filtered] == ["7K3M9Q2X"]
-
-
-def test_shipping_site_is_separate_from_admin_app(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app as admin_app
-    from app.shipping_main import app as shipping_app
-    from app.modules.shipping import public_router
-
-    async def orders(_db, **_kwargs):
-        return []
-    async def fake_db():
-        yield object()
-
-    monkeypatch.setattr(public_router.service, "list_simulator_orders", orders)
-    shipping_app.dependency_overrides[public_router._db] = fake_db
-    try:
-        public_response = TestClient(shipping_app).get("/")
-        admin_response = TestClient(admin_app).get("/shipping/")
-    finally:
-        shipping_app.dependency_overrides.pop(public_router._db, None)
-    assert public_response.status_code == 200
-    assert public_response.headers["cache-control"] == "no-store"
-    assert admin_response.status_code == 404
+    failed = asyncio.run(shipping_service.list_simulator_orders(object(), q="", status="DELIVERY_FAILED"))
+    assert [(row["order_code"], row["status_label"]) for row in failed] == [("6M3P9Q2X", "Giao hàng thất bại")]
+    all_orders = asyncio.run(shipping_service.list_simulator_orders(object(), q="", status=""))
+    assert [row["order_code"] for row in all_orders] == ["7K3M9Q2X", "4HZP8W1N", "6M3P9Q2X"]
 
 
 def test_admin_shipping_page_is_not_cached(monkeypatch):
@@ -275,7 +262,7 @@ def test_delivery_invoice_cod_guard_in_postgresql():
                         SELECT o.order_key, o.order_code, o.order_payment_key, p.payment_name
                         FROM ordering."order" o
                         JOIN ordering.payment p ON p.payment_key = o.order_payment_key
-                        WHERE o.order_code IN ('B6TQ2R5D', 'D5W9H2K7')
+                        WHERE o.order_code IN ('S5D00003', 'S5D00005')
                     '''))).mappings().all()
                     if len(rows) < 2:
                         pytest.skip("The PostgreSQL seed must include two demo orders.")

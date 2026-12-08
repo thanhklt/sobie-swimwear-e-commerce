@@ -3,16 +3,24 @@
 ```mermaid
 sequenceDiagram
     actor Demo as Người demo
-    participant R as Route Shipping
+    participant Mock as Shipping Simulator
+    participant R as API Shipping (Sobie)
     participant SS as Shipping Service
+    participant F as ordering.facade
     participant O as Ordering Service
     participant P as Ordering Repository
     participant DB as PostgreSQL
-    Demo->>R: GET /
+    Demo->>Mock: GET /?q=…&status=…
+    Mock->>R: GET /api/v1/internal/shipping/orders (Bearer token)
+    R->>R: Xác thực token
     R->>SS: list_simulator_orders(db)
-    SS->>O: list_shipping_orders(db)
-    O->>P: Đọc đơn AWAITING_PICKUP / SHIPPING
+    SS->>F: list_shipping_orders(db)
+    F->>O: list_shipping_orders(db)
+    O->>P: Đọc đơn AWAITING_PICKUP / SHIPPING / DELIVERY_FAILED
     P->>DB: SELECT mã đơn và trạng thái
-    DB-->>R: Danh sách không chứa thông tin cá nhân
-    R-->>Demo: Website giả lập vận chuyển
+    DB-->>SS: Mã và trạng thái qua Repository và Ordering
+    Note over SS: Mã và trạng thái trống trả toàn bộ danh sách vận chuyển
+    SS-->>R: Danh sách đã lọc
+    R-->>Mock: JSON mã và trạng thái
+    Mock-->>Demo: HTML hoặc JSON của trang giả lập
 ```

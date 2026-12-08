@@ -155,7 +155,7 @@ async def shipping_orders(db) -> list[dict[str, Any]]:
     result = await db.exec(text('''
         SELECT order_code, order_status
         FROM ordering."order"
-        WHERE order_status IN ('AWAITING_PICKUP', 'SHIPPING')
+        WHERE order_status IN ('AWAITING_PICKUP', 'SHIPPING', 'DELIVERY_FAILED')
         ORDER BY order_created_date
     '''))
     return [dict(row) for row in result.mappings().all()]

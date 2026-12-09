@@ -29,7 +29,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
    - Giới tính (bắt buộc, chọn đúng 1 giới tính từ danh sách giới tính cố định).
    - Size (bắt buộc, chọn một hoặc nhiều size từ danh sách size cố định). Mỗi size được chọn sinh một biến thể ở bước 5.
    - Form không có ô Danh mục và Bộ sưu tập. Việc gắn/gỡ sản phẩm vào danh mục, bộ sưu tập chỉ thực hiện tại tab Danh mục / Bộ sưu tập (UC-17) [GD].
-   - Bộ ảnh (gallery): có thể tải lên một hoặc nhiều ảnh hoặc để trống thêm sau.
+   - Bộ ảnh (gallery): có thể tải lên một hoặc nhiều tệp JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh. Có thể để trống và thêm sau.
    - Không nhập bảng size: cửa hàng dùng một bảng size chung cố định (BR-002).
 4. Nhân viên bấm "Lưu sản phẩm".
 5. Trong CÙNG MỘT Database Transaction duy nhất (bảo đảm tính nguyên tử từ bước kiểm tra đến ghi):
@@ -43,7 +43,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
    - Với mỗi size đã chọn, tạo một bản ghi `catalog.variant`: SKU `variant_id` sinh theo quy tắc `<mã SP>-<SIZE>` của UC-15, `variant_sell_price = NULL`. Biến thể mới có tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026). SKU trùng hoặc vượt 60 ký tự thì rollback toàn bộ, không tạo sản phẩm, báo lỗi như UC-15 E4 [GD].
    - Lỗi kỹ thuật khi tạo biến thể: rollback toàn bộ, không lưu sản phẩm hay biến thể nào (AC-32).
    - Không ghi `catalog.product_category` hay `catalog.product_collection` ở bước này; sản phẩm mới thuộc 0 danh mục và 0 bộ sưu tập.
-   - Lưu các ảnh vào bảng `catalog.gallery` với `gallery_order_no` đánh số liên tục bắt đầu từ 1 (nếu có).
+   - Sau khi có mã sản phẩm, tải các ảnh hợp lệ lên Cloudflare R2. Lưu URL công khai vào `catalog.gallery.gallery_url` với `gallery_order_no` đánh số liên tục từ 1 theo thứ tự gửi tệp.
 6. Hệ thống commit Database Transaction thành công, hiển thị thông báo "Thêm sản phẩm thành công" và chuyển đến màn hình chi tiết sản phẩm vừa tạo.
 7. Nhân viên tiếp tục cấu hình sản phẩm:
    - Bổ sung ảnh gallery nếu chưa có (Alternative Flow 2d).
@@ -101,15 +101,16 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Điều kiện vào: Nhân viên mở mục Quản lý ảnh của sản phẩm.
   - Xử lý:
     1. Nhân viên có thể thực hiện:
-       - Thêm ảnh mới: tải lên một hoặc nhiều ảnh hợp lệ.
+       - Thêm ảnh mới: tải một hoặc nhiều tệp JPEG, PNG hoặc WebP hợp lệ lên R2. Ảnh mới được nối sau các ảnh đã lưu còn giữ lại.
        - Đổi thứ tự hiển thị: kéo thả hoặc thay đổi vị trí các ảnh.
        - Xóa ảnh: chọn xóa một hoặc nhiều ảnh khỏi gallery.
     2. Trong Database Transaction: khóa dòng sản phẩm cha (`SELECT ... FOR UPDATE` trên bảng `catalog.product`), kiểm tra phiếu `CONFIRMED` qua Service công khai `inventory`; nếu có thì chặn toàn bộ thao tác thêm/xóa/đổi thứ tự ảnh theo E10.
     3. Kiểm tra điều kiện ràng buộc: Nếu sản phẩm đang ở trạng thái `ACTIVE` (Đang bán) mà thao tác xóa ảnh làm bộ ảnh rỗng (0 ảnh) -> hệ thống từ chối xóa và chuyển sang Exception E7.
     4. Hệ thống tự động chuẩn hóa và đánh lại số thứ tự `gallery_order_no` thành dãy số nguyên liên tục 1, 2, 3... đến N.
        - Ảnh có `gallery_order_no = 1` mặc định là ảnh đại diện (thumbnail) của sản phẩm trên storefront và quản trị.
-       - Cập nhật các bản ghi trong bảng `catalog.gallery`.
+       - Cập nhật các bản ghi trong bảng `catalog.gallery`. Đổi thứ tự giữ nguyên tên và URL của những ảnh đã có.
     5. Sau khi Database Transaction commit thành công:
+       - Chỉ dọn object ảnh do thao tác Gallery quản lý khi URL đã hết tham chiếu trong DB.
        - Gửi `DEL catalog:products` ở Redis để làm mới cache ở request tiếp theo.
        - Nếu Redis gặp sự cố hoặc timeout: ghi log cảnh báo, không rollback DB (Exception E9), cache storefront làm mới sau tối đa TTL 1 giờ.
        - Hệ thống thông báo "Cập nhật bộ ảnh thành công".
@@ -141,6 +142,8 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
     + Tuyệt đối KHÔNG rollback Database Transaction đã commit (Database là nguồn sự thật duy nhất).
     + Vẫn trả về thông báo thành công cho Nhân viên bình thường.
     + Giới hạn độ trễ: Chỉ các dữ liệu thực sự đọc từ cache công khai (Khám phá thêm UC-09 và danh sách UC-10/11) mới có thể phản ánh trễ tối đa trong thời gian TTL dự phòng còn lại (tối đa 1 giờ) hoặc cho đến lần `DEL` thành công tiếp theo. Các nghiệp vụ và truy vấn đọc trực tiếp Database (chi tiết UC-12, wishlist UC-38, giỏ hàng UC-18, đặt hàng UC-19 và UC-20 (giai đoạn 2), khối bán chạy UC-09) luôn thấy dữ liệu và trạng thái mới nhất ngay sau khi SQL commit.
+
+- **E11. Lỗi tải ảnh hoặc lưu bộ ảnh:** Nếu một tệp sai định dạng, vượt 5 MB hoặc tải lên R2 thất bại thì báo lỗi và từ chối cả lần lưu. Nếu không lưu được DB, giữ bộ ảnh hiện có. Dọn object vừa tạo khi xác nhận URL hết tham chiếu. Nếu chưa xác định được kết quả commit, giữ object và ghi log để tránh làm hỏng đường dẫn đã lưu.
 
 ## Postconditions
 - Sản phẩm được tạo, cập nhật hoặc đổi trạng thái đúng theo thao tác. Ngừng bán và Mở bán giữ nguyên các bản ghi sản phẩm và biến thể.
@@ -330,6 +333,21 @@ Then: toàn bộ Database Transaction bị rollback
 And: không có sản phẩm hay biến thể nào được lưu
 And: hệ thống báo lỗi và yêu cầu thử lại
 
+### AC-33: Tải nhiều ảnh khi tạo sản phẩm
+Given: Nhân viên tạo sản phẩm với tệp JPEG, PNG hoặc WebP hợp lệ
+When: gửi nhiều tệp cùng biểu mẫu tạo sản phẩm
+Then: URL ảnh có mẫu `/product-image/{product_id}/{uuid.uuid4().hex}.{định_dạng}` trên R2. Ảnh đầu là ảnh đại diện và có thể đọc từ storefront. Tạo sản phẩm với bộ ảnh trống cũng thành công.
+
+### AC-34: Thêm ảnh vào bộ ảnh đã có
+Given: sản phẩm có ảnh cũ kèm URL đã lưu
+When: Nhân viên sửa thứ tự hoặc bỏ một ảnh và tải thêm ảnh
+Then: ảnh mới được nối sau các ảnh cũ còn giữ lại. Hệ thống đánh lại thứ tự từ 1 tới N. Đổi vị trí giữ nguyên URL ảnh cũ. Object ảnh bị bỏ chỉ được dọn nếu thuộc Gallery và đã hết tham chiếu.
+
+### AC-35: Từ chối cả lần lưu khi ảnh hoặc giao dịch bị lỗi
+Given: biểu mẫu có một hoặc nhiều ảnh
+When: một ảnh hỏng, vượt giới hạn dung lượng, lỗi tải lên R2 hoặc lỗi ghi DB
+Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không còn tham chiếu được dọn khi xác minh được kết quả lưu. Nếu phiếu nhập đã xác nhận trước khi nhân viên gửi form cũ, trả lỗi khóa chỉnh sửa và giữ bộ ảnh hiện hành.
+
 ## Dependencies
 - **Upstream UC:**
   - UC-02 Đăng nhập (xác thực quyền Nhân viên quản trị).
@@ -348,7 +366,7 @@ And: hệ thống báo lỗi và yêu cầu thử lại
 - **Internal Services:**
   - Module `inventory` kiểm tra phiếu xác nhận khi Catalog sửa cấu hình bị khóa. Catalog đọc tồn kho trực tiếp từ biến thể của chính module.
 
-- **External Systems:** không có
+- **External Systems:** Cloudflare R2 lưu tệp ảnh, Redis làm mới dữ liệu danh sách sau commit.
 
 ## Notes
 - **Khóa sau nhập kho (UC-14-Q11, cập nhật 09/12/2026):** Sau phiếu `CONFIRMED`, khóa tên, giới tính, gallery và việc thêm size. Nhân viên vẫn sửa được Mô tả, trạng thái bán, giá bán và liên kết danh mục, bộ sưu tập. Tồn kho về 0 không gỡ khóa.
@@ -413,3 +431,5 @@ And: hệ thống báo lỗi và yêu cầu thử lại
 - v19 (2026-12-06): bỏ `inventory.stock`; tồn kho đọc trên `catalog.variant.variant_quantity`, biến thể mới có tồn/giá vốn 0 theo DEFAULT cột, không gọi inventory khởi tạo/dọn tồn kho. Sửa Main 5, Alt xóa sản phẩm, E5, E6 (dữ liệu liên kết), AC-15 (điểm lỗi chuyển sang Service shopping), AC-16 (dữ liệu con), AC-32, Internal Services, Giả định.
 - v20 (2026-12-09): chỉ sản phẩm có trạng thái bán. Cho đổi trạng thái bất cứ lúc nào, kể cả sau xác nhận nhập kho. Bỏ xóa sản phẩm và biến thể trong portal.
 - v21 (2026-12-09): cập nhật E10 và AC-28 để Nhân viên có thể đặt/sửa giá bán theo UC-16 sau xác nhận nhập kho.
+
+- v22 (2026-12-09): ảnh sản phẩm tải lên Cloudflare R2 với tên UUID hex theo mã sản phẩm. Bổ sung AC-33 đến AC-35.

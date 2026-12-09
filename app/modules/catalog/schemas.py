@@ -4,7 +4,6 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import UploadFile
@@ -202,21 +201,6 @@ def _sell_price(value: object) -> object:
     return value
 
 
-def _image_url(value: str) -> str:
-    try:
-        parts = urlsplit(value)
-        is_http = parts.scheme in {"http", "https"} and parts.hostname and parts.username is None
-    except ValueError:
-        raise PydanticCustomError("catalog_image_url", "URL ảnh không hợp lệ") from None
-    is_static = value.startswith("/static/") and not parts.scheme and not parts.netloc
-    if len(value) > 500 or not (is_http or is_static):
-        raise PydanticCustomError(
-            "catalog_image_url", "Ảnh phải là URL http/https hoặc đường dẫn /static/",
-        )
-    return value
-
-
-_optional_uuid = Annotated[UUID | None, BeforeValidator(_blank_to_none)]
 _page_number = Annotated[int, Field(ge=1), BeforeValidator(_ascii_digits)]
 _price_range_bound = Annotated[int | None, Field(ge=0, le=MAX_PRICE), BeforeValidator(_price_bound)]
 _sell_price_value = Annotated[int | None, Field(ge=1, le=MAX_PRICE), BeforeValidator(_sell_price)]
@@ -325,12 +309,7 @@ class ProductBase(BaseModel):
 
 class ProductCreate(ProductBase):
     size_key: list[UUID] = Field(min_length=1)
-    image_url: list[_stripped] = Field(default_factory=list)
-
-    @field_validator("image_url")
-    @classmethod
-    def validate_images(cls, urls: list[str]) -> list[str]:
-        return [_image_url(url) for url in urls if url]
+    gallery_image: list[UploadFile] = Field(default_factory=list)
 
 
 class ProductUpdate(ProductBase):
@@ -388,59 +367,17 @@ class ProductStatusForm(BaseModel):
 
 
 class GalleryForm(BaseModel):
-    gallery_key: list[_optional_uuid] = Field(default_factory=list)
-    image_url: list[_stripped] = Field(default_factory=list)
+    gallery_key: list[UUID] = Field(default_factory=list)
     order_no: list[_gallery_order] = Field(default_factory=list)
-
-    @model_validator(mode="before")
-    @classmethod
-    def align_rows(cls, value: Any) -> Any:
-        if not isinstance(value, dict):
-            return value
-        keys = value.get("gallery_key", [])
-        urls = value.get("image_url", [])
-        orders = value.get("order_no", [])
-        if not all(isinstance(values, (list, tuple)) for values in (keys, urls, orders)):
-            return value
-
-        count = max(len(keys), len(urls))
-        if keys and len(keys) != count:
-            raise PydanticCustomError(
-                "catalog_gallery_alignment", "Danh sách khóa ảnh không hợp lệ", {"field": "gallery_key"},
-            )
-        if urls and len(urls) != count:
-            raise PydanticCustomError(
-                "catalog_gallery_alignment", "Danh sách URL ảnh không hợp lệ", {"field": "image_url"},
-            )
-        if len(orders) != count:
-            raise PydanticCustomError("catalog_gallery_order", "Thiếu thứ tự ảnh", {"field": "order_no"})
-
-        rows = [
-            (key, url, order)
-            for key, url, order in zip(keys or [None] * count, urls or [""] * count, orders)
-            if _blank_to_none(key) is not None or _blank_to_none(url) is not None
-        ]
-        return {
-            **value,
-            "gallery_key": [row[0] for row in rows],
-            "image_url": [row[1] for row in rows],
-            "order_no": [row[2] for row in rows],
-        }
-
-    @field_validator("image_url")
-    @classmethod
-    def validate_images(cls, urls: list[str]) -> list[str]:
-        return [_image_url(url) if url else "" for url in urls]
+    gallery_image: list[UploadFile] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_order_and_keys(self) -> Self:
-        if sorted(self.order_no) != list(range(1, len(self.order_no) + 1)):
+        if len(self.order_no) != len(self.gallery_key) or len(set(self.order_no)) != len(self.order_no):
             raise PydanticCustomError(
-                "catalog_gallery_order", "Thứ tự ảnh phải liên tiếp từ 1, không trùng",
-                {"field": "order_no"},
+                "catalog_gallery_order", "Mỗi ảnh cần một thứ tự dương và không trùng", {"field": "order_no"},
             )
-        keys = [key for key in self.gallery_key if key is not None]
-        if len(keys) != len(set(keys)):
+        if len(set(self.gallery_key)) != len(self.gallery_key):
             raise PydanticCustomError(
                 "catalog_gallery_key", "Khóa ảnh không được trùng", {"field": "gallery_key"},
             )

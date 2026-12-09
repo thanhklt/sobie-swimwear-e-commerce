@@ -11,7 +11,7 @@ import logging
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.database.transaction import transaction
 from app.modules.catalog import _hard_code_value as size_data
 from app.modules.catalog import cache, models, repository, schemas
+from app.modules.catalog import gallery_storage
 from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.repository import CatalogRepository
@@ -1043,7 +1044,8 @@ class CatalogService:
 
     # UC-14 Quản lý sản phẩm — Bước 4–6, tạo sản phẩm, biến thể theo size và gallery (specs/use-cases/catalog/UC-14-manage-products.md)
     async def create_product(self, body: schemas.ProductCreate) -> UUID:
-        async with self._write_transaction() as db:
+        images = await gallery_storage.validate_images(body.gallery_image)
+        async with self._gallery_transaction() as (db, attempted):
             await self._lock_unique_product_name(db, body.name)
             code = await self._repository.next_product_code(db)
             if code > 9999:
@@ -1060,9 +1062,10 @@ class CatalogService:
             )
             sizes = await self._variant_sizes(db, set(body.size_key))
             await self._insert_variants(db, product_key, product_id, sizes, set(body.size_key))
-            if body.image_url:
+            urls = await gallery_storage.upload_images(product_id, images, attempted)
+            if urls:
                 await self._repository.replace_gallery(
-                    db, product_key, [(None, order, url) for order, url in enumerate(body.image_url, 1)],
+                    db, product_key, [(None, order, url) for order, url in enumerate(urls, 1)],
                 )
         await cache.invalidate(cache.PRODUCTS)
         return product_key
@@ -1093,21 +1096,54 @@ class CatalogService:
             await self._repository.update_product(db, product)
         await cache.invalidate(cache.PRODUCTS, cache.TAXA)
 
+    @asynccontextmanager
+    async def _gallery_transaction(self) -> AsyncIterator[tuple[AsyncSession, dict[str, str]]]:
+        attempted: dict[str, str] = {}
+        try:
+            async with self._write_transaction() as db:
+                yield db, attempted
+        except (Exception, asyncio.CancelledError):
+            # Một lỗi commit có thể đến sau khi PostgreSQL đã lưu giao dịch.
+            await self._remove_unused_gallery_images(attempted)
+            raise
+
+    async def _remove_unused_gallery_images(self, candidates: Mapping[str, str | None]) -> None:
+        managed = {url: write_id for url, write_id in candidates.items() if gallery_storage.is_managed_url(url)}
+        if not managed:
+            return
+        try:
+            async with self._read_session() as db:
+                referenced = await self._repository.referenced_gallery_urls(db, managed)
+        except schemas.CatalogError:
+            _logger.warning("Chưa xác minh được tham chiếu của %d ảnh Gallery trên R2", len(managed))
+            return
+        for url in managed.keys() - referenced:
+            await gallery_storage.delete_owned_image(url, managed[url])
+
     # UC-14 Quản lý sản phẩm — Cập nhật bộ ảnh (specs/use-cases/catalog/UC-14-manage-products.md)
     async def replace_gallery(self, product_key: UUID, body: schemas.GalleryForm) -> None:
-        async with self._write_transaction() as db:
+        uploads = await gallery_storage.validate_images(body.gallery_image)
+        async with self._gallery_transaction() as (db, attempted):
             product = await self._require_product(db, product_key, lock=True)
             await self._require_editable(db, product_key)
-            current = {image.gallery_key: image.gallery_url for image in await self._repository.list_gallery(db, product_key)}
-            images = []
-            for key, order, url in zip(body.gallery_key, body.order_no, body.image_url):
-                if key is not None and key not in current:
-                    raise schemas.CatalogError("Ảnh không thuộc sản phẩm", 400)
-                images.append((key, order, url or current[key]))
-            if product.product_status == "ACTIVE" and not images:
+            current = {
+                image.gallery_key: image.gallery_url
+                for image in await self._repository.list_gallery(db, product_key)
+            }
+            if not set(body.gallery_key).issubset(current):
+                raise schemas.CatalogError("Ảnh không thuộc sản phẩm hoặc đã được thay đổi. Vui lòng tải lại.")
+            if product.product_status == "ACTIVE" and current and not (body.gallery_key or uploads):
                 raise schemas.CatalogError("Không thể xóa ảnh cuối cùng khi đang bán", 409)
-            await self._repository.replace_gallery(db, product_key, images)
+
+            existing = [(key, current[key]) for _, key in sorted(zip(body.order_no, body.gallery_key, strict=True))]
+            uploaded = await gallery_storage.upload_images(product.product_id, uploads, attempted)
+            images = existing + [(None, url) for url in uploaded]
+            await self._repository.replace_gallery(
+                db, product_key, [(key, order, url) for order, (key, url) in enumerate(images, 1)],
+            )
         await cache.invalidate(cache.PRODUCTS)
+        removed = set(current.values()) - {url for _, url in images}
+        await self._remove_unused_gallery_images(dict.fromkeys(removed))
 
     # UC-15 Quản lý biến thể theo size — Tạo biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
     async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> tuple[int, int]:

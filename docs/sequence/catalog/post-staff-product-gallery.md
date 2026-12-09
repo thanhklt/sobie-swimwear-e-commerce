@@ -1,6 +1,6 @@
 # C13 — POST /api/v1/catalog/staff/products/{product_key}/gallery
 
-Nhận danh sách `gallery_key` tùy chọn, `image_url`, `order_no`. Ảnh đã lưu phải thuộc sản phẩm. Thay cả bộ ảnh trong một transaction. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận các cặp gallery_key và order_no cho ảnh đã lưu và các tệp gallery_image qua multipart/form-data. Ảnh mới nằm sau ảnh đã lưu còn giữ lại. Nội dung ảnh nằm trên Cloudflare R2, PostgreSQL lưu URL công khai. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -11,6 +11,7 @@ sequenceDiagram
     participant Repo as CatalogRepository
     participant DB as PostgreSQL
     participant Redis
+    participant R2 as Cloudflare R2
     Client->>Session: POST /api/v1/catalog/staff/products/{product_key}/gallery
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
@@ -22,13 +23,14 @@ sequenceDiagram
     break Sai vai trò
         Route-->>Client: HTML 403
     end
-    Route->>Route: Kiểm tra khóa trên path và đọc form
+    Route->>Route: Kiểm tra khóa trên path và đọc form multipart
     Route->>Route: GalleryForm.model_validate
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
         Route-->>Client: HTML 400, giữ dữ liệu nhập và lỗi theo trường
     end
     Route->>Service: replace_gallery(product_key, body)
+    Service->>Service: Kiểm tra các tệp JPEG, PNG hoặc WebP tối đa 5 MB
     Service->>Service: Mở transaction
     Service->>Repo: Khóa sản phẩm và kiểm tra biến thể
     Repo->>DB: SELECT FOR UPDATE và SELECT biến thể
@@ -38,16 +40,24 @@ sequenceDiagram
     Service->>Repo: list_gallery
     Repo->>DB: SELECT các ảnh của sản phẩm
     Repo-->>Service: Ảnh và khóa hiện có
-    Service->>Service: Kiểm tra quyền sở hữu ảnh, URL thay thế và ảnh cuối cùng
+    Service->>Service: Kiểm tra khóa ảnh và quy tắc ảnh cuối cùng
+    opt Có ảnh mới
+        Service->>R2: PUT dưới product-image/{product_id}/{uuid_hex}.{đuôi}
+    end
+    Service->>Service: Ghép ảnh giữ lại và ảnh mới, đánh lại thứ tự
     Service->>Repo: replace_gallery với các khóa ảnh được giữ
     Repo->>DB: DELETE bộ cũ và INSERT bộ mới theo thứ tự
     alt Thành công
         Service->>Service: Commit transaction
         Service->>Redis: DEL catalog:products
+        Service->>Repo: Kiểm tra URL ảnh đã bỏ còn được tham chiếu không
+        Service->>R2: Dọn object Gallery đã hết tham chiếu
         Service-->>Route: Hoàn tất
         Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa sản phẩm?saved=1
-    else Lỗi nghiệp vụ hoặc lưu dữ liệu
+    else Lỗi nghiệp vụ, tải ảnh hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
+        Service->>Repo: Đọc lại tham chiếu sau lỗi lưu khi đã thử tải ảnh
+        Service->>R2: Dọn object mới hết tham chiếu và đúng mã lượt tải
         Service-->>Route: CatalogError với status tương ứng
         Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập khi form còn truy cập được
     end

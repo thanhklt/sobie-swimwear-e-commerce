@@ -215,3 +215,25 @@ Giả định chờ dev duyệt:
 ## Chờ dev quyết định
 
 - File tĩnh `/static/...` chưa có `Cache-Control`: trình duyệt giữ bản JS/CSS cũ sau khi đổi code.
+
+## 09/12/2026 — Thanh toán, trạng thái sản phẩm và giá bán
+
+| Quyết định | Nội dung |
+|---|---|
+| Thanh toán | Giai đoạn 1 dùng COD. Lựa chọn QR hiện mờ với nhãn “Sắp ra mắt”. Thanh toán QR, đối soát SePay và tự hủy đơn QR quá hạn thuộc giai đoạn 2. |
+| Trạng thái bán | Chỉ sản phẩm có trạng thái Đang bán hoặc Ngừng bán. Nhân viên đổi trạng thái bất cứ lúc nào. Ngừng bán chặn mua tất cả size. |
+| Bảo toàn sản phẩm | Nhân viên giữ lại sản phẩm và biến thể đã tạo. Portal sử dụng Ngừng bán để dừng bán và bảo toàn bản ghi, SKU, tồn kho, liên kết giao dịch. |
+| Giá bán theo size | Giá bán độc lập với giá nhập và giá vốn. Nhân viên có thể đặt hoặc sửa giá ở cả hai trạng thái sản phẩm, kể cả sau xác nhận nhập. Đơn đã đặt giữ đơn giá tại thời điểm đặt. |
+
+## 09/12/2026 — Tải ảnh sản phẩm lên Cloudflare R2 (UC-14)
+
+| Quyết định | Nội dung |
+|---|---|
+| Lưu ảnh | Nhân viên chọn một hoặc nhiều tệp khi tạo sản phẩm hoặc chỉnh bộ ảnh. Backend tải tệp lên bucket Cloudflare R2 đang dùng cho ảnh sản phẩm. PostgreSQL lưu URL công khai tại `catalog.gallery.gallery_url`. |
+| Đường dẫn | `/product-image/{product_id}/{uuid.uuid4().hex}.{định_dạng}`. `product_id` là mã sản phẩm như `SP-0123`. Tên tệp có 32 ký tự hex viết thường. Phần mở rộng lấy theo định dạng thực tế của tệp. |
+| Thứ tự | `gallery_order_no` quyết định thứ tự hiển thị. Ảnh ở vị trí 1 là ảnh đại diện. Đổi thứ tự giữ nguyên URL R2. Ảnh đã lưu tiếp tục hiển thị theo URL hiện có. |
+| Lưu trọn lô | Nếu lần lưu thất bại, dữ liệu Gallery trước đó được bảo toàn. Chỉ dọn object do luồng này tạo khi cơ sở dữ liệu xác nhận URL đã hết tham chiếu. |
+| Giới hạn tải | JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh, theo cùng giới hạn với banner UC-17. |
+| Cấu hình | Backend dùng `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` và `R2_SECRET_ACCESS_KEY` để ghi ảnh. Storefront dùng URL tạo từ `R2_PUBLIC_BASE_URL`. |
+
+Hai endpoint `POST /api/v1/catalog/staff/products/new` và `POST /api/v1/catalog/staff/products/{product_key}/gallery` nhận tệp qua `multipart/form-data`. Quy tắc khóa Gallery sau xác nhận nhập và bảo vệ ảnh cuối của sản phẩm đang bán tiếp tục áp dụng.

@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = ""
     ALLOWED_ORIGINS: str = ""
 
+    R2_BUCKET: str = ""
+    R2_ENDPOINT: str = ""
+    R2_ACCESS_KEY_ID: str = Field(default="", repr=False)
+    R2_SECRET_ACCESS_KEY: str = Field(default="", repr=False)
+    R2_PUBLIC_BASE_URL: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",

@@ -784,6 +784,10 @@ class CatalogRepository:
             for gallery_key, order_no, url in rows
         ])
 
+    async def referenced_gallery_urls(self, db: AsyncSession, urls: Iterable[str]) -> set[str]:
+        query = select(models.Gallery.gallery_url).where(models.Gallery.gallery_url.in_(list(urls)))
+        return set(await db.exec(query))
+
     async def find_variant_keys_by_product_name(self, db: AsyncSession, q: str) -> list[UUID]:
         product, variant = models.Product, models.Variant
         query = (

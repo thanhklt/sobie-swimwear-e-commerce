@@ -256,3 +256,32 @@ def test_uc34_ac18_concurrent_confirm_receipt_and_sell_price(inventory, monkeypa
     assert status(inventory, receipt) == "CONFIRMED"
     assert stock(inventory, variant_key) == (2, 90_000)
     assert inventory.sql("SELECT variant_sell_price FROM catalog.variant WHERE variant_key = $1", variant_key)[0][0] == 275_000
+
+
+# UC-14 AC-35: Form mở trước khi nhập kho không vượt được khóa Gallery.
+def test_uc14_ac35_confirmed_receipt_blocks_stale_gallery_upload(inventory, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.modules.catalog import gallery_storage
+
+    monkeypatch.setattr(facade, "bump_catalog_version", AsyncMock())
+    storage = AsyncMock()
+    monkeypatch.setattr(gallery_storage, "upload_images", storage)
+    client = inventory.staff_client()
+    original = "https://legacy.test/cover.jpg"
+    product = inventory.product(variants=(("M", 250_000, 0),), images=((1, original),))
+    path = f"/api/v1/catalog/staff/products/{product.key}"
+    assert client.get(path + "/edit").status_code == 200
+    receipt = inventory.receipt(client, inventory.supplier(client), product.sizes["M"], 1, 90_000)
+    assert client.post(receipt + "/confirm", headers=inventory.origin, data={"confirm": "yes"}).status_code == 303
+    image = BytesIO()
+    Image.new("RGB", (2, 2)).save(image, format="PNG")
+    response = client.post(
+        path + "/gallery", headers=inventory.origin,
+        files={"gallery_image": ("new.png", image.getvalue(), "image/png")},
+    )
+    assert response.status_code == 409
+    storage.assert_not_awaited()
+    assert inventory.sql("SELECT gallery_url FROM catalog.gallery WHERE gallery_product_key = $1", product.key)[0][0] == original

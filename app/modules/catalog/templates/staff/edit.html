@@ -7,19 +7,24 @@
 {% endblock %}
 {% from "catalog/staff/components.html" import status_badge, field_error, field_attributes %}
 
-{% macro gallery_row(key, url, order, preview=none, errors={}) -%}
+{% macro gallery_row(image, order, errors={}) -%}
 <div class="actions">
-  {% if preview %}
-    <div>
-      <img width="60" src="{{ preview }}" alt="Ảnh {{ order }}">
-      {% if order == 1 %}<small>Ảnh đại diện</small>{% endif %}
-    </div>
-  {% endif %}
-  <input type="hidden" name="gallery_key" value="{{ key }}">
-  <label>URL ảnh<input name="image_url" value="{{ url }}" maxlength="500" {{ field_attributes(errors, 'image_url', 'gallery-image-error') }}></label>
-  <label>Thứ tự<input name="order_no" inputmode="numeric" pattern="[0-9]+" value="{{ order }}" {{ field_attributes(errors, 'order_no', 'gallery-order-error') }}></label>
-  <button type="button" class="button-secondary" data-remove-gallery>Bỏ dòng ảnh</button>
+  <div>
+    <img width="60" src="{{ image.gallery_url }}" alt="Ảnh {{ image.gallery_order_no }}">
+    {% if image.gallery_order_no == 1 %}<small>Ảnh đại diện</small>{% endif %}
+  </div>
+  <input type="hidden" name="gallery_key" value="{{ image.gallery_key }}">
+  <label>Thứ tự<input name="order_no" type="number" min="1" step="1" value="{{ order }}" required {{ field_attributes(errors, 'order_no', 'gallery-order-error') }}></label>
+  <button type="button" class="button-secondary" data-remove-gallery>Bỏ ảnh</button>
 </div>
+{%- endmacro %}
+
+{% macro gallery_upload(label, errors, identifier) -%}
+<label>{{ label }}
+  <input type="file" name="gallery_image" accept="image/jpeg,image/png,image/webp" multiple {{ field_attributes(errors, 'gallery_image', identifier) }}>
+</label>
+<small class="muted">JPEG, PNG hoặc WebP. Tối đa 5 MB mỗi ảnh.</small>
+{{ field_error(errors, 'gallery_image', identifier) }}
 {%- endmacro %}
 
 {% block account_content %}
@@ -49,7 +54,7 @@
 {% endif %}
 <section class="panel" id="product-information">
   <div class="panel-heading"><h2>Thông tin sản phẩm</h2>{% if product %}{{ status_badge(product.product_status) }}{% endif %}</div>
-  <form method="post" action="{{ product_path }}">
+  <form method="post" action="{{ product_path }}"{% if not product %} enctype="multipart/form-data"{% endif %}>
     <div class="form-grid">
       <label>Tên sản phẩm <span class="required" aria-hidden="true">*</span>
         <input name="name" required maxlength="255" value="{{ product_form.get('name', product.product_name if product else '') }}" {% if locked %}readonly{% endif %} {{ field_attributes(product_errors, 'name', 'product-name-error') }}>
@@ -89,13 +94,8 @@
         {% endfor %}
         {{ field_error(product_errors, 'size_key', 'product-size-error') }}
       </fieldset>
-      {% set images = (product_form.getlist('image_url') or ['']) if form_section == 'product' else [''] %}
-      {% for value in images %}
-        <label>Ảnh ban đầu (URL)
-          <input name="image_url" value="{{ value }}" maxlength="500" placeholder="/static/images/products/sp-0001-1.jpg" {{ field_attributes(product_errors, 'image_url', 'product-initial-image-error') }}>
-        </label>
-      {% endfor %}
-      {{ field_error(product_errors, 'image_url', 'product-initial-image-error') }}
+      {{ gallery_upload('Ảnh ban đầu', product_errors, 'product-initial-image-error') }}
+      {% if select_gallery_images_again %}<p>Chọn lại các tệp ảnh trước khi lưu.</p>{% endif %}
     {% endif %}
     <div class="form-actions"><button>Lưu sản phẩm</button><a href="{{ products_path }}">Hủy và quay lại</a></div>
   </form>
@@ -122,28 +122,25 @@
 {% set gallery_errors = errors if form_section == 'gallery' else {} %}
 <section class="panel gallery-editor" id="product-gallery">
   <div class="panel-heading"><h2>Bộ ảnh sản phẩm</h2><span class="muted">{{ gallery|length }} ảnh</span></div>
-  <p>Chọn “Bỏ dòng ảnh” để xóa ảnh. Thứ tự liên tiếp từ 1. Ảnh số 1 là ảnh đại diện.</p>
-  <form method="post" action="{{ request.url_for('staff_product_gallery', product_key=product_key).path }}">
+  <p>Ảnh mới nằm sau ảnh đã lưu. Ảnh ở vị trí đầu tiên là ảnh đại diện.</p>
+  <form method="post" enctype="multipart/form-data" action="{{ request.url_for('staff_product_gallery', product_key=product_key).path }}">
     <fieldset {% if locked %}disabled{% endif %}>
       <legend>Ảnh sản phẩm</legend>
       <div id="gallery-rows">
-        {% if form_section == 'gallery' %}
-          {% for key, url, order in submitted_gallery %}
-            {{ gallery_row(key, url, order, errors=gallery_errors) }}
-          {% else %}
-            {{ gallery_row('', '', 1, errors=gallery_errors) }}
+        {% if submitted_gallery is defined %}
+          {% for image, order in submitted_gallery %}
+            {{ gallery_row(image, order, gallery_errors) }}
           {% endfor %}
         {% else %}
-          {% for image in gallery %}{{ gallery_row(image.gallery_key, image.gallery_url, image.gallery_order_no, image.gallery_url) }}{% endfor %}
-          {{ gallery_row('', '', gallery|length + 1) }}
+          {% for image in gallery %}{{ gallery_row(image, image.gallery_order_no, gallery_errors) }}{% endfor %}
         {% endif %}
       </div>
       {{ field_error(gallery_errors, 'gallery_key', 'gallery-key-error') }}
-      {{ field_error(gallery_errors, 'image_url', 'gallery-image-error') }}
       {{ field_error(gallery_errors, 'order_no', 'gallery-order-error') }}
-      <div class="form-actions"><button type="button" id="add-image" class="button-secondary">+ Thêm dòng ảnh</button><button>Lưu bộ ảnh</button></div>
+      {{ gallery_upload('Thêm ảnh', gallery_errors, 'gallery-image-error') }}
+      {% if select_gallery_images_again %}<p>Chọn lại các tệp ảnh trước khi lưu.</p>{% endif %}
+      <div class="form-actions"><button>Lưu bộ ảnh</button></div>
     </fieldset>
-    <template id="gallery-row-template">{{ gallery_row('', '', '') }}</template>
   </form>
 </section>
 {% set variant_errors = errors if form_section == 'variants' else {} %}
@@ -214,18 +211,7 @@
   <p class="muted">Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá.</p>
   {% endif %}
 </section>
-<script>
-const galleryRows = document.getElementById('gallery-rows');
-document.getElementById('add-image').addEventListener('click', () => {
-  const row = document.getElementById('gallery-row-template').content.cloneNode(true);
-  row.querySelector('[name=order_no]').value = galleryRows.children.length + 1;
-  galleryRows.appendChild(row);
-});
-galleryRows.addEventListener('click', (event) => {
-  const button = event.target.closest('[data-remove-gallery]');
-  if (button) button.parentElement.remove();
-});
-</script>
+<script defer src="{{ request.url_for('static_js', path='staff-gallery.js').path }}"></script>
 {% endif %}
 </div>
 {% endblock %}

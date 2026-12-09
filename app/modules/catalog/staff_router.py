@@ -3,7 +3,6 @@
 import logging
 from collections.abc import Awaitable, Callable
 from functools import partial
-from itertools import zip_longest
 from typing import Annotated, Any, TypeVar
 from urllib.parse import urlencode
 from uuid import UUID
@@ -33,7 +32,6 @@ _STAFF_HEADERS = {
     "Vary": "HX-Request",
     "Referrer-Policy": "strict-origin",
 }
-_GALLERY_FIELDS = ("gallery_key", "image_url", "order_no")
 _require_employee = require_roles(Role.EMPLOYEE)
 FormModel = TypeVar("FormModel", bound=BaseModel)
 
@@ -110,30 +108,6 @@ async def _page(request: Request, page: str, load: Awaitable[dict[str, Any]]) ->
         return _render(request, "error", {"message": "Không tải được sản phẩm, vui lòng thử lại"}, 503)
 
 
-def _gallery_values(form: FormData) -> dict[str, list[str]]:
-    grouped = {key: form.getlist(key) for key in _GALLERY_FIELDS}
-    row_count = len(grouped["order_no"])
-    if all(len(grouped[key]) in (0, row_count) for key in _GALLERY_FIELDS[:-1]):
-        return grouped
-
-    # Khi field tùy chọn bị bỏ qua, order_no kết thúc một dòng trên form.
-    ordered: dict[str, list[str]] = {key: [] for key in _GALLERY_FIELDS}
-    row: dict[str, str] = {}
-    for key, value in form.multi_items():
-        if key == "order_no":
-            if not row:
-                return grouped
-            row[key] = value
-            for column in _GALLERY_FIELDS:
-                ordered[column].append(row.get(column, ""))
-            row.clear()
-        elif key in row:
-            return grouped
-        elif key in ordered:
-            row[key] = value
-    return grouped if row else ordered
-
-
 async def _submit(
     request: Request,
     model: type[FormModel],
@@ -157,9 +131,7 @@ async def _submit(
         async with request.form() as submitted:
             form = FormData((key, value) for key, value in submitted.multi_items() if isinstance(value, str))
             values = dict(form)
-            values.update(_gallery_values(form) if section == "gallery" else {
-                key: form.getlist(key) for key in repeated
-            })
+            values.update({key: form.getlist(key) for key in repeated})
             uploads = [(key, value) for key, value in submitted.multi_items() if not isinstance(value, str)]
             if issubclass(model, schemas.CollectionForm):
                 if values.get("banner_image") == "":
@@ -169,8 +141,14 @@ async def _submit(
                         raise schemas.CatalogError("Tệp tải lên không hợp lệ")
                     if uploads[0][1].filename:
                         values["banner_image"] = uploads[0][1]
+            elif model in (schemas.ProductCreate, schemas.GalleryForm):
+                if any(key != "gallery_image" for key, _ in uploads) or any(form.getlist("gallery_image")):
+                    raise schemas.CatalogError("Tệp bộ ảnh không hợp lệ.")
+                if any(form.getlist("image_url")):
+                    raise schemas.CatalogError("Vui lòng chọn tệp ảnh sản phẩm để tải lên.")
+                values["gallery_image"] = [upload for _, upload in uploads if upload.filename]
             elif uploads:
-                raise schemas.CatalogError("Chỉ nhận trường văn bản; gallery nhận URL ảnh")
+                raise schemas.CatalogError("Chỉ nhận trường văn bản.")
             result = await save(model.model_validate(values))
         target = destination(result) if callable(destination) else destination + "?saved=1"
         if redirect_303:
@@ -214,11 +192,14 @@ async def _submit(
     context.update(
         message=message, errors=errors, form=form, form_section=section, form_item_key=item_key,
     )
-    if section == "gallery":
-        context["submitted_gallery"] = list(zip_longest(
-            *(values.get(key, []) for key in _GALLERY_FIELDS),
-            fillvalue="",
-        ))
+    if section == "gallery" and "gallery_key" in values and not context["locked"]:
+        existing = {str(image.gallery_key): image for image in context["gallery"]}
+        keys = values["gallery_key"]
+        orders = values["order_no"]
+        if len(keys) == len(orders) and len(set(keys)) == len(keys) and set(keys).issubset(existing):
+            context["submitted_gallery"] = [(existing[key], order) for key, order in zip(keys, orders, strict=True)]
+    if section in ("product", "gallery") and values.get("gallery_image"):
+        context["select_gallery_images_again"] = True
     if section == "size-prices":
         context["submitted_prices"] = {
             key.lower(): (index, price)
@@ -269,7 +250,7 @@ async def staff_product_create(request: Request, catalog: CatalogServiceDep) -> 
         request, schemas.ProductCreate, catalog.create_product,
         lambda key: _edit_url(request, key) + "?product_created=1",
         page="edit", load=catalog.get_new_product_page, section="product",
-        repeated=("size_key", "image_url"),
+        repeated=("size_key",),
     )
 
 
@@ -310,7 +291,7 @@ async def staff_product_gallery(
 ) -> Response:
     return await _submit_editor(
         request, catalog, params.product_key, schemas.GalleryForm,
-        partial(catalog.replace_gallery, params.product_key), "gallery",
+        partial(catalog.replace_gallery, params.product_key), "gallery", repeated=("gallery_key", "order_no"),
     )
 
 

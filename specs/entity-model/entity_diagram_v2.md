@@ -21,8 +21,8 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 | identity | Role, Account, Session | — |
 | catalog | Category, Collection, Gender, Size, Product, Variant, Gallery | — |
 | shopping | Cart, CartItem, CartMerge, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
-| ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính, hạn thanh toán QR (tính ra), mã VietQR (sinh khi hiển thị) |
-| payment | BankTransaction | — |
+| ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính. Giai đoạn 2 thêm hạn thanh toán QR và mã VietQR |
+| payment (giai đoạn 2) | BankTransaction | — |
 | promotion | Promotion, ProductPromotion, OrderPromotion, Voucher | Trạng thái hiển thị (tính ra) |
 | inventory | Supplier, GoodsReceipt, GoodsReceiptDetail, Stock | — |
 | shipping | (không có) | Trang giả lập vận chuyển |
@@ -107,7 +107,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Bảng:** `catalog.variant`
 - **Mã (SKU):** `<mã SP>-<SIZE>`, ví dụ `SP-0001-M`
 - **Trường:** sell_price, status, quantity (tồn kho), cost_price (giá vốn)
-- **Trạng thái:** Đang bán (`ACTIVE`) | Ngừng bán riêng biến thể (`INACTIVE`)
+- **Trạng thái bán:** lấy từ sản phẩm cha. Portal không xóa biến thể đã tạo.
 - **Thuộc:** Product, Size
 - **Quy tắc:**
   - Mỗi size chỉ có 1 biến thể trong một sản phẩm.
@@ -166,7 +166,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 ## PaymentMethod
 - **Đại diện:** phương thức thanh toán của đơn.
 - **Bảng:** `ordering.payment`
-- **Trường:** name — `COD` | `QR`
+- **Trường:** name — `COD` ở giai đoạn 1, thêm `QR` ở giai đoạn 2
 - **Có nhiều:** Order
 
 ## Order
@@ -186,13 +186,13 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Có nhiều:** OrderDetail, OrderStatusHistory, BankTransaction (module payment)
 - **Có một:** Invoice (khi giao thành công)
 - **Tham chiếu:** OrderPromotion **hoặc** Voucher (tối đa 1)
-- **Giá trị tính ra (không lưu):** tạm tính = tổng (giá sau khuyến mãi sản phẩm × số lượng); hạn thanh toán QR = created_date + 24 giờ
+- **Giá trị tính ra (không lưu):** tạm tính = tổng (giá sau khuyến mãi sản phẩm × số lượng). Giai đoạn 2: hạn thanh toán QR = created_date + 24 giờ
 - **Quy tắc:**
   - Phải đăng nhập mới đặt hàng. total_price = tạm tính − discount_amount + shipping_fee; phí vận chuyển lấy từ biến môi trường (mặc định 12.000đ) lúc đặt.
   - Trừ tồn, kiểm tra / tăng lượt khuyến mãi và tạo đơn trong cùng 1 transaction.
-  - Khách hủy được khi `PENDING`; Nhân viên hủy được khi `PENDING`, `CONFIRMED`, `AWAITING_PICKUP`, bắt buộc nhập lý do; hệ thống tự hủy đơn QR `PENDING` + `UNPAID` quá 24 giờ.
+  - Khách hủy được khi `PENDING`; Nhân viên hủy được khi `PENDING`, `CONFIRMED`, `AWAITING_PICKUP`, bắt buộc nhập lý do. Giai đoạn 2: hệ thống tự hủy đơn QR `PENDING` + `UNPAID` quá 24 giờ.
   - Hủy: cộng lại tồn, hoàn lượt khuyến mãi theo hóa đơn / voucher. Giao không thành công: cộng lại tồn.
-  - Đơn QR chuyển `PAID` khi nhận giao dịch khớp qua webhook SePay. Đơn COD ghi nhận đã thanh toán khi giao thành công `[GD]`.
+  - Đơn COD ghi nhận đã thanh toán khi giao thành công `[GD]`. Giai đoạn 2: đơn QR chuyển `PAID` khi nhận giao dịch khớp qua webhook SePay.
 
 ## OrderDetail
 - **Đại diện:** một dòng hàng trong đơn.
@@ -224,7 +224,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 ---
 
-# Entity Model — payment (BR-006)
+# Entity Model — payment (BR-006, giai đoạn 2)
 
 ## BankTransaction
 - **Đại diện:** một giao dịch tiền vào tài khoản cửa hàng, do SePay báo qua webhook.
@@ -335,7 +335,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 | Giá trị | Nơi lưu |
 |---|---|
 | Phí vận chuyển cố định cho mọi đơn (mặc định 12.000đ) | Biến môi trường `SHIPPING_FEE` |
-| API key webhook SePay | Biến môi trường `SEPAY_API_KEY` |
+| API key webhook SePay (giai đoạn 2) | Biến môi trường `SEPAY_API_KEY` |
 | Hotline, link Zalo, thông tin người gửi, tài khoản nhận chuyển khoản, ngưỡng tồn kho thấp | Hard-code |
 | Nội dung trang giới thiệu, chính sách, FAQ; bảng size chung | Hard-code |
 

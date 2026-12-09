@@ -3,7 +3,7 @@
 Facade cung cấp cho module khác:
 - Lấy thông tin biến thể và khả năng bán cho shopping, ordering, reporting.
 - Lấy ảnh đại diện của sản phẩm cho reporting.
-- Kiểm tra sản phẩm / biến thể đang bán.
+- Kiểm tra trạng thái sản phẩm và khả năng mua theo size.
 """
 
 import asyncio
@@ -44,7 +44,6 @@ from app.modules.catalog.schemas import (
 from app.modules.inventory import facade as inventory
 from app.utils import discounted_price
 
-_UNAVAILABLE = "Chưa hỗ trợ trong phạm vi demo: cần service inventory/ordering/promotion để kiểm tra ràng buộc."
 NOTICE = "Demo catalog: chưa tích hợp tồn kho, khuyến mãi, bán chạy, giỏ hàng và yêu thích."
 _logger = logging.getLogger(__name__)
 _BANNER_DIR = Path(__file__).resolve().parents[2] / "static" / "images" / "collections"
@@ -216,8 +215,8 @@ class CatalogService:
         variants = await self._repository.find_wishlist_variants(db, products) if products else []
         sellable_variants = [
             (product_key, variant_key)
-            for product_key, variant_key, _ in variants
-            if products[product_key].product_status == "ACTIVE"
+            for product_key, variant_key, price in variants
+            if products[product_key].product_status == "ACTIVE" and price is not None and price > 0
         ]
         stock = await get_stock(db, [key for _, key in sellable_variants]) if sellable_variants else {}
         stock_by_product: dict[UUID, int] = defaultdict(int)
@@ -257,7 +256,7 @@ class CatalogService:
     async def get_variants(
         self, db: AsyncSession, variant_keys: set[UUID]
     ) -> dict[UUID, VariantSummary]:
-        """Tra cứu theo ID, bao gồm biến thể đã ngừng bán."""
+        """Tra cứu theo ID, bao gồm biến thể thuộc sản phẩm đã ngừng bán."""
         if not variant_keys:
             return {}
         return await self._repository.get_variants(db, variant_keys)
@@ -430,7 +429,7 @@ class CatalogService:
             images = await self._repository.find_product_images(db, product.product_key)
             rows = await self._repository.find_product_variants(db, product.product_key)
             stock = await get_stock(db, [row.variant_key for row in rows])
-            has_price = any(row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0 for row in rows)
+            has_price = any((row.variant_sell_price or 0) > 0 for row in rows)
             discounts = await promotion.product_promotions_for_products(db, [product.product_key]) if has_price else {}
             discount = discounts.get(product.product_key)
             percent = Decimal(discount["discount_percentage"]) if discount else None
@@ -438,7 +437,7 @@ class CatalogService:
             for row in rows:
                 price = (
                     int(row.variant_sell_price)
-                    if row.variant_status == "ACTIVE" and (row.variant_sell_price or 0) > 0
+                    if (row.variant_sell_price or 0) > 0
                     else None
                 )
                 variants.append(ProductVariant(
@@ -990,7 +989,7 @@ class CatalogService:
     async def _require_editable(self, db: AsyncSession, product_key: UUID) -> list[dict]:
         variants = await self._repository.list_variants_by_product_key(db, product_key)
         if await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]):
-            raise schemas.CatalogError("Sản phẩm đã nhập kho, chỉ được phép sửa mô tả", 409)
+            raise schemas.CatalogError("Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, giá bán và trạng thái bán.", 409)
         return variants
 
     async def get_inventory_variants(
@@ -1090,18 +1089,8 @@ class CatalogService:
     async def change_product_status(self, product_key: UUID, body: schemas.ProductStatusForm) -> None:
         async with self._write_transaction() as db:
             product = await self._require_product(db, product_key, lock=True)
-            await self._require_editable(db, product_key)
-            if body.status == "ACTIVE":
-                raise schemas.CatalogError("Cần ít nhất một biến thể, giá theo size và ảnh trước khi mở bán", 409)
             product.sqlmodel_update({"product_status": body.status})
             await self._repository.update_product(db, product)
-        await cache.invalidate(cache.PRODUCTS, cache.TAXA)
-
-    # UC-14 Quản lý sản phẩm — Xóa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
-    async def delete_product(self, product_key: UUID, body: schemas.ConfirmForm) -> None:
-        async with self._write_transaction() as db:
-            await self._require_product(db, product_key, lock=True)
-            raise schemas.CatalogError(_UNAVAILABLE, 503)
         await cache.invalidate(cache.PRODUCTS, cache.TAXA)
 
     # UC-14 Quản lý sản phẩm — Cập nhật bộ ảnh (specs/use-cases/catalog/UC-14-manage-products.md)
@@ -1169,21 +1158,31 @@ class CatalogService:
             seen.add(sku)
         await self._repository.insert_variants(db, variants)
 
-    # UC-15 Quản lý biến thể theo size — Xóa biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
-    async def delete_variant(self, product_key: UUID, variant_key: UUID, body: schemas.ConfirmForm) -> None:
-        async with self._write_transaction() as db:
-            await self._require_product(db, product_key, lock=True)
-            variants = await self._repository.list_variants_by_product_key(db, product_key)
-            if all(row["variant_key"] != variant_key for row in variants):
-                raise schemas.CatalogError("Không tìm thấy biến thể thuộc sản phẩm", 404)
-            raise schemas.CatalogError(_UNAVAILABLE, 503)
-        await cache.invalidate(cache.PRODUCTS)
-
     # UC-16 Quản lý giá bán theo size — Lưu bảng giá (specs/use-cases/catalog/UC-16-manage-size-prices.md)
     async def set_size_prices(self, product_key: UUID, body: schemas.SizePriceForm) -> None:
         async with self._write_transaction() as db:
             await self._require_product(db, product_key, lock=True)
-            raise schemas.CatalogError(_UNAVAILABLE, 503)
+            variants = await self._repository.list_variants_by_product_key(db, product_key)
+            if not variants:
+                raise schemas.CatalogError("Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá.")
+            variants_by_size = {variant["variant_size_key"]: variant for variant in variants}
+            if not set(body.size_key).issubset(variants_by_size):
+                raise schemas.CatalogError("Bảng giá có size không thuộc sản phẩm.")
+
+            prices: dict[UUID, int] = {}
+            errors: dict[str, str] = {}
+            for index, (size_key, price) in enumerate(zip(body.size_key, body.sell_price, strict=True)):
+                variant = variants_by_size[size_key]
+                current_price = variant["variant_sell_price"]
+                if price is None and current_price is not None:
+                    errors[f"sell_price.{index}"] = "Giá bán không được để trống"
+                elif price is not None and price != current_price:
+                    prices[variant["variant_key"]] = price
+            if errors:
+                raise schemas.CatalogError("Vui lòng kiểm tra lại bảng giá.", errors=errors)
+            if not prices:
+                return
+            await self._repository.update_variant_prices(db, prices)
         await cache.invalidate(cache.PRODUCTS)
 
 

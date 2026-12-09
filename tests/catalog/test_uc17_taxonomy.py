@@ -1095,7 +1095,7 @@ def test_uc17_ac62_sorts_collection_counts_before_paging_and_filters_home(
 def test_uc17_ac63_collection_paginates_seven_collections_and_ten_products(pr25, taxonomy, catalog_product):
     names = [f"{letter} {taxonomy.suffix}" for letter in "ABCDEFGHI"]
     keys = [taxonomy.create(name, collection=True) for name in names]
-    products = [pr25.product(variants=(("M", 590_000, 5, "ACTIVE"),)) for _ in range(12)]
+    products = [pr25.product(variants=(("M", 590_000, 5),)) for _ in range(12)]
     inactive = pr25.product(status="INACTIVE")
     other = catalog_product(f"Sobie Test Khác {taxonomy.suffix}", f"Bikini {taxonomy.suffix}", "Nữ")
     assert taxonomy.add(keys[-2], *products, inactive, collection=True).status_code == 303

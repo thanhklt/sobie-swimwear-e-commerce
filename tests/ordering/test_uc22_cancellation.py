@@ -52,7 +52,7 @@ def orders(pr25, request):
 
     def create(owner, *, status="PENDING", payment="COD", paid=False, discount=None):
         discount_key = promotion(discount) if discount else None
-        variant = pr25.product(variants=(("M", 300_000, 3, "ACTIVE"),)).sizes["M"]
+        variant = pr25.product(variants=(("M", 300_000, 3),)).sizes["M"]
         code = "".join(choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ") for _ in range(8))
         key = saved("""
             INSERT INTO ordering."order" (

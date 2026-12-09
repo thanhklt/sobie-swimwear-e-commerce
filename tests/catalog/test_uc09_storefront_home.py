@@ -22,8 +22,8 @@ from app.modules.reporting import service as reporting
 
 HOME_HEADERS = {"Accept": "text/html"}
 SEARCH = "/api/v1/catalog/search"
-ACTIVE_VARIANT = (("M", 300_000, 0, "ACTIVE"),)
-STOCKED_VARIANT = (("M", 300_000, 5, "ACTIVE"),)
+SOLD_OUT_VARIANT = (("M", 300_000, 0),)
+STOCKED_VARIANT = (("M", 300_000, 5),)
 BANNER_IMAGE = "/static/images/collections/he-2026.jpg"
 
 
@@ -104,8 +104,8 @@ def card_for(preview, product):
 
 # UC-09 AC-1: Hiển thị sản phẩm đang bán
 def test_uc09_ac1_active_product_with_first_gallery(pr25, home_db):
-    product = pr25.product(variants=ACTIVE_VARIANT, images=((1, "/first.jpg"), (2, "/second.jpg")))
-    inactive = pr25.product(status="INACTIVE", variants=ACTIVE_VARIANT)
+    product = pr25.product(variants=SOLD_OUT_VARIANT, images=((1, "/first.jpg"), (2, "/second.jpg")))
+    inactive = pr25.product(status="INACTIVE", variants=SOLD_OUT_VARIANT)
     home_db.cache([inactive, product])
     card, = home_db.home().context["home"].best_sellers
     assert (card.product_id, card.name, card.price, card.image_url) == (
@@ -115,7 +115,7 @@ def test_uc09_ac1_active_product_with_first_gallery(pr25, home_db):
 
 # UC-09 AC-2: Hiển thị giá khuyến mãi theo sản phẩm
 def test_uc09_ac2_product_promotion_price(pr25, home_db):
-    product = pr25.product(variants=ACTIVE_VARIANT)
+    product = pr25.product(variants=SOLD_OUT_VARIANT)
     promotion_key = pr25.sql("""
         INSERT INTO promotion.promotion (promotion_id, promotion_type)
         SELECT 'KM-' || suffix, 'PRODUCT' FROM generate_series(9999, 9000, -1) AS suffix
@@ -137,7 +137,7 @@ def test_uc09_ac2_product_promotion_price(pr25, home_db):
 
 # UC-09 AC-3: Nhãn hết hàng khi mọi biến thể ACTIVE hết tồn kho
 def test_uc09_ac3_out_of_stock_keeps_detail_link(pr25, home_db):
-    product = pr25.product(variants=ACTIVE_VARIANT)
+    product = pr25.product(variants=SOLD_OUT_VARIANT)
     home_db.cache([product])
     response = home_db.home()
     assert card_for(response, product).out_of_stock
@@ -146,7 +146,7 @@ def test_uc09_ac3_out_of_stock_keeps_detail_link(pr25, home_db):
 
 # UC-09 AC-4: Không hiển thị nhãn hết hàng khi còn ít nhất một biến thể ACTIVE còn hàng
 def test_uc09_ac4_at_least_one_variant_has_stock(pr25, home_db):
-    product = pr25.product(variants=(*ACTIVE_VARIANT, ("L", 320_000, 2, "ACTIVE")))
+    product = pr25.product(variants=(*SOLD_OUT_VARIANT, ("L", 320_000, 2)))
     home_db.cache([product])
     assert not card_for(home_db.home(), product).out_of_stock
 
@@ -165,8 +165,8 @@ def test_uc09_ac7_home_shows_error_when_db_fails(monkeypatch):
 
 # UC-09 AC-8: Khối bán chạy xếp theo tổng số lượng bán trong 168 giờ
 def test_uc09_ac8_delivered_quantities_determine_rank(pr25, home_db, deliveries):
-    a = pr25.product(variants=(*ACTIVE_VARIANT, ("L", 310_000, 0, "ACTIVE")))
-    b = pr25.product(variants=ACTIVE_VARIANT)
+    a = pr25.product(variants=(*SOLD_OUT_VARIANT, ("L", 310_000, 0)))
+    b = pr25.product(variants=SOLD_OUT_VARIANT)
     deliveries.record(a.sizes["M"], 3)
     deliveries.record(a.sizes["L"], 2)
     deliveries.record(b.sizes["M"], 1)
@@ -180,7 +180,7 @@ def test_uc09_ac8_delivered_quantities_determine_rank(pr25, home_db, deliveries)
 
 # UC-09 AC-9: Chỉ tính đơn chuyển sang Giao thành công trong 168 giờ gần nhất (UTC)
 def test_uc09_ac9_uses_delivery_time_not_placement_time(pr25, home_db, deliveries):
-    a, b = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(2)]
+    a, b = [pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(2)]
     deliveries.record(a.sizes["M"], 5, age=2, placed=180)
     deliveries.record(b.sizes["M"], 50, age=169)
     asyncio.run(deliveries.refresh(home_db.redis))
@@ -199,7 +199,7 @@ def test_uc09_ac10_limits_best_seller_cards(pr25, home_db):
 
 # UC-09 AC-11: Sản phẩm ngừng bán biến mất ngay khỏi khối bán chạy mà không chờ tác vụ 10 phút
 def test_uc09_ac11_rechecks_current_eligibility(pr25, home_db):
-    a, b = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(2)]
+    a, b = [pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(2)]
     home_db.cache([a, b])
     assert card_for(home_db.home(), a)
     pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = $1", a.key)
@@ -209,7 +209,7 @@ def test_uc09_ac11_rechecks_current_eligibility(pr25, home_db):
 
 # UC-09 AC-12: Trạng thái đơn được tính vào khối bán chạy
 def test_uc09_ac12_only_delivered_status_counts(pr25, home_db, deliveries):
-    product = pr25.product(variants=ACTIVE_VARIANT)
+    product = pr25.product(variants=SOLD_OUT_VARIANT)
     deliveries.record(product.sizes["M"], 3)
     for status in ("PENDING", "CONFIRMED", "AWAITING_PICKUP", "SHIPPING", "DELIVERY_FAILED", "CANCELLED"):
         deliveries.record(product.sizes["M"], 100, status=status)
@@ -219,7 +219,7 @@ def test_uc09_ac12_only_delivered_status_counts(pr25, home_db, deliveries):
 
 # UC-09 AC-13: Tiêu chí phụ khi hòa số lượng bán trong khối bán chạy (Tie-breaker)
 def test_uc09_ac13_tie_breaker(pr25, home_db, deliveries):
-    a, b, c = sorted([pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)], key=lambda item: item.id)
+    a, b, c = sorted([pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(3)], key=lambda item: item.id)
     for product, age in [(a, 4), (b, 2), (c, 2)]:
         deliveries.record(product.sizes["M"], 5, age=age)
     asyncio.run(deliveries.refresh(home_db.redis))
@@ -229,7 +229,7 @@ def test_uc09_ac13_tie_breaker(pr25, home_db, deliveries):
 
 # UC-09 AC-14: Khối bán chạy hiển thị số lượng thực tế khi còn từ 1 đến 3 sản phẩm
 def test_uc09_ac14_shows_three_eligible_cards(pr25, home_db):
-    products = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)]
+    products = [pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(3)]
     ineligible = pr25.product()
     home_db.cache([ineligible, *products])
     assert [card.product_id for card in home_db.home().context["home"].best_sellers] == [
@@ -240,7 +240,7 @@ def test_uc09_ac14_shows_three_eligible_cards(pr25, home_db):
 # UC-09 AC-15: Khối Hàng mới ưu tiên còn hàng trước khi lấy tối đa 8
 def test_uc09_ac15_newest_cards_put_in_stock_first(pr25, home_db, no_active_seed_products):
     stocked = [pr25.product(variants=STOCKED_VARIANT) for _ in range(7)]
-    sold_out = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(3)]
+    sold_out = [pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(3)]
     products = stocked + sold_out
     now = datetime.now(UTC)
     for index, product in enumerate(products):
@@ -251,10 +251,10 @@ def test_uc09_ac15_newest_cards_put_in_stock_first(pr25, home_db, no_active_seed
     ]
 
 
-# UC-09 AC-17: Thẻ sản phẩm hiển thị giá bán thấp nhất từ các biến thể ACTIVE có giá > 0
-def test_uc09_ac17_minimum_positive_active_price(pr25, home_db):
+# UC-09 AC-17: Thẻ sản phẩm hiển thị giá bán thấp nhất từ các biến thể có giá > 0
+def test_uc09_ac17_minimum_positive_price(pr25, home_db):
     product = pr25.product(variants=(
-        ("S", 100_000, 5, "INACTIVE"), ("M", 200_000, 0, "ACTIVE"), ("L", 300_000, 2, "ACTIVE"),
+        ("S", None, 5), ("M", 200_000, 0), ("L", 300_000, 2),
     ))
     home_db.cache([product])
     assert card_for(home_db.home(), product).price == 200_000
@@ -262,7 +262,7 @@ def test_uc09_ac17_minimum_positive_active_price(pr25, home_db):
 
 # UC-09 AC-18: Hiển thị ảnh mặc định khi sản phẩm chưa có ảnh
 def test_uc09_ac18_uses_placeholder_without_primary_image(pr25, home_db):
-    product = pr25.product(variants=ACTIVE_VARIANT)
+    product = pr25.product(variants=SOLD_OUT_VARIANT)
     home_db.cache([product])
     assert card_for(home_db.home(), product).image_url == "/static/images/products/placeholder.svg"
 
@@ -296,17 +296,17 @@ def test_uc09_ac19_fallback_when_cache_empty(
     assert "Redis SET catalog:home_vouchers failed" in caplog.text
 
 
-# UC-09 AC-23: Phân biệt biến thể INACTIVE còn tồn kho và biến thể ACTIVE hết tồn kho
-def test_uc09_ac23_inactive_stock_does_not_remove_sold_out_label(pr25, home_db):
-    product = pr25.product(variants=(*ACTIVE_VARIANT, ("L", 200_000, 3, "INACTIVE")))
+# UC-09 AC-23: Tồn của size chưa có giá không làm thay đổi nhãn Hết hàng
+def test_uc09_ac23_unpriced_stock_does_not_remove_sold_out_label(pr25, home_db):
+    product = pr25.product(variants=(*SOLD_OUT_VARIANT, ("L", None, 3)))
     home_db.cache([product])
     assert card_for(home_db.home(), product).out_of_stock
 
 
-# UC-09 AC-24: Tạm ẩn sản phẩm cha ACTIVE không còn biến thể ACTIVE có giá > 0 và bù suất hiển thị
+# UC-09 AC-24: Tạm ẩn sản phẩm cha ACTIVE không còn biến thể có giá > 0 và bù suất hiển thị
 def test_uc09_ac24_new_arrivals_fill_from_eligible_products(pr25, home_db, no_active_seed_products):
-    eligible = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(8)]
-    invalid = pr25.product(variants=(("L", None, 0, "ACTIVE"),))
+    eligible = [pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(8)]
+    invalid = pr25.product(variants=(("L", None, 0),))
     newer = datetime.now(UTC) + timedelta(hours=1)
     for index, product in enumerate(eligible):
         pr25.sql("UPDATE catalog.product SET product_created_at = $2 WHERE product_key = $1",
@@ -322,7 +322,7 @@ def test_uc09_ac24_new_arrivals_fill_from_eligible_products(pr25, home_db, no_ac
 # UC-09 AC-25: Kiểm tra trạng thái hiện hành từ Database khi render khối Bán chạy và giới hạn Top 15
 def test_uc09_ac25_backfills_only_within_top_fifteen(pr25, home_db):
     top = [pr25.product(variants=STOCKED_VARIANT) for _ in range(15)]
-    outside = pr25.product(variants=ACTIVE_VARIANT)
+    outside = pr25.product(variants=SOLD_OUT_VARIANT)
     home_db.cache(top)
     pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = $1", top[0].key)
     assert [card.product_id for card in home_db.home().context["home"].best_sellers] == [
@@ -386,7 +386,7 @@ def test_uc09_ac26_only_selected_collections_have_banners(pr25, home_db, catalog
 
 # UC-09 AC-28: Xem tất cả sản phẩm bán chạy trong tuần
 def test_uc09_ac28_links_to_weekly_best_sellers(pr25, home_db):
-    home_db.cache([pr25.product(variants=ACTIVE_VARIANT)])
+    home_db.cache([pr25.product(variants=SOLD_OUT_VARIANT)])
     assert f'href="{SEARCH}?best_sellers=week">Xem tất cả sản phẩm' in unescape(home_db.home().text)
 
 
@@ -395,7 +395,7 @@ def test_uc09_ac29_best_sellers_prioritize_stock_within_top_fifteen(pr25, home_d
     stocked = {2, 7, 15, 16}
     sold_out = {1, 3, 4, 5, 6}
     ranked = [
-        pr25.product(variants=STOCKED_VARIANT if rank in stocked else ACTIVE_VARIANT if rank in sold_out else ())
+        pr25.product(variants=STOCKED_VARIANT if rank in stocked else SOLD_OUT_VARIANT if rank in sold_out else ())
         for rank in range(1, 17)
     ]
     home_db.cache(ranked[:15])
@@ -408,7 +408,7 @@ def test_uc09_ac29_best_sellers_prioritize_stock_within_top_fifteen(pr25, home_d
 # UC-11 AC-25: Lọc sản phẩm bán chạy trong tuần
 def test_uc11_ac25_best_sellers_week_top10(pr25, home_db):
     invalid = pr25.product()
-    eligible = [pr25.product(variants=ACTIVE_VARIANT) for _ in range(11)]
+    eligible = [pr25.product(variants=SOLD_OUT_VARIANT) for _ in range(11)]
     home_db.cache([invalid, *eligible])
     preview = home_db.client.get(SEARCH, params={"best_sellers": "week"})
     assert preview.status_code == 200
@@ -421,7 +421,7 @@ def test_uc11_ac25_best_sellers_week_top10(pr25, home_db):
 # UC-11 AC-30: Bán chạy trong tuần ưu tiên còn hàng trong tập 10 đã chọn
 def test_uc11_ac30_weekly_stock_order_stays_within_top_ten(pr25, home_db):
     ranked = [
-        pr25.product(variants=(("M", price, stock, "ACTIVE"),))
+        pr25.product(variants=(("M", price, stock),))
         for price, stock in [
             (100_000, 0), (300_000, 5), (200_000, 5), (150_000, 0),
             *[(400_000, 0)] * 6, (180_000, 5),

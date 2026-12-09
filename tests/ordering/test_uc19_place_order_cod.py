@@ -504,3 +504,90 @@ def test_uc20_ac4_placed_page_displays_pending_qr(checkout_browser, monkeypatch,
     assert (f"Mã VietQR thanh toán đơn {code}" in response.text) is not expired
     assert ("Đơn hàng đã hết hạn thanh toán." in response.text) is expired
     assert "Giảm theo sản phẩm" in response.text
+
+
+# UC-19 AC-14: Báo giá cũ không cho đặt bất kỳ size nào sau khi sản phẩm cha ngừng bán.
+def test_uc19_ac14_rejects_stale_checkout_after_product_stops_selling(pr25):
+    product = pr25.product(variants=(("M", 300_000, 5), ("L", 320_000, 3)))
+    account = pr25.customer()
+    shopper = pr25.client(account)
+    staff = pr25.staff_client()
+    for variant_key in product.sizes.values():
+        pr25.sql("""
+            INSERT INTO shopping.cart_item (cart_item_cart_key, cart_item_variant_key, cart_item_quantity)
+            SELECT cart_key, $2, 1 FROM shopping.cart WHERE cart_account_key = $1
+        """, account.key, variant_key)
+
+    checkout_path = "/api/v1/ordering/checkout"
+    before = shopper.get(checkout_path)
+    assert before.status_code == 200
+    fields = dict(re.findall(r'name="(quote_token|quoted_subtotal|quoted_discount|quoted_source)" value="([^"]*)"', before.text))
+    assert len(fields) == 4 and fields["quote_token"]
+    status = staff.post(
+        f"/api/v1/catalog/staff/products/{product.key}/status",
+        headers=pr25.origin, data={"status": "INACTIVE"},
+    )
+    assert status.status_code == 303
+    rejected = shopper.post(checkout_path + "/cod", headers=pr25.origin, data=_SHIPPING | fields)
+    assert rejected.status_code == 409, rejected.text
+    assert not pr25.sql('SELECT 1 FROM ordering."order" WHERE order_account_key = $1', account.key)
+    assert sorted(row[0] for row in pr25.sql(
+        "SELECT variant_quantity FROM catalog.variant WHERE variant_product_key = $1", product.key,
+    )) == [3, 5]
+    assert len(pr25.sql("""
+        SELECT 1 FROM shopping.cart_item JOIN shopping.cart ON cart_key = cart_item_cart_key
+        WHERE cart_account_key = $1
+    """, account.key)) == 2
+
+
+# UC-16 AC-7/8: Đơn đã đặt giữ đơn giá, giỏ và checkout dùng giá bán mới.
+def test_uc16_ac7_ac8_checkout_reconfirms_current_price_and_keeps_order_snapshot(pr25):
+    product = pr25.product(variants=(("M", 300_000, 5),))
+    variant_key = product.sizes["M"]
+    size_key = pr25.sql("SELECT variant_size_key FROM catalog.variant WHERE variant_key = $1", variant_key)[0][0]
+    account = pr25.customer()
+    shopper, staff = pr25.client(account), pr25.staff_client()
+    checkout_path = "/api/v1/ordering/checkout"
+
+    def add():
+        added = shopper.post("/api/v1/shopping/cart/items", headers=pr25.origin, json={
+            "variant_key": str(variant_key), "quantity": 1,
+        })
+        assert added.status_code == 200, added.text
+
+    def quote(page):
+        fields = dict(re.findall(r'name="(quote_token|quoted_subtotal|quoted_discount|quoted_source)" value="([^"]*)"', page.text))
+        assert len(fields) == 4 and fields["quote_token"]
+        return fields
+
+    def order_prices():
+        return [row[0] for row in pr25.sql("""
+            SELECT order_detail_unit_price
+            FROM ordering.order_detail JOIN ordering."order" ON order_detail_order_key = order_key
+            WHERE order_account_key = $1 ORDER BY order_created_date
+        """, account.key)]
+
+    try:
+        add()
+        created = shopper.post(checkout_path + "/cod", headers=pr25.origin, data=_SHIPPING | quote(shopper.get(checkout_path)))
+        assert created.status_code == 303, created.text
+        assert order_prices() == [300_000]
+        add()
+        old_quote = quote(shopper.get(checkout_path))
+
+        saved = staff.post(f"/api/v1/catalog/staff/products/{product.key}/size-prices", headers=pr25.origin, data={
+            "size_key": str(size_key), "sell_price": "350000",
+        })
+        assert saved.status_code == 303, saved.text
+        assert shopper.get("/api/v1/shopping/cart").json()["items"][0]["original_unit_price"] == 350_000
+
+        stale = shopper.post(checkout_path + "/cod", headers=pr25.origin, data=_SHIPPING | old_quote)
+        assert stale.status_code == 409, stale.text
+        assert order_prices() == [300_000]
+        new_quote = quote(stale)
+        assert new_quote["quote_token"] != old_quote["quote_token"]
+        accepted = shopper.post(checkout_path + "/cod", headers=pr25.origin, data=_SHIPPING | new_quote)
+        assert accepted.status_code == 303, accepted.text
+        assert order_prices() == [300_000, 350_000]
+    finally:
+        pr25.sql('DELETE FROM ordering."order" WHERE order_account_key = $1', account.key)

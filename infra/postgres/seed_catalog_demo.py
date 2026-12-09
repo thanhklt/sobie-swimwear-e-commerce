@@ -55,8 +55,8 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM catalog.product p WHERE
       NOT EXISTS (SELECT 1 FROM catalog.gallery g WHERE g.gallery_product_key=p.product_key AND g.gallery_order_no=1)
-      OR NOT EXISTS (SELECT 1 FROM catalog.variant v WHERE v.variant_product_key=p.product_key AND v.variant_status='ACTIVE' AND v.variant_sell_price>0)) THEN
-    RAISE EXCEPTION 'Every demo product must have a cover image and a priced ACTIVE variant';
+      OR NOT EXISTS (SELECT 1 FROM catalog.variant v WHERE v.variant_product_key=p.product_key AND v.variant_sell_price>0)) THEN
+    RAISE EXCEPTION 'Every demo product must have a cover image and a priced variant';
   END IF;
 END $check$;
 COMMIT;

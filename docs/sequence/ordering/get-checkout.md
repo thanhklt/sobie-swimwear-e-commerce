@@ -85,8 +85,12 @@ sequenceDiagram
     participant DB as PostgreSQL
     Browser->>Route: Thông tin nhận hàng, voucher và quote_token
     Route->>Service: Xác nhận đặt đơn COD
-    Service->>DB: Khóa giỏ và sản phẩm, đọc lại giá từng dòng và ưu đãi
-    Service->>Service: So sánh chữ ký báo giá với giỏ và giá hiện hành
+    Service->>DB: Khóa giỏ, các sản phẩm cha và các size, đọc lại trạng thái sản phẩm, giá và tồn
+    break Sản phẩm đã ngừng bán, size chưa có giá hợp lệ hoặc không đủ tồn
+        Service->>DB: Rollback transaction
+        Route-->>Browser: 409 và thông báo dòng không mua được
+    end
+    Service->>Service: Kiểm tra ưu đãi và so sánh chữ ký báo giá với giỏ và giá hiện hành
     alt Thiếu mã báo giá hoặc báo giá thay đổi
         Service->>DB: Rollback transaction
         Route-->>Browser: 409 và báo giá mới, giữ thông tin nhận hàng

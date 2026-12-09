@@ -2458,7 +2458,6 @@ WHERE p.product_id IN (
   'SP-0004', 'SP-0005', 'SP-0011', 'SP-0024', 'SP-0048',
   'SP-0056', 'SP-0057', 'SP-0058', 'SP-0080', 'SP-0102'
 )
-  AND v.variant_status = 'ACTIVE'
   AND v.variant_sell_price > 0;
 
 INSERT INTO inventory.goods_receipt
@@ -2690,7 +2689,7 @@ SELECT v.variant_key, p.product_id, v.variant_sell_price AS sell_price,
 FROM catalog.product p
 JOIN catalog.variant v ON v.variant_product_key = p.product_key
 JOIN catalog.size s ON s.size_key = v.variant_size_key
-WHERE p.product_status = 'ACTIVE' AND v.variant_status = 'ACTIVE' AND v.variant_sell_price > 0
+WHERE p.product_status = 'ACTIVE' AND v.variant_sell_price > 0
   AND p.product_id NOT IN ('SP-0003', 'SP-0015', 'SP-0043', 'SP-0192')
   AND NOT EXISTS (
     SELECT 1 FROM catalog.variant prior

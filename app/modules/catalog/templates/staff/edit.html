@@ -41,7 +41,7 @@
   </div>
   <a class="button button-secondary" href="{{ products_path }}">Về danh sách</a>
 </div>
-{% if locked %}<p class="notice">Sản phẩm đã nhập kho, chỉ được phép sửa mô tả.</p>{% endif %}
+{% if locked %}<p class="notice">Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, giá bán và trạng thái bán.</p>{% endif %}
 {% if product %}
   <nav class="editor-nav" aria-label="Các phần của sản phẩm">
     <a href="#product-information">Thông tin</a><a href="#product-gallery">Bộ ảnh</a><a href="#product-variants">Biến thể</a><a href="#size-prices">Giá theo size</a>
@@ -115,7 +115,7 @@
       </select>
       {{ field_error(status_errors, 'status', 'product-status-error') }}
     </label>
-    <button class="button-secondary" {% if locked %}disabled{% endif %}>Cập nhật trạng thái</button>
+    <button class="button-secondary">Cập nhật trạng thái</button>
   </form>
   <p><a href="{{ request.url_for('storefront_product_detail', product_id=product.product_id).path }}">Xem trên cửa hàng →</a></p>
 </section>
@@ -177,23 +177,14 @@
   </form>
   <div class="table-scroll">
     <table>
-      <thead><tr><th scope="col">SKU</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col" class="numeric">Tồn kho</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+      <thead><tr><th scope="col">SKU</th><th scope="col">Size</th><th scope="col" class="numeric">Giá VND</th><th scope="col" class="numeric">Tồn kho</th></tr></thead>
       <tbody>
         {% for variant in variants %}
           <tr>
-            <td class="identifier">{{ variant.variant_id }}</td><td>{{ variant.size_name }}</td><td class="numeric">{{ variant.variant_sell_price or 'Chưa có giá' }}</td><td class="numeric">{{ variant.variant_quantity }}</td><td>{{ status_badge(variant.variant_status) }}</td>
-            <td>
-              <form method="post" action="{{ request.url_for('staff_variant_delete', product_key=product_key, variant_key=variant.variant_key).path }}" onsubmit="return confirm('Xác nhận xóa biến thể?')">
-                <input type="hidden" name="confirm" value="yes">
-                <button class="button-danger" {% if locked %}disabled{% endif %}>Xóa</button>
-                {% if form_section == 'variant-delete' and form_item_key|string == variant.variant_key|string %}
-                  {{ field_error(errors, 'confirm', 'variant-delete-confirm-error') }}
-                {% endif %}
-              </form>
-            </td>
+            <td class="identifier">{{ variant.variant_id }}</td><td>{{ variant.size_name }}</td><td class="numeric">{{ variant.variant_sell_price or 'Chưa có giá' }}</td><td class="numeric">{{ variant.variant_quantity }}</td>
           </tr>
         {% else %}
-          <tr><td colspan="6" class="table-empty">Chưa có biến thể.</td></tr>
+          <tr><td colspan="4" class="table-empty">Chưa có biến thể.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -202,38 +193,26 @@
 {% set price_errors = errors if form_section == 'size-prices' else {} %}
 <section class="panel" id="size-prices">
   <div class="panel-heading"><h2>Giá theo size</h2></div>
-  <p>Thay đổi giá cần inventory xác nhận chưa nhập kho. Chức năng này chưa tích hợp.</p>
+  {% if variants %}
+  {% set submitted = submitted_prices|default({}) %}
   <form method="post" action="{{ request.url_for('staff_size_prices', product_key=product_key).path }}">
-    {% if form_section == 'size-prices' and submitted_prices %}
-      {% for key, price in submitted_prices %}
-        {% set label = namespace(name=key) %}
-        {% for size in taxa.sizes if size.key|string == key %}{% set label.name = size.name %}{% endfor %}
-        <label>Size {{ label.name }} · Giá bán (VND)
-          <input type="hidden" name="size_key" value="{{ key }}">
-          <input name="sell_price" inputmode="numeric" pattern="[0-9]{1,12}" value="{{ price }}" {{ field_attributes(price_errors, 'sell_price', 'size-price-error') }}>
-        </label>
-      {% endfor %}
-    {% else %}
-      {% for group in variants|groupby('size_name') %}
-        <label>Size {{ group.grouper }} · Giá bán (VND)
-          <input type="hidden" name="size_key" value="{{ group.list[0].variant_size_key }}">
-          <input name="sell_price" inputmode="numeric" pattern="[0-9]{1,12}" value="{{ group.list[0].variant_sell_price or '' }}">
-        </label>
-      {% else %}<p class="muted">Thêm biến thể trước khi đặt giá theo size.</p>{% endfor %}
-    {% endif %}
+    {% for variant in variants %}
+      {% set size_key = variant.variant_size_key|string %}
+      {% set index, price = submitted.get(size_key, (none, variant.variant_sell_price or '')) %}
+      {% set price_field = 'sell_price.' ~ index %}
+      {% set error_id = 'size-price-error-' ~ size_key %}
+      <label>Size {{ variant.size_name }} · Giá bán (VND)
+        <input type="hidden" name="size_key" value="{{ size_key }}">
+        <input name="sell_price" inputmode="numeric" pattern="[0-9]{1,12}" placeholder="Chưa có giá" value="{{ price }}" {{ field_attributes(price_errors, price_field, error_id) }}>
+        {{ field_error(price_errors, price_field, error_id) }}
+      </label>
+    {% endfor %}
     {{ field_error(price_errors, 'size_key', 'size-price-key-error') }}
-    {{ field_error(price_errors, 'sell_price', 'size-price-error') }}
-    <button {% if not variants %}disabled{% endif %}>Lưu bảng giá</button>
+    <button>Lưu bảng giá</button>
   </form>
-</section>
-<section class="panel danger-zone">
-  <div class="panel-heading"><h2>Xóa sản phẩm</h2></div>
-  <p>Cần kiểm tra lịch sử nhập kho, đơn hàng và khuyến mãi. Chức năng này chưa tích hợp.</p>
-  <form method="post" action="{{ request.url_for('staff_product_delete', product_key=product_key).path }}" onsubmit="return confirm('Xác nhận xóa sản phẩm?')">
-    <input type="hidden" name="confirm" value="yes">
-    <button class="button-danger">Xóa sản phẩm</button>
-    {% if form_section == 'delete' %}{{ field_error(errors, 'confirm', 'product-delete-confirm-error') }}{% endif %}
-  </form>
+  {% else %}
+  <p class="muted">Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá.</p>
+  {% endif %}
 </section>
 <script>
 const galleryRows = document.getElementById('gallery-rows');

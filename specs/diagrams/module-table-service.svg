@@ -175,7 +175,7 @@
 <rect x="584" y="755.5" width="504" height="20" rx="4" fill="#FFF1E3"/>
 <circle cx="595" cy="766" r="3.5" fill="#C2410C"/>
 <text x="606.0" y="771" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace">is_on_sale()</text>
-<text x="776.0" y="771" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">sản phẩm / biến thể đang bán</text>
+<text x="776.0" y="771" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">sản phẩm đang bán</text>
 <text x="1080.0" y="771" font-size="11.5" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">UC-09, 18 → 20</text>
 <rect x="584" y="776.5" width="504" height="20" rx="4" fill="#FFF1E3"/>
 <circle cx="595" cy="787" r="3.5" fill="#C2410C"/>
@@ -291,15 +291,15 @@
 <path d="M32,872 a10,10 0 0 1 10,-10 h500 a10,10 0 0 1 10,10 v36 h-520 z" fill="#E8EFF8"/>
 <line x1="32" y1="908" x2="552" y2="908" stroke="#D6D2C9"/>
 <text x="48.0" y="892.0" font-size="19" fill="#1D3B66" font-family="Consolas, 'Cascadia Mono', Menlo, monospace" font-weight="700">ordering</text>
-<text x="536.0" y="891.0" font-size="12.5" fill="#1D3B66" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">BR-003  ·  UC-19 → 24, 26, 27</text>
-<text x="48.0" y="933.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">Đặt hàng COD hoặc chuyển khoản QR (trừ tồn, áp khuyến mãi, tạo đơn trong 1</text>
-<text x="48.0" y="951.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">transaction), sinh VietQR, theo dõi và hủy đơn, Nhân viên xác nhận đơn, tự</text>
-<text x="48.0" y="969.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">hủy đơn QR quá 24 giờ, tự xuất hóa đơn khi giao thành công.</text>
+<text x="536.0" y="891.0" font-size="12.5" fill="#1D3B66" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">BR-003  ·  UC-19–24, 26, 27</text>
+<text x="48.0" y="933.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">Giai đoạn 1: đặt COD, trừ tồn, áp khuyến mãi và tạo đơn trong một transaction.</text>
+<text x="48.0" y="951.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">Theo dõi, hủy, xác nhận đơn và tự xuất hóa đơn khi giao thành công.</text>
+<text x="48.0" y="969.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">Giai đoạn 2: đặt đơn QR, sinh VietQR và tự hủy đơn QR quá hạn.</text>
 <line x1="48" y1="986" x2="536" y2="986" stroke="#ECE9E3"/>
 <text x="48.0" y="1006.0" font-size="11" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" font-weight="700">BẢNG  ·  schema ordering</text>
 <rect x="48" y="1016" width="6" height="6" rx="1" fill="#1D3B66"/>
 <text x="62.0" y="1023.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace" font-weight="600">payment</text>
-<text x="220.0" y="1023.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">phương thức: COD | QR</text>
+<text x="220.0" y="1023.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">phương thức: COD (giai đoạn 1), QR (giai đoạn 2)</text>
 <rect x="48" y="1037" width="6" height="6" rx="1" fill="#1D3B66"/>
 <text x="62.0" y="1044.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace" font-weight="600">order</text>
 <text x="220.0" y="1044.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">đơn hàng</text>
@@ -324,7 +324,7 @@
 <text x="536.0" y="1189.0" font-size="11.5" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">UC-19</text>
 <circle cx="51" cy="1205" r="3.5" fill="#9AA1AA"/>
 <text x="62.0" y="1210.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace">place_order_qr()</text>
-<text x="246.0" y="1210.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">tạo đơn chuyển khoản QR</text>
+<text x="246.0" y="1210.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">tạo đơn QR · Giai đoạn 2</text>
 <text x="536.0" y="1210.0" font-size="11.5" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">UC-20</text>
 <circle cx="51" cy="1226" r="3.5" fill="#9AA1AA"/>
 <text x="62.0" y="1231.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace">build_vietqr()</text>
@@ -344,7 +344,7 @@
 <text x="536.0" y="1294.0" font-size="11.5" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">UC-23</text>
 <circle cx="51" cy="1310" r="3.5" fill="#9AA1AA"/>
 <text x="62.0" y="1315.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace">auto_cancel_overdue_qr()</text>
-<text x="246.0" y="1315.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">jobs.py: đơn QR quá 24 giờ</text>
+<text x="246.0" y="1315.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">job tự hủy đơn QR · Giai đoạn 2</text>
 <text x="536.0" y="1315.0" font-size="11.5" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">UC-24</text>
 <circle cx="51" cy="1331" r="3.5" fill="#9AA1AA"/>
 <text x="62.0" y="1336.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace">issue_invoice()</text>
@@ -357,7 +357,7 @@
 <rect x="40" y="1362.5" width="504" height="20" rx="4" fill="#FFF1E3"/>
 <circle cx="51" cy="1373" r="3.5" fill="#C2410C"/>
 <text x="62.0" y="1378.0" font-size="12.5" fill="#1F2328" font-family="Consolas, 'Cascadia Mono', Menlo, monospace">mark_paid()</text>
-<text x="246.0" y="1378.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">tìm đơn QR, → Đã thanh toán</text>
+<text x="246.0" y="1378.0" font-size="12" fill="#5F6670" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">đối soát đơn QR · Giai đoạn 2</text>
 <text x="536.0" y="1378.0" font-size="11.5" fill="#6B7280" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">UC-25</text>
 <rect x="40" y="1383.5" width="504" height="20" rx="4" fill="#FFF1E3"/>
 <circle cx="51" cy="1394" r="3.5" fill="#C2410C"/>
@@ -501,7 +501,7 @@
 <path d="M32,1584 a10,10 0 0 1 10,-10 h500 a10,10 0 0 1 10,10 v36 h-520 z" fill="#E8EFF8"/>
 <line x1="32" y1="1620" x2="552" y2="1620" stroke="#D6D2C9"/>
 <text x="48.0" y="1604.0" font-size="19" fill="#1D3B66" font-family="Consolas, 'Cascadia Mono', Menlo, monospace" font-weight="700">payment</text>
-<text x="536.0" y="1603.0" font-size="12.5" fill="#1D3B66" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">BR-006  ·  UC-25</text>
+<text x="536.0" y="1603.0" font-size="12.5" fill="#1D3B66" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif" text-anchor="end">BR-006  ·  UC-25  ·  Giai đoạn 2</text>
 <text x="48.0" y="1645.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">Nhận webhook SePay khi tài khoản cửa hàng có tiền vào, chống xử lý trùng,</text>
 <text x="48.0" y="1663.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">tự khớp giao dịch với đơn QR theo nội dung SOBIE + mã đơn và chuyển đơn</text>
 <text x="48.0" y="1681.0" font-size="12.5" fill="#1F2328" font-family="Segoe UI, 'Helvetica Neue', Arial, sans-serif">sang Đã thanh toán.</text>

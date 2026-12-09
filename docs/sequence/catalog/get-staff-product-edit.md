@@ -1,6 +1,6 @@
 # C09 — GET /api/v1/catalog/staff/products/{product_key}/edit
 
-Sản phẩm có biến thể trên phiếu nhập đã xác nhận chỉ sửa được mô tả. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nếu sản phẩm đã có biến thể trên phiếu nhập xác nhận, form thông tin chỉ cho sửa mô tả. Nhân viên vẫn có thể đổi trạng thái bán và đặt giá bán theo size bằng các form tương ứng. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram

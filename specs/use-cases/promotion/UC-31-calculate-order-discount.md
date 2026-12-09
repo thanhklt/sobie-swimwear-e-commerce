@@ -11,7 +11,7 @@
 - Khách hàng (nhập mã voucher ở bước đặt hàng)
 
 ## Trigger
-Khách hàng mở bước đặt hàng, nhập hoặc bỏ mã voucher, hoặc xác nhận đặt hàng (UC-19, UC-20).
+Khách hàng mở bước đặt hàng, nhập hoặc bỏ mã voucher, hoặc xác nhận đặt hàng (UC-19 và UC-20 ở giai đoạn 2).
 
 ## Preconditions
 - Khách hàng đã đăng nhập và giỏ hàng có ít nhất một sản phẩm.
@@ -118,7 +118,7 @@ And: nguồn mức giảm không phải X
 
 ## Dependencies
 - **Upstream UC:** UC-18, UC-28, UC-29, UC-30
-- **Downstream UC:** UC-19, UC-20, UC-22, UC-23, UC-24, UC-37
+- **Downstream UC:** UC-19, UC-22, UC-23, UC-37; UC-20 và UC-24 (giai đoạn 2)
 - **External Systems:** không có
 
 ## Notes

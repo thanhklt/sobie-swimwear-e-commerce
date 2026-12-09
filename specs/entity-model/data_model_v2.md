@@ -40,7 +40,7 @@
        shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
        ordering  : payment (phương thức), order, order_detail,
                    order_status_history, invoice, invoice_job
-       payment   : bank_transaction
+       payment   : bank_transaction (giai đoạn 2)
        promotion : promotion, product_promotion, order_promotion, code_promotion
        inventory : supplier, goods_receipt, goods_receipt_detail
        shipping, reporting, notification: không có bảng.
@@ -454,7 +454,6 @@ erDiagram
         uuid variant_product_key FK "NOT NULL"
         uuid variant_size_key FK "NOT NULL"
         numeric variant_sell_price "12,0"
-        varchar(20) variant_status "NOT NULL - DEFAULT ACTIVE"
         int variant_quantity "NOT NULL - DEFAULT 0"
         numeric variant_cost_price "12,0 - NOT NULL - DEFAULT 0"
     }
@@ -553,12 +552,10 @@ Danh sách cố định theo dữ liệu seed, portal không có màn hình thê
 [BO] product_supplier_id (đã chốt Q1) — BR không gắn sản phẩm với 1 nhà cung cấp;
 nhà cung cấp gắn với phiếu nhập (dashboard "tiền nhập theo NCC" lấy từ
 goods_receipt). Giữ FK này sẽ chặn nhập cùng sản phẩm từ NCC khác.
-Suốt khi ACTIVE phải có ít nhất 1 ảnh gallery, ít nhất 1 biến thể tồn tại
-(không yêu cầu biến thể đó ACTIVE), mọi size có giá > 0; tồn kho = 0 vẫn hợp lệ.
-Chặn thao tác làm mất điều kiện, yêu cầu chuyển INACTIVE trước; không tự đổi trạng thái.
-UC-14/15/16 cùng khóa dòng product FOR UPDATE trong một transaction từ trước
-kiểm tra trạng thái/đọc giá/ghi dữ liệu con đến commit (UC-14-Q8, chốt 23/11/2026).
-Đây là bất biến được bảo vệ bởi giao thức transaction, không phải CHECK trên một cột.
+Nhân viên có thể đổi trạng thái sản phẩm bất cứ lúc nào, kể cả sau xác nhận nhập kho.
+Đổi trạng thái và đặt hàng dùng chung khóa dòng sản phẩm FOR UPDATE.
+Khách chỉ mua được biến thể có giá dương, đủ tồn và thuộc sản phẩm ACTIVE.
+Portal không xóa sản phẩm hoặc biến thể đã tạo.
 [BO] product_category_key (developer chốt 06/12/2026): sản phẩm thuộc 0..N danh mục
 qua bảng nối product_category, không bắt buộc có danh mục.
 ```
@@ -601,7 +598,6 @@ Chỉ gắn/gỡ tại tab Danh mục (UC-17), không phụ thuộc phiếu nh�
 | `variant_product_key` | `uuid` | FK | NOT NULL | → `catalog.product.product_key` |
 | `variant_size_key` | `uuid` | FK | NOT NULL | → `catalog.size.size_key`. [KEY] |
 | `variant_sell_price` | `numeric(12,0)` |  |  | NULL = size chưa có giá. Giá bán của size này (UC-16). CHECK > 0 |
-| `variant_status` | `varchar(20)` |  | NOT NULL DEFAULT `ACTIVE` | CHECK IN (ACTIVE, INACTIVE) — INACTIVE: ngừng bán riêng biến thể (size) này |
 | `variant_quantity` | `int` |  | NOT NULL DEFAULT `0` | Tồn kho. CHECK >= 0 — tồn kho không bao giờ âm (BR-005). Biến thể mới bắt đầu bằng 0 |
 | `variant_cost_price` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | Giá vốn bình quân gia quyền theo biến thể (BR-005, BR-007). CHECK >= 0. Biến thể mới bắt đầu bằng 0 |
 
@@ -621,7 +617,7 @@ variant_cost_price = (giá trị tồn hiện tại + tiền nhập lô) / tồn
 tồn = 0 thì bằng giá nhập.
 - Đặt hàng (ordering): trừ tồn trong cùng transaction tạo đơn; đọc
 variant_cost_price để chụp vào order_detail_cost_price.
-- Hủy đơn / giao không thành công (UC-22, UC-24, UC-35): cộng lại tồn, giá vốn không đổi.
+- Hủy đơn hoặc giao không thành công (UC-22, UC-35), và tự hủy đơn QR ở giai đoạn 2 (UC-24): cộng lại tồn, giá vốn không đổi.
 - Trang bán hàng (catalog), giỏ hàng (shopping), xem tồn (inventory, UC-39),
 dashboard (reporting): chỉ đọc tồn.
 Trừ tồn dùng UPDATE ... SET variant_quantity = variant_quantity - :n
@@ -844,7 +840,7 @@ erDiagram
         uuid promotion_key PK "thuộc module promotion"
     }
     BANK_TRANSACTION {
-        uuid bank_transaction_key PK "thuộc module payment"
+        uuid bank_transaction_key PK "module payment, giai đoạn 2"
     }
 
     ACCOUNT ||--o{ ORDER : "order_account_key"
@@ -866,7 +862,7 @@ erDiagram
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
 |---|---|---|---|---|
 | `payment_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
-| `payment_name` | `varchar(100)` | UK | NOT NULL | COD \| QR |
+| `payment_name` | `varchar(100)` | UK | NOT NULL | COD (giai đoạn 1), QR (giai đoạn 2) |
 
 ### `ordering.order`
 
@@ -875,7 +871,7 @@ erDiagram
 | `order_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `order_code` | `varchar(8)` | UK | NOT NULL | [MOI] 8 ký tự Crockford Base32, CHECK ~ ^[0-9A-HJKMNP-TV-Z]{8}$; nội dung CK = SOBIE + order_code (BR-006) |
 | `order_account_key` | `uuid` | FK | NOT NULL | → `identity.account.account_key`. [MOI] người đặt (tài khoản vai trò Khách hàng). Tham chiếu account, cùng cách với goods_receipt và order_status_history |
-| `order_payment_key` | `uuid` | FK | NOT NULL | → `ordering.payment.payment_key`. [MOI] COD \| QR — ERD có đường quan hệ nhưng thiếu cột FK |
+| `order_payment_key` | `uuid` | FK | NOT NULL | → `ordering.payment.payment_key`. [MOI] COD (giai đoạn 1), QR (giai đoạn 2) — ERD có đường quan hệ nhưng thiếu cột FK |
 | `order_order_promotion_key` | `uuid` | FK |  | → `promotion.order_promotion.promotion_key`. [SUA] KM theo hóa đơn đã áp. NULL nếu không áp |
 | `order_code_promotion_key` | `uuid` | FK |  | → `promotion.code_promotion.promotion_key`. [MOI] voucher đã áp. CHECK không đồng thời có order_order_promotion_key |
 | `order_customer_name` | `varchar(255)` |  | NOT NULL | Snapshot thông tin nhận hàng |
@@ -888,13 +884,13 @@ erDiagram
 | `order_total_price` | `numeric(12,0)` |  | NOT NULL | = tạm tính (sau KM sản phẩm) - discount_amount + shipping_fee |
 | `order_payment_status` | `varchar(20)` |  | NOT NULL DEFAULT `UNPAID` | CHECK IN (UNPAID, PAID) |
 | `order_status` | `varchar(20)` |  | NOT NULL DEFAULT `PENDING` | CHECK IN (PENDING, CONFIRMED, AWAITING_PICKUP, SHIPPING, DELIVERED, DELIVERY_FAILED, CANCELLED) |
-| `order_created_date` | `timestamptz` |  | NOT NULL DEFAULT `now()` | Hạn thanh toán QR = created_date + 24h |
+| `order_created_date` | `timestamptz` |  | NOT NULL DEFAULT `now()` | Giai đoạn 2: hạn thanh toán QR = created_date + 24h |
 | `order_updated_date` | `timestamptz` |  | NOT NULL DEFAULT `now()` |  |
 
 **Index / ràng buộc nhiều cột**
 
 - Index (order_account_key, order_created_date)
-- Index (order_status, order_created_date) — job tự hủy đơn QR quá 24h, danh sách đơn của Nhân viên
+- Index (order_status, order_created_date) — danh sách đơn của Nhân viên, job tự hủy đơn QR quá 24h ở giai đoạn 2
 
 **Ghi chú**
 
@@ -973,7 +969,9 @@ Snapshot jsonb; không tách cột SQL cho từng field snapshot.
 
 Lưu tác vụ trong transaction cập nhật giao hàng. Xóa tác vụ sau khi phát hành hoặc khi hóa đơn đã có. Chỉ mục `invoice_job_retry_idx` phục vụ tiến trình nhận các tác vụ đến hạn.
 
-## 5. payment — giao dịch SePay (BR-006)
+## 5. payment — giao dịch SePay (BR-006, giai đoạn 2)
+
+`payment.bank_transaction` phục vụ đối soát SePay trong UC-25. `ordering.payment` và trạng thái thanh toán của đơn vẫn phục vụ COD ở giai đoạn 1.
 
 Schema PostgreSQL: `payment`. Use case: [specs/use-cases/payment/](../use-cases/payment/).
 

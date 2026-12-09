@@ -26,7 +26,7 @@ Khách hàng mở trang hồ sơ hoặc bấm "Sử dụng thông tin hồ sơ" 
 ## Alternative Flows
 - **1a. Admin cập nhật hồ sơ Khách hàng:** Admin chọn tài khoản Khách hàng trong portal quản trị theo UC-07. Admin có thể sửa thông tin hồ sơ, bao gồm email. Hệ thống kiểm tra và lưu thay đổi theo UC-07.
 - **1b. Nhân viên cập nhật hồ sơ Khách hàng:** Nhân viên sửa họ tên, ngày sinh, địa chỉ và số điện thoại theo UC-07. Email chỉ xem và request gửi trường email bị từ chối toàn bộ.
-- **1b. Bổ sung hồ sơ trong checkout:** Checkout (UC-19 hoặc UC-20) mở biểu mẫu hồ sơ với dữ liệu đã lưu. Khách bổ sung hoặc sửa họ tên, ngày sinh, số điện thoại và địa chỉ nhận hàng. Hệ thống kiểm tra và lưu theo bước 4–5. Sau khi lưu thành công, hệ thống về checkout và tự điền tên người nhận, số điện thoại nhận hàng và địa chỉ. Nếu dữ liệu không hợp lệ, hệ thống báo lỗi tại biểu mẫu hồ sơ. Khách có thể đóng biểu mẫu và tiếp tục nhập thông tin nhận hàng ngay tại checkout.
+- **1b. Bổ sung hồ sơ trong checkout:** Checkout (UC-19 và UC-20 ở giai đoạn 2) mở biểu mẫu hồ sơ với dữ liệu đã lưu. Khách bổ sung hoặc sửa họ tên, ngày sinh, số điện thoại và địa chỉ nhận hàng. Hệ thống kiểm tra và lưu theo bước 4–5. Sau khi lưu thành công, hệ thống về checkout và tự điền tên người nhận, số điện thoại nhận hàng và địa chỉ. Nếu dữ liệu không hợp lệ, hệ thống báo lỗi tại biểu mẫu hồ sơ. Khách có thể đóng biểu mẫu và tiếp tục nhập thông tin nhận hàng ngay tại checkout.
 - **3a. Không thay đổi gì:** khách bấm "Lưu" khi không sửa trường nào — hệ thống báo thành công, dữ liệu giữ nguyên.
 
 ## Exceptions
@@ -78,11 +78,11 @@ And: ngày sinh chỉ lưu trong hồ sơ
 
 - Khách hàng xem và lưu hồ sơ của mình tại `/api/v1/identity/account/profile`. Admin lưu hồ sơ tài khoản Khách hàng đã chọn tại `POST /api/v1/identity/portal/accounts/{account_key}/edit` theo UC-07.
 - Middleware kiểm tra `Origin` cho hai POST sửa hồ sơ. Biểu mẫu không dùng `csrf_token`.
-- Checkout hiện hiển thị và gộp giỏ. Nút “Sử dụng thông tin hồ sơ” còn chờ triển khai tại UC-19 và UC-20.
+- Checkout COD hỗ trợ nút “Sử dụng thông tin hồ sơ” theo UC-19. Luồng đặt QR áp dụng cùng quy tắc hồ sơ trong giai đoạn 2 (UC-20).
 
 ## Dependencies
 - **Upstream UC:** UC-01 Đăng ký tài khoản, UC-02 Đăng nhập
-- **Downstream UC:** UC-19, UC-20 (nút "Sử dụng thông tin hồ sơ" khi đặt hàng)
+- **Downstream UC:** UC-19 và UC-20 (giai đoạn 2) dùng nút "Sử dụng thông tin hồ sơ" khi đặt hàng.
 - **Related UC:** UC-07 Sửa tài khoản (Admin cập nhật hồ sơ Khách hàng trong portal)
 - **External Systems:** —
 

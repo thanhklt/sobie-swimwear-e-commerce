@@ -163,10 +163,11 @@ MAX_GALLERY_ORDER = 2_147_483_647
 
 
 class CatalogError(Exception):
-    def __init__(self, message: str, status: int = 400):
+    def __init__(self, message: str, status: int = 400, *, errors: dict[str, str] | None = None):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.errors = errors or {}
 
 
 def _blank_to_none(value: object) -> object:
@@ -192,7 +193,13 @@ def _price_bound(value: object) -> object:
 
 
 def _sell_price(value: object) -> object:
-    return _price_input(_blank_to_none(value))
+    value = _blank_to_none(value)
+    if isinstance(value, str):
+        if re.fullmatch(r"[0-9]+", value) is None:
+            raise ValueError("Giá bán phải là số nguyên lớn hơn 0")
+        if len(value) > 12:
+            raise PydanticCustomError("catalog_sell_price_limit", "Giá vượt giới hạn cho phép")
+    return value
 
 
 def _image_url(value: str) -> str:
@@ -308,10 +315,6 @@ class ProductKeyParams(BaseModel):
 
 class TaxonomyItemParams(TaxonomyKindParams):
     key: UUID
-
-
-class VariantParams(ProductKeyParams):
-    variant_key: UUID
 
 
 class ProductBase(BaseModel):
@@ -467,7 +470,7 @@ _FIELD_MESSAGES = {
     "status": "Trạng thái không hợp lệ",
     "confirm": "Cần xác nhận xóa",
     "order_no": "Thứ tự ảnh phải là số nguyên dương",
-    "sell_price": "Giá phải là số nguyên VND từ 1 đến 999999999999",
+    "sell_price": "Giá bán phải là số nguyên lớn hơn 0",
     "sort": "Sắp xếp không hợp lệ",
     "page": "Trang phải là số nguyên",
     "min_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
@@ -497,11 +500,15 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
             message = "Chỉ chọn tối đa 5 bộ sưu tập"
         elif field == "size_key" and code in {"missing", "too_short"}:
             message = "Vui lòng chọn size"
+        elif field == "sell_price" and code == "less_than_equal":
+            message = "Giá vượt giới hạn cho phép"
         elif field in _FIELD_MESSAGES:
             message = _FIELD_MESSAGES[field]
         elif field == "key" or field.endswith("_key"):
             message = "Khóa không hợp lệ"
         else:
             message = "Dữ liệu không hợp lệ"
+        if field == "sell_price" and len(loc) > 1 and isinstance(loc[1], int):
+            field = f"{field}.{loc[1]}"
         errors.setdefault(field, message)
     return errors

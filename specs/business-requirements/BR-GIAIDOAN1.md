@@ -25,20 +25,20 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Đổi mật khẩu Sobie: Khách hàng, Nhân viên và Admin có thể tự đổi mật khẩu của mình.
 - Trang bán hàng: trang chủ (gồm khối tối đa 4 sản phẩm bán chạy nhất 7 ngày gần nhất để tránh vỡ bố cục (C-Q5, 03/12/2026), banner bộ sưu tập và voucher do Nhân viên chọn), trang danh mục có phân trang, sắp xếp (mặc định sản phẩm mới nhất) và lọc theo giới tính, size, danh mục, bộ sưu tập và khoảng giá (bổ sung 28/11/2026), tìm kiếm theo tên hoặc từ khóa, chi tiết sản phẩm (chọn size, ảnh, bảng size, tình trạng còn/hết hàng), các trang giới thiệu, chính sách, FAQ. Khách hàng thả tim để lưu sản phẩm vào danh sách yêu thích (wishlist). Khách thêm nhanh vào giỏ từ thẻ sản phẩm theo UC-18 1a (dev đổi 03/12/2026).
 - Sản phẩm: quản lý sản phẩm, biến thể theo size, giá bán theo size, danh mục, bộ sưu tập. Giới tính và size là danh sách cố định theo dữ liệu seed, không có màn hình quản lý (06/12/2026)
-- Giỏ hàng và đặt hàng: khách chưa đăng nhập vẫn dùng được giỏ hàng, nhưng phải đăng nhập mới đặt hàng được. Thanh toán bằng COD hoặc chuyển khoản qua mã QR. Mọi đơn chuyển khoản dùng chung 1 tài khoản ngân hàng của cửa hàng; hệ thống tự đối soát qua webhook của dịch vụ bên thứ 3 theo dõi biến động số dư, không cần ai bấm xác nhận đã thanh toán
+- Giỏ hàng và đặt hàng: khách chưa đăng nhập vẫn dùng được giỏ hàng, nhưng phải đăng nhập mới đặt hàng được. Checkout chỉ cho đặt đơn thanh toán khi nhận hàng (COD). Lựa chọn chuyển khoản QR hiển thị mờ với nhãn "Sắp ra mắt" và bị vô hiệu hóa.
 - Khuyến mãi 3 loại: theo sản phẩm, theo giá trị hóa đơn, voucher. Khuyến mãi theo sản phẩm giảm trực tiếp trên giá sản phẩm (hiển thị trên trang chi tiết sản phẩm). Hệ thống tự chọn mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher. Khuyến mãi theo sản phẩm được tính cùng với mức giảm được chọn đó. Mọi loại khuyến mãi giảm theo phần trăm, không có mức giảm tối đa
-- Đơn hàng: khách theo dõi và hủy đơn khi đơn chưa xử lý; đơn đã xác nhận thì khách không hủy được. Nhân viên xác nhận đơn, rồi bàn giao đơn đã xác nhận cho vận chuyển. Nhân viên được hủy đơn bất cứ lúc nào trước khi đơn vị vận chuyển nhận hàng, qua popup nhập lý do và xác nhận; đơn bị hủy thì hệ thống tự cộng lại hàng vào tồn kho. Đơn chuyển khoản quá 24 giờ kể từ lúc đặt mà chưa thanh toán thì hệ thống tự hủy
+- Đơn hàng: khách theo dõi và hủy đơn khi đơn chưa xử lý; đơn đã xác nhận thì khách không hủy được. Nhân viên xác nhận đơn, rồi bàn giao đơn đã xác nhận cho vận chuyển. Nhân viên được hủy đơn bất cứ lúc nào trước khi đơn vị vận chuyển nhận hàng, qua popup nhập lý do và xác nhận; đơn bị hủy thì hệ thống tự cộng lại hàng vào tồn kho.
 - Vận chuyển mô phỏng: một trang giả lập đơn vị vận chuyển, không cần đăng nhập và là 1 trang duy nhất. Trang hiển thị đơn "Chờ lấy hàng" với nút "Đã nhận hàng" (đơn vị vận chuyển đã lấy được hàng từ cửa hàng) và đơn "Đang giao" với nút "Đã giao" / "Giao không thành công"; trang tự động cập nhật trạng thái đơn về website
-- Thanh toán chuyển khoản tự động: website hiển thị mã VietQR của tài khoản cửa hàng, điền sẵn số tiền và nội dung chuyển khoản chứa mã đơn. Dịch vụ SePay gửi webhook khi tài khoản nhận tiền; website tự khớp giao dịch với đơn và chuyển đơn sang "Đã thanh toán". Demo bằng 1 sản phẩm demo giá 2.000đ (xem BR-006)
 - Hóa đơn tự xuất khi giao thành công; khách và nhân viên chỉ xem (đã chốt 20/11/2026)
 - Kho: quản lý nhà cung cấp, lập và xác nhận phiếu nhập. Đơn giao không thành công thì hệ thống tự cộng lại hàng vào tồn kho (không có thao tác nhận hàng hoàn). Nhân viên xem được tồn kho. Tồn kho không bao giờ âm
-- Cấu hình cửa hàng (hard-code hoặc biến môi trường, không chỉnh sửa trên hệ thống): phí vận chuyển cố định cho mọi đơn (biến môi trường, mặc định 12.000đ), hotline, link Zalo, thông tin người gửi, tài khoản nhận chuyển khoản, ngưỡng tồn kho thấp
+- Cấu hình cửa hàng (hard-code hoặc biến môi trường, không chỉnh sửa trên hệ thống): phí vận chuyển cố định cho mọi đơn (biến môi trường, mặc định 12.000đ), hotline, link Zalo, thông tin người gửi và ngưỡng tồn kho thấp
 - Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tồn kho thấp, tiền nhập hàng theo nhà cung cấp
 - Admin quản lý tài khoản: toàn quyền tạo tài khoản với mọi vai trò (Khách hàng, Nhân viên, Admin), sửa, khóa và mở khóa
 - Nhân viên có chức năng Quản lý khách hàng để xem, sửa hồ sơ Khách hàng với email chỉ xem và khóa tài khoản Khách hàng. Portal Nhân viên có danh bạ và hồ sơ Nhân viên chỉ đọc.
 
 ### Out of Scope
 
+- Thanh toán chuyển khoản QR thuộc giai đoạn 2, gồm đặt đơn và hiển thị VietQR (UC-20), tự hủy đơn chưa thanh toán sau 24 giờ (UC-24), đối soát qua webhook SePay và demo chuyển tiền thật (UC-25, BR-006).
 - Mega menu, bộ lọc nâng cao
 - Trang Outlet, sổ nhiều địa chỉ
 - Quên mật khẩu — làm ở giai đoạn 2. Giai đoạn 1 trang đăng nhập storefront vẫn có nút "Quên mật khẩu" cho Khách hàng, nhưng bấm vào không có hành động nào (đã chốt 21/11/2026)
@@ -46,13 +46,13 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Công cụ tính thử ưu đãi đơn hàng cho Nhân viên trên portal quản lý khuyến mãi — làm ở giai đoạn 2 (đã chốt 05/12/2026)
 - Blog, trang cộng đồng, góp ý, thanh thông báo chạy
 - Tạo vai trò mới hoặc cấu hình quyền
-- Đổi/trả hàng theo yêu cầu khách, hoàn tiền trong hệ thống. Khách đã chuyển khoản rồi mới hủy đơn thì tự liên hệ cửa hàng; hệ thống không xử lý
+- Đổi/trả hàng theo yêu cầu khách, hoàn tiền trong hệ thống. Với đơn chuyển khoản giai đoạn 2, khách đã thanh toán rồi mới hủy đơn thì liên hệ cửa hàng để được hỗ trợ.
 - Freeship theo ngưỡng, quà tặng theo bậc đơn, tích điểm thành viên
 - Email marketing (nhắc giỏ hàng, báo giảm giá), AI chatbox tư vấn
 - Nhiều kho hoặc chi nhánh, bán trên sàn TMĐT, POS tại cửa hàng
 - Hóa đơn điện tử VAT, kết nối đơn vị vận chuyển thật
-- Kết nối trực tiếp API ngân hàng, cổng thanh toán thẻ hoặc ví điện tử. Website chỉ nhận thông báo giao dịch đến từ dịch vụ theo dõi biến động số dư bên thứ 3
-- Trang giả lập xác nhận chuyển khoản (thay bằng đối soát tự động qua dịch vụ bên thứ 3, chốt 20/11/2026)
+- Kết nối trực tiếp API ngân hàng, cổng thanh toán thẻ hoặc ví điện tử. Ở giai đoạn 2, website nhận thông báo giao dịch đến từ dịch vụ theo dõi biến động số dư bên thứ 3.
+- Trang giả lập xác nhận chuyển khoản (giai đoạn 2 dùng đối soát tự động, đã chốt 20/11/2026).
 - Đa ngôn ngữ
 - Chức năng chỉnh sửa cấu hình cửa hàng
 - Thao tác nhận hàng hoàn thủ công, tính giá trị hàng hoàn
@@ -69,7 +69,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
     - `catalog:home_vouchers` lưu voucher đang hiệu lực, còn lượt và được chọn hiển thị trên trang chủ. TTL là số giây tới mốc bắt đầu/kết thúc gần nhất của voucher có thứ tự, tối thiểu 1 giây và tối đa 1 giờ.
     - Khối bán chạy trang chủ: xem Constraints của BR-002.
   - **Làm mới dữ liệu Redis (dev đổi 03/12/2026):** Khi ghi, PostgreSQL commit thành công trước rồi mới `DEL` key liên quan. DB rollback thì không gửi `DEL`. Nếu `DEL` lỗi, ghi log cảnh báo và báo thao tác thành công. Dữ liệu cũ có thể còn đến lần `DEL` thành công hoặc hết TTL còn lại. Khi đọc, dùng dữ liệu Redis nếu hợp lệ. Khi key thiếu, hỏng hoặc Redis lỗi, đọc PostgreSQL, thử `SET` kèm TTL và trả trực tiếp dữ liệu vừa đọc ngay cả khi `SET` lỗi. Chi tiết sản phẩm, dữ liệu đặt hàng và việc kiểm tra sản phẩm hợp lệ cho Bán chạy trong tuần đọc DB trực tiếp.
-  - **Chặn mua từ giao diện cũ:** UC-18 kiểm tra đồng thời `product_status = ACTIVE` của sản phẩm cha, `variant_status = ACTIVE` của biến thể và tồn kho hiện hành từ DB qua Service công khai trước khi thêm giỏ; UC-19/20 kiểm tra lại sau khi giữ khóa sản phẩm cha trong transaction tạo đơn và từ chối nếu sản phẩm hoặc biến thể không còn ACTIVE. TTL không thay thế kiểm tra nghiệp vụ này (UC-15-Q7; bổ sung điều kiện sản phẩm cha theo yêu cầu xử lý rà soát vòng 3 tại Codex ngày 23/11/2026).
+  - **Chặn mua từ giao diện cũ:** UC-18 kiểm tra `product_status = ACTIVE` của sản phẩm cha, giá hợp lệ và tồn kho của size trực tiếp từ DB trước khi thêm giỏ. UC-19 kiểm tra lại sau khi khóa sản phẩm cha trong transaction tạo đơn. UC-20 dùng cùng quy tắc ở giai đoạn 2.
   - **Không cache:**
     - HTML và tập kết quả của từng truy vấn tìm kiếm. Hệ thống lọc từ danh sách sản phẩm đã cache.
     - Mọi trang và danh sách cần đăng nhập: hồ sơ, giỏ hàng, wishlist, đơn hàng, hóa đơn của Khách hàng; mọi danh sách trong portal quản trị (tài khoản, đơn hàng, nhà cung cấp, phiếu nhập, khuyến mãi, voucher, tồn kho, hóa đơn…).
@@ -81,7 +81,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
     - **Lịch sử HTMX (review PR #7, 23/11/2026):** layout chứa nội dung gắn với phiên, kể cả header cá nhân hóa trên trang công khai, phải có `hx-history="false"` trước khi rời trang để không lưu DOM vào `localStorage`. Đặt `historyRestoreAsHxRequest = false`; khi Back/Forward cần khôi phục, request đến server lấy trang đầy đủ và kiểm tra lại phiên hiện hành. Sau đăng xuất không khôi phục dữ liệu riêng của phiên cũ (UC-13 AC-9; [tài liệu HTMX](https://htmx.org/attributes/hx-history/)).
     - Route trả cả trang đầy đủ lẫn mảnh HTMX: thêm `Vary: HX-Request`, để trình duyệt không lẫn mảnh HTML với trang đầy đủ khi bấm Back.
     - File tĩnh `/static` (CSS, JS, ảnh giao diện): không đặt `Cache-Control` và không đánh phiên bản (không `?v=`, không mã phiên bản trong tên file). Server chỉ gửi `ETag` và `Last-Modified` mặc định của `StaticFiles`, trả 304 khi trình duyệt hỏi lại và file chưa đổi. Lý do: CSS và JS dung lượng nhỏ, thay đổi đến người dùng qua quy trình deploy (dev chốt 07/12/2026). CSS và JS nạp bằng `<link>` / `<script src>` tới file tĩnh, không nhúng vào template.
-    - Webhook SePay (JSON, BR-006): `Cache-Control: no-store`.
+    - Webhook SePay (JSON, BR-006, giai đoạn 2): `Cache-Control: no-store`.
 - **Technical — Xác thực (đã chốt 21/11/2026, thay cơ chế access / refresh token của v20):** website render phía server (FastAPI + Jinja + HTMX) và duy trì trạng thái đăng nhập Sobie bằng **phiên phía server** (session).
   - Đăng nhập thành công thì tạo 1 dòng trong bảng `identity.session`: hệ thống sinh mã phiên ngẫu nhiên, chỉ lưu bản băm SHA-256 trong DB, gửi mã gốc trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`. Một tài khoản có thể có nhiều phiên (nhiều thiết bị).
   - Storefront và portal quản trị dùng 2 cookie phiên khác tên, nên một trình duyệt có thể đăng nhập cùng lúc vào cả hai cổng (đã chốt 23/11/2026).
@@ -91,8 +91,8 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
   - Kết thúc phiên: đăng xuất (UC-03) xóa phiên hiện tại, có hiệu lực ngay. Đổi vai trò (UC-07), khóa tài khoản (UC-08), đổi mật khẩu (UC-05) xóa mọi phiên của tài khoản trong cùng transaction với thao tác đó.
   - Chống giả mạo request (CSRF): cookie `SameSite=Lax` cộng kiểm tra header `Origin` ở mọi request ghi (POST, PUT, PATCH, DELETE, kể cả request HTMX); `Origin` khác domain của website thì từ chối. Không dùng CSRF token. Frontend và backend chạy cùng domain.
   - Giới hạn tần suất (rate limit) theo IP, đếm ở Redis, áp dụng cho đăng nhập bằng mật khẩu. Yêu cầu vượt 5 lần/phút nhận HTTP 429. Đăng nhập Google không tính vào và không chịu giới hạn của bộ đếm này (đã chốt 23/11/2026).
-- **Technical — Cấu hình cửa hàng:** không có chức năng chỉnh sửa trên hệ thống và không có BR riêng. Gồm: hotline, link Zalo, thông tin người gửi, tài khoản nhận chuyển khoản, ngưỡng tồn kho thấp (hard-code); phí vận chuyển cố định cho mọi đơn nạp từ biến môi trường, mặc định 12.000đ (chốt 20/11/2026).
-- **Technical — Webhook thanh toán:** website phải có địa chỉ công khai để dịch vụ bên thứ 3 gửi webhook tới. Giai đoạn demo dùng ngrok forward cổng local ra internet (đã chốt 20/11/2026); mỗi khi địa chỉ ngrok thay đổi phải cập nhật lại URL webhook trên trang quản trị của dịch vụ. Khóa xác thực webhook (API key) nạp qua biến môi trường, không hard-code trong mã nguồn.
+- **Technical — Cấu hình cửa hàng:** không có chức năng chỉnh sửa trên hệ thống và không có BR riêng. Gồm: hotline, link Zalo, thông tin người gửi, ngưỡng tồn kho thấp (hard-code) và tài khoản nhận chuyển khoản ở giai đoạn 2; phí vận chuyển cố định cho mọi đơn nạp từ biến môi trường, mặc định 12.000đ (chốt 20/11/2026).
+- **Technical — Webhook thanh toán giai đoạn 2:** website phải có địa chỉ công khai để dịch vụ bên thứ 3 gửi webhook tới. Giai đoạn demo dùng ngrok forward cổng local ra internet (đã chốt 20/11/2026); mỗi khi địa chỉ ngrok thay đổi phải cập nhật lại URL webhook trên trang quản trị của dịch vụ. Khóa xác thực webhook (API key) nạp qua biến môi trường, không hard-code trong mã nguồn.
 - **Timeline:** demo hằng tuần thứ Hai 16/11, 23/11, 30/11/2026; hoàn thành và nghiệm thu hết ngày 06/12/2026; 07/12/2026 báo cáo kết quả.
 
 ### Danh mục BR
@@ -105,7 +105,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 | [BR-003](#br-003-giỏ-hàng-đặt-hàng-và-hóa-đơn)     | Giỏ hàng, đặt hàng và hóa đơn    | draft  |
 | [BR-004](#br-004-khuyến-mãi)                              | Khuyến mãi                              | draft  |
 | [BR-005](#br-005-kho-và-nhập-hàng)                       | Kho và nhập hàng                       | draft  |
-| [BR-006](#br-006-vận-chuyển-mô-phỏng-và-thanh-toán-chuyển-khoản-tự-động) | Vận chuyển mô phỏng và thanh toán chuyển khoản tự động | draft  |
+| [BR-006](#br-006-vận-chuyển-mô-phỏng-và-thanh-toán-chuyển-khoản-tự-động) | Vận chuyển mô phỏng (giai đoạn 1), thanh toán chuyển khoản tự động (giai đoạn 2) | draft  |
 | [BR-007](#br-007-dashboard-báo-cáo)                       | Dashboard báo cáo                       | draft  |
 
 ### Open Questions chung
@@ -183,7 +183,7 @@ Khách cần xem, tìm và chọn đúng sản phẩm (size) trước khi mua; c
 
 ### Goal
 
-Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng theo từng size; Nhân viên quản lý được sản phẩm, biến thể, giá và phân loại. Khi đã nhập kho xác nhận, sản phẩm chỉ được sửa Mô tả theo quy tắc khóa bên dưới.
+Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng theo từng size; Nhân viên quản lý được sản phẩm, biến thể, giá và phân loại. Sau xác nhận nhập kho, form thông tin chỉ cho sửa Mô tả. Nhân viên vẫn đổi được trạng thái bán của sản phẩm và giá bán theo size.
 
 ### Success Metrics
 
@@ -198,13 +198,15 @@ Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng t
 - Sắp xếp ưu tiên sản phẩm mới nhất (đã chốt 15/11/2026).
 - Danh sách danh mục và tìm kiếm: Mới nhất sắp theo `product_created_at DESC, product_id ASC`; Giá tăng/giảm theo giá thực tế thấp nhất sau khuyến mãi (`effective_min_price ASC` hoặc `DESC`), luôn dùng `product_id ASC` làm khóa phụ cuối cùng. Tập dữ liệu cố định cho thứ tự nhất quán khi phân trang hoặc tải lại; không cam kết giữ nguyên các trang khi dữ liệu thay đổi (23/11/2026, UC-10-Q11; đồng bộ UC-11 theo duyệt tại Codex).
 - Bỏ thuộc tính màu: biến thể = sản phẩm × size (đã chốt 29/11/2026).
+- Chỉ sản phẩm có trạng thái bán. Nhân viên được chuyển Đang bán và Ngừng bán bất cứ lúc nào, kể cả sau xác nhận nhập kho và khi chưa có ảnh, biến thể, giá hoặc tồn kho. Nhân viên không xóa sản phẩm hoặc biến thể đã tạo (09/12/2026).
 - Sản phẩm có đúng 1 giới tính, thuộc 0..N danh mục và 0..N bộ sưu tập; danh mục không bắt buộc. Tạo sản phẩm chọn 1 giới tính và ít nhất 1 size, hệ thống tạo biến thể cho từng size trong cùng transaction. Giới tính và size cố định theo seed, không có màn hình quản lý (developer chốt 06/12/2026).
 - Giá bán chỉ thay đổi theo size (đã chốt 15/11/2026). Giá của từng size lưu ở `variant_sell_price` của biến thể tương ứng.
-- **Khóa sản phẩm sau nhập kho (review PR #7, developer chốt tại Codex 23/11/2026; UC-14-Q11/UC-17-Q7):** Có ít nhất một biến thể thuộc phiếu nhập `CONFIRMED` thì Nhân viên chỉ được sửa Mô tả của toàn sản phẩm. Khóa tên, giới tính, gallery, giá bán, trạng thái sản phẩm, thêm/xóa/đổi trạng thái mọi biến thể. Gắn/gỡ sản phẩm vào danh mục, bộ sưu tập và đổi tên danh mục không bị khóa vì không phụ thuộc phiếu nhập (developer chốt 06/12/2026, thay phần danh mục/bộ sưu tập của C-Q6 ngày 03/12/2026). Không mở khóa khi tồn kho về 0; DRAFT/CANCELLED chưa kích hoạt khóa sửa này, nhưng điều kiện chặn xóa do từng liên kết phiếu nhập vẫn giữ nguyên. Quy tắc này ưu tiên hơn quyền đổi giá/ngừng bán/thêm biến thể đã chốt trước đó; phải cấu hình trước xác nhận nhập kho, không tự mở ngoại lệ cho sản phẩm đã nhập khi chưa định giá hoặc đang INACTIVE. Khóa áp dụng thao tác chỉnh sửa Catalog, không thay thế giao dịch tồn kho của module inventory. Server kiểm tra lại qua Service inventory trong cùng transaction sau khóa sản phẩm cha; xác nhận nhập phải dùng cùng hợp đồng tuần tự hóa tại Notes UC-14.
+- **Khóa chỉnh sửa sau nhập kho:** Khi bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`, hệ thống khóa tên, giới tính, gallery và việc thêm biến thể. Nhân viên vẫn được sửa Mô tả, trạng thái bán, giá bán và liên kết danh mục, bộ sưu tập. Server kiểm tra khóa chỉnh sửa sau khi khóa sản phẩm cha trong cùng transaction theo UC-14.
+- **Giá bán theo size:** Nhân viên đặt giá trong UC-16. Giá bán độc lập với đơn giá trên phiếu nhập và giá vốn, kể cả sau xác nhận nhập kho.
 - **Thứ tự khóa liên UC (đồng bộ theo yêu cầu xử lý rà soát tại Codex 23/11/2026):** UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định (06/12/2026); UC-17 sửa/xóa mục chỉ khóa dòng taxonomy `FOR UPDATE`, thêm sản phẩm vào mục khóa mục `FOR KEY SHARE`, không khóa sản phẩm và không gọi inventory (06/12/2026). Sản phẩm khóa theo product_key ASC trước biến thể theo variant_key ASC; không giữ khóa sản phẩm rồi chờ taxonomy. UC-34 khóa dòng phiếu nhập, gọi Service Catalog dùng cùng session khóa sản phẩm rồi biến thể trước xác nhận/cộng tồn. Catalog kiểm tra CONFIRMED bằng Service inventory chỉ đọc dữ liệu đã commit, không lấy khóa phiếu nhập sau khóa sản phẩm. Giao thức dùng READ COMMITTED; truy vấn kiểm tra CONFIRMED mới chạy sau khi được cấp khóa sản phẩm. Các Service giữ khóa đến commit/rollback và đọc lại sau khi chờ; DB và Redis vẫn tách biệt như chính sách cache.
-- Tập biến thể tính giá thẻ (UC-09/10/11) và khoảng giá chi tiết khi có tập hợp lệ (UC-12): chỉ gồm biến thể `variant_status = ACTIVE` có `variant_sell_price > 0`, không phụ thuộc tồn kho. Biến thể INACTIVE hoặc chưa có giá không tham gia min/max; biến thể ACTIVE có giá nhưng hết hàng vẫn tham gia. Giá sau khuyến mãi làm tròn theo `ROUND_HALF_UP`. Nhãn "Hết hàng" trên thẻ hiển thị khi không còn biến thể trong tập này có tồn kho khả dụng > 0 (23/11/2026, UC-10-Q9; developer duyệt đồng bộ tại Codex).
-- Điều kiện xuất hiện trong danh sách trang chủ/danh mục/tìm kiếm: sản phẩm cha ACTIVE và có ít nhất một biến thể ACTIVE có giá > 0. Loại từng sản phẩm không đủ điều kiện trước khi tính tổng số, tổng trang hoặc lấy giới hạn hiển thị; không đổi trạng thái DB và không ẩn sản phẩm chỉ vì hết tồn kho. Danh sách rỗng dùng thông báo/ẩn khối tương ứng, không sinh trang 0 (23/11/2026, UC-10-Q10; developer duyệt đồng bộ tại Codex).
-- URL chi tiết trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể ACTIVE có giá hợp lệ: vẫn trả HTTP 200, hiển thị tên/mô tả/ảnh và thông báo "Sản phẩm tạm ngừng kinh doanh", không hiển thị khoảng giá, vô hiệu hóa size/số lượng/thêm giỏ. Sản phẩm cha INACTIVE hoặc không tồn tại vẫn trả 404 theo UC-12 E1 (UC-12-Q9b, developer chốt và yêu cầu đồng bộ tại Codex 23/11/2026).
+- Tập biến thể tính giá thẻ và khoảng giá chi tiết chỉ gồm size có `variant_sell_price > 0`, bất kể tồn kho. Thẻ của sản phẩm đang bán hiển thị "Hết hàng" khi mọi size có giá hợp lệ đều hết tồn. Giá sau giảm làm tròn `ROUND_HALF_UP`.
+- Điều kiện xuất hiện trong danh sách trang chủ/danh mục/tìm kiếm: sản phẩm cha ACTIVE và có ít nhất một biến thể có giá > 0. Loại từng sản phẩm không đủ điều kiện trước khi tính tổng số, tổng trang hoặc lấy giới hạn hiển thị; không đổi trạng thái DB và không ẩn sản phẩm chỉ vì hết tồn kho. Danh sách rỗng dùng thông báo/ẩn khối tương ứng, không sinh trang 0 (23/11/2026, UC-10-Q10; developer duyệt đồng bộ tại Codex).
+- URL chi tiết trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể có giá hợp lệ: vẫn trả HTTP 200, hiển thị tên/mô tả/ảnh và thông báo "Sản phẩm tạm ngừng kinh doanh", không hiển thị khoảng giá, vô hiệu hóa size/số lượng/thêm giỏ. Sản phẩm cha INACTIVE hoặc không tồn tại vẫn trả 404 theo UC-12 E1 (UC-12-Q9b, developer chốt và yêu cầu đồng bộ tại Codex 23/11/2026).
 - Ảnh sản phẩm (gallery) gắn theo sản phẩm (đã chốt 15/11/2026).
 - Bảng size dùng chung cho cả cửa hàng, nội dung cố định (đã chốt 15/11/2026).
 - Wishlist: Khách hàng thả tim để lưu sản phẩm vào danh sách yêu thích; mỗi sản phẩm chỉ có 1 lần trong danh sách của một tài khoản (đã chốt 15/11/2026, theo ERD).
@@ -216,7 +218,7 @@ Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng t
   - Hiển thị tối đa 4 sản phẩm hợp lệ, xếp theo tổng số lượng bán giảm dần và cộng số lượng của mọi biến thể thuộc cùng sản phẩm.
   - Chỉ tính các đơn chuyển sang "Giao thành công" trong 168 giờ tính lùi từ thời điểm tác vụ tính (UTC), theo thời điểm chuyển trạng thái.
   - Nếu bằng tổng số lượng bán, ưu tiên sản phẩm có đơn giao thành công gần nhất. Nếu vẫn bằng nhau, sắp theo `product_id` tăng dần.
-  - Một tác vụ chạy mỗi 10 phút tính top 15 sản phẩm và ghi vào Redis (chỉ lưu mã sản phẩm và số lượng, TTL 30 phút). Khi hiển thị, hệ thống đọc trạng thái sản phẩm và tập biến thể hợp lệ hiện hành từ DB, bỏ sản phẩm Ngừng bán hoặc không có biến thể ACTIVE có giá > 0 rồi lấy tối đa 4 sản phẩm đầu còn lại trong top 15; không lấy ngoài top 15. Nhờ đó ngừng bán được phản ánh ở request mới mà không chờ tác vụ 10 phút hoặc xóa key `catalog:products` thành công. Tên, ảnh, giá lấy tại lúc hiển thị. Key trống, dữ liệu cache hỏng hoặc Redis lỗi thì tính lại từ Database. Việc lọc lúc hiển thị không thay đổi phép tổng hợp, xếp hạng và lịch chạy của reporting.
+  - Một tác vụ chạy mỗi 10 phút tính top 15 sản phẩm và ghi vào Redis (chỉ lưu mã sản phẩm và số lượng, TTL 30 phút). Khi hiển thị, hệ thống đọc trạng thái sản phẩm và tập biến thể hợp lệ hiện hành từ DB, bỏ sản phẩm Ngừng bán hoặc không có biến thể có giá > 0 rồi lấy tối đa 4 sản phẩm đầu còn lại trong top 15; không lấy ngoài top 15. Nhờ đó ngừng bán được phản ánh ở request mới mà không chờ tác vụ 10 phút hoặc xóa key `catalog:products` thành công. Tên, ảnh, giá lấy tại lúc hiển thị. Key trống, dữ liệu cache hỏng hoặc Redis lỗi thì tính lại từ Database. Việc lọc lúc hiển thị không thay đổi phép tổng hợp, xếp hạng và lịch chạy của reporting.
   - Module `reporting` phụ trách tác vụ tổng hợp top 15, lấy số lượng bán qua service công khai của `ordering` và ghi vào Redis. Khi render trang chủ, `catalog` đọc danh sách này, lọc theo dữ liệu hiện hành của module catalog như trên rồi mới lấy tối đa 4 sản phẩm; khuyến mãi lấy qua service công khai của `promotion`; tồn kho đọc trong module catalog (`catalog.variant`, 06/12/2026). Nếu Redis trống hoặc mất kết nối, gọi service công khai của `reporting` để tính lại từ Database qua service của `ordering`; không truy cập trực tiếp bảng hoặc repository của module khác.
   - Còn từ 1 đến 3 sản phẩm sau khi lọc thì hiển thị số còn lại. Không có sản phẩm nào thì ẩn khối.
 
@@ -241,7 +243,7 @@ Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng t
 
 ### Goal
 
-Khách đặt được đơn với COD hoặc chuyển khoản QR và theo dõi được đơn; Nhân viên xử lý được đơn; đơn giao thành công có hóa đơn.
+Khách đặt và theo dõi được đơn COD. Nhân viên xử lý được đơn và hệ thống xuất hóa đơn khi giao thành công.
 
 ### Success Metrics
 
@@ -249,21 +251,19 @@ Khách đặt được đơn với COD hoặc chuyển khoản QR và theo dõi 
 
 ### Constraints
 
-- Theo *Constraints chung*. Tài khoản nhận chuyển khoản lấy từ cấu hình hard-code.
-- Khi đặt hàng COD hoặc QR, khách có thể nhập tay tên người nhận, số điện thoại nhận hàng và địa chỉ nhận hàng. Khi khách bấm "Sử dụng thông tin hồ sơ", hệ thống tự điền ba thông tin nhận hàng nếu hồ sơ đã có đủ họ tên, ngày sinh, số điện thoại và địa chỉ hợp lệ. Nếu hồ sơ còn thiếu hoặc có dữ liệu không hợp lệ, hệ thống mở biểu mẫu cập nhật hồ sơ ngay trong checkout theo UC-04. Sau khi lưu hồ sơ hợp lệ, hệ thống tự điền thông tin nhận hàng và đưa khách về biểu mẫu đặt hàng. Khách có thể sửa các giá trị trước khi xác nhận. Đơn lưu thông tin nhận hàng cuối cùng tại thời điểm đặt. (đã chốt 27/11/2026).
+- Theo *Constraints chung*.
+- Checkout giai đoạn 1 chỉ cho chọn COD. Lựa chọn QR hiển thị mờ, bị vô hiệu hóa và có nhãn "Sắp ra mắt" ([UC-19](../use-cases/ordering/UC-19-place-order-cod.md)).
+- Khi đặt hàng COD, khách có thể nhập tay tên người nhận, số điện thoại nhận hàng và địa chỉ nhận hàng. Khi khách bấm "Sử dụng thông tin hồ sơ", hệ thống tự điền ba thông tin nhận hàng nếu hồ sơ đã có đủ họ tên, ngày sinh, số điện thoại và địa chỉ hợp lệ. Nếu hồ sơ còn thiếu hoặc có dữ liệu không hợp lệ, hệ thống mở biểu mẫu cập nhật hồ sơ ngay trong checkout theo UC-04. Sau khi lưu hồ sơ hợp lệ, hệ thống tự điền thông tin nhận hàng và đưa khách về biểu mẫu đặt hàng. Khách có thể sửa các giá trị trước khi xác nhận. Đơn lưu thông tin nhận hàng cuối cùng tại thời điểm đặt. (đã chốt 27/11/2026).
 - Phí vận chuyển: 1 mức cố định áp cho mọi đơn, không phụ thuộc sản phẩm; nạp từ biến môi trường, mặc định 12.000đ (đã chốt 20/11/2026).
-- Đơn chuyển khoản quá 24 giờ kể từ lúc đặt mà chưa thanh toán thì hệ thống tự hủy.
-- Đơn chuyển khoản tự chuyển sang "Đã thanh toán" khi hệ thống nhận được giao dịch khớp từ dịch vụ theo dõi biến động số dư (xem BR-006) (đã chốt 20/11/2026).
-- Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; nhánh kết thúc: Đã hủy (khách hủy, Nhân viên hủy hoặc hệ thống tự hủy) (đã chốt 15/11/2026; bổ sung "Chờ lấy hàng" và Nhân viên hủy, bỏ trạng thái "Bị từ chối" ngày 20/11/2026).
+- Mã đơn hàng gồm 8 ký tự ngẫu nhiên theo bảng Crockford Base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), sinh bằng `secrets`. Mã đơn có ràng buộc UNIQUE và được sinh lại khi trùng (đã chốt 20/11/2026).
+- Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; nhánh kết thúc: Đã hủy (khách hủy hoặc Nhân viên hủy) (đã chốt 15/11/2026; bổ sung "Chờ lấy hàng" và Nhân viên hủy, bỏ trạng thái "Bị từ chối" ngày 20/11/2026).
 - Không có thao tác "Từ chối đơn" riêng: từ chối và hủy cùng một logic, Nhân viên chỉ có nút "Hủy đơn" (đã chốt 20/11/2026).
 - Quyền hủy đơn (đã chốt 20/11/2026):
   - Khách hàng chỉ hủy được đơn "Chưa xử lý". Từ "Đã xác nhận" trở đi khách không hủy được.
-  - Hệ thống tự hủy đơn chuyển khoản "Chưa xử lý" quá 24 giờ chưa thanh toán.
   - Nhân viên được hủy đơn ở các trạng thái "Chưa xử lý", "Đã xác nhận", "Chờ lấy hàng". Khi đơn vị vận chuyển đã nhận hàng (từ "Đang giao" trở đi) và ở các trạng thái kết thúc (Giao thành công, Giao không thành công, Đã hủy), Nhân viên không hủy được.
   - Khi Nhân viên bấm "Hủy đơn", hệ thống hiển thị popup bắt buộc nhập lý do hủy; bấm xác nhận mới hủy.
   - Lý do hủy được lưu cùng lịch sử trạng thái đơn `[GD]`, chỉ Nhân viên xem được; khách chỉ thấy đơn ở trạng thái "Đã hủy", không thấy lý do.
 - Đơn bị hủy thì hệ thống tự cộng lại số lượng đã trừ vào tồn kho và hoàn lượt voucher (đã chốt 15/11/2026; áp dụng cả khi Nhân viên hủy, chốt 20/11/2026).
-- Đơn chuyển khoản đã thanh toán mà bị hủy thì hoàn tiền xử lý ngoài hệ thống (theo Out of Scope).
 - Nhân viên bàn giao đơn "Đã xác nhận" cho vận chuyển thì đơn chuyển sang "Chờ lấy hàng" và hiện trên trang giả lập vận chuyển. Khi đơn vị vận chuyển bấm "Đã nhận hàng" trên trang giả lập, đơn chuyển sang "Đang giao" (bổ sung 20/11/2026).
 - Hóa đơn tự xuất khi đơn chuyển sang "Giao thành công"; khách và Nhân viên chỉ xem, không sửa hay xuất lại hóa đơn (đã chốt 20/11/2026).
 - Mỗi lần đơn đổi trạng thái, hệ thống lưu lịch sử thay đổi (theo ERD).
@@ -345,7 +345,7 @@ Nhân viên nhập hàng từ nhà cung cấp; hàng của đơn giao không th�
 - Ngưỡng tồn kho thấp lấy từ cấu hình hard-code.
 - Khi xác nhận phiếu nhập, giá vốn được tính lại theo phương án bình quân gia quyền (xem Constraints của BR-007).
 - Đơn giao không thành công: hệ thống tự cộng lại số lượng vào tồn kho, không cần Nhân viên thao tác; giá vốn không đổi.
-- Tồn kho và giá vốn lưu trên biến thể (`catalog.variant`), chỉ module catalog đọc/ghi; inventory (xác nhận phiếu nhập, cộng lại khi giao không thành công, xem tồn) và ordering (đặt hàng, hủy/quá hạn) gọi service công khai của catalog trong cùng transaction (developer chốt 06/12/2026, bỏ bảng `inventory.stock`).
+- Tồn kho và giá vốn lưu trên biến thể (`catalog.variant`), chỉ module catalog đọc/ghi; inventory (xác nhận phiếu nhập, cộng lại khi giao không thành công, xem tồn) và ordering (đặt hàng, hủy đơn và tự hủy đơn QR quá hạn ở giai đoạn 2) gọi service công khai của catalog trong cùng transaction (developer chốt 06/12/2026, bỏ bảng `inventory.stock`).
 - Nhà cung cấp có trạng thái Đang hợp tác / Ngừng hợp tác (đã chốt 15/11/2026).
 
 ### Open Questions
@@ -363,20 +363,19 @@ Nhân viên nhập hàng từ nhà cung cấp; hàng của đơn giao không th�
 
 ### Background
 
-Đồ án không kết nối đơn vị vận chuyển thật, nên dùng trang giả lập để thay đổi trạng thái giao hàng. Với thanh toán chuyển khoản, cửa hàng muốn mọi đơn dùng chung 1 tài khoản ngân hàng và trạng thái thanh toán tự cập nhật, không cần ai bấm xác nhận. Ngân hàng không tự báo cho website, nên cần một dịch vụ bên thứ 3 theo dõi biến động số dư và gửi webhook về website.
+Giai đoạn 1 dùng trang giả lập để thay đổi trạng thái giao hàng. Giai đoạn 2 bổ sung đối soát chuyển khoản qua webhook SePay cho các đơn QR.
 
 ### Goal
 
-Trang giả lập vận chuyển tự động cập nhật được trạng thái đơn về website; đơn chuyển khoản tự chuyển sang "Đã thanh toán" khi tài khoản cửa hàng nhận đúng tiền của đơn, không cần thao tác thủ công; demo được luồng này bằng số tiền nhỏ.
+Trang giả lập vận chuyển cập nhật trạng thái đơn về website. Mục tiêu thanh toán QR nằm trong phần giai đoạn 2 bên dưới.
 
 ### Success Metrics
 
-- `[GD]` Must_acceptance_test_pass_rate của nhóm tính năng vận chuyển và thanh toán = 100% tại buổi demo cuối 06/12/2026 (đo qua bảng kết quả kiểm thử nghiệm thu)
-- `[GD]` Tại buổi demo, đơn chuyển khoản chuyển sang "Đã thanh toán" mà không có ai bấm xác nhận, sau khi chuyển tiền thật (đo bằng thao tác trực tiếp trong buổi demo)
+- `[GD]` Must_acceptance_test_pass_rate của nhóm tính năng vận chuyển = 100% tại buổi demo cuối 06/12/2026 (đo qua bảng kết quả kiểm thử nghiệm thu)
 
 ### Constraints
 
-- Theo *Constraints chung*. Thông tin người gửi và tài khoản nhận chuyển khoản lấy từ cấu hình hard-code.
+- Theo *Constraints chung*. Thông tin người gửi lấy từ cấu hình hard-code.
 
 **Vận chuyển mô phỏng**
 
@@ -385,9 +384,14 @@ Trang giả lập vận chuyển tự động cập nhật được trạng thá
   - Đơn "Chờ lấy hàng": nút "Đã nhận hàng" — đơn vị vận chuyển đã lấy được hàng từ cửa hàng → đơn chuyển "Đang giao".
   - Đơn "Đang giao": nút "Đã giao" → "Giao thành công"; nút "Giao không thành công" → "Giao không thành công".
 
-**Thanh toán chuyển khoản tự động** (đã chốt 20/11/2026)
+### Thanh toán chuyển khoản tự động ở giai đoạn 2
 
-- Mọi đơn chuyển khoản dùng chung 1 tài khoản ngân hàng của cửa hàng. Mỗi đơn hiển thị mã VietQR của tài khoản đó, điền sẵn số tiền (tổng thanh toán) và nội dung chuyển khoản gồm tiền tố `SOBIE` + mã đơn hàng, ví dụ `SOBIE7K3M9Q2X` (đã chốt tiền tố 20/11/2026). Tiền tố phải khai báo trùng với cấu hình nhận diện mã thanh toán trên SePay. Mã đơn hàng gồm 8 ký tự ngẫu nhiên theo bảng chữ Crockford Base32 (0–9 và A–Z bỏ I, L, O, U, tổng 32 ký tự: `0123456789ABCDEFGHJKMNPQRSTVWXYZ`), sinh bằng bộ sinh ngẫu nhiên an toàn (`secrets`); cột mã đơn có ràng buộc UNIQUE, trùng thì sinh lại; tách khỏi khóa chính `order_id` (đã chốt 20/11/2026). Khách vẫn có thể chuyển tay bằng số tài khoản nếu nhập đúng nội dung.
+- [UC-20](../use-cases/ordering/UC-20-place-order-qr.md) quy định đặt đơn và hiển thị VietQR. [UC-25](../use-cases/payment/UC-25-confirm-bank-transfer.md) quy định đối soát và cập nhật đơn sang "Đã thanh toán" khi nhận giao dịch khớp. [UC-24](../use-cases/ordering/UC-24-auto-cancel-overdue-qr-order.md) quy định tự hủy đơn chưa thanh toán sau 24 giờ, hoàn tồn kho và hoàn lượt ưu đãi đã áp.
+- Tài khoản nhận chuyển khoản lấy từ cấu hình hard-code. Nếu hủy đơn QR đã thanh toán, hoàn tiền được xử lý ngoài hệ thống theo UC-22.
+
+**Quy tắc đối soát** (đã chốt 20/11/2026)
+
+- Mọi đơn chuyển khoản dùng chung 1 tài khoản ngân hàng của cửa hàng. Mỗi đơn hiển thị mã VietQR của tài khoản đó, điền sẵn số tiền (tổng thanh toán) và nội dung chuyển khoản gồm tiền tố `SOBIE` + mã đơn hàng, ví dụ `SOBIE7K3M9Q2X` (đã chốt tiền tố 20/11/2026). Tiền tố phải khai báo trùng với cấu hình nhận diện mã thanh toán trên SePay. Quy tắc sinh mã đơn dùng chung theo BR-003. Khách vẫn có thể chuyển tay bằng số tài khoản nếu nhập đúng nội dung.
 - Dùng dịch vụ SePay theo dõi biến động số dư của tài khoản cửa hàng (đã chốt 20/11/2026); SePay gửi webhook về website mỗi khi tài khoản nhận tiền.
 - Webhook phải được xác thực bằng khóa bí mật (API key) nạp từ biến môi trường; sai khóa thì từ chối, không ghi nhận.
 - Quy tắc khớp giao dịch với đơn (đã chốt 20/11/2026):
@@ -400,7 +404,7 @@ Trang giả lập vận chuyển tự động cập nhật được trạng thá
 - Ghi nhận giao dịch và cập nhật trạng thái thanh toán chạy trong cùng một database transaction.
 - Không còn trang giả lập xác nhận chuyển khoản và không có nút "Xác nhận đã chuyển khoản".
 
-**Kế hoạch demo thanh toán QR** (đã chốt 20/11/2026)
+**Kế hoạch demo thanh toán QR ở giai đoạn 2** (đã chốt 20/11/2026)
 
 Mục tiêu: demo luồng thật (quét QR → chuyển tiền thật → webhook → đơn tự "Đã thanh toán") mà mỗi lần chỉ chuyển vài nghìn đồng.
 
@@ -420,7 +424,7 @@ Mục tiêu: demo luồng thật (quét QR → chuyển tiền thật → webhoo
 - [X]  Chọn nhà cung cấp dịch vụ theo dõi biến động số dư? → SePay (đã chốt 20/11/2026).
 - [X]  Phí vận chuyển? → 1 biến môi trường áp cho mọi đơn, mặc định 12.000đ (đã chốt 20/11/2026).
 - [X]  Khách chuyển thiếu nhiều lần? → Không cộng dồn, mỗi giao dịch xét riêng (đã chốt 20/11/2026).
-- [X]  Kế hoạch demo? → Tạo 1 sản phẩm demo giá 2.000đ; website local + ngrok (đã chốt 20/11/2026).
+- [X]  Kế hoạch demo QR giai đoạn 2? → Tạo 1 sản phẩm demo giá 2.000đ; website local + ngrok (đã chốt 20/11/2026).
 - [X]  Giao dịch không khớp xử lý thế nào? → Không cập nhật trạng thái thanh toán; khách chủ động liên hệ cửa hàng; khách chuyển lại đúng thông tin thì đơn tự chuyển "Đã thanh toán" (đã chốt 20/11/2026).
 - [X]  Chuyển thừa / thiếu? → Thừa vẫn tính là đã thanh toán; thiếu là không khớp (đã chốt 20/11/2026).
 - [X]  Thanh toán chuyển khoản dùng chung 1 mã QR tài khoản ngân hàng và tự đối soát? → Dùng dịch vụ bên thứ 3 theo dõi biến động số dư và gửi webhook về website; bỏ trang giả lập xác nhận chuyển khoản (đã chốt 20/11/2026).
@@ -524,3 +528,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 - v50 (2026-12-06): bỏ khóa `FOR KEY SHARE` trên Giới tính/Size ở UC-14/15 (danh sách cố định, dev chốt GD-16).
 - v51 (2026-12-06): BR-005 — bỏ bảng `inventory.stock`, tồn kho và giá vốn quay lại `catalog.variant` do catalog sở hữu, module khác gọi service công khai của catalog trong cùng transaction; khối bán chạy trang chủ đọc tồn kho trong catalog.
 - v52 (2026-12-07): constraint cache — file tĩnh `/static` không còn `public, max-age=31536000, immutable` kèm tên file có phiên bản. Từ nay không đặt `Cache-Control`, không đánh phiên bản, chỉ dùng `ETag`/`Last-Modified` mặc định. CSS/JS nạp bằng file tĩnh, không nhúng vào template (dev chốt GD-9, GD-13, GD-14 của plan `shared-sidebar`, PR #50).
+- v53 (2026-12-09): chuyển đặt đơn QR, đối soát SePay và tự hủy đơn QR quá hạn sang giai đoạn 2. Giai đoạn 1 chỉ đặt COD và hiển thị lựa chọn QR mờ với nhãn "Sắp ra mắt".
+- v54 (2026-12-09): chỉ quản lý trạng thái bán ở cấp sản phẩm, cho phép đổi trạng thái bất cứ lúc nào và bỏ thao tác xóa sản phẩm hoặc biến thể đã tạo.
+- v55 (2026-12-09): giá bán theo size độc lập với giá nhập và giá vốn. Cho phép đặt hoặc sửa giá bán sau xác nhận phiếu nhập.

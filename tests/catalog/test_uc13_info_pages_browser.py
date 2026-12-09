@@ -99,7 +99,7 @@ def test_uc13_ac6_htmx_404_swaps_into_main_content(live_server, open_edge):
 # UC-13 AC-9: Back sau đăng xuất không khôi phục DOM của phiên cũ
 def test_uc13_ac9_back_after_logout_does_not_restore_checkout(live_server, pr25, open_edge):
     account = pr25.customer()
-    product = pr25.product(variants=(("M", 350_000, 5, "ACTIVE"),))
+    product = pr25.product(variants=(("M", 350_000, 5),))
     name = "Khách UC13 Kiểm thử"
     address = "1313 Đường UC13 Kiểm thử"
     phone = f"09{account.key.int % 100_000_000:08d}"

@@ -106,12 +106,11 @@ def test_uc38_ac5_password_login_does_not_like_product(pr25):
     assert len(pr25.wishlist(account, product)) == 1
 
 
-@pytest.mark.parametrize("status", ["INACTIVE", "ACTIVE"], ids=["inactive-product", "no-active-variant"])
+@pytest.mark.parametrize(("status", "price"), [("INACTIVE", 350_000), ("ACTIVE", None)], ids=["inactive-product", "no-priced-variant"])
 # UC-38 AC-7: Sản phẩm ngừng bán trong danh sách
-def test_uc38_ac7_discontinued_product_stays_listed_and_can_be_unliked(pr25, status):
+def test_uc38_ac7_discontinued_product_stays_listed_and_can_be_unliked(pr25, status, price):
     account = pr25.customer()
-    variant_status = "ACTIVE" if status == "INACTIVE" else "INACTIVE"
-    product = pr25.product(status=status, variants=(("M", 350_000, 5, variant_status),))
+    product = pr25.product(status=status, variants=(("M", price, 5),))
     pr25.seed_like(account, product)
     browser = pr25.client(account)
     wishlist = browser.get("/api/v1/shopping/wishlist")
@@ -179,8 +178,8 @@ def test_uc38_ac10_wishlist_badge_includes_unavailable_products(monkeypatch):
 # UC-38 AC-11: Sản phẩm hết hàng trong danh sách
 def test_uc38_ac11_out_of_stock_product_can_be_opened_and_unliked(pr25):
     account = pr25.customer()
-    sold_out = pr25.product(variants=(("M", 350_000, 0, "ACTIVE"), ("L", 350_000, 5, "INACTIVE")))
-    available = pr25.product(variants=(("M", 350_000, 2, "ACTIVE"),))
+    sold_out = pr25.product(variants=(("M", 350_000, 0), ("L", None, 5)))
+    available = pr25.product(variants=(("M", 350_000, 2),))
     pr25.seed_like(account, sold_out)
     pr25.seed_like(account, available)
     browser = pr25.client(account)

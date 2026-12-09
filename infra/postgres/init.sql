@@ -216,7 +216,6 @@ CREATE TABLE catalog.variant (
   variant_sell_price  numeric(12,0) CHECK (variant_sell_price > 0),  -- NULL = size chưa có giá
   variant_quantity    int           NOT NULL DEFAULT 0 CHECK (variant_quantity >= 0),
   variant_cost_price  numeric(12,0) NOT NULL DEFAULT 0 CHECK (variant_cost_price >= 0),
-  variant_status      varchar(20)   NOT NULL DEFAULT 'ACTIVE' CHECK (variant_status IN ('ACTIVE', 'INACTIVE')),
   CONSTRAINT variant_product_size_uq UNIQUE (variant_product_key, variant_size_key)
 );
 

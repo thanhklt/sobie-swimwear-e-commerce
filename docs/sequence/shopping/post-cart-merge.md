@@ -24,13 +24,13 @@ sequenceDiagram
     else Khóa đã dùng với giỏ khác
         Service-->>Route: 409
     else Lượt gộp mới
-        Service->>Catalog: Đọc biến thể và trạng thái bán
+        Service->>Catalog: Đọc giá size và trạng thái bán của sản phẩm cha
         Service->>Catalog: lock_stock(db, variant_keys, mode="share") trên catalog.variant theo variant_key ASC
         alt Biến thể không tồn tại
             Service->>Service: Trả unavailable, bỏ qua ghi dòng
-        else Biến thể còn bán và có tồn
+        else Sản phẩm đang bán, size có giá hợp lệ và còn tồn
             Service->>Repo: Lưu số lượng tối đa bằng tồn, trả merged hoặc limited
-        else Biến thể còn tồn tại nhưng hết hàng hoặc ngừng bán
+        else Size còn tồn tại nhưng không mua được
             Service->>Repo: Lưu số lượng cộng dồn tối đa 2^31−1, trả unavailable
         end
         Service->>Repo: Lưu kết quả gộp cùng transaction

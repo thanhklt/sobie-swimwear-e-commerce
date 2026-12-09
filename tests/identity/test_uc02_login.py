@@ -147,7 +147,7 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
         SELECT variant_key, product_name, size_name, variant_quantity
         FROM catalog.variant JOIN catalog.product ON product_key = variant_product_key
         JOIN catalog.size ON size_key = variant_size_key
-        WHERE variant_status = 'ACTIVE' AND product_status = 'ACTIVE'
+        WHERE product_status = 'ACTIVE'
           AND variant_sell_price IS NOT NULL AND variant_quantity >= 3
         ORDER BY variant_id LIMIT 2
     """)

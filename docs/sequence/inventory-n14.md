@@ -1,6 +1,6 @@
 # N14 — POST /api/v1/inventory/staff/goods-receipts/{receipt_key}/confirm
 
-Coverage: UC-34 AC-1–17. Authority: Inventory Todoist endpoint N14 and specs/use-cases/inventory/.
+Coverage: UC-34 AC-1–18. Authority: Inventory Todoist endpoint N14 and specs/use-cases/inventory/.
 
 ```mermaid
 sequenceDiagram
@@ -30,7 +30,7 @@ sequenceDiagram
     loop Each receipt line
         Service->>Catalog: set_stock(db, variant_key, quantity, cost_price)
         Catalog->>CatalogRepo: update quantity and cost
-        CatalogRepo->>DB: UPDATE catalog.variant
+        CatalogRepo->>DB: UPDATE variant_quantity and variant_cost_price
     end
     Service->>Repo: set_receipt_status(CONFIRMED)
     Repo->>DB: UPDATE inventory.goods_receipt
@@ -55,4 +55,4 @@ sequenceDiagram
 
 Input errors: 400; missing entity: 404; business conflict: 409; persistence failure: 503. Destructive/status actions require `confirm=yes`. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
-The receipt lock comes first, followed by parent products and variants in ascending key order. The weighted cost and CONFIRMED status commit together.
+The receipt lock comes first, followed by parent products and variants in ascending key order. The weighted cost and CONFIRMED status commit together. UC-16 writes the selling price independently under the same product lock.

@@ -5,6 +5,9 @@
 - **Module:** payment
 - **Liên quan tới BR:** BR-006, BR-003
 - **Status:** draft
+- **Phạm vi:** Giai đoạn 2
+
+Use case này thuộc phạm vi nghiệm thu giai đoạn 2.
 
 ## Actor
 SePay (dịch vụ theo dõi biến động số dư, gửi webhook về website). Không có người bấm xác nhận.
@@ -129,3 +132,4 @@ Then: sau khi SePay gửi webhook, khách mở lại chi tiết đơn thấy "Đ
 - v2 (2026-11-15): chốt trang giả lập không cần đăng nhập, 1 trang, chỉ bấm nút xác nhận (bỏ nhập và kiểm tra số tiền); thêm lưu lịch sử (theo ERD)
 - v3 (2026-11-15): không ghi thay đổi trạng thái thanh toán vào lịch sử, không lưu thời điểm thanh toán (theo data model v1)
 - v4 (2026-11-20): viết lại theo BR-GIAIDOAN1 — bỏ trang giả lập; tự đối soát qua webhook SePay, nội dung `SOBIE` + mã đơn, quy tắc khớp/không khớp, chống trùng, lưu giao dịch
+- v5 (2026-12-09): đưa use case và các tiêu chí nghiệm thu vào giai đoạn 2.

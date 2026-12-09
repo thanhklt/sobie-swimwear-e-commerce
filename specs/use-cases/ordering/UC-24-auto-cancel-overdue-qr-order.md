@@ -5,6 +5,9 @@
 - **Module:** ordering
 - **Liên quan tới BR:** BR-003
 - **Status:** draft
+- **Phạm vi:** Giai đoạn 2
+
+Use case này thuộc phạm vi nghiệm thu giai đoạn 2.
 
 ## Actor
 Hệ thống (tác vụ chạy định kỳ)
@@ -75,7 +78,7 @@ Then: lịch sử trạng thái đơn ghi "Chưa xử lý → Đã hủy", ngu�
 - **External Systems:** Không có
 
 ## Notes
-- BR-GIAIDOAN1: đơn chuyển khoản quá 24 giờ kể từ lúc đặt mà chưa thanh toán thì hệ thống tự hủy.
+- Giai đoạn 2: hệ thống tự hủy đơn chuyển khoản quá 24 giờ kể từ lúc đặt mà chưa thanh toán.
 - Thời gian lưu và so sánh ở UTC; chỉ đổi sang Asia/Ho_Chi_Minh khi hiển thị (AGENTS.md).
 - Độ trễ hủy tối đa bằng chu kỳ chạy của tác vụ.
 
@@ -94,3 +97,4 @@ Then: lịch sử trạng thái đơn ghi "Chưa xử lý → Đã hủy", ngu�
 - v4 (2026-11-20): đồng bộ BR-GIAIDOAN1 — thêm trạng thái "Chờ lấy hàng", bỏ "Bị từ chối"; UC-25 đổi thành đối soát qua webhook SePay
 - v5 (2026-11-24): chuyển hoàn lượt khuyến mãi theo hóa đơn từ giả định sang quyết định đã chốt (đồng bộ UC-31 / data model v2)
 - v6 (2026-12-03): đặc tả DEL sau commit khi hủy đơn làm sản phẩm có hàng hoặc voucher có lượt trở lại.
+- v7 (2026-12-09): đưa use case và các tiêu chí nghiệm thu vào giai đoạn 2.

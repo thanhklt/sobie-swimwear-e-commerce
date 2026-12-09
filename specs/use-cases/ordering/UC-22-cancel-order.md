@@ -29,7 +29,7 @@
 5. Hệ thống báo hủy thành công. Nếu đơn đang "Chờ lấy hàng", đơn biến mất khỏi Trang giả lập vận chuyển.
 
 ## Alternative Flows
-- **2a. Đơn QR đã thanh toán:** popup hiển thị thêm lưu ý "Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống" (với khách: "vui lòng liên hệ cửa hàng để được hỗ trợ hoàn tiền"); vẫn hủy được. Hệ thống không xử lý hoàn tiền.
+- **2a. Giai đoạn 2 — đơn QR đã thanh toán:** popup hiển thị thêm lưu ý "Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống" (với khách: "vui lòng liên hệ cửa hàng để được hỗ trợ hoàn tiền"); vẫn hủy được. Hệ thống không xử lý hoàn tiền.
 - **3a. Người thao tác đóng popup hoặc không xác nhận:** đơn giữ nguyên.
 
 ## Exceptions
@@ -73,7 +73,7 @@ Given: đơn ở trạng thái "Đã xác nhận"
 When: khách gửi yêu cầu hủy
 Then: hệ thống từ chối, đơn vẫn "Đã xác nhận", tồn kho không đổi
 
-### AC-6: Đơn QR đã thanh toán
+### AC-6: Đơn QR đã thanh toán (giai đoạn 2)
 Given: đơn QR "Chưa xử lý", "Đã thanh toán"
 When: khách bấm "Hủy đơn"
 Then: hệ thống hiển thị lưu ý liên hệ cửa hàng để hoàn tiền
@@ -123,7 +123,7 @@ When: người thao tác gửi lại yêu cầu hủy
 Then: hệ thống từ chối và không hoàn tồn kho hoặc lượt khuyến mãi thêm lần nữa
 
 ## Dependencies
-- **Upstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR, UC-21 Theo dõi đơn hàng, UC-23 Xác nhận đơn hàng, UC-40 Bàn giao đơn cho vận chuyển
+- **Upstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR (giai đoạn 2), UC-21 Theo dõi đơn hàng, UC-23 Xác nhận đơn hàng, UC-40 Bàn giao đơn cho vận chuyển
 - **Downstream UC:** UC-37 Xem dashboard (số đơn theo trạng thái), UC-39 Xem tồn kho
 - **External Systems:** Không có
 
@@ -153,3 +153,4 @@ Then: hệ thống từ chối và không hoàn tồn kho hoặc lượt khuyế
 - v8 (2026-11-22): đưa giới hạn lý do hủy 500 ký tự vào luồng và ngoại lệ.
 - v9 (2026-11-24): chuyển hoàn lượt khuyến mãi theo hóa đơn từ giả định sang quyết định đã chốt (đồng bộ UC-31 / data model v2)
 - v10 (2026-12-03): đặc tả DEL sau commit khi hủy đơn làm sản phẩm có hàng hoặc voucher có lượt trở lại.
+- v11 (2026-12-09): đưa nhánh hủy đơn QR đã thanh toán sang giai đoạn 2.

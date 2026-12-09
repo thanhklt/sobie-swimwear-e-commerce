@@ -87,10 +87,6 @@ class Variant(SQLModel, table=True):
         sa_column_kwargs={"server_default": literal(0)},
         sa_column_args=(CheckConstraint("variant_cost_price >= 0"),),
     )
-    variant_status: str = Field(
-        max_length=20, sa_column_kwargs={"server_default": "ACTIVE"},
-        sa_column_args=(CheckConstraint("variant_status IN ('ACTIVE', 'INACTIVE')"),),
-    )
 
 
 class Gallery(SQLModel, table=True):

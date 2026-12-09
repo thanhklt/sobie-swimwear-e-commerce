@@ -18,7 +18,7 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 ## Main Flow
 1. Người dùng mở trang chủ website.
 2. Hệ thống hiển thị thanh điều hướng (header) gồm logo thương hiệu, menu danh mục sản phẩm (UC-10), ô tìm kiếm (UC-11), liên kết hotline, link Zalo (lấy từ cấu hình cửa hàng), biểu tượng giỏ hàng (UC-18), danh sách yêu thích (UC-38) và khu vực tài khoản người dùng (Khách hàng hiển thị tên tài khoản / Khách vãng lai hiển thị nút Đăng nhập, Đăng ký).
-3. Hệ thống tải và hiển thị các khối sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) và có ít nhất một biến thể Đang bán (`variant_status = ACTIVE`) với giá bán hợp lệ (`variant_sell_price > 0`). Các sản phẩm cha ACTIVE nhưng không còn biến thể ACTIVE nào có giá > 0 sẽ bị tạm ẩn khỏi các khối hiển thị (lọc bỏ trước khi áp dụng giới hạn số lượng sản phẩm của từng khối để bù suất bằng sản phẩm hợp lệ tiếp theo, không đổi trạng thái sản phẩm trong cơ sở dữ liệu) (đã chốt 23/11/2026):
+3. Hệ thống tải và hiển thị các khối sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) và có ít nhất một biến thể với giá bán hợp lệ (`variant_sell_price > 0`). Các sản phẩm cha ACTIVE nhưng không còn biến thể nào có giá > 0 sẽ bị tạm ẩn khỏi các khối hiển thị (lọc bỏ trước khi áp dụng giới hạn số lượng sản phẩm của từng khối để bù suất bằng sản phẩm hợp lệ tiếp theo, không đổi trạng thái sản phẩm trong cơ sở dữ liệu) (đã chốt 23/11/2026):
    - **Khối Bán chạy:** Xét tối đa 15 sản phẩm theo hạng của module `reporting`, lọc sản phẩm hợp lệ, xếp còn hàng trước rồi lấy tối đa 4. Trong mỗi nhóm tồn kho giữ hạng theo tổng số lượng bán, chỉ tính đơn chuyển sang "Giao thành công" trong 7 ngày (168 giờ UTC) gần nhất. Nếu bằng số lượng, ưu tiên sản phẩm có đơn giao thành công gần nhất, rồi theo `product_id` tăng dần (đã chốt 29/11/2026).
    - **Khối Hàng mới:** Tối đa 8 sản phẩm hợp lệ, ưu tiên còn hàng. Trong mỗi nhóm tồn kho, xếp theo `product_created_at DESC, product_id ASC`. Chỉ bù bằng sản phẩm hết hàng khi chưa đủ 8.
    - **Khối Bộ sưu tập:** Hiển thị tối đa 5 banner của các bộ sưu tập được Nhân viên chọn (UC-17), theo vị trí trang chủ tăng dần từ 1 đến 5, kể cả bộ sưu tập chưa có sản phẩm. Mỗi banner có ảnh, tên, mô tả nếu có và liên kết tìm kiếm theo tên bộ sưu tập. Từ hai banner trở lên, hiển thị nút trước/sau và chấm vị trí trong khung trượt điều khiển được bằng bàn phím. Khung trượt tự chuyển sang banner kế tiếp sau mỗi 5 giây và quay vòng; tạm dừng khi rê chuột hoặc focus bằng bàn phím vào khung trượt hoặc khi tab bị ẩn; bấm nút trước/sau hoặc chấm thì đếm lại từ đầu; không tự chuyển khi người dùng bật giảm chuyển động (đã chốt 04/12/2026).
@@ -26,9 +26,9 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 4. Mỗi sản phẩm trong các khối hiển thị dưới dạng thẻ sản phẩm gồm:
    - Ảnh đại diện của sản phẩm (ảnh có thứ tự `gallery_order_no = 1` trong gallery; nếu sản phẩm chưa có ảnh thì hiển thị ảnh mặc định placeholder).
    - Tên sản phẩm.
-   - Giá bán: Mức giá bán thấp nhất tính từ các biến thể Đang bán (`variant_status = ACTIVE`) có giá hợp lệ (`variant_sell_price > 0`) của sản phẩm (`min(variant_sell_price)`). Tồn kho không tham gia vào điều kiện tính giá bán. Biến thể Ngừng bán (`INACTIVE`) dù có giá rẻ hơn cũng không được tính vào giá thẻ sản phẩm (đã chốt 23/11/2026).
+   - Giá bán: lấy mức thấp nhất trong các biến thể có `variant_sell_price > 0`, kể cả khi size đó hết hàng.
    - Giá sau khuyến mãi theo sản phẩm: Nếu sản phẩm đang có khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hiển thị cả giá gốc và giá sau giảm (tính theo % giảm trên giá thấp nhất nói trên, làm tròn số nguyên VND theo `ROUND_HALF_UP`).
-   - Nhãn "Hết hàng": Hiển thị khi không có biến thể Đang bán (`ACTIVE`) có giá > 0 nào còn tồn kho khả dụng > 0 (`variant_quantity > 0` trong `catalog.variant`). Biến thể Ngừng bán (`INACTIVE`) dù còn tồn kho trong kho cũng không được tính vào tồn kho khả dụng để gỡ nhãn Hết hàng. Sản phẩm không tự ẩn khỏi danh sách chỉ vì hết tồn kho (vẫn hiển thị bình thường kèm nhãn "Hết hàng") (đã chốt 23/11/2026).
+   - Nhãn "Hết hàng": hiển thị khi mọi biến thể có giá hợp lệ đều hết tồn. Tồn của size chưa có giá không tính vào khả năng mua.
 5. Hệ thống hiển thị chân trang (footer) gồm thông tin hotline, link Zalo và các liên kết thông tin: Giới thiệu, Chính sách, FAQ (UC-13).
 6. Người dùng có thể thực hiện một trong các thao tác:
    - Bấm vào một thẻ sản phẩm để xem chi tiết sản phẩm (UC-12).
@@ -43,7 +43,7 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 ## Alternative Flows
 - **3a. Khối rỗng:** Ẩn khối Bán chạy hoặc Khám phá thêm khi không còn sản phẩm hợp lệ. Ẩn khối Bộ sưu tập khi không có bộ sưu tập được chọn. Ẩn khối Mã giảm giá khi không còn voucher đủ điều kiện hiển thị.
 - **3b. Khối bán chạy còn từ 1 đến 3 sản phẩm:** Sau khi lọc top 15 của `reporting` theo bước 3, hệ thống hiển thị đúng số sản phẩm hợp lệ còn lại. Danh sách chỉ lấy từ top 15. Nếu còn 0 sản phẩm thì ẩn khối (đã chốt 29/11/2026).
-- **3c. Sản phẩm cha ACTIVE không có biến thể ACTIVE có giá > 0:** Sản phẩm bị tạm ẩn khỏi các khối hiển thị (Khám phá thêm, Bán chạy); trạng thái trong DB không thay đổi; hệ thống tự động bù suất bằng sản phẩm hợp lệ tiếp theo để đảm bảo đủ số lượng tối đa của khối (nếu còn sản phẩm hợp lệ) (đã chốt 23/11/2026).
+- **3c. Sản phẩm cha ACTIVE không có biến thể có giá > 0:** Sản phẩm bị tạm ẩn khỏi các khối hiển thị (Khám phá thêm, Bán chạy); trạng thái trong DB không thay đổi; hệ thống tự động bù suất bằng sản phẩm hợp lệ tiếp theo để đảm bảo đủ số lượng tối đa của khối (nếu còn sản phẩm hợp lệ) (đã chốt 23/11/2026).
 - **4a. Sản phẩm hiển thị nhãn Hết hàng:** Thẻ sản phẩm vẫn hiển thị ảnh, tên, giá bán và nhãn "Hết hàng"; người dùng vẫn có thể bấm vào thẻ để xem chi tiết sản phẩm (UC-12) nhưng không thể đặt hàng (đã chốt 22/11/2026).
 - **6a. Người dùng bấm vào danh mục:** Hệ thống mở trang tìm kiếm với `category` theo tên danh mục (UC-10).
 - **6b. Người dùng tìm kiếm:** Hệ thống chuyển hướng sang trang kết quả tìm kiếm (UC-11).
@@ -61,24 +61,24 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 ## Acceptance Criteria
 
 ### AC-1: Hiển thị sản phẩm đang bán
-Given: có sản phẩm ở trạng thái Đang bán (ACTIVE) có biến thể ACTIVE có giá > 0 và sản phẩm ở trạng thái Ngừng bán (INACTIVE)
+Given: có sản phẩm ở trạng thái Đang bán (ACTIVE) có biến thể có giá > 0 và sản phẩm ở trạng thái Ngừng bán (INACTIVE)
 When: Khách vãng lai hoặc Khách hàng mở trang chủ
 Then: chỉ sản phẩm Đang bán hợp lệ được hiển thị trong các khối
 And: mỗi thẻ hiển thị đúng ảnh đại diện (`gallery_order_no = 1`), tên sản phẩm và giá bán
 
 ### AC-2: Hiển thị giá khuyến mãi theo sản phẩm
-Given: sản phẩm A đang có khuyến mãi theo sản phẩm giảm 10% còn hiệu lực, giá biến thể ACTIVE thấp nhất là 300.000đ
+Given: sản phẩm A đang có khuyến mãi theo sản phẩm giảm 10% còn hiệu lực, giá biến thể thấp nhất là 300.000đ
 When: người dùng mở trang chủ
 Then: thẻ sản phẩm A hiển thị giá gốc 300.000đ và giá sau giảm 270.000đ
 
-### AC-3: Nhãn hết hàng khi mọi biến thể ACTIVE hết tồn kho
-Given: sản phẩm B có biến thể size S (`variant_status = ACTIVE`, giá 200.000đ) có tồn kho = 0 (`catalog.variant.variant_quantity`), và không còn biến thể ACTIVE nào khác
+### AC-3: Nhãn hết hàng khi mọi biến thể hết tồn kho
+Given: sản phẩm B có duy nhất size S giá 200.000đ với tồn kho bằng 0.
 When: người dùng mở trang chủ
 Then: thẻ sản phẩm B hiển thị nhãn "Hết hàng"
 And: người dùng vẫn có thể bấm vào thẻ sản phẩm B để chuyển sang UC-12
 
-### AC-4: Không hiển thị nhãn hết hàng khi còn ít nhất một biến thể ACTIVE còn hàng
-Given: sản phẩm C có biến thể Đỏ-M (`ACTIVE`, giá 200.000đ) tồn kho = 0 nhưng biến thể Đỏ-L (`ACTIVE`, giá 220.000đ) tồn kho = 2
+### AC-4: Không hiển thị nhãn hết hàng khi còn ít nhất một biến thể còn hàng
+Given: sản phẩm C có size M có giá 200.000đ và tồn kho bằng 0, size L có giá 220.000đ và tồn kho bằng 2
 When: người dùng mở trang chủ
 Then: thẻ sản phẩm C không hiển thị nhãn "Hết hàng"
 
@@ -154,8 +154,8 @@ When: người dùng mở trang chủ
 Then: hệ thống hiển thị đúng 5 banner theo vị trí tăng dần, có nút trước/sau và chấm vị trí
 And: mỗi nút "Khám phá bộ sưu tập" dẫn tới trang tìm kiếm với tên bộ sưu tập đã mã hóa
 
-### AC-17: Thẻ sản phẩm hiển thị giá bán thấp nhất từ các biến thể ACTIVE có giá > 0
-Given: sản phẩm A có các biến thể `variant_status = ACTIVE`: size S giá 250.000đ, size M giá 280.000đ, size L giá 300.000đ
+### AC-17: Thẻ sản phẩm hiển thị giá bán thấp nhất từ các biến thể có giá > 0
+Given: sản phẩm A có các biến thể: size S giá 250.000đ, size M giá 280.000đ, size L giá 300.000đ
 When: người dùng xem thẻ sản phẩm A trên trang chủ
 Then: thẻ sản phẩm A hiển thị giá bán là 250.000đ
 
@@ -185,18 +185,14 @@ Given: thẻ sản phẩm SP-0001 hiển thị trong một khối trên trang ch
 When: người dùng bấm vào thẻ sản phẩm SP-0001
 Then: hệ thống chuyển hướng người dùng sang trang chi tiết sản phẩm của SP-0001 (UC-12)
 
-### AC-23: Phân biệt biến thể INACTIVE còn tồn kho và biến thể ACTIVE hết tồn kho
-Given: sản phẩm SP-0010 có:
-  - Biến thể size S ở trạng thái Ngừng bán (`variant_status = INACTIVE`), giá 100.000đ, tồn kho khả dụng = 5 (`variant_quantity`)
-  - Biến thể size M ở trạng thái Đang bán (`variant_status = ACTIVE`), giá 200.000đ, tồn kho khả dụng = 0 (`variant_quantity`)
-  - Không còn biến thể nào khác
-When: người dùng mở trang chủ
-Then: thẻ sản phẩm SP-0010 hiển thị giá bán là 200.000đ (không lấy giá 100.000đ của biến thể INACTIVE)
-And: thẻ sản phẩm SP-0010 hiển thị nhãn "Hết hàng" (không tính 5 tồn kho của biến thể INACTIVE để gỡ nhãn Hết hàng)
+### AC-23: Size chưa có giá còn tồn kho
+Given: sản phẩm SP-0010 đang bán. Size S chưa có giá và tồn 5, size M có giá 200.000đ và tồn 0
+When: khách mở trang chủ
+Then: thẻ hiển thị giá 200.000đ và nhãn "Hết hàng"
 
-### AC-24: Tạm ẩn sản phẩm cha ACTIVE không còn biến thể ACTIVE có giá > 0 và bù suất hiển thị
+### AC-24: Tạm ẩn sản phẩm cha ACTIVE không còn biến thể có giá > 0 và bù suất hiển thị
 **Kịch bản 1: Bù suất trong khối Hàng mới (giới hạn 8 sản phẩm)**
-Given: hệ thống có đúng 9 sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) với thời điểm tạo mới nhất giảm dần từ SP-0001 đến SP-0009; trong đó sản phẩm mới nhất SP-0001 không có biến thể hợp lệ nào (toàn bộ biến thể ở trạng thái `INACTIVE` hoặc không có giá bán > 0), còn 8 sản phẩm SP-0002 đến SP-0009 đều có ít nhất một biến thể `ACTIVE` có giá > 0
+Given: hệ thống có đúng 9 sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) với thời điểm tạo mới nhất giảm dần từ SP-0001 đến SP-0009; trong đó sản phẩm mới nhất SP-0001 không có biến thể hợp lệ nào (không có biến thể giá bán > 0), còn 8 sản phẩm SP-0002 đến SP-0009 đều có ít nhất một biến thể có giá > 0
 When: người dùng mở trang chủ
 Then: sản phẩm SP-0001 bị tạm ẩn khỏi khối "Hàng mới" mà không bị thay đổi trạng thái trong cơ sở dữ liệu (`product_status` của SP-0001 trong DB vẫn là `ACTIVE`)
 And: khối "Hàng mới" hiển thị đủ đúng 8 thẻ sản phẩm hợp lệ gồm SP-0002 đến SP-0009 (SP-0001 bị ẩn không chiếm suất của các sản phẩm hợp lệ)
@@ -208,7 +204,7 @@ Then: banner Hè 2026 vẫn hiển thị và dẫn tới trang tìm kiếm theo 
 
 ### AC-25: Kiểm tra trạng thái hiện hành từ Database khi render khối Bán chạy và giới hạn Top 15
 **Kịch bản 1: Loại bỏ sản phẩm không hợp lệ trong top 15, bù bằng ranks tiếp theo**
-Given: tác vụ reporting đã ghi nhận danh sách top 15 bán chạy vào Redis theo thứ tự xếp hạng từ rank 1 đến rank 15 (sản phẩm R1 đến R15); sau đó sản phẩm ở rank 1 (R1) bị Nhân viên chuyển sang Ngừng bán (`product_status = INACTIVE`) hoặc toàn bộ biến thể bị chuyển sang `INACTIVE`, còn 14 sản phẩm từ rank 2 đến rank 15 (R2 đến R15) đều Đang bán hợp lệ và còn hàng
+Given: tác vụ reporting đã ghi nhận danh sách top 15 bán chạy vào Redis theo thứ tự xếp hạng từ rank 1 đến rank 15 (sản phẩm R1 đến R15); sau đó sản phẩm ở rank 1 (R1) bị Nhân viên chuyển sang Ngừng bán (`product_status = INACTIVE`), còn 14 sản phẩm từ rank 2 đến rank 15 (R2 đến R15) đều Đang bán hợp lệ và còn hàng
 When: người dùng mở trang chủ (kể cả khi việc xóa key `catalog:products` ở Redis gặp sự cố hoặc chưa hoàn tất)
 Then: khi render trang chủ, module `catalog` kiểm tra trực tiếp trạng thái hiện hành từ cơ sở dữ liệu, loại bỏ ngay sản phẩm R1 khỏi danh sách hiển thị
 And: khối Bán chạy hiển thị đúng 4 sản phẩm hợp lệ tiếp theo, từ hạng 2 đến hạng 5 (R2 đến R5)
@@ -243,10 +239,10 @@ Then: khối Bán chạy hiển thị lần lượt hạng 2, 7, 15 và 1
 
 ## Dependencies
 - **Upstream Services & UC:**
-  - Module `catalog` (UC-14, UC-15, UC-16, UC-17): Cung cấp thông tin sản phẩm (Đang bán/Ngừng bán), danh sách biến thể (`variant_status = ACTIVE`), giá bán theo size (`variant_sell_price > 0`), tồn kho biến thể (`variant_quantity`, xác định nhãn "Hết hàng"; cập nhật bởi UC-19/20/22/24/34/35 qua facade catalog), danh mục, bộ sưu tập và bộ ảnh gallery.
+  - Module `catalog` (UC-14, UC-15, UC-16, UC-17): Cung cấp thông tin sản phẩm (Đang bán/Ngừng bán), danh sách biến thể, giá bán theo size (`variant_sell_price > 0`), tồn kho biến thể (`variant_quantity`, xác định nhãn "Hết hàng"; cập nhật qua facade catalog bởi UC-19, UC-22, UC-34, UC-35 và UC-20, UC-24 ở giai đoạn 2), danh mục, bộ sưu tập và bộ ảnh gallery.
   - Module `reporting` (Service tổng hợp bán chạy): Cung cấp tác vụ định kỳ 10 phút tính top 15 sản phẩm bán chạy trong 168 giờ gần nhất và ghi vào Redis (phân biệt với UC-37 Xem dashboard vốn tính theo kỳ báo cáo và chỉ tính đơn giao thành công).
   - Module `promotion` (Service khuyến mãi, UC-28): Cung cấp thông tin khuyến mãi đang hiệu lực theo sản phẩm.
-  - Module `ordering` (UC-19, UC-20, UC-22): Nguồn dữ liệu đơn hàng và trạng thái đơn phục vụ tác vụ tính bán chạy của module `reporting`.
+  - Module `ordering` (UC-19, UC-22 và UC-20 ở giai đoạn 2): Nguồn dữ liệu đơn hàng và trạng thái đơn phục vụ tác vụ tính bán chạy của module `reporting`.
   - Module `shipping` (UC-36): Cung cấp trạng thái giao hàng phục vụ loại trừ đơn giao không thành công cho tác vụ của module `reporting`.
 - **Downstream UC:**
   - UC-10 Xem sản phẩm theo danh mục
@@ -263,18 +259,18 @@ Then: khối Bán chạy hiển thị lần lượt hạng 2, 7, 15 và 1
 - Khối bán chạy theo BR-002 Constraints (cập nhật 29/11/2026):
   - Tác vụ nền chạy mỗi 10 phút thuộc module `reporting` tính top 15 sản phẩm theo tổng số lượng bán (cộng dồn mọi biến thể). Chỉ tính đơn chuyển sang "Giao thành công" trong 168 giờ tính lùi từ thời điểm tác vụ tính (UTC). Ghi vào Redis (TTL 30 phút, chỉ lưu `product_id` và số lượng bán).
   - Khi bằng số lượng bán, ưu tiên sản phẩm có đơn giao thành công gần nhất. Nếu vẫn bằng nhau, sắp theo `product_id` tăng dần.
-  - Khi render trang chủ, module `catalog` đọc top 15 từ Redis. Module `catalog` kiểm tra trạng thái sản phẩm cha (`product_status = ACTIVE`) và tập biến thể hợp lệ (`variant_status = ACTIVE`, `variant_sell_price > 0`) hiện hành trực tiếp từ cơ sở dữ liệu. Nhờ đó, việc loại bỏ sản phẩm không hợp lệ diễn ra ngay lập tức tại thời điểm render mà không phụ thuộc vào việc xóa key `catalog:products` ở Redis có thành công hay không (đã chốt 23/11/2026).
-  - `catalog` gọi service công khai của module `promotion` để lấy giá khuyến mãi theo sản phẩm, và kết hợp thông tin sản phẩm trong module `catalog` (tên, ảnh, giá theo size, tồn kho biến thể `variant_quantity`). Hệ thống lọc bỏ các sản phẩm Ngừng bán (INACTIVE) hoặc không còn biến thể ACTIVE có giá > 0 rồi lấy tối đa 4 sản phẩm hợp lệ đầu tiên trong top 15. Nếu còn 1–3 sản phẩm thì hiển thị số còn lại. Nếu còn 0 sản phẩm thì ẩn khối.
+  - Khi render trang chủ, module `catalog` đọc top 15 từ Redis. Module `catalog` kiểm tra trạng thái sản phẩm cha (`product_status = ACTIVE`) và tập biến thể hợp lệ (`variant_sell_price > 0`) hiện hành trực tiếp từ cơ sở dữ liệu. Nhờ đó, việc loại bỏ sản phẩm không hợp lệ diễn ra ngay lập tức tại thời điểm render mà không phụ thuộc vào việc xóa key `catalog:products` ở Redis có thành công hay không (đã chốt 23/11/2026).
+  - `catalog` gọi service công khai của module `promotion` để lấy giá khuyến mãi theo sản phẩm, và kết hợp thông tin sản phẩm trong module `catalog` (tên, ảnh, giá theo size, tồn kho biến thể `variant_quantity`). Hệ thống lọc bỏ các sản phẩm Ngừng bán (INACTIVE) hoặc không còn biến thể có giá > 0 rồi lấy tối đa 4 sản phẩm hợp lệ đầu tiên trong top 15. Nếu còn 1–3 sản phẩm thì hiển thị số còn lại. Nếu còn 0 sản phẩm thì ẩn khối.
   - Xử lý fallback: Nếu Redis trống, dữ liệu cache không hợp lệ hoặc gặp sự cố kết nối, `catalog` gọi service công khai của module `reporting` để tính toán danh sách bán chạy trực tiếp từ Database, gọi service công khai của `promotion` tương ứng; tồn kho đọc từ `catalog.variant` trong module catalog. Tuyệt đối không đọc trực tiếp bảng cơ sở dữ liệu của module khác.
   - Nhánh dự phòng của khối Bán chạy chỉ đọc DB. Tác vụ định kỳ ghi key xếp hạng.
 - Trang chủ lấy tối đa 4 sản phẩm từ top 15 của 168 giờ gần nhất. Dashboard (UC-37) lấy top 10 theo kỳ báo cáo (tháng hoặc khoảng ngày chọn). Cả hai dùng thời điểm đơn chuyển sang "Giao thành công".
 - Tập biến thể và hiển thị thẻ sản phẩm (đã chốt 23/11/2026):
-  - Sản phẩm cha ở trạng thái `ACTIVE` nhưng không còn biến thể `ACTIVE` nào có giá > 0 sẽ bị tạm ẩn khỏi các khối danh sách trên trang chủ; trạng thái sản phẩm trong DB không đổi; lọc trước khi giới hạn số lượng (8 cho Khám phá thêm, 4 cho Bán chạy) để bù suất bằng sản phẩm hợp lệ tiếp theo.
+  - Sản phẩm cha ở trạng thái `ACTIVE` nhưng không còn biến thể nào có giá > 0 sẽ bị tạm ẩn khỏi các khối danh sách trên trang chủ; trạng thái sản phẩm trong DB không đổi; lọc trước khi giới hạn số lượng (8 cho Khám phá thêm, 4 cho Bán chạy) để bù suất bằng sản phẩm hợp lệ tiếp theo.
   - Sản phẩm không tự ẩn chỉ vì mọi biến thể hết tồn kho (vẫn hiển thị bình thường kèm nhãn "Hết hàng").
-  - Giá bán hiển thị trên thẻ là mức giá thấp nhất tính từ các biến thể `ACTIVE` có giá hợp lệ (`variant_sell_price > 0`). Tồn kho không tham gia điều kiện tính giá. Biến thể `INACTIVE` dù có giá rẻ hơn cũng không được tính vào giá thẻ.
+  - Giá bán trên thẻ là mức giá dương thấp nhất trong các size, bất kể tồn kho.
   - Khuyến mãi theo sản phẩm tính trên giá thấp nhất này: `min_price * (100 - promotion_discount_percent) / 100`, làm tròn theo `ROUND_HALF_UP` thành số nguyên VND.
   - Ảnh đại diện lấy ảnh có `gallery_order_no = 1` trong `catalog.gallery`; nếu sản phẩm chưa có ảnh thì hiển thị ảnh mặc định (placeholder). Giữ nguyên cách hiển thị giá / ảnh đã chốt tại UC-09, không tự thêm định dạng thẻ mới.
-  - Nhãn "Hết hàng" hiển thị khi không có biến thể `ACTIVE` có giá > 0 nào còn tồn kho khả dụng > 0 (`variant_quantity > 0`). Biến thể `INACTIVE` dù còn tồn kho trong kho cũng không được tính vào tồn kho khả dụng để gỡ nhãn Hết hàng.
+  - Nhãn "Hết hàng" hiển thị khi mọi size có giá hợp lệ đều hết tồn.
 - Out of Scope (BR-GIAIDOAN1): Mega menu, thanh thông báo chạy.
 - Thẻ Bán chạy và Khám phá thêm có khung thêm nhanh theo UC-18 1a.
 
@@ -284,8 +280,8 @@ Then: khối Bán chạy hiển thị lần lượt hạng 2, 7, 15 và 1
 - Khối Hàng mới lấy tối đa 8 sản phẩm sau khi ưu tiên còn hàng; khối Bán chạy lấy tối đa 4 trong top 15 sau khi ưu tiên còn hàng (06/12/2026).
 - Khối Bộ sưu tập hiển thị tối đa 5 bộ do Nhân viên chọn, theo vị trí đã lưu, độc lập với trạng thái và số lượng sản phẩm (06/12/2026, thay quyết định C-Q2 ngày 03/12/2026).
 - Khối Mã giảm giá: chọn theo thứ tự trang chủ do Nhân viên quản lý theo UC-30 (D10, 03/12/2026).
-- Tập biến thể tính giá thẻ và tồn kho: Giá thẻ chỉ tính min từ các biến thể `ACTIVE` có `variant_sell_price > 0`; tồn kho không tham gia điều kiện tính giá; biến thể `INACTIVE` rẻ hơn không được tính. Nhãn "Hết hàng" hiển thị khi không có biến thể `ACTIVE` có giá > 0 nào còn tồn kho khả dụng > 0; biến thể `INACTIVE` còn tồn kho không được tính (đã chốt 23/11/2026 theo UC-10-Q9/Q10).
-- Tạm ẩn sản phẩm cha: Sản phẩm cha `ACTIVE` không còn biến thể `ACTIVE` có giá > 0 thì tạm ẩn khỏi các khối trang chủ, không đổi trạng thái DB; lọc trước khi áp giới hạn số lượng để bù suất bằng sản phẩm hợp lệ tiếp theo; không tự ẩn khi hết tồn kho (đã chốt 23/11/2026 theo UC-10-Q11 & UC-14-Q10).
+- Tập biến thể tính giá thẻ và tồn kho chỉ gồm size có giá bán dương.
+- Tạm ẩn sản phẩm cha: Sản phẩm cha `ACTIVE` không còn biến thể có giá > 0 thì tạm ẩn khỏi các khối trang chủ, không đổi trạng thái DB; lọc trước khi áp giới hạn số lượng để bù suất bằng sản phẩm hợp lệ tiếp theo; không tự ẩn khi hết tồn kho (đã chốt 23/11/2026 theo UC-10-Q11 & UC-14-Q10).
 - Quy chuẩn thẻ sản phẩm: Giá sau khuyến mãi làm tròn VND nguyên (`ROUND_HALF_UP`); ảnh đại diện lấy `gallery_order_no = 1` hoặc placeholder (đã chốt 22/11/2026).
 
 ### Giả định [GD]

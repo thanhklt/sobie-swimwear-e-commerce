@@ -175,7 +175,7 @@ class DashboardData:
         )
         client.cookies.set(cookie, token)
 
-    def product(self, name, *, stock=20, cost_price=90_000, sell_price=200_000, variant_status="ACTIVE"):
+    def product(self, name, *, stock=20, cost_price=90_000, sell_price=200_000, product_status="ACTIVE"):
         product_code = f"SP-{self.next_product:04d}"
         self.next_product += 1
         sku = f"{product_code}-M"
@@ -183,14 +183,14 @@ class DashboardData:
             """
             WITH product AS (
                 INSERT INTO catalog.product (product_id, product_name, product_status, product_gender_key)
-                SELECT $1, $2, 'ACTIVE', gender_key FROM catalog.gender RETURNING product_key
+                SELECT $1, $2, $4, gender_key FROM catalog.gender RETURNING product_key
             ), membership AS (
                 INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
                 SELECT product_key, category_key FROM product CROSS JOIN catalog.category
             )
             INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
-                                         variant_sell_price, variant_status, variant_quantity, variant_cost_price)
-            SELECT $3, product_key, size_key, $5, $4, $6, $7
+                                         variant_sell_price, variant_quantity, variant_cost_price)
+            SELECT $3, product_key, size_key, $5, $6, $7
             FROM product CROSS JOIN catalog.size
             WHERE catalog.size.size_name = 'M'
             RETURNING variant_key
@@ -198,7 +198,7 @@ class DashboardData:
             product_code,
             name,
             sku,
-            variant_status,
+            product_status,
             sell_price,
             stock,
             cost_price,

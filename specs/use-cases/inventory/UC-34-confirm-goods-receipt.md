@@ -28,7 +28,7 @@ Hàng đã về kho; Nhân viên chọn "Xác nhận" trên một phiếu nhập
    2. Tính tồn sau khi nhập = tồn hiện tại + số lượng nhập.
    3. Tính `Giá vốn mới = (Giá trị tồn hiện tại + Tiền nhập lô này) / Tồn sau khi nhập`, với tiền nhập lô này = số lượng nhập × giá nhập; dùng số nguyên VND / `Decimal`, không dùng `float`, làm tròn `ROUND_HALF_UP` về số nguyên VND ở kết quả cuối.
    4. Cập nhật tồn kho và giá vốn của biến thể (`catalog.variant`) qua Service công khai Catalog trong cùng session/transaction.
-4. Hệ thống chuyển phiếu sang "Đã xác nhận" trong cùng transaction. Sau khi commit, mọi sản phẩm có biến thể thuộc phiếu này chỉ được sửa Mô tả theo UC-14-Q11; không tự đổi giá, trạng thái hay cấu hình sản phẩm để đáp ứng điều kiện mở bán.
+4. Hệ thống chuyển phiếu sang "Đã xác nhận" trong cùng transaction. Sau khi commit, khóa chỉnh sửa cấu hình Catalog theo UC-14-Q11. Nhân viên vẫn có thể sửa Mô tả, trạng thái bán và giá bán của sản phẩm. Xác nhận nhập kho chỉ cập nhật tồn kho, giá vốn và trạng thái phiếu. Giá bán tiếp tục do UC-16 quản lý.
 5. Hệ thống commit transaction.
 6. Sau khi commit thành công, hệ thống gọi `catalog.facade.invalidate_product_list()` để `DEL catalog:products`. Lượt đọc bị cache miss tải tồn kho mới từ DB. Nếu xóa key lỗi, xử lý E3.
 7. Hệ thống thông báo xác nhận phiếu thành công, kể cả khi gặp lỗi cache sau commit theo E3.
@@ -43,7 +43,7 @@ Hàng đã về kho; Nhân viên chọn "Xác nhận" trên một phiếu nhập
 - **E3. Lỗi `DEL catalog:products` sau commit:** phiếu vẫn ở "Đã xác nhận", tồn kho và giá vốn giữ nguyên kết quả đã commit; hệ thống vẫn thông báo xác nhận thành công, ghi log lỗi cache kèm mã phiếu. Không rollback dữ liệu đã commit, không yêu cầu xác nhận lại và không thêm cơ chế retry cache. Dữ liệu cache cũ có thể còn được hiển thị tối đa 1 giờ theo TTL dự phòng; khi key hết hạn, lượt đọc tiếp theo lấy dữ liệu mới từ Database.
 
 ## Postconditions
-- Việc chuyển CONFIRMED và cập nhật tồn kho/giá vốn là một commit. Các request sửa Catalog chờ cùng khóa sản phẩm rồi kiểm tra lại phiếu; không được lưu thay đổi ngoài Mô tả dựa trên trạng thái DRAFT cũ. Nếu xác nhận rollback, không phát sinh khóa nghiệp vụ sau nhập mới từ phiếu thất bại này.
+- Việc chuyển CONFIRMED và cập nhật tồn kho/giá vốn là một commit. Các yêu cầu sửa cấu hình thuộc UC-14-Q11 chờ khóa sản phẩm rồi kiểm tra lại phiếu; không được lưu thay đổi cấu hình đã bị khóa dựa trên dữ liệu DRAFT cũ. Nếu xác nhận rollback, không phát sinh khóa nghiệp vụ sau nhập mới từ phiếu thất bại này.
 - **Xác nhận thành công:** phiếu ở trạng thái "Đã xác nhận", không sửa được; tồn kho từng biến thể tăng đúng số lượng nhập, giá vốn được tính lại theo bình quân gia quyền; hệ thống thông báo xác nhận thành công.
 - **Xóa cache thành công sau commit:** lượt tải danh sách tiếp theo đọc tồn kho từ DB và ghi lại key.
 - **Cache lỗi sau commit (E3):** phiếu, tồn kho và giá vốn giữ kết quả đã commit; vẫn thông báo xác nhận thành công, ghi log và chờ TTL dự phòng 1 giờ làm hết hạn dữ liệu cũ, không retry.
@@ -176,14 +176,19 @@ When: xác nhận đồng thời P và Q
 Then: cả hai lấy khóa sản phẩm theo product_key ASC trước bất kỳ khóa biến thể nào, không theo thứ tự dòng trên form
 And: cả hai phiếu được xác nhận lần lượt, không chờ vòng do đảo thứ tự sản phẩm; tồn kho cuối bằng tổng nhập của cả hai phiếu và giá vốn tính từ các lần nhập đã commit
 
+### AC-18: Xác nhận nhập và lưu giá bán độc lập
+Given: size M của sản phẩm đang có giá bán 250.000đ, có một phiếu nhập DRAFT giá nhập 90.000đ
+When: Nhân viên xác nhận phiếu và đặt giá bán 275.000đ, thử khi xác nhận trước và khi gửi hai yêu cầu đồng thời
+Then: phiếu được xác nhận đúng giá nhập, tồn và giá vốn được cập nhật từ phiếu. Giá bán giữ giá hiện hành sau xác nhận và chỉ đổi sang 275.000đ khi thao tác lưu giá commit
+
 ## Dependencies
 - **Internal Services:** Catalog khóa sản phẩm/biến thể, lấy quan hệ biến thể–sản phẩm, đọc và cập nhật tồn kho/giá vốn của biến thể qua Service công khai (facade) dùng cùng DB session; đồng bộ hợp đồng với UC-14/15/16/17.
 - **Upstream UC:** UC-02, UC-33
-- **Downstream UC:** UC-12 (tình trạng còn/hết hàng), UC-18, UC-19, UC-20, UC-37, UC-39
+- **Downstream UC:** UC-12 (tình trạng còn/hết hàng), UC-18, UC-19, UC-37, UC-39; UC-20 (giai đoạn 2)
 - **External Systems:** không có
 
 ## Notes
-- Khóa dòng phiếu → toàn bộ sản phẩm cha theo product_key ASC qua Service Catalog → biến thể theo variant_key ASC → cập nhật tồn kho/giá vốn trên dòng biến thể đã khóa qua Service Catalog trong cùng transaction. Catalog kiểm tra CONFIRMED bằng Service inventory sau cùng khóa sản phẩm. Hợp đồng này ngăn xác nhận nhập chen giữa kiểm tra và ghi thay đổi Catalog; không khóa taxonomy trong khi đã giữ khóa sản phẩm. Giữ Status draft vì lượt này chỉ đồng bộ hợp đồng liên UC đã được yêu cầu tại Codex, không chốt toàn bộ nghiệp vụ inventory.
+- Khóa dòng phiếu → toàn bộ sản phẩm cha theo product_key ASC qua Service Catalog → biến thể theo variant_key ASC → cập nhật tồn kho/giá vốn trên dòng biến thể đã khóa qua Service Catalog trong cùng transaction. Các thao tác chịu khóa chỉnh sửa theo UC-14-Q11 kiểm tra CONFIRMED qua facade inventory sau khi khóa sản phẩm. Đổi giá bán dùng chung khóa sản phẩm và thực hiện độc lập với trạng thái phiếu; không khóa taxonomy trong khi đã giữ khóa sản phẩm. Giữ Status draft vì lượt này chỉ đồng bộ hợp đồng liên UC đã được yêu cầu tại Codex, không chốt toàn bộ nghiệp vụ inventory.
 - Khi được gọi từ Catalog để kiểm tra CONFIRMED, Service inventory chỉ đọc dữ liệu đã commit trong cùng session, không lấy khóa dòng phiếu vì bên gọi đã giữ khóa sản phẩm; tránh vòng chờ ngược với luồng xác nhận phiếu.
 - Hợp đồng này dùng isolation READ COMMITTED; sau chờ khóa, Catalog phải thực hiện truy vấn kiểm tra CONFIRMED mới trong cùng transaction, không dùng snapshot/kết quả kiểm tra trước khi chờ.
 - Công thức giá vốn, cách làm tròn và giá vốn theo biến thể đã chốt trong BR-GIAIDOAN1 (Constraints của BR-007).
@@ -218,3 +223,4 @@ And: cả hai phiếu được xác nhận lần lượt, không chờ vòng do 
 - v10 (2026-11-23): merge main, giữ toàn bộ quyết định Inventory và AC-1..15; ghép khóa cha/biến thể trước khóa stock, giữ quyền sở hữu inventory.stock của inventory và thêm AC-16/17 từ contract Catalog.
 - v11 (2026-12-03): đổi sang DEL catalog:products sau commit xác nhận phiếu, đồng bộ AC-12 và AC-14 với TTL 1 giờ.
 - v12 (2026-12-06): bỏ `inventory.stock`; tồn kho và giá vốn đọc/khóa/cập nhật trên `catalog.variant` qua Service công khai Catalog cùng session (khóa phiếu → sản phẩm → biến thể); sửa Main Flow bước 2.4, 3.1, 3.4, AC-15, Dependencies, Notes và quyết định đã chốt.
+- Cập nhật 09/12/2026: phân định giá vốn và giá bán. Thêm AC-18 cho xác nhận nhập và lưu giá bán đồng thời.

@@ -189,7 +189,7 @@ async def _submit(
             raise
         message = "Dữ liệu biểu mẫu không hợp lệ"
     except schemas.CatalogError as exc:
-        message, status = exc.message, exc.status
+        message, status, errors = exc.message, exc.status, exc.errors
         if issubclass(model, schemas.TaxonomyNameForm) and message in {
             "Tên đã tồn tại", "Tên vượt quá độ dài cho phép",
         }:
@@ -208,8 +208,7 @@ async def _submit(
     except SQLAlchemyError:
         return _render(request, "error", failed_context, status)
     if item_key is not None:
-        rows, key_field = (context["items"], "key") if page == "taxonomy" else (context["variants"], "variant_key")
-        if not any(str(row[key_field]) == str(item_key) for row in rows):
+        if not any(str(row["key"]) == str(item_key) for row in context["items"]):
             return _render(request, "error", failed_context, status)
 
     context.update(
@@ -221,9 +220,10 @@ async def _submit(
             fillvalue="",
         ))
     if section == "size-prices":
-        context["submitted_prices"] = list(zip_longest(
-            form.getlist("size_key"), form.getlist("sell_price"), fillvalue="",
-        ))
+        context["submitted_prices"] = {
+            key.lower(): (index, price)
+            for index, (key, price) in enumerate(zip(form.getlist("size_key"), form.getlist("sell_price")))
+        }
     return _render(request, page, context, status)
 
 
@@ -239,14 +239,12 @@ async def _submit_editor(
     save: Callable[[FormModel], Awaitable[Any]],
     section: str,
     *,
-    item_key: UUID | None = None,
     repeated: tuple[str, ...] = (),
-    destination: str | None = None,
 ) -> Response:
     return await _submit(
-        request, model, save, destination or _edit_url(request, product_key),
+        request, model, save, _edit_url(request, product_key),
         page="edit", load=partial(catalog.get_product_editor, product_key),
-        section=section, item_key=item_key, repeated=repeated,
+        section=section, repeated=repeated,
     )
 
 
@@ -305,18 +303,6 @@ async def staff_product_status(
     )
 
 
-@router.post("/products/{product_key}/delete")
-# UC-14 Quản lý sản phẩm — Xóa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
-async def staff_product_delete(
-    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
-) -> Response:
-    return await _submit_editor(
-        request, catalog, params.product_key, schemas.ConfirmForm,
-        partial(catalog.delete_product, params.product_key), "delete",
-        destination=request.url_for("staff_products").path,
-    )
-
-
 @router.post("/products/{product_key}/gallery")
 # UC-14 Quản lý sản phẩm — Quản lý gallery và ảnh đại diện (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_gallery(
@@ -345,18 +331,6 @@ async def staff_variants_create(
         request, schemas.VariantBatchForm, partial(catalog.create_variants, product_key), destination,
         page="edit", load=partial(catalog.get_product_editor, product_key), section="variants",
         repeated=("size_key",),
-    )
-
-
-@router.post("/products/{product_key}/variants/{variant_key}/delete")
-# UC-15 Quản lý biến thể theo size — Xóa biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
-async def staff_variant_delete(
-    request: Request, params: Annotated[schemas.VariantParams, Path()], catalog: CatalogServiceDep,
-) -> Response:
-    return await _submit_editor(
-        request, catalog, params.product_key, schemas.ConfirmForm,
-        partial(catalog.delete_variant, params.product_key, params.variant_key), "variant-delete",
-        item_key=params.variant_key,
     )
 
 

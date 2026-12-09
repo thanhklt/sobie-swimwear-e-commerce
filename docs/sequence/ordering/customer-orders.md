@@ -221,10 +221,10 @@ sequenceDiagram
   Catalog->>CatalogRepo: Khóa sản phẩm cha rồi biến thể
   CatalogRepo->>DB: SELECT catalog.product ORDER BY product_key FOR UPDATE
   CatalogRepo->>DB: SELECT catalog.variant ORDER BY variant_key FOR UPDATE
-  Service->>Catalog: get_cart_variants (đọc trạng thái và giá sau khi khóa)
+  Service->>Catalog: get_cart_variants (đọc trạng thái sản phẩm cha và giá size sau khi khóa)
   Service->>Promotion: product_promotions_for_products
   Service->>Service: Kiểm tra dòng giỏ và tính tạm tính theo đơn giá sau giảm
-  break Dòng ngừng bán hoặc không đủ tồn
+  break Sản phẩm đã ngừng bán, size chưa có giá hợp lệ hoặc không đủ tồn
     Service->>DB: ROLLBACK
     Service-->>Router: InsufficientStockError với tên sản phẩm và size nếu còn thông tin biến thể
     Router-->>Browser: 409 checkout báo dòng có lỗi

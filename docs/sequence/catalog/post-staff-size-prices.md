@@ -1,6 +1,6 @@
 # C16 — POST /api/v1/catalog/staff/products/{product_key}/size-prices
 
-Nhận các cặp `size_key`, `sell_price`. Giá là số nguyên VND hoặc để trống. Yêu cầu hợp lệ trả 503 do chưa kiểm tra được lịch sử nhập. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận các cặp size_key và sell_price. Nhân viên có thể lưu giá bán cho sản phẩm ở cả hai trạng thái, kể cả sau xác nhận nhập kho. Form staff trả Cache-Control: no-store và Vary: HX-Request.
 
 ```mermaid
 sequenceDiagram
@@ -10,6 +10,7 @@ sequenceDiagram
     participant Service as CatalogService
     participant Repo as CatalogRepository
     participant DB as PostgreSQL
+    participant Redis
     Client->>Session: POST /api/v1/catalog/staff/products/{product_key}/size-prices
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
@@ -32,9 +33,32 @@ sequenceDiagram
     Service->>Repo: find_product_by_key với lock=True
     Repo->>DB: SELECT FOR UPDATE trên sản phẩm
     Repo-->>Service: Sản phẩm hoặc lỗi 404
-    Service->>Service: Dừng với 503 khi chưa kiểm tra được phiếu nhập xác nhận
-    Service->>Service: Rollback transaction
-    Note over Service: Bỏ qua DEL khi rollback. Khi có nhánh ghi thành công, DEL catalog:products sau commit.
-    Service-->>Route: CatalogError, không ghi dữ liệu
-    Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập khi form còn truy cập được
+    Service->>Repo: list_variants_by_product_key
+    Repo->>DB: Đọc các size của sản phẩm và giá hiện tại
+    Service->>Service: Kiểm tra size, giá để trống và xác định các thay đổi
+    alt Dữ liệu hợp lệ và có giá cần đổi
+        Service->>Repo: update_variant_prices
+        Repo->>DB: UPDATE variant_sell_price theo variant_key
+        alt Lỗi ghi hoặc commit
+            Service->>DB: ROLLBACK toàn bộ
+            Service-->>Route: CatalogError
+            Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập
+        else Ghi thành công
+            Service->>DB: COMMIT
+            Service->>Redis: DEL catalog:products
+            opt Redis lỗi hoặc timeout
+                Service->>Service: Ghi log cảnh báo
+            end
+            Service-->>Route: Hoàn tất
+            Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa với saved=1
+        end
+    else Bảng giá gửi lên trùng giá hiện tại
+        Service->>DB: Kết thúc transaction
+        Service-->>Route: Hoàn tất
+        Route-->>Client: Chuyển về trang chỉnh sửa
+    else Dữ liệu không hợp lệ
+        Service->>DB: ROLLBACK
+        Service-->>Route: CatalogError
+        Route-->>Client: HTML 400, giữ dữ liệu và hiển thị lỗi tại size tương ứng
+    end
 ```

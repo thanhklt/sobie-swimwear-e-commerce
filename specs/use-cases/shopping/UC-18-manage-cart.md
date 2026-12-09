@@ -18,7 +18,7 @@ Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, thêm nhanh
 ## Main Flow
 1. Khách chọn size và số lượng trên trang chi tiết sản phẩm và bấm "Thêm vào giỏ".
    - **1a. Thêm nhanh từ thẻ sản phẩm:** Khách rê chuột hoặc đưa tiêu điểm bàn phím vào thẻ để hiện khung. Trên thiết bị không có hover, khách chạm nút "+" để mở hoặc đóng khung và chạm ra ngoài để đóng. Khách bấm một nút để thêm 1 sản phẩm của biến thể đó, áp dụng bước 2 và luồng 2a cho khách vãng lai. Khi thành công, hệ thống cập nhật số trên biểu tượng giỏ, mở ngăn giỏ và báo "Đã thêm size …" hoặc "Đã thêm vào giỏ hàng" với thẻ một biến thể.
-2. Hệ thống gọi Service công khai của `catalog` để kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và biến thể có `variant_status = ACTIVE`, đồng thời lấy tồn kho khả dụng hiện hành (`catalog.variant.variant_quantity`) qua Service công khai của `catalog`; không dùng trạng thái/tồn kho từ cache storefront làm căn cứ. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7; nếu số lượng mới (kể cả cộng dồn với dòng đã có) vượt tồn kho thì áp dụng E1. Chỉ khi hợp lệ mới thêm hoặc cập nhật dòng vào giỏ.
+2. Hệ thống đọc trạng thái sản phẩm cha, giá và tồn của size trực tiếp từ DB qua facade Catalog. Sản phẩm phải `ACTIVE` và size phải có giá dương. Nếu dòng không mua được thì áp dụng E7. Nếu số lượng mới vượt tồn hiện hành thì áp dụng E1. Chỉ thêm hoặc cập nhật dòng khi yêu cầu hợp lệ.
 3. Khách mở trang giỏ hàng.
 4. Hệ thống hiển thị từng dòng: ảnh, tên sản phẩm, size, đơn giá hiện tại (đã áp khuyến mãi theo sản phẩm), số lượng, thành tiền và tạm tính của giỏ.
 5. Khách đổi số lượng hoặc xóa dòng; hệ thống cập nhật lại thành tiền và tạm tính.
@@ -37,7 +37,7 @@ Khách bấm "Thêm vào giỏ" trên trang chi tiết sản phẩm, thêm nhanh
 - **E4. Lỗi lưu giỏ:** rollback cập nhật giỏ và dấu đã xử lý yêu cầu gộp; giữ giỏ trình duyệt và mã yêu cầu để thử lại.
 - **E5. Mất phản hồi khi gộp giỏ:** trình duyệt chưa xác định được kết quả nên giữ dữ liệu và mã yêu cầu; gửi lại cùng yêu cầu để lấy xác nhận. Nếu máy chủ đã lưu, không cộng lại số lượng.
 - **E6. Dùng lại mã yêu cầu với dữ liệu khác:** hệ thống từ chối, không thay đổi giỏ; một mã chỉ đại diện cho một bộ dữ liệu gộp cố định.
-- **E7. Sản phẩm hoặc biến thể không còn được bán khi thêm giỏ:** tại bước 2, Database cho biết sản phẩm cha đã `INACTIVE`, biến thể đã `INACTIVE`, hoặc sản phẩm/biến thể không còn tồn tại dù giao diện cũ vẫn cho bấm thêm → hệ thống từ chối thêm, báo rõ dòng không còn được bán và giữ nguyên giỏ hiện tại (cả DB lẫn `localStorage`); không giữ chỗ hay trừ tồn kho.
+- **E7. Dòng không còn mua được khi thêm giỏ:** Từ chối nếu sản phẩm cha đã `INACTIVE`, size chưa có giá hợp lệ hoặc dòng không còn tồn tại. Giữ nguyên giỏ và tồn kho, kể cả khi trình duyệt đang giữ giao diện cũ.
 
 ## Postconditions
 - Giỏ lưu số lượng đã được chấp nhận ở lần cập nhật; kiểm tra tồn kho tại thời điểm thêm, sửa hoặc gộp giỏ. Giỏ không giữ chỗ tồn kho; dòng hết hàng/ngừng bán vẫn được giữ và đánh dấu không thể đặt.
@@ -107,22 +107,21 @@ And: trình duyệt xóa dữ liệu đã gộp sau khi nhận xác nhận thàn
 Given: giỏ tài khoản có số lượng 1, dữ liệu gộp có số lượng 2, tồn kho 10
 When: hai yêu cầu cùng mã gộp và cùng dữ liệu được xử lý đồng thời cho tài khoản đó
 Then: dữ liệu gộp chỉ được áp dụng một lần và số lượng cuối cùng là 3
-### AC-12: Chặn thêm biến thể ngừng bán từ giao diện cũ
-Given: dữ liệu kiểm thử có sản phẩm cha ACTIVE, biến thể "size M" đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED và hiện tồn 5; dữ liệu cũ trong trình duyệt vẫn thể hiện biến thể đang bán
-When: Khách hàng đã đăng nhập hoặc Khách vãng lai bấm thêm biến thể "size M" từ trang cũ
-Then: server đọc trạng thái hiện hành qua Service công khai của catalog và từ chối thêm theo E7
-And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho không bị trừ, khách nhận thông báo biến thể không còn được bán
+### AC-12: Chặn thêm mọi size từ giao diện cũ sau khi sản phẩm ngừng bán
+Given: khách mở trang khi sản phẩm còn đang bán và đã cho size S vào giỏ. Nhân viên chuyển sản phẩm sang Ngừng bán, các size vẫn còn tồn
+When: khách yêu cầu thêm size S hoặc size M từ giao diện cũ
+Then: các yêu cầu bị từ chối và giỏ vẫn giữ số lượng cũ của size S
 
 ### AC-13: Kiểm tra tồn kho hiện hành khi thêm từ giao diện cũ
-Given: biến thể "size M" vẫn ACTIVE, cache storefront hiển thị tồn kho 5 nhưng Database hiện chỉ còn 1; giỏ đang trống
+Given: sản phẩm cha đang bán và biến thể "size M" có giá hợp lệ, cache storefront hiển thị tồn kho 5 nhưng Database hiện chỉ còn 1; giỏ đang trống
 When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 2 sản phẩm "size M"
 Then: hệ thống lấy tồn kho hiện hành qua Service công khai của catalog và từ chối theo E1 với thông báo "Chỉ còn 1 sản phẩm"
 And: giỏ trong DB hoặc localStorage giữ nguyên và tồn kho không bị trừ
 
-### AC-14: Chặn thêm giỏ khi sản phẩm cha ngừng bán nhưng biến thể vẫn ACTIVE
-Given: dữ liệu kiểm thử có sản phẩm cha đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED, biến thể "size M" vẫn ACTIVE và hiện tồn 5; trình duyệt đang giữ dữ liệu cũ thể hiện sản phẩm đang bán
+### AC-14: Chặn khách vãng lai thêm giỏ khi sản phẩm đã ngừng bán
+Given: sản phẩm cha đã Ngừng bán, size M còn tồn 5 và trình duyệt vãng lai vẫn giữ giao diện cũ
 When: Khách hàng đã đăng nhập hoặc Khách vãng lai yêu cầu thêm 1 sản phẩm "size M"
-Then: Service catalog đọc trạng thái hiện hành của cả sản phẩm và biến thể; hệ thống từ chối thêm theo E7 do sản phẩm cha INACTIVE
+Then: Service catalog đọc trạng thái hiện hành của sản phẩm cha; hệ thống từ chối thêm theo E7 do sản phẩm cha INACTIVE
 And: giỏ trong DB hoặc localStorage giữ nguyên, tồn kho vẫn là 5 và khách nhận thông báo dòng không còn được bán
 
 ### AC-15: Số trên biểu tượng giỏ hàng đúng ở mọi trang
@@ -142,17 +141,17 @@ When: người dùng bấm Back của trình duyệt để quay về trang danh 
 Then: biểu tượng giỏ hàng trên trang danh mục hiển thị 2, kể cả khi trình duyệt khôi phục trang từ bộ nhớ đệm (bfcache)
 
 ### AC-18: Khung thêm nhanh hiển thị size theo thứ tự và khóa size hết hàng
-Given: thẻ có nhiều biến thể ACTIVE có giá > 0 và ít nhất một biến thể còn hàng
+Given: thẻ có nhiều biến thể có giá > 0 và ít nhất một biến thể còn hàng
 When: khách mở khung thêm nhanh trên thẻ
 Then: các nút size hiển thị theo thứ tự trang chi tiết và nút của size hết hàng bị khóa, có đường gạch chéo
 
 ### AC-19: Một biến thể bán được hiển thị một nút thêm vào giỏ hàng
-Given: thẻ có duy nhất một biến thể ACTIVE có giá > 0 và còn hàng, bất kể tên size là OSFA hay size khác
+Given: thẻ có duy nhất một biến thể có giá > 0 và còn hàng, bất kể tên size là OSFA hay size khác
 When: khách mở khung thêm nhanh trên thẻ
 Then: khung có một nút "Thêm vào giỏ hàng" chiếm cả hàng và không ghi tên size
 
 ### AC-20: Thẻ hết hàng không hiển thị khung thêm nhanh
-Given: mọi biến thể ACTIVE có giá > 0 của sản phẩm đều hết hàng
+Given: mọi biến thể có giá > 0 của sản phẩm đều hết hàng
 When: khách xem thẻ sản phẩm
 Then: thẻ không có khung thêm nhanh hoặc nút "+" mở khung
 
@@ -163,7 +162,7 @@ Then: thẻ trên hai trang có cùng khung thêm nhanh và cùng tùy chọn bi
 
 ## Dependencies
 - **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Tạo tài khoản, UC-12 Xem chi tiết sản phẩm, UC-15 Quản lý biến thể, UC-16 Quản lý giá bán theo size, UC-28 Quản lý khuyến mãi theo sản phẩm
-- **Downstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR
+- **Downstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR (giai đoạn 2)
 - **Internal Services:** `catalog` kiểm tra trạng thái sản phẩm cha và biến thể từ DB và cung cấp tồn kho khả dụng hiện hành (`catalog.variant.variant_quantity`, bỏ `inventory.stock` theo developer chốt 06/12/2026). Module shopping không truy cập trực tiếp Repository hoặc bảng của catalog.
 - **External Systems:** Không có
 
@@ -171,10 +170,10 @@ Then: thẻ trên hai trang có cùng khung thêm nhanh và cùng tùy chọn bi
 - BR-GIAIDOAN1: khách chưa đăng nhập vẫn dùng được giỏ hàng, nhưng phải đăng nhập mới đặt hàng được.
 - Thêm vào giỏ không giữ chỗ tồn kho; tồn kho chỉ bị trừ khi tạo đơn.
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung).
-- Giao diện cũ, cache Redis và localStorage không xác nhận biến thể còn bán/còn hàng; bước thêm giỏ luôn kiểm tra lại ở server qua Service công khai. Kiểm tra này không giữ chỗ tồn kho và không thay thế kiểm tra trong transaction tạo đơn ở UC-19/20.
+- Giao diện cũ, cache Redis và localStorage không xác nhận biến thể còn bán/còn hàng; bước thêm giỏ luôn kiểm tra lại ở server qua Service công khai. Kiểm tra này không giữ chỗ tồn kho và không thay thế kiểm tra trong transaction tạo đơn ở UC-19 và UC-20 (giai đoạn 2).
 
 ### Quyết định đã chốt
-- Kiểm tra đồng thời sản phẩm cha ACTIVE, biến thể ACTIVE và tồn kho hiện hành từ DB qua Service công khai trước khi thêm giỏ; dữ liệu storefront cũ không cho phép bỏ qua kiểm tra, kể cả giỏ khách vãng lai (UC-15-Q7; bổ sung điều kiện sản phẩm cha theo yêu cầu xử lý rà soát vòng 3 tại Codex 23/11/2026).
+- Trước khi thêm giỏ, đọc trạng thái của sản phẩm cha, giá và tồn của size từ DB qua facade Catalog, kể cả với khách vãng lai.
 - Giỏ của Khách hàng đã đăng nhập lưu trong DB; mỗi Khách hàng có 1 giỏ, mỗi biến thể chỉ có 1 dòng trong giỏ (theo ERD).
 - Giỏ của khách vãng lai lưu ở `localStorage` của trình duyệt (đã chốt 20/11/2026, data model v2, Q23d).
 - Biểu tượng giỏ hàng ở thanh điều hướng hiển thị đúng tổng số lượng của các dòng còn bán trên mọi trang storefront ngay khi tải trang: Khách hàng lấy từ giỏ tài khoản (server render), Khách vãng lai lấy từ `localStorage`; khi trình duyệt khôi phục trang bằng nút Back thì cập nhật lại (developer chốt 03/12/2026).

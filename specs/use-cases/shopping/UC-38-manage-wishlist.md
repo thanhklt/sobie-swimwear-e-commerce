@@ -26,8 +26,8 @@ Khách hàng bấm nút thả tim trên thẻ sản phẩm hoặc trang chi ti�
 - **1a. Bỏ tim:** Khách hàng bấm nút tim của sản phẩm đã có trong danh sách (trên thẻ, trang chi tiết hoặc trang danh sách yêu thích); hệ thống xóa sản phẩm khỏi danh sách và đưa nút tim về trạng thái chưa chọn.
 - **1b. Khách vãng lai bấm tim trên trang chi tiết UC-12:** hệ thống chuyển sang đăng nhập storefront (UC-02) kèm `return_url` nội bộ an toàn của trang chi tiết đang xem. Sau khi đăng nhập thành công và đích được UC-02 kiểm tra, khách quay lại trang đó; hệ thống không tự thêm hoặc xóa wishlist_item. Nếu tài khoản chưa lưu sản phẩm thì tim chưa chọn và khách có thể bấm lại để thích; nếu đã lưu từ trước thì tim đã chọn, bảo toàn wishlist cũ. Thao tác bấm tim sau khi quay lại mới áp dụng Main Flow hoặc 1a.
 - **4a. Danh sách rỗng:** hệ thống hiển thị "Bạn chưa có sản phẩm yêu thích".
-- **4b. Sản phẩm đã ngừng bán:** sản phẩm (`product_status = INACTIVE`, hoặc sản phẩm đang bán nhưng không còn biến thể ACTIVE nào) vẫn nằm trong danh sách nhưng hiển thị màu xám kèm nhãn "Ngừng bán" và không mở được trang chi tiết; khách vẫn bỏ tim được.
-- **4c. Sản phẩm hết hàng:** sản phẩm đang bán nhưng tổng tồn kho của các biến thể ACTIVE bằng 0 vẫn nằm trong danh sách, hiển thị màu xám kèm nhãn "Hết hàng"; khách vẫn mở được trang chi tiết và bỏ tim được.
+- **4b. Sản phẩm đã ngừng bán:** sản phẩm (`product_status = INACTIVE`, hoặc sản phẩm đang bán chưa có biến thể có giá hợp lệ) vẫn nằm trong danh sách nhưng hiển thị màu xám kèm nhãn "Ngừng bán" và không mở được trang chi tiết; khách vẫn bỏ tim được.
+- **4c. Sản phẩm hết hàng:** sản phẩm đang bán nhưng mọi biến thể có giá hợp lệ đều hết tồn vẫn nằm trong danh sách, hiển thị màu xám kèm nhãn "Hết hàng"; khách vẫn mở được trang chi tiết và bỏ tim được.
 
 ## Exceptions
 - **E1. Sản phẩm đã có trong danh sách:** yêu cầu thêm trùng (ví dụ bấm tim hai lần liên tiếp từ hai thẻ) — hệ thống không tạo thêm bản ghi, danh sách vẫn chỉ có sản phẩm đó một lần.
@@ -98,7 +98,7 @@ When: Khách hàng mở bất kỳ trang storefront nào (kể cả trang 404)
 Then: biểu tượng yêu thích ở thanh điều hướng hiển thị 3 ngay khi trang tải xong, không cần mở danh sách
 
 ### AC-11: Sản phẩm hết hàng trong danh sách
-Given: sản phẩm B đang bán nhưng mọi biến thể ACTIVE đều có tồn kho bằng 0; B có trong danh sách yêu thích của Khách hàng
+Given: sản phẩm B đang bán nhưng mọi biến thể có giá hợp lệ đều có tồn kho bằng 0; B có trong danh sách yêu thích của Khách hàng
 When: Khách hàng mở danh sách yêu thích
 Then: sản phẩm B hiển thị màu xám kèm nhãn "Hết hàng"
 And: Khách hàng vẫn mở được trang chi tiết B và bỏ tim được B

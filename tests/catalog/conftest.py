@@ -23,7 +23,7 @@ def catalog_product(pr25):
             return pr25.sql(f"SELECT {table}_key FROM catalog.{table} WHERE {table}_name = $1", name)[0][0]
 
         def product(name, category, gender, *, size="S", price=300_000, collections=()):
-            item = pr25.product(variants=((size, price, 5, "ACTIVE"),))
+            item = pr25.product(variants=((size, price, 5),))
             item.category_key = taxonomy_key("category", category)
             item.gender_key = taxonomy_key("gender", gender)
             for collection in collections:

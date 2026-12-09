@@ -5,8 +5,8 @@ import re
 
 def test_uc39_ac1_ac2_ac4_stock_page_includes_zero_and_inactive(inventory):
     product = inventory.product(status="INACTIVE", variants=[
-        ("M", 100_000, 30, "INACTIVE"),
-        ("L", 100_000, 0, "INACTIVE"),
+        ("M", 100_000, 30),
+        ("L", 100_000, 0),
     ])
     path = "/api/v1/inventory/staff/stock"
     response = inventory.staff_client().get(path, params={"q": product.id.lower()})
@@ -25,8 +25,8 @@ def test_uc39_ac1_ac2_ac4_stock_page_includes_zero_and_inactive(inventory):
 
 # UC-39 AC-3: Lọc theo danh mục
 def test_uc39_ac3_filters_variants_by_category_membership(inventory):
-    product = inventory.product(variants=[("M", 250_000, 0, "ACTIVE")])
-    unlinked = inventory.product(variants=[("M", 250_000, 0, "ACTIVE")])
+    product = inventory.product(variants=[("M", 250_000, 0)])
+    unlinked = inventory.product(variants=[("M", 250_000, 0)])
     category = inventory.sql("SELECT category_key FROM catalog.category WHERE category_name = 'Bikini'")[0][0]
     inventory.sql("""
         INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)

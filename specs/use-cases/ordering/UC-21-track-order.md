@@ -21,7 +21,7 @@ Khách mở trang "Đơn hàng của tôi".
 3. Hệ thống hiển thị chi tiết: các dòng hàng (tên, size, số lượng, đơn giá), tạm tính, mức giảm, phí vận chuyển, tổng thanh toán, thông tin nhận hàng, trạng thái đơn hiện tại.
 
 ## Alternative Flows
-- **3a. Đơn QR chưa thanh toán, còn hạn:** chỉ hiển thị mã QR và hạn thanh toán khi đơn ở "Chưa xử lý", "Chưa thanh toán" và còn hạn (UC-20); đơn đã hủy không hiển thị QR.
+- **3a. Giai đoạn 2 — đơn QR chưa thanh toán, còn hạn:** chỉ hiển thị mã QR và hạn thanh toán khi đơn ở "Chưa xử lý", "Chưa thanh toán" và còn hạn (UC-20); đơn đã hủy không hiển thị QR.
 - **3b. Đơn "Chưa xử lý":** chi tiết hiển thị nút "Hủy đơn" (UC-22).
 - **3c. Đơn "Giao thành công":** chi tiết hiển thị liên kết xem hóa đơn (UC-27).
 - **3d. Đơn giao thất bại:** tiến trình đánh dấu các bước đã qua và hiển thị bước cuối “Giao thất bại” kèm thời điểm chuyển trạng thái nếu có.
@@ -61,7 +61,7 @@ When: khách mở chi tiết đơn
 Then: không có nút "Hủy đơn"
 
 ## Dependencies
-- **Upstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR, UC-23 Xác nhận đơn hàng, UC-40 Bàn giao đơn cho vận chuyển, UC-36 Cập nhật trạng thái giao hàng
+- **Upstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR (giai đoạn 2), UC-23 Xác nhận đơn hàng, UC-40 Bàn giao đơn cho vận chuyển, UC-36 Cập nhật trạng thái giao hàng
 - **Downstream UC:** UC-22 Hủy đơn hàng, UC-27 Xem hóa đơn
 - **External Systems:** Không có
 
@@ -81,3 +81,4 @@ Then: không có nút "Hủy đơn"
 - v6 (2026-11-22): đồng bộ điều kiện hiển thị QR với UC-20, loại trừ đơn đã hủy.
 - v7 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - (2026-12-05): theo quyết định dev hiển thị 10 đơn mỗi trang, thông tin thanh toán và tab, bước giao thất bại.
+- v8 (2026-12-09): đưa nhánh hiển thị lại VietQR và hạn thanh toán sang giai đoạn 2.

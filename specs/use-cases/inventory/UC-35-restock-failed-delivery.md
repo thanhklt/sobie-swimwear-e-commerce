@@ -27,7 +27,7 @@ Trang giả lập vận chuyển gửi yêu cầu cập nhật đơn sang "Giao 
 8. Hệ thống trả kết quả thành công cho UC-36; Trang giả lập làm mới danh sách và không còn hiển thị đơn này. Không cần thao tác nhận hàng hoàn của Nhân viên.
 
 ## Alternative Flows
-- **4a. Sản phẩm hoặc biến thể đã ngừng bán:** vẫn cộng lại đúng số lượng vào tồn kho của dòng biến thể hiện có; giữ nguyên giá vốn và trạng thái ngừng bán. Tiếp tục bước 5, không tự bật bán lại.
+- **4a. Sản phẩm đã ngừng bán:** vẫn cộng lại đúng số lượng vào tồn kho của dòng biến thể hiện có; giữ nguyên giá vốn và trạng thái ngừng bán. Tiếp tục bước 5, không tự bật bán lại.
 - **1a. Gửi lại sau lỗi đã rollback:** Trang giả lập gửi lại yêu cầu; hệ thống thực hiện lại từ bước 2. Nếu đơn vẫn là `SHIPPING`, yêu cầu được xử lý bình thường; nếu trạng thái đã đổi bởi yêu cầu khác, áp dụng E1.
 - **8a. Mất phản hồi sau khi đã commit:** Trang giả lập chưa nhận được kết quả nên tải lại danh sách / trạng thái đơn. Nếu đơn đã ở `DELIVERY_FAILED`, hiển thị kết quả đã cập nhật và loại đơn khỏi danh sách. Nếu gửi lại yêu cầu đổi trạng thái, áp dụng E1: từ chối thao tác lặp, không cộng tồn hay thêm lịch sử lần nữa; Trang giả lập làm mới theo trạng thái đã lưu.
 
@@ -45,7 +45,7 @@ Trang giả lập vận chuyển gửi yêu cầu cập nhật đơn sang "Giao 
 
 ## Postconditions
 - Khi thành công: đơn ở `DELIVERY_FAILED`, mỗi biến thể tăng đúng số lượng đã đặt và chỉ có một dòng lịch sử cho lần chuyển trạng thái này.
-- Giá vốn hiện tại của từng biến thể, giá vốn chụp trong chi tiết đơn và trạng thái bán của sản phẩm / biến thể không bị thay đổi bởi UC-35; không tính giá trị hàng hoàn.
+- Giá vốn hiện tại của từng biến thể, giá vốn chụp trong chi tiết đơn và trạng thái bán của sản phẩm không bị thay đổi bởi UC-35; không tính giá trị hàng hoàn.
 - Nếu lần cộng tồn đã commit làm biến thể chuyển từ 0 lên dương, hệ thống xóa key `catalog:products`. Lỗi Redis xử lý theo E5.
 - Khi yêu cầu bị từ chối hoặc transaction rollback: tồn kho, trạng thái đơn và lịch sử giữ nguyên, bỏ qua `DEL catalog:products`.
 - Khi kết quả commit chưa xác định: chưa kết luận thành công / rollback cho tới khi kiểm tra được kết quả đã lưu theo E6; mọi lần kiểm tra hoặc gửi lại đều không được cộng tồn hai lần.
@@ -88,10 +88,10 @@ Then: chỉ một yêu cầu thành công; yêu cầu còn lại bị từ chố
 And: đơn D ở `DELIVERY_FAILED`, tồn kho A = 7 và chỉ thêm một dòng lịch sử chuyển trạng thái
 
 ### AC-6: Hàng ngừng bán vẫn được cộng tồn
-Given: đơn D ở "Đang giao", có biến thể A số lượng 2 đang tồn 5, giá vốn 120.000đ; sản phẩm của A hoặc riêng biến thể A đã ở `INACTIVE`
+Given: đơn D ở "Đang giao", có biến thể A số lượng 2 đang tồn 5, giá vốn 120.000đ; sản phẩm cha của A đã ở `INACTIVE`
 When: Trang giả lập cập nhật D sang "Giao không thành công"
 Then: đơn D ở `DELIVERY_FAILED`, tồn kho A = 7, giá vốn vẫn = 120.000đ
-And: trạng thái `INACTIVE` được giữ nguyên; kiểm tra cả trường hợp sản phẩm ngừng bán và trường hợp riêng biến thể ngừng bán
+And: trạng thái `INACTIVE` được giữ nguyên
 
 ### AC-7: Gửi lại sau rollback có thể thành công
 Given: yêu cầu trước của đơn D đã rollback theo E2; D vẫn ở "Đang giao", biến thể A số lượng 2 vẫn tồn 5; lỗi đã được khắc phục
@@ -176,7 +176,7 @@ And: D vẫn ở `DELIVERY_FAILED` và không còn trong danh sách đang giao; 
 **Quyết định đã chốt**
 - Không có cột đánh dấu đơn đã cộng lại tồn kho (data model v2 tiếp tục giữ quyết định ngày 15/11/2026). Chống cộng hai lần bằng việc khóa và kiểm tra trạng thái đơn trong transaction; chỉ một lần chuyển `SHIPPING → DELIVERY_FAILED` có hiệu lực, kể cả yêu cầu đồng thời.
 - Cộng tồn, đổi trạng thái đơn và ghi lịch sử chạy trong cùng một Database Transaction; service inventory không commit riêng (xử lý giả định ngày 22/11/2026).
-- Sản phẩm hoặc biến thể ngừng bán vẫn được cộng lại tồn kho; không tự đổi trạng thái bán (xử lý giả định ngày 22/11/2026).
+- Biến thể thuộc sản phẩm ngừng bán vẫn được cộng lại tồn kho; không tự đổi trạng thái bán (xử lý giả định ngày 22/11/2026).
 - Lỗi đã xác định transaction không commit phải rollback toàn bộ và báo thất bại cho Trang giả lập; cho phép gửi lại khi đơn vẫn ở `SHIPPING`. Nếu kết quả commit chưa xác định, kiểm tra lại theo E6 trước khi kết luận (xử lý giả định ngày 22/11/2026, bổ sung cùng ngày).
 - Gửi `DEL catalog:products` sau commit theo điều kiện chuyển tồn ở bước 7. Bỏ qua `DEL` khi từ chối hoặc rollback.
 - Khi Redis lỗi sau commit, ghi log cảnh báo, trả kết quả đã lưu và dựa vào TTL còn lại. Không chạy lại transaction cộng tồn để xử lý lỗi Redis.

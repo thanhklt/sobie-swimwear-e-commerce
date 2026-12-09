@@ -1,28 +1,48 @@
 # Sơ đồ activity — Luồng đặt hàng của khách hàng
 
-- **Nguồn:** [BR-GIAIDOAN1](../business-requirements/BR-GIAIDOAN1.md) (BR-003, BR-004, BR-006) và các UC: [UC-18](../use-cases/shopping/UC-18-manage-cart.md), [UC-02](../use-cases/identity/UC-02-login.md), [UC-19](../use-cases/ordering/UC-19-place-order-cod.md), [UC-20](../use-cases/ordering/UC-20-place-order-qr.md), [UC-31](../use-cases/promotion/UC-31-calculate-order-discount.md), [UC-25](../use-cases/payment/UC-25-confirm-bank-transfer.md), [UC-24](../use-cases/ordering/UC-24-auto-cancel-overdue-qr-order.md), [UC-22](../use-cases/ordering/UC-22-cancel-order.md), [UC-23](../use-cases/ordering/UC-23-confirm-order.md), [UC-40](../use-cases/shipping/UC-40-hand-over-to-shipping.md), [UC-36](../use-cases/shipping/UC-36-update-shipment-status.md), [UC-26](../use-cases/ordering/UC-26-issue-invoice.md), [UC-27](../use-cases/ordering/UC-27-view-invoice.md), [UC-35](../use-cases/inventory/UC-35-restock-failed-delivery.md)
-- **Ngày lập:** 20/11/2026. Cập nhật luồng checkout ngày 27/11/2026.
-- Hình tròn biểu thị bắt đầu hoặc kết thúc, hình chữ nhật biểu thị hoạt động, hình thoi biểu thị điểm rẽ nhánh.
+- **Nguồn:** [BR-GIAIDOAN1](../business-requirements/BR-GIAIDOAN1.md) (BR-003, BR-004, BR-006).
+- **Ngày lập:** 20/11/2026. Cập nhật luồng checkout ngày 27/11/2026 và phạm vi thanh toán ngày 09/12/2026.
 
-## 1. Đặt hàng và thanh toán
+## 1. Đặt hàng và thanh toán COD ở giai đoạn 1
 
-Làn trách nhiệm gồm Khách hàng, Checkout Sobie, Tài khoản và hồ sơ Sobie, và SePay.
+```mermaid
+flowchart TD
+    A([Mở checkout]) --> B{Có phiên khách hàng hợp lệ?}
+    B -->|Chưa| C[Đăng nhập và gộp giỏ vãng lai]
+    B -->|Có| D["Nhập hoặc tự điền thông tin nhận hàng"]
+    C --> D
+    D --> E["Xem tổng tiền và ưu đãi. COD được chọn, QR mờ với nhãn Sắp ra mắt"]
+    E --> F[Xác nhận đặt hàng COD]
+    F --> G{Thông tin, tồn kho và báo giá hợp lệ?}
+    G -->|Chưa| H[Hiển thị lỗi hoặc báo giá mới]
+    H --> E
+    G -->|Có| I[Tạo đơn COD trong một transaction]
+    I --> J([Hiển thị trang đặt hàng thành công])
+```
 
-![Sơ đồ activity đặt hàng và thanh toán với bốn swimlane](activity-dat-hang-thanh-toan.svg)
+- Khách có thể tự điền từ hồ sơ hợp lệ, bổ sung hồ sơ trong checkout hoặc nhập thông tin nhận hàng riêng cho đơn. [UC-02](../use-cases/identity/UC-02-login.md), [UC-04](../use-cases/identity/UC-04-update-customer-profile.md), [UC-18](../use-cases/shopping/UC-18-manage-cart.md), [UC-19](../use-cases/ordering/UC-19-place-order-cod.md)
+- Hệ thống áp khuyến mãi sản phẩm trên từng dòng, sau đó chọn mức giảm có lợi hơn giữa khuyến mãi theo hóa đơn và voucher. Hai mức giảm bằng nhau thì ưu tiên voucher. [UC-31](../use-cases/promotion/UC-31-calculate-order-discount.md)
 
-- Đăng ký Google lưu email đã xác minh và định danh Google (`sub`). Đăng ký trực tiếp lưu email đã xác minh và mật khẩu đã băm. Khách có thể bổ sung hồ sơ từ checkout hoặc nhập thông tin riêng cho đơn. Xem [UC-01](../use-cases/identity/UC-01-register-account.md) và [UC-04](../use-cases/identity/UC-04-update-customer-profile.md).
+## 2. Xử lý đơn sau khi đặt ở giai đoạn 1
 
-- Khi xác nhận, hệ thống kiểm tra thông tin nhận hàng, tồn kho, giá, mức giảm và nguồn ưu đãi. Nếu xác nhận thất bại, hệ thống báo lỗi và chưa tạo đơn.
-- “Tính tổng thanh toán”: khuyến mãi theo sản phẩm luôn áp trên giá từng dòng, sau đó áp thêm **một** trong hai — khuyến mãi theo hóa đơn hoặc voucher, cái lợi hơn (bằng nhau ưu tiên voucher).
-- “Khớp”: webhook có API key đúng, mã giao dịch SePay chưa xử lý, nội dung chứa `SOBIE` + mã đơn, đơn QR còn “Chưa xử lý”, “Chưa thanh toán”, còn hạn 24 giờ, số tiền ≥ tổng thanh toán. Chuyển thừa vẫn khớp; chuyển thiếu không khớp, không cộng dồn.
+```mermaid
+flowchart LR
+    A["Chưa xử lý"] -->|"Nhân viên xác nhận"| B["Đã xác nhận"]
+    B -->|"Nhân viên bàn giao"| C["Chờ lấy hàng"]
+    C -->|"Trang giả lập nhận hàng"| D["Đang giao"]
+    D -->|"Đã giao"| E["Giao thành công: ghi nhận đã thanh toán và xuất hóa đơn"]
+    D -->|"Giao thất bại"| F["Giao không thành công: cộng lại tồn kho"]
+    A -->|"Khách hoặc Nhân viên hủy"| G["Đã hủy"]
+    B -->|"Nhân viên hủy"| G
+    C -->|"Nhân viên hủy"| G
+```
 
-## 2. Xử lý đơn sau khi đặt
+- Nhân viên nhập lý do khi hủy đơn. Mỗi lần đổi trạng thái đơn đều lưu lịch sử. [UC-22](../use-cases/ordering/UC-22-cancel-order.md), [UC-23](../use-cases/ordering/UC-23-confirm-order.md), [UC-40](../use-cases/shipping/UC-40-hand-over-to-shipping.md), [UC-36](../use-cases/shipping/UC-36-update-shipment-status.md), [UC-26](../use-cases/ordering/UC-26-issue-invoice.md), [UC-35](../use-cases/inventory/UC-35-restock-failed-delivery.md)
 
-Làn: Khách hàng · Hệ thống (website) · Nhân viên · Đơn vị vận chuyển (trang giả lập).
+## 3. Bổ sung thanh toán QR ở giai đoạn 2
 
-![Activity xử lý đơn hàng sau khi đặt](activity-xu-ly-don-hang.svg)
+![Sơ đồ activity có nhánh VietQR, đối soát SePay và tự hủy đơn QR ở giai đoạn 2](activity-dat-hang-thanh-toan.svg)
 
-- Khách chỉ hủy được đơn “Chưa xử lý”. Nhân viên hủy được đơn “Chưa xử lý”, “Đã xác nhận”, “Chờ lấy hàng”, bắt buộc nhập lý do; khách không thấy lý do. Từ “Đang giao” trở đi không hủy được.
-- Đơn QR quá 24 giờ chưa thanh toán: hệ thống tự hủy (UC-24), cũng kết thúc ở “Đã hủy”.
-- Nhân viên chỉ xác nhận được đơn QR đã thanh toán; đơn COD được ghi “Đã thanh toán” khi giao thành công.
-- Mọi lần đổi trạng thái đơn đều lưu lịch sử; đổi trạng thái thanh toán không ghi lịch sử.
+- Đặt đơn QR, hiển thị VietQR và cho khách xem lại mã khi đơn còn chờ thanh toán và chưa quá hạn. [UC-20](../use-cases/ordering/UC-20-place-order-qr.md), [UC-21](../use-cases/ordering/UC-21-track-order.md)
+- SePay gửi webhook. Hệ thống đối soát giao dịch có nội dung chứa `SOBIE` + mã đơn, đơn còn "Chưa xử lý" và "Chưa thanh toán", còn hạn 24 giờ và số tiền nhận từ tổng thanh toán trở lên. Chuyển thiếu không được cộng dồn. Nhân viên chỉ xác nhận đơn QR đã thanh toán. [UC-25](../use-cases/payment/UC-25-confirm-bank-transfer.md), [UC-23](../use-cases/ordering/UC-23-confirm-order.md)
+- Hệ thống tự hủy đơn QR chưa thanh toán quá hạn, hoàn tồn kho và hoàn lượt ưu đãi đã áp. [UC-24](../use-cases/ordering/UC-24-auto-cancel-overdue-qr-order.md)

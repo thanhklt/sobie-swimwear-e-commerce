@@ -1,6 +1,6 @@
 # C08 — POST /api/v1/catalog/staff/products/new
 
-Tạo sản phẩm INACTIVE và một biến thể ACTIVE cho mỗi size trong cùng transaction. Giá bán để NULL, tồn kho và giá vốn mặc định 0. Form nhận `name`, `description`, `gender_key`, các `size_key` bắt buộc và URL ảnh tùy chọn. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Tạo sản phẩm INACTIVE và một biến thể cho mỗi size trong cùng transaction. Giá bán để NULL, tồn kho và giá vốn mặc định 0. Form nhận `name`, `description`, `gender_key`, các `size_key` bắt buộc và URL ảnh tùy chọn. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram

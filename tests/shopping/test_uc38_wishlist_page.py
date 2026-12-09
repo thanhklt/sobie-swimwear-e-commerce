@@ -7,9 +7,9 @@ def test_uc38_ac3_wishlist_page_lists_newest_first(pr25):
     account = pr25.customer()
     first_image = "https://example.com/first-wishlist.jpg"
     second_image = "https://example.com/second-wishlist.jpg"
-    single_price = pr25.product(variants=(("M", 350_000, 3, "ACTIVE"),), images=((1, first_image),))
+    single_price = pr25.product(variants=(("M", 350_000, 3),), images=((1, first_image),))
     multiple_prices = pr25.product(
-        variants=(("M", 450_000, 3, "ACTIVE"), ("L", 250_000, 3, "ACTIVE"), ("S", 100_000, 0, "INACTIVE")),
+        variants=(("M", 450_000, 3), ("L", 250_000, 3), ("S", None, 0)),
         images=((1, second_image),),
     )
     first, second = sorted((single_price, multiple_prices), key=lambda product: product.key)
@@ -39,7 +39,7 @@ def test_uc38_ac6_wishlist_page_empty(pr25):
 # UC-38 AC-7: Sản phẩm ngừng bán trong danh sách
 def test_uc38_ac7_wishlist_page_discontinued_grey(pr25):
     account = pr25.customer()
-    product = pr25.product(variants=(("M", 350_000, 5, "ACTIVE"),))
+    product = pr25.product(variants=(("M", 350_000, 5),))
     pr25.seed_like(account, product)
     pr25.sql("UPDATE catalog.product SET product_status = 'INACTIVE' WHERE product_key = $1", product.key)
     browser = pr25.client(account)
@@ -57,7 +57,7 @@ def test_uc38_ac7_wishlist_page_discontinued_grey(pr25):
 # UC-38 AC-8: Danh sách riêng theo tài khoản
 def test_uc38_ac8_wishlist_page_scoped(pr25):
     owner, other = pr25.customer(), pr25.customer()
-    product = pr25.product(variants=(("M", 350_000, 5, "ACTIVE"),))
+    product = pr25.product(variants=(("M", 350_000, 5),))
     pr25.seed_like(owner, product)
 
     response = pr25.client(other).get(_PAGE, headers=_HTML)
@@ -69,7 +69,7 @@ def test_uc38_ac8_wishlist_page_scoped(pr25):
 # UC-38 AC-11: Sản phẩm hết hàng trong danh sách
 def test_uc38_ac11_wishlist_page_out_of_stock_grey(pr25):
     account = pr25.customer()
-    product = pr25.product(variants=(("M", 350_000, 0, "ACTIVE"), ("L", 450_000, 5, "INACTIVE")))
+    product = pr25.product(variants=(("M", 350_000, 0), ("L", None, 5)))
     pr25.seed_like(account, product)
     browser = pr25.client(account)
 

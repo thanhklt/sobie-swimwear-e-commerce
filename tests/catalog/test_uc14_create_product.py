@@ -33,11 +33,11 @@ def test_uc14_ac21_creates_initial_variants(pr25):
     try:
         assert status == "INACTIVE"
         rows = pr25.sql("""
-            SELECT variant_id, variant_sell_price, variant_status, variant_quantity, variant_cost_price
+            SELECT variant_id, variant_sell_price, variant_quantity, variant_cost_price
             FROM catalog.variant WHERE variant_product_key = $1 ORDER BY variant_id
         """, key)
         assert [tuple(row) for row in rows] == [
-            (f"{product_id}-M", None, "ACTIVE", 0, 0), (f"{product_id}-S", None, "ACTIVE", 0, 0),
+            (f"{product_id}-M", None, 0, 0), (f"{product_id}-S", None, 0, 0),
         ]
         assert not pr25.sql("SELECT 1 FROM catalog.product_category WHERE product_category_product_key = $1", key)
         assert not pr25.sql("SELECT 1 FROM catalog.product_collection WHERE product_collection_product_key = $1", key)
@@ -67,3 +67,35 @@ def test_uc14_ac32_rolls_back_product_and_variants(pr25, monkeypatch):
     assert not pr25.sql("SELECT 1 FROM catalog.variant WHERE variant_key = $1", inserted[0])
     assert not pr25.sql("SELECT 1 FROM catalog.product WHERE product_name = $1", data["name"])
     invalidate.assert_not_awaited()
+
+
+# UC-14 AC-7–9: Đổi trạng thái độc lập với dữ liệu bán hàng.
+def test_uc14_ac7_ac8_ac9_activation_without_catalog_requirements(pr25):
+    client = pr25.staff_client()
+    products = (
+        pr25.product(status="INACTIVE"),
+        pr25.product(status="INACTIVE", variants=(("M", None, 0),)),
+    )
+    for product in products:
+        response = client.post(
+            f"{PRODUCTS}/{product.key}/status", headers=pr25.origin, data={"status": "ACTIVE"},
+        )
+        assert response.status_code == 303, response.text
+        assert pr25.sql("SELECT product_status FROM catalog.product WHERE product_key = $1", product.key)[0][0] == "ACTIVE"
+
+
+# UC-14 AC-16 và UC-15 AC-14: Portal không xóa sản phẩm hoặc biến thể đã tạo.
+def test_uc14_ac16_catalog_delete_actions_are_unavailable(pr25):
+    client = pr25.staff_client()
+    product = pr25.product(variants=(("M", 250_000, 0),))
+    variant_key = product.sizes["M"]
+    url = f"{PRODUCTS}/{product.key}"
+    edit = client.get(url + "/edit")
+    assert edit.status_code == 200
+    assert url + "/delete" not in edit.text
+    assert f"{url}/variants/{variant_key}/delete" not in edit.text
+    for path in (f"{url}/delete", f"{url}/variants/{variant_key}/delete"):
+        response = client.post(path, headers=pr25.origin, data={"confirm": "yes"})
+        assert response.status_code == 404
+    assert pr25.sql("SELECT 1 FROM catalog.product WHERE product_key = $1", product.key)
+    assert pr25.sql("SELECT 1 FROM catalog.variant WHERE variant_key = $1", variant_key)

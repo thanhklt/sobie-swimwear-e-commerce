@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 2700" width="1360" height="2700" role="img" aria-labelledby="title description" font-family="Arial, Segoe UI, sans-serif">
-<title id="title">Sơ đồ activity đặt hàng và thanh toán Sobie</title>
-<desc id="description">Bốn swimlane thể hiện nhập tay, tự điền từ hồ sơ, bổ sung hồ sơ, tạo đơn COD, đối soát VietQR qua SePay và tự hủy sau 24 giờ.</desc>
+<title id="title">Sơ đồ checkout Sobie với nhánh QR của giai đoạn 2</title>
+<desc id="description">Bốn swimlane thể hiện nhập tay, tự điền từ hồ sơ, bổ sung hồ sơ, tạo đơn COD ở giai đoạn 1 và bổ sung VietQR, đối soát SePay, tự hủy đơn QR quá hạn ở giai đoạn 2.</desc>
 <defs><marker id="arrow" markerWidth="7" markerHeight="7" viewBox="0 0 7 7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#4b647e"/></marker><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round;}</style></defs>
 <rect x="0" y="0" width="1360" height="2700" rx="0" fill="#ffffff" stroke="none" stroke-width="1"/>
-<text x="28" y="52" text-anchor="start" font-size="35" font-weight="750" fill="#192e48">Đặt hàng và thanh toán</text>
-<text x="29" y="82" text-anchor="start" font-size="15" font-weight="550" fill="#425e79">Sobie  ·  UC-01, UC-02, UC-04, UC-19, UC-20, UC-24, UC-25, UC-31</text>
+<text x="28" y="52" text-anchor="start" font-size="35" font-weight="750" fill="#192e48">Đặt hàng và thanh toán theo giai đoạn</text>
+<text x="29" y="82" text-anchor="start" font-size="15" font-weight="550" fill="#425e79">Sobie  ·  Giai đoạn 1: chỉ COD (UC-19), QR mờ với nhãn “Sắp ra mắt”  ·  Giai đoạn 2: thêm QR (UC-20, UC-24, UC-25)</text>
 <rect x="24" y="111" width="328" height="2512" rx="0" fill="#f8fbfe" stroke="#d0dceb" stroke-width="1"/>
 <rect x="24" y="111" width="328" height="66" rx="0" fill="#e3eefb" stroke="#c4d3e5" stroke-width="1"/>
 <text x="188" y="150" text-anchor="middle" font-size="20" font-weight="740" fill="#174878">Khách hàng</text>
@@ -17,7 +17,7 @@
 <text x="844" y="150" text-anchor="middle" font-size="20" font-weight="740" fill="#563785">Sobie · Tài khoản và hồ sơ</text>
 <rect x="1008" y="111" width="328" height="2512" rx="0" fill="#f2faf8" stroke="#d0dceb" stroke-width="1"/>
 <rect x="1008" y="111" width="328" height="66" rx="0" fill="#dcefe9" stroke="#c4d3e5" stroke-width="1"/>
-<text x="1172" y="150" text-anchor="middle" font-size="20" font-weight="740" fill="#176453">SePay</text>
+<text x="1172" y="150" text-anchor="middle" font-size="20" font-weight="740" fill="#176453">SePay · Giai đoạn 2</text>
 <path d="M 516 986 L 516 842" fill="none" stroke="#ffffff" stroke-opacity=".92" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M 516 986 L 516 842" fill="none" stroke="#687e97" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
 <path d="M 62 1650 L 54 1650 L 54 1259 L 188 1259" fill="none" stroke="#ffffff" stroke-opacity=".92" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M 62 1650 L 54 1650 L 54 1259 L 188 1259" fill="none" stroke="#687e97" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 642 2138 L 663 2138 L 663 2510 L 642 2510" fill="none" stroke="#ffffff" stroke-opacity=".92" stroke-width="6.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M 642 2138 L 663 2138 L 663 2510 L 642 2510" fill="none" stroke="#536680" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
@@ -84,7 +84,7 @@
 <g id="saveProfile"><rect x="718" y="1049" width="252" height="74" rx="10" fill="#ffffff" stroke="#a892c7" stroke-width="1.65"/><text x="844" y="1080" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Lưu hồ sơ theo UC-04</text><text x="844" y="1102" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">và trả dữ liệu đã lưu</text></g>
 <g id="autofill"><rect x="390" y="1151" width="252" height="68" rx="10" fill="#ffffff" stroke="#789aca" stroke-width="1.65"/><text x="516" y="1179" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Tự điền tên, điện thoại</text><text x="516" y="1201" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">và địa chỉ nhận hàng</text></g>
 <g id="review"><rect x="62" y="1285" width="252" height="66" rx="10" fill="#ffffff" stroke="#8bacd0" stroke-width="1.65"/><text x="188" y="1312" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Kiểm tra hoặc sửa</text><text x="188" y="1334" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">thông tin nhận hàng</text></g>
-<g id="choosePay"><rect x="62" y="1394" width="252" height="74" rx="10" fill="#ffffff" stroke="#8bacd0" stroke-width="1.65"/><text x="188" y="1425" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Chọn COD hoặc VietQR</text><text x="188" y="1447" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">Nhập voucher nếu có</text></g>
+<g id="choosePay"><rect x="62" y="1394" width="252" height="74" rx="10" fill="#ffffff" stroke="#8bacd0" stroke-width="1.65"/><text x="188" y="1425" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Chọn phương thức</text><text x="188" y="1447" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">Nhập voucher nếu có</text></g>
 <g id="quote"><rect x="390" y="1394" width="252" height="74" rx="10" fill="#ffffff" stroke="#789aca" stroke-width="1.65"/><text x="516" y="1425" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Tính và hiển thị tổng tiền</text><text x="516" y="1447" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">cùng ưu đãi được áp dụng</text></g>
 <g id="confirm"><rect x="62" y="1504" width="252" height="64" rx="10" fill="#ffffff" stroke="#8bacd0" stroke-width="1.65"/><text x="188" y="1541" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Xác nhận đặt hàng</text></g>
 <g id="validateOrder"><path d="M 516 1599 L 637 1650 L 516 1701 L 395 1650 Z" fill="#fff7de" stroke="#9a6e24" stroke-width="1.65"/><text x="516" y="1644" text-anchor="middle" font-size="17" font-weight="680" fill="#192e48">Thông tin, tồn kho</text><text x="516" y="1666" text-anchor="middle" font-size="17" font-weight="550" fill="#192e48">và báo giá hợp lệ?</text></g>
@@ -118,7 +118,7 @@
 <text x="354" y="1631" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">Không</text>
 <text x="543" y="1721" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">Có</text>
 <text x="360" y="1884" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">COD</text>
-<text x="544" y="1968" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">QR</text>
+<text x="544" y="1968" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">QR · Giai đoạn 2</text>
 <text x="720" y="2078" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">Giao dịch ngân hàng</text>
 <text x="781" y="2476" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">Quá 24 giờ chưa thanh toán</text>
 <text x="862" y="2229" text-anchor="middle" font-size="14" font-weight="700" fill="#425e79" class="edge-label">Webhook</text>
@@ -135,5 +135,5 @@
 <text x="508" y="2658" text-anchor="start" font-size="14" font-weight="600" fill="#425e79">Kết thúc</text>
 <path d="M 609 2653 H 640" stroke="#4b647e" stroke-width="2" stroke-dasharray="6 5"/>
 <text x="650" y="2658" text-anchor="start" font-size="14" font-weight="600" fill="#425e79">Hết hạn</text>
-<text x="25" y="2681" text-anchor="start" font-size="14" font-weight="500" fill="#425e79">Quy tắc hồ sơ theo UC-04. Quy tắc đối soát VietQR và mã giao dịch theo UC-25.</text>
+<text x="25" y="2681" text-anchor="start" font-size="14" font-weight="500" fill="#425e79">Quy tắc hồ sơ theo UC-04. Đối soát VietQR theo UC-25 thuộc giai đoạn 2.</text>
 </svg>

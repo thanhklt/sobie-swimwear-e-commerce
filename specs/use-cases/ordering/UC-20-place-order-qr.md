@@ -5,6 +5,9 @@
 - **Module:** ordering
 - **Liên quan tới BR:** BR-003
 - **Status:** draft
+- **Phạm vi:** Giai đoạn 2
+
+Use case này thuộc phạm vi nghiệm thu giai đoạn 2.
 
 ## Actor
 Khách hàng
@@ -16,14 +19,14 @@ Khách chọn phương thức "Chuyển khoản qua mã QR" trên trang thanh to
 - Khách đã đăng nhập.
 - Giỏ có ít nhất một dòng để mở checkout. Chỉ được xác nhận đặt hàng khi mọi dòng còn bán và đủ tồn cho số lượng đã chọn.
 
-## Hiện trạng triển khai
+## Hành vi ở giai đoạn 1
 
-`GET /api/v1/ordering/checkout` hiện hiển thị giỏ và hỗ trợ gộp giỏ sau đăng nhập. Biểu mẫu thông tin nhận hàng và nút “Sử dụng thông tin hồ sơ” cho đơn QR còn chờ triển khai, theo cùng quy tắc hồ sơ của UC-19.
+Checkout chỉ cho đặt đơn COD theo [UC-19](UC-19-place-order-cod.md). Lựa chọn chuyển khoản QR hiển thị mờ, bị vô hiệu hóa và có nhãn "Sắp ra mắt".
 
 ## Main Flow
 1. Khách thực hiện bước 1–4 và luồng 2a của UC-19 để nhập tay hoặc bấm "Sử dụng thông tin hồ sơ". Khi hồ sơ chưa đầy đủ, khách có thể lưu thông tin còn thiếu ngay tại checkout để tự điền. Khách chọn phương thức "Chuyển khoản qua mã QR".
 2. Khách bấm "Xác nhận đặt hàng".
-3. Trong cùng một transaction, hệ thống gọi Service công khai của `catalog` để khóa sản phẩm cha `FOR UPDATE` dùng chung với UC-14/15 như bước 6 UC-19 (khóa theo `product_key` tăng dần, giữ từ trước kiểm tra đến commit/rollback), rồi kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và từng biến thể có `variant_status = ACTIVE`; không dùng cache storefront. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E6. Sau đó, hệ thống kiểm tra lại tồn kho (`catalog.variant.variant_quantity`) qua Service công khai catalog, giá hiện tại, điều kiện và lượt còn lại của khuyến mãi được chọn; trừ tồn kho, tăng lượt đã dùng của khuyến mãi được chọn (voucher hoặc khuyến mãi theo hóa đơn) `[GD]`, sinh mã đơn 8 ký tự Crockford Base32 không trùng, tạo đơn trạng thái "Chưa xử lý", thanh toán "Chưa thanh toán", hạn thanh toán = thời điểm đặt + 24 giờ, lưu lịch sử trạng thái đơn và xóa các dòng đã đặt khỏi giỏ `[GD]`.
+3. Trong cùng một transaction, hệ thống gọi Service công khai của `catalog` để khóa sản phẩm cha `FOR UPDATE` dùng chung với UC-14/15 như bước 6 UC-19 (khóa theo `product_key` tăng dần, giữ từ trước kiểm tra đến commit/rollback), rồi kiểm tra trực tiếp từ DB rằng sản phẩm cha có `product_status = ACTIVE` và size có giá hợp lệ; không dùng cache storefront. Nếu dòng không còn mua được thì áp dụng E6. Sau đó, hệ thống kiểm tra lại tồn kho (`catalog.variant.variant_quantity`) qua Service công khai catalog, giá hiện tại, điều kiện và lượt còn lại của khuyến mãi được chọn; trừ tồn kho, tăng lượt đã dùng của khuyến mãi được chọn (voucher hoặc khuyến mãi theo hóa đơn) `[GD]`, sinh mã đơn 8 ký tự Crockford Base32 không trùng, tạo đơn trạng thái "Chưa xử lý", thanh toán "Chưa thanh toán", hạn thanh toán = thời điểm đặt + 24 giờ, lưu lịch sử trạng thái đơn và xóa các dòng đã đặt khỏi giỏ `[GD]`.
 4. Sau khi transaction thành công, hệ thống hiển thị mã VietQR gồm: tài khoản nhận chuyển khoản (hard-code), số tiền = tổng thanh toán, nội dung chuyển khoản = `SOBIE` + mã đơn; kèm số tài khoản, nội dung chuyển khoản dạng chữ để khách chuyển tay, và hạn thanh toán.
 5. Khách chuyển khoản; SePay báo giao dịch qua webhook và hệ thống tự đối soát (UC-25), không cần ai bấm xác nhận.
 
@@ -39,7 +42,7 @@ Khách chọn phương thức "Chuyển khoản qua mã QR" trên trang thanh to
 - **E3. Quá 24 giờ chưa thanh toán:** Hệ thống tự hủy đơn (UC-24); mã QR không còn hiển thị `[GD]`.
 - **E4. Giá, mức giảm hoặc nguồn mức giảm thay đổi trước khi xác nhận:** hệ thống tính lại và yêu cầu khách xác nhận kết quả mới trước khi tạo đơn QR (UC-31 E5).
 - **E5. Lỗi tạo đơn hoặc cập nhật giỏ:** rollback toàn bộ transaction; không tạo đơn, không trừ tồn kho, không tăng lượt khuyến mãi và các dòng giỏ vẫn giữ nguyên.
-- **E6. Sản phẩm hoặc biến thể đã ngừng bán khi xác nhận:** như UC-19 E7 — kiểm tra cả sản phẩm cha và biến thể từ DB qua Service catalog sau khi giữ khóa trong transaction; rollback toàn bộ, báo dòng không còn được bán, không tạo đơn/thanh toán/lịch sử, không trừ kho hoặc tăng lượt dùng khuyến mãi, giữ nguyên giỏ và không hiển thị mã QR cho yêu cầu bị từ chối.
+- **E6. Dòng không còn mua được khi xác nhận:** Áp dụng UC-19 E7. Không tạo đơn, giao dịch, lịch sử hay mã QR khi bị từ chối.
 - **E7. Thiếu thông tin nhận hàng:** như UC-19 E3. Hệ thống báo trường thiếu trước khi tạo đơn QR.
 
 ## Postconditions
@@ -108,24 +111,20 @@ Given: voucher còn 10 lượt lúc khách xem trang thanh toán, sau đó còn 
 When: khách xác nhận đặt hàng và hệ thống kiểm tra lại lượt trong transaction
 Then: đơn được tạo với cùng mức giảm và tổng thanh toán, không yêu cầu xác nhận lại
 And: lượt còn lại giảm từ 9 xuống 8 do đơn này, không ghi đè theo số lượt cũ
-### AC-11: Chặn đặt QR cho biến thể đã ngừng bán dù cache còn hàng
-Given: dữ liệu kiểm thử có sản phẩm cha ACTIVE, "Đỏ / M" đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED và hiện tồn 5; khách gửi yêu cầu đặt số lượng 1 từ dữ liệu thanh toán QR cũ thể hiện biến thể đang bán
-When: khách xác nhận đặt hàng chuyển khoản QR
-Then: hệ thống kiểm tra trạng thái hiện hành qua Service công khai của catalog trong transaction tạo đơn và từ chối theo E6, báo dòng "Đỏ / M" không còn được bán
-And: không tạo đơn/thanh toán/lịch sử hoặc hiển thị mã QR, tồn kho vẫn là 5, lượt dùng khuyến mãi và giỏ hàng giữ nguyên
+### AC-11: Chặn đặt QR khi size không có giá hợp lệ
+Given: khách có báo giá cũ nhưng size đang chọn chưa có giá hợp lệ tại DB
+When: khách xác nhận đặt đơn QR
+Then: hệ thống từ chối và giữ nguyên giỏ, tồn kho và lượt ưu đãi
 
-### AC-12: Ngừng bán sau CONFIRMED bị chặn, đặt QR đọc lại trạng thái sau chờ
-Given: sản phẩm cha và "Đỏ / M" đều ACTIVE, đã có phiếu CONFIRMED, tồn 5 và giá hợp lệ; khách đặt 1 sản phẩm với các điều kiện QR khác hợp lệ, không áp dụng khuyến mãi; transaction UC-15 đang giữ khóa cha để xử lý yêu cầu ngừng bán và chưa kết thúc
-When: khách xác nhận đặt QR cho "Đỏ / M" và transaction tạo đơn yêu cầu cùng khóa qua Service catalog
-Then: UC-15 kiểm tra CONFIRMED, từ chối ngừng bán theo E7 của UC-15 và rollback, giữ nguyên trạng thái ACTIVE; transaction tạo đơn chờ đến khi khóa được giải phóng
-And: sau chờ, UC-20 đọc lại cả sản phẩm và biến thể vẫn ACTIVE, tiếp tục đặt QR thành công theo Main Flow; không từ chối với E6 của UC-20
-And: chỉ một đơn chưa thanh toán và lịch sử tương ứng được tạo, tồn còn 4 và các dòng đã đặt được xóa khỏi giỏ trong transaction tạo đơn; QR chỉ hiển thị sau commit thành công
+### AC-12: Đọc lại trạng thái sau khi chờ khóa sản phẩm cha
+Given: khách có báo giá hợp lệ và Nhân viên đang giữ khóa sản phẩm cha để chuyển sang Ngừng bán
+When: transaction đặt đơn QR chờ cùng khóa và thao tác Ngừng bán commit trước
+Then: checkout đọc lại trạng thái `INACTIVE`, từ chối tạo đơn và giữ nguyên giỏ, tồn kho, lượt ưu đãi
 
-### AC-13: Chặn đặt QR khi sản phẩm cha ngừng bán nhưng biến thể vẫn ACTIVE
-Given: dữ liệu kiểm thử có sản phẩm cha đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED, biến thể "Đỏ / M" vẫn ACTIVE và hiện tồn 5; khách gửi yêu cầu đặt số lượng 1 từ dữ liệu thanh toán QR cũ thể hiện sản phẩm đang bán
-When: khách xác nhận đặt QR
-Then: sau khi có khóa, Service catalog đọc trạng thái hiện hành của cả sản phẩm và biến thể; hệ thống từ chối theo E6 vì sản phẩm cha INACTIVE
-And: transaction tạo đơn rollback toàn bộ; không tạo đơn/thanh toán/lịch sử hoặc hiển thị QR, tồn kho vẫn là 5, lượt dùng khuyến mãi và giỏ hàng giữ nguyên
+### AC-13: Chặn đặt QR từ báo giá cũ khi sản phẩm cha ngừng bán
+Given: khách có nhiều size của cùng một sản phẩm trong giỏ, các size đều có giá hợp lệ và đủ tồn khi tải báo giá
+When: Nhân viên ngừng bán sản phẩm trước khi khách gửi xác nhận QR
+Then: hệ thống từ chối vì sản phẩm cha `INACTIVE`, không tạo đơn và giữ nguyên mọi dòng giỏ, tồn kho, lượt ưu đãi
 
 Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông tin nhận hàng cũng áp dụng cho đơn QR.
 
@@ -136,17 +135,16 @@ Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông 
 - **External Systems:** SePay (nhận giao dịch qua UC-25)
 
 ## Notes
-- Quyết định 05/12/2026, cập nhật 06/12/2026 (B-16): Khi tắt cờ QR, checkout hiển thị lựa chọn QR mờ với dòng "Sắp ra mắt" và vô hiệu hóa lựa chọn này đến khi có webhook SePay (UC-25). Checkout chỉ gửi đơn COD.
-- (2026-12-05) Tạm tắt đặt hàng QR đến khi có webhook SePay (UC-25), theo quyết định dev.
+- Quyết định 09/12/2026: đặt đơn QR, hiển thị VietQR và các ca nghiệm thu bên dưới thuộc giai đoạn 2. Nhãn "Sắp ra mắt" và việc chỉ cho đặt COD được nghiệm thu ở UC-19.
 - Khi tạo đơn, lưu doanh thu ròng từng dòng hàng sau khuyến mãi sản phẩm và phần giảm cấp đơn phân bổ theo tỷ trọng tiền hàng sau khuyến mãi sản phẩm. Phân bổ phần lẻ theo phần dư giảm dần để tổng các dòng khớp đúng tiền hàng sau giảm, không gồm phí vận chuyển.
 - Luôn kiểm tra lượt còn lại trong transaction tạo đơn. Chỉ thay đổi số lượt còn lại, trong khi khuyến mãi vẫn hợp lệ và giá, mức giảm, điều kiện áp dụng cho đơn không đổi, không yêu cầu khách xác nhận lại.
 - BR-GIAIDOAN1: đơn chuyển khoản quá 24 giờ kể từ lúc đặt mà chưa thanh toán thì hệ thống tự hủy.
 - Tài khoản nhận chuyển khoản lấy từ cấu hình cửa hàng hard-code; phí vận chuyển lấy từ biến môi trường, mặc định 12.000đ cho mọi đơn.
 - Kiểm tra/trừ tồn kho, áp khuyến mãi/voucher và tạo đơn trong cùng một transaction (AGENTS.md).
-- Kiểm tra trạng thái sản phẩm cha và biến thể phải đọc DB qua Service catalog sau khi giữ khóa cùng transaction tạo đơn như UC-19, không dựa vào cache hoặc kết quả kiểm tra trước đó ở giỏ hàng; khóa dùng chung với thao tác ngừng bán của UC-14/15.
+- Kiểm tra trạng thái sản phẩm cha, giá và tồn kho phải đọc DB qua Service catalog sau khi giữ khóa cùng transaction tạo đơn như UC-19, không dựa vào cache hoặc kết quả kiểm tra trước đó ở giỏ hàng; khóa dùng chung với thao tác ngừng bán của UC-14.
 
 ### Quyết định đã chốt
-- Xác nhận QR phải kiểm tra đồng thời sản phẩm cha ACTIVE, biến thể ACTIVE và tồn kho hiện hành qua Service công khai trong transaction tạo đơn; sản phẩm hoặc biến thể đã ngừng bán thì từ chối, rollback toàn bộ và không hiển thị QR (UC-15-Q7; bổ sung điều kiện sản phẩm cha theo yêu cầu xử lý rà soát vòng 3 tại Codex 23/11/2026).
+- Xác nhận đặt hàng đọc lại trạng thái sản phẩm cha, giá và tồn kho từ DB sau khi lấy khóa cha trong transaction.
 - Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; Đã hủy (đã chốt 15/11/2026, cập nhật 20/11/2026).
 - Mã đơn: 8 ký tự ngẫu nhiên Crockford Base32, sinh bằng `secrets`, UNIQUE, trùng thì sinh lại; nội dung chuyển khoản = `SOBIE` + mã đơn (đã chốt 20/11/2026).
 - Mọi mức giảm tính theo phần trăm; tiền làm tròn `ROUND_HALF_UP` về số nguyên VND (đã chốt 15/11/2026).
@@ -178,3 +176,4 @@ Các tiêu chí UC-19 AC-7 và AC-15–AC-19 về nhập và sử dụng thông 
 - v17 (2026-12-02): lưu doanh thu ròng từng dòng cho báo cáo UC-37.
 - (2026-12-05): theo quyết định dev chặn đặt QR khi giỏ có dòng không thể đặt.
 - v18 (2026-12-06): kiểm tra/trừ tồn kho và đọc giá vốn trên `catalog.variant` qua facade catalog trong cùng transaction thay cho service inventory (bỏ `inventory.stock`); cập nhật Main 3, Postconditions, Internal Services.
+- v19 (2026-12-09): đưa use case và các tiêu chí nghiệm thu vào giai đoạn 2.

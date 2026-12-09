@@ -199,8 +199,8 @@ def test_uc37_ac3_bestsellers_sorted_and_limited(employee_dashboard, sales, expe
     client, data, path = employee_dashboard
     lines = []
     for name, quantity in sales:
-        variant_status = "INACTIVE" if name == "B" else "ACTIVE"
-        variant_key, _ = data.product(name, variant_status=variant_status)
+        product_status = "INACTIVE" if name == "B" else "ACTIVE"
+        variant_key, _ = data.product(name, product_status=product_status)
         lines.append((variant_key, quantity, 120_000))
     data.order(
         "DELIVERED",
@@ -221,7 +221,7 @@ def test_uc37_ac3_bestsellers_sorted_and_limited(employee_dashboard, sales, expe
 # UC-37 — AC-3: ảnh đại diện của sản phẩm bán chạy.
 def test_uc37_ac3_ranking_shows_primary_product_image(employee_dashboard):
     client, data, path = employee_dashboard
-    with_image, _ = data.product("Áo bơi A", variant_status="INACTIVE")
+    with_image, _ = data.product("Áo bơi A", product_status="INACTIVE")
     without_image, _ = data.product("Áo bơi B")
     primary = "/static/images/products/sp-0001-1.jpg"
     secondary = "/static/images/products/sp-0002-2.jpg"

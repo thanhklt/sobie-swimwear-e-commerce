@@ -16,8 +16,10 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
 - Nhân viên đã đăng nhập.
 
 ## Main Flow
+
+Giai đoạn 1 nghiệm thu quy trình xác nhận và bộ lọc với đơn COD. Các yêu cầu riêng về QR được đánh dấu giai đoạn 2.
 1. Màn hình "Quản lý đơn hàng" dạng **main–sub** trên cùng một trang: bộ lọc nằm trên cùng, phủ cả hai khung; bên trái (~40%) là danh sách đơn, bên phải (~60%) là chi tiết đơn đang chọn. Màn hình hẹp thì xếp dọc: danh sách trên, chi tiết dưới.
-   - **Danh sách:** lấy phía Backend (không tải toàn bộ đơn về Frontend để lọc), mặc định sắp xếp theo `created_at` giảm dần, **10 đơn/trang**, có phân trang và dòng "Hiển thị X–Y / N đơn". Mỗi dòng gồm đúng **5 cột** theo thứ tự: **Mã đơn / Ngày đặt** (mã đơn màu teal, dưới là ngày `DD/MM/YYYY` theo `Asia/Ho_Chi_Minh`); **Khách hàng** (tên trên, SĐT dưới); **Tổng tiền** (căn phải, màu teal, định dạng Việt Nam kèm `đ`); **Trạng thái** (badge trạng thái đơn); **PTTT** (badge COD / QR CODE, thống nhất với bộ lọc). Không có cột thao tác trên danh sách.
+   - **Danh sách:** lấy phía Backend (không tải toàn bộ đơn về Frontend để lọc), mặc định sắp xếp theo `created_at` giảm dần, **10 đơn/trang**, có phân trang và dòng "Hiển thị X–Y / N đơn". Mỗi dòng gồm đúng **5 cột** theo thứ tự: **Mã đơn / Ngày đặt** (mã đơn màu teal, dưới là ngày `DD/MM/YYYY` theo `Asia/Ho_Chi_Minh`); **Khách hàng** (tên trên, SĐT dưới); **Tổng tiền** (căn phải, màu teal, định dạng Việt Nam kèm `đ`); **Trạng thái** (badge trạng thái đơn); **PTTT** (badge COD ở giai đoạn 1, thêm QR CODE ở giai đoạn 2, thống nhất với bộ lọc). Không có cột thao tác trên danh sách.
    - **Chọn đơn:** bấm mã đơn hoặc bấm vào dòng thì dòng được tô nổi bật (nền teal nhạt, vạch lime bên trái) và khung chi tiết bên phải cập nhật ngay, không mở popup; giữ nguyên bộ lọc, trang và vị trí cuộn danh sách. URL ghi đơn đang chọn bằng `selected=<mã đơn>`. Mặc định chọn đơn đầu tiên của trang hiện tại. Mở URL có `selected` (không kèm `page`) thì hệ thống mở đúng trang chứa đơn đó trong danh sách đã lọc. Đổi đơn thì khung chi tiết cuộn về đầu.
    - **Không có kết quả:** hiện "Không tìm thấy đơn hàng phù hợp" và khung chi tiết trống.
    - **Khung chi tiết**, thứ tự từ trên xuống:
@@ -30,11 +32,11 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
    - URL chi tiết cũ `/admin/orders/{mã}` chuyển hướng sang `/admin/orders?selected={mã}`; không còn trang chi tiết riêng hay popup chi tiết.
 2. Hệ thống cho phép Nhân viên kết hợp đồng thời các nhóm điều kiện theo AND:
    - lọc theo trạng thái đơn;
-   - lọc theo phương thức thanh toán (`payment.payment_name`: `COD` | `QR`);
+   - lọc theo phương thức thanh toán (`payment.payment_name`: `COD` ở giai đoạn 1, thêm `QR` ở giai đoạn 2);
    - lọc theo thời gian dựa trên `created_at`, theo múi giờ `Asia/Ho_Chi_Minh`;
    - lọc theo tổng thanh toán đơn (`order_total_price`);
    - tìm kiếm qua một ô chung.
-   - **Không** có bộ lọc theo trạng thái thanh toán (`order.order_payment_status`) trên thanh bộ lọc danh sách đơn. Cột trạng thái thanh toán trên bảng và nghiệp vụ thanh toán (hiển thị, xác nhận QR…) vẫn giữ nguyên.
+   - **Không** có bộ lọc theo trạng thái thanh toán (`order.order_payment_status`) trên thanh bộ lọc danh sách đơn. Trạng thái thanh toán vẫn hiển thị ở chi tiết đơn. Xác nhận đơn QR thuộc giai đoạn 2.
 3. Ô tìm kiếm dùng placeholder `Tìm mã đơn, SĐT, tên khách...`. Hệ thống chuẩn hóa từ khóa rồi khớp:
    - loại bỏ khoảng trắng thừa ở đầu và cuối;
    - không phân biệt chữ hoa / chữ thường;
@@ -45,8 +47,8 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
    - UI debounce 300ms rồi gửi yêu cầu tìm `[GD]`.
 4. Bộ lọc **Phương thức TT**:
    - Label mặc định trên UI: **PTTT**; mặc định: không lọc (không gửi `payment_method`).
-   - Dùng `<select>` native. Các lựa chọn: PTTT (tất cả), **COD**, **QR CODE** (`payment_method=QR`).
-   - Query/API: `payment_method` ∈ {`COD`,`QR`}; map xuống `payment.payment_name`. Không gửi `payment_status` từ trang danh sách đơn.
+   - Dùng `<select>` native. Giai đoạn 1 nghiệm thu PTTT (tất cả) và **COD**. Giai đoạn 2 bổ sung **QR CODE** (`payment_method=QR`).
+   - Query/API: `payment_method` nhận `COD` ở giai đoạn 1 và thêm `QR` ở giai đoạn 2. Tham số này map xuống `payment.payment_name`. Không gửi `payment_status` từ trang danh sách đơn.
    - Không áp dụng bộ lọc phương thức này cho tab Danh sách hóa đơn (UC-27 giữ lọc phương thức riêng).
 5. Bộ lọc thời gian gồm: Tất cả thời gian (mặc định), Hôm nay, 7 ngày gần đây, 30 ngày gần đây, 90 ngày gần đây, Tháng này, Tháng trước, và Tùy chỉnh với hai trường Từ ngày / Đến ngày. Khi lọc theo khoảng ngày, bao gồm toàn bộ ngày kết thúc (`created_at`, `Asia/Ho_Chi_Minh`).
 6. Bộ lọc tổng thanh toán gồm: Tất cả giá trị (mặc định); Dưới 500.000đ; 500.000đ đến dưới 1.000.000đ; 1.000.000đ đến dưới 2.000.000đ; 2.000.000đ đến dưới 5.000.000đ; Từ 5.000.000đ trở lên; Tùy chỉnh với Giá trị từ / Giá trị đến. Lọc theo `order_total_price` (số nguyên VND trên đơn, không tính lại từ giá catalog hiện tại). Khoảng tùy chỉnh: không âm, min ≤ max, gồm cả hai biên; khoảng không hợp lệ không gửi yêu cầu lọc.
@@ -75,7 +77,7 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
 12. Mỗi lần thay đổi tìm kiếm hoặc bộ lọc **hợp lệ**, hệ thống reset phân trang về trang 1.
 13. Nhân viên mở một đơn "Chưa xử lý" và xem chi tiết.
 14. Nhân viên bấm "Xác nhận".
-15. Trong cùng một transaction, hệ thống khóa đơn, kiểm tra lại đơn vẫn "Chưa xử lý" và nếu là đơn QR thì phải "Đã thanh toán"; sau đó chuyển sang "Đã xác nhận" và lưu lịch sử trạng thái đơn. Tồn kho đã được trừ khi đặt hàng nên không trừ lại khi xác nhận.
+15. Trong cùng một transaction, hệ thống khóa đơn, kiểm tra lại đơn vẫn "Chưa xử lý". Ở giai đoạn 2, nếu là đơn QR thì kiểm tra thêm trạng thái "Đã thanh toán". Khi các điều kiện đều đạt, hệ thống chuyển đơn sang "Đã xác nhận" và lưu lịch sử trạng thái đơn. Tồn kho đã được trừ khi đặt hàng nên không trừ lại khi xác nhận.
 16. Đơn chờ Nhân viên bàn giao cho vận chuyển (UC-40); đơn chưa xuất hiện trên Trang giả lập vận chuyển.
 
 ## Alternative Flows
@@ -85,7 +87,7 @@ Nhân viên mở trang quản lý đơn hàng trong khu vực quản trị.
 
 ## Exceptions
 - **E1. Đơn không còn "Chưa xử lý":** khách vừa hủy, hệ thống vừa tự hủy hoặc Nhân viên khác vừa xử lý → từ chối thao tác, báo trạng thái hiện tại.
-- **E2. Xác nhận đơn QR chưa thanh toán:** hệ thống không cho xác nhận, báo "Đơn chưa được thanh toán" `[GD]`.
+- **E2. Giai đoạn 2 — xác nhận đơn QR chưa thanh toán:** hệ thống không cho xác nhận, báo "Đơn chưa được thanh toán" `[GD]`.
 - **E3. Lỗi lưu trạng thái hoặc lịch sử:** rollback toàn bộ thay đổi; đơn vẫn "Chưa xử lý", thông báo xác nhận không thành công.
 
 ## Postconditions
@@ -107,12 +109,12 @@ Given: đơn "Chưa xử lý"
 When: Nhân viên mở chi tiết đơn
 Then: chỉ có nút "Xác nhận" và "Hủy đơn" (UC-22), không có nút "Từ chối"
 
-### AC-3: Không xác nhận đơn QR chưa thanh toán
+### AC-3: Không xác nhận đơn QR chưa thanh toán (giai đoạn 2)
 Given: đơn QR "Chưa xử lý", "Chưa thanh toán"
 When: Nhân viên bấm "Xác nhận"
 Then: hệ thống từ chối và báo "Đơn chưa được thanh toán"
 
-### AC-4: Xác nhận đơn QR đã thanh toán
+### AC-4: Xác nhận đơn QR đã thanh toán (giai đoạn 2)
 Given: đơn QR "Chưa xử lý", "Đã thanh toán" (đã đối soát qua UC-25)
 When: Nhân viên bấm "Xác nhận"
 Then: đơn chuyển sang "Đã xác nhận"
@@ -224,7 +226,7 @@ When: bấm Đặt lại bộ lọc
 Then: về mặc định (không từ khóa; Thời gian / Trạng thái / Phương thức TT / Giá trị = mặc định; ẩn vùng tùy chỉnh; không còn `payment_method` và các query lọc còn lại; trang 1) và tải lại danh sách mặc định
 And: không đổi bộ lọc trên tab danh sách hóa đơn
 
-### AC-22: Dropdown Phương thức TT — lọc COD / QR
+### AC-22: Dropdown Phương thức TT — lọc COD và QR (giai đoạn 2)
 Given: có đơn COD và đơn QR
 When: Nhân viên chọn **COD**
 Then: danh sách chỉ còn đơn `payment.payment_name = COD`
@@ -236,9 +238,10 @@ And: Backend lọc theo `payment.payment_name` trước khi phân trang
 And: trang danh sách đơn **không** có dropdown lọc theo trạng thái thanh toán và **không** gửi `payment_status`
 
 ### AC-23: Phương thức TT AND với lọc khác; bỏ qua payment_status trên URL
-Given: có nhiều đơn khác trạng thái, PTTT và ngày tạo
-When: Nhân viên chọn Trạng thái "Chưa xử lý", Phương thức TT "QR CODE", Thời gian "7 ngày gần đây"
+Given: có nhiều đơn COD khác trạng thái và ngày tạo
+When: Nhân viên chọn Trạng thái "Chưa xử lý", Phương thức TT "COD", Thời gian "7 ngày gần đây"
 Then: chỉ hiện đơn thỏa đồng thời cả ba điều kiện
+And: ở giai đoạn 2, áp dụng cùng quy tắc khi lọc QR
 When: URL còn sót `payment_status=PAID` (bookmark / link cũ)
 Then: trang danh sách đơn **bỏ qua** `payment_status`; không lọc theo trạng thái thanh toán
 And: tab Danh sách hóa đơn không dùng bộ lọc Phương thức TT của trang đơn hàng
@@ -251,7 +254,7 @@ And: đơn đầu trang được chọn sẵn (dòng tô nổi bật) và khung 
 And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó mà không mở popup, giữ bộ lọc và trang; mở `/admin/orders/{mã}` thì chuyển sang `/admin/orders?selected={mã}`
 
 ## Dependencies
-- **Upstream UC:** UC-19 Đặt hàng thanh toán COD, UC-20 Đặt hàng thanh toán chuyển khoản QR, UC-25 Tự đối soát chuyển khoản qua webhook SePay
+- **Upstream UC:** UC-19 Đặt hàng thanh toán COD. Giai đoạn 2: UC-20 Đặt hàng QR và UC-25 Đối soát qua SePay
 - **Downstream UC:** UC-40 Bàn giao đơn cho vận chuyển, UC-22 Hủy đơn hàng, UC-21 Theo dõi đơn hàng
 - **External Systems:** —
 
@@ -259,7 +262,7 @@ And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó m�
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung): danh sách portal không cache.
 - Tìm kiếm, lọc trạng thái đơn, lọc Phương thức TT, lọc thời gian, lọc tổng thanh toán và phân trang thực hiện phía Backend.
 - Ô tìm kiếm và ô nhập tiền tùy chỉnh sau debounce 300ms gọi Backend bằng HTMX (partial): chỉ cập nhật vùng danh sách + phân trang; không reload toàn trang; giữ focus và vị trí con trỏ trong ô tìm (đã chốt 01/12/2026 theo đề xuất A; bổ sung debounce tiền 01/12/2026).
-- Contract query danh sách đơn: `q`, `status`, `payment_method` (`COD`|`QR`, omit = không lọc), `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int VND), `page`, `selected` (mã đơn đang chọn ở khung chi tiết). Không dùng `payment_status` trên trang danh sách đơn.
+- Contract query danh sách đơn: `q`, `status`, `payment_method` (`COD` ở giai đoạn 1, thêm `QR` ở giai đoạn 2, bỏ tham số = không lọc), `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int VND), `page`, `selected` (mã đơn đang chọn ở khung chi tiết). Không dùng `payment_status` trên trang danh sách đơn.
 
 ### Quyết định đã chốt
 - Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; Đã hủy (đã chốt 15/11/2026, cập nhật 20/11/2026).
@@ -274,12 +277,12 @@ And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó m�
 - Tìm kiếm danh sách đơn Nhân viên dùng HTMX partial (không full-page reload) để giữ focus ô tìm sau debounce (đã chốt 01/12/2026).
 - Bộ lọc tổng thanh toán đơn: Tất cả giá trị (mặc định); Dưới 500.000đ; 500.000đ–dưới 1.000.000đ; 1.000.000đ–dưới 2.000.000đ; 2.000.000đ–dưới 5.000.000đ; Từ 5.000.000đ; Tùy chỉnh Giá trị từ–đến; nguồn `order_total_price` (đã chốt 01/12/2026).
 - UI bộ lọc danh sách đơn: hàng chính (Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại; sắp xếp lại 07/12/2026) + vùng tùy chỉnh bên dưới; ẩn/xóa state khi rời Tùy chỉnh; ngày UI DD/MM/YYYY (API YYYY-MM-DD); cấm ngày tương lai; copy lỗi ngày/tiền thống nhất FE/BE; format tiền Việt + `đ` trên input; debounce 300ms ô tiền; Đặt lại chỉ tab đơn (đã chốt 01/12/2026; sắp xếp lại & bỏ Thanh toán 04/12/2026).
-- Bỏ dropdown lọc trạng thái thanh toán / dropdown Thanh toán kết hợp trên trang Quản lý đơn hàng; chỉ giữ Phương thức TT (COD, QR CODE); cột trạng thái thanh toán trên bảng và nghiệp vụ thanh toán không đổi (đã chốt 04/12/2026).
+- Bỏ dropdown lọc trạng thái thanh toán / dropdown Thanh toán kết hợp trên trang Quản lý đơn hàng; giữ bộ lọc Phương thức TT (đã chốt 04/12/2026). Giai đoạn 1 nghiệm thu COD, giai đoạn 2 nghiệm thu thêm QR.
 - ~~Layout bảng danh sách đơn: 8 cột fixed % mục tiêu; khách 20%; ngày/giờ 2 dòng; ellipsis tên; không áp dụng cho bảng hóa đơn (đã chốt 01/12/2026).~~ Thay bằng màn hình main–sub: danh sách 5 cột (Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT), 10 đơn/trang, chi tiết đơn đang chọn bên phải; bỏ trang chi tiết riêng và popup, `/admin/orders/{mã}` chuyển hướng sang `?selected={mã}`; hàng lọc: Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại (đã chốt 07/12/2026).
 
 ### Giả định [GD]
 - UI debounce 300ms trước khi gọi Backend khi nhập ô tìm hoặc ô tiền tùy chỉnh.
-- Không cho xác nhận đơn QR khi chưa thanh toán.
+- Giai đoạn 2: không cho xác nhận đơn QR khi chưa thanh toán.
 - Cách kỹ thuật bỏ dấu (extension `unaccent`, hàm SQL/Python…) do triển khai chọn, miễn AC-16 đạt.
 - Cách kỹ thuật hiển thị DD/MM/YYYY (ví dụ dual-input text + `type=date` ẩn, không thư viện date picker mới) do triển khai chọn, miễn AC-19 đạt.
 
@@ -300,3 +303,4 @@ And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó m�
 - v13 (2026-12-01): dropdown Thanh toán (9 lựa chọn → `payment_method`/`payment_status`); layout bảng 8 cột; AC-22 → AC-24.
 - v14 (2026-12-04): bỏ lọc trạng thái thanh toán / dropdown Thanh toán kết hợp trên thanh bộ lọc; chỉ giữ Phương thức TT (COD, QR CODE); sắp xếp lại hàng chính Thời gian → Trạng thái → Phương thức TT → Giá trị → Tìm kiếm → Đặt lại; cập nhật AC-13, AC-21–AC-23 và contract query (không `payment_status`).
 - v15 (2026-12-07): màn hình main–sub (danh sách ~40% | chi tiết ~60%); danh sách 5 cột, 10 đơn/trang, chọn đơn bằng `selected`; bỏ trang chi tiết riêng/popup (URL cũ chuyển hướng); hàng lọc Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại; viết lại Main Flow 1 và AC-24.
+- v16 (2026-12-09): nghiệm thu xác nhận và lọc đơn COD ở giai đoạn 1, bổ sung các ca riêng về QR ở giai đoạn 2.

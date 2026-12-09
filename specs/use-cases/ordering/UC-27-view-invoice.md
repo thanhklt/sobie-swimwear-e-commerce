@@ -24,7 +24,7 @@ Khách hàng, Nhân viên
 4. Hóa đơn chỉ đọc; không có thao tác sửa hoặc xóa.
 
 ## Alternative Flows
-- **1a. Nhân viên xem danh sách hóa đơn:** hệ thống hiển thị danh sách hóa đơn của mọi khách, sắp xếp theo ngày xuất giảm dần, có phân trang. Mỗi dòng gồm: mã hóa đơn, mã đơn, khách, ngày xuất, tổng thanh toán, phương thức thanh toán. Nhân viên tìm bằng một ô tìm kiếm chung (partial match, không phân biệt hoa thường, trim từ khóa, mã đơn có hoặc không có dấu `#`): mã hóa đơn **hoặc** mã đơn **hoặc** tên khách **hoặc** số điện thoại. Nhân viên lọc đồng thời (AND với từ khóa) theo phương thức thanh toán (Tất cả / COD / Chuyển khoản QR), theo khoảng thời gian ngày xuất hóa đơn (Tất cả / Hôm nay / 7 ngày / 30 ngày / 90 ngày / Tháng này / Tháng trước / Tùy chỉnh Từ–Đến; múi giờ `Asia/Ho_Chi_Minh`, bao gồm cả ngày kết thúc), và theo tổng thanh toán đã lưu trong snapshot hóa đơn (Tất cả / dưới 500.000đ / 500.000đ–dưới 1.000.000đ / 1.000.000đ–dưới 2.000.000đ / 2.000.000đ–dưới 5.000.000đ / từ 5.000.000đ / Tùy chỉnh Giá trị từ–đến; số nguyên VND không âm, min ≤ max, khoảng tùy chỉnh gồm cả hai biên; khoảng không hợp lệ không gửi yêu cầu). Đổi từ khóa hoặc bộ lọc hợp lệ thì về trang 1 và tự lọc phía server. Không có kết quả thì báo "Không tìm thấy hóa đơn phù hợp". Nhân viên chọn một hóa đơn để xem chi tiết.
+- **1a. Nhân viên xem danh sách hóa đơn:** hệ thống hiển thị danh sách hóa đơn của mọi khách, sắp xếp theo ngày xuất giảm dần, có phân trang. Mỗi dòng gồm: mã hóa đơn, mã đơn, khách, ngày xuất, tổng thanh toán, phương thức thanh toán. Nhân viên tìm bằng một ô tìm kiếm chung (partial match, không phân biệt hoa thường, trim từ khóa, mã đơn có hoặc không có dấu `#`): mã hóa đơn **hoặc** mã đơn **hoặc** tên khách **hoặc** số điện thoại. Nhân viên lọc đồng thời (AND với từ khóa) theo phương thức thanh toán (Tất cả / COD ở giai đoạn 1, thêm Chuyển khoản QR ở giai đoạn 2), theo khoảng thời gian ngày xuất hóa đơn (Tất cả / Hôm nay / 7 ngày / 30 ngày / 90 ngày / Tháng này / Tháng trước / Tùy chỉnh Từ–Đến; múi giờ `Asia/Ho_Chi_Minh`, bao gồm cả ngày kết thúc), và theo tổng thanh toán đã lưu trong snapshot hóa đơn (Tất cả / dưới 500.000đ / 500.000đ–dưới 1.000.000đ / 1.000.000đ–dưới 2.000.000đ / 2.000.000đ–dưới 5.000.000đ / từ 5.000.000đ / Tùy chỉnh Giá trị từ–đến; số nguyên VND không âm, min ≤ max, khoảng tùy chỉnh gồm cả hai biên; khoảng không hợp lệ không gửi yêu cầu). Đổi từ khóa hoặc bộ lọc hợp lệ thì về trang 1 và tự lọc phía server. Không có kết quả thì báo "Không tìm thấy hóa đơn phù hợp". Nhân viên chọn một hóa đơn để xem chi tiết.
   - **Bố cục bộ lọc:** hàng chính ổn định gồm ô tìm, Phương thức, Thời gian, Giá trị hóa đơn, nút Đặt lại bộ lọc (gọn). Vùng tùy chỉnh nằm **dưới** hàng chính: nhóm Từ ngày / Đến ngày chỉ khi Thời gian = Tùy chỉnh; nhóm Giá trị từ / Giá trị đến chỉ khi Giá trị = Tùy chỉnh; hai nhóm độc lập; không chọn Tùy chỉnh thì ẩn hết vùng phụ (không khoảng trắng thừa); không chèn field tùy chỉnh vào hàng chính.
   - **Clear khi rời Tùy chỉnh:** ẩn nhóm tương ứng; xóa giá trị và lỗi; không gửi `date_*` / `amount_*` tương ứng; Backend bỏ qua tham số tùy chỉnh sót khi preset ≠ `custom`.
   - **Ngày tùy chỉnh:** Từ ngày ≤ Đến ngày; cấm ngày tương lai (`Asia/Ho_Chi_Minh`); UI **DD/MM/YYYY**; query vẫn **YYYY-MM-DD**; chỉ lọc khi đủ và hợp lệ. Lỗi dưới nhóm ngày: `"Vui lòng nhập ngày theo định dạng DD/MM/YYYY."`; `"Từ ngày không được lớn hơn Đến ngày."`; `"Không được chọn ngày trong tương lai."`
@@ -73,9 +73,10 @@ When: Nhân viên nhập từ khóa "0901234567" hoặc "Nguyễn" hoặc "7K3M9
 Then: danh sách chỉ còn hóa đơn khớp ít nhất một trong các trường mã hóa đơn, mã đơn, tên khách, SĐT
 
 ### AC-7: Lọc danh sách hóa đơn theo PTTT, thời gian xuất và tổng snapshot
-Given: có nhiều hóa đơn với phương thức, ngày xuất và tổng thanh toán snapshot khác nhau
+Given: có nhiều hóa đơn COD với ngày xuất và tổng thanh toán snapshot khác nhau
 When: Nhân viên chọn COD, khoảng thời gian "30 ngày gần đây" và khoảng tổng "1.000.000đ đến dưới 2.000.000đ"
 Then: chỉ hiện hóa đơn thỏa đồng thời cả ba điều kiện; tổng dùng để lọc lấy từ snapshot hóa đơn, không tính lại từ giá catalog hiện tại
+And: ở giai đoạn 2, áp dụng cùng quy tắc với hóa đơn QR
 And: nếu hóa đơn đang mở rời kết quả, khung chi tiết chọn hóa đơn đầu trang hoặc để trống khi trang rỗng
 And: khoảng tùy chỉnh không hợp lệ (âm, min > max, không phải số nguyên VND) không được gửi yêu cầu lọc
 
@@ -118,7 +119,7 @@ And: không đổi bộ lọc tab danh sách đơn
 - Snapshot hóa đơn gồm trạng thái thanh toán và URL ảnh từng dòng (nếu có) tại lúc xuất (đồng bộ UC-26).
 - Nhân viên có trang danh sách hóa đơn: mới nhất trước, phân trang; mỗi dòng có mã hóa đơn, mã đơn, khách, ngày xuất, tổng thanh toán, phương thức thanh toán; tìm OR theo mã hóa đơn, mã đơn, tên khách, SĐT; lọc AND theo phương thức thanh toán, ngày xuất (`invoice_created_date`, `Asia/Ho_Chi_Minh`) và tổng thanh toán trong snapshot hóa đơn (đã chốt 01/12/2026).
 - UI bộ lọc danh sách hóa đơn đồng bộ danh sách đơn về vùng tùy chỉnh thời gian/giá trị: hàng chính + vùng tùy chỉnh bên dưới; clear khi rời Tùy chỉnh; cấm ngày tương lai; DD/MM/YYYY UI / YYYY-MM-DD API; format tiền Việt + `đ`; debounce 300ms ô tìm và ô tiền; copy lỗi thống nhất; Đặt lại chỉ tab hóa đơn; contract query không đổi (đã chốt 01/12/2026).
-- Danh sách hóa đơn **không** dùng dropdown Thanh toán kết hợp (method+status) của UC-23; chỉ lọc phương thức Tất cả/COD/QR như 1a; không lọc `payment_status` trên list HĐ (đã chốt 01/12/2026).
+- Danh sách hóa đơn **không** dùng dropdown Thanh toán kết hợp (method+status) của UC-23; lọc phương thức theo phạm vi từng giai đoạn như 1a; không lọc `payment_status` trên list HĐ (đã chốt 01/12/2026).
 - Panel chi tiết hóa đơn của Nhân viên: mỗi dòng hàng có ảnh thu nhỏ 40×40 bên trái tên, lấy từ URL ảnh trong snapshot. Snapshot không có ảnh hoặc ảnh tải lỗi thì hiện ô placeholder 40×40. Ảnh và placeholder ẩn khi in hóa đơn (đã chốt 07/12/2026).
 
 ### Giả định [GD]
@@ -136,3 +137,4 @@ And: không đổi bộ lọc tab danh sách đơn
 - v7.2 (2026-12-01): ghi rõ list HĐ không dùng dropdown Thanh toán kết hợp UC-23; không lọc payment_status trên list.
 - v8 (2026-12-07): panel chi tiết hóa đơn Nhân viên hiện ảnh thu nhỏ 40×40 từ snapshot, placeholder 40×40 khi không có ảnh hoặc ảnh lỗi; ẩn ảnh khi in.
 - v9 (2026-12-08): dùng `/admin/invoices` cho danh sách và đồng bộ khung chi tiết với trang kết quả.
+- v10 (2026-12-09): nghiệm thu hóa đơn COD ở giai đoạn 1, bổ sung ca lọc và xem hóa đơn QR ở giai đoạn 2.

@@ -80,7 +80,7 @@ def test_uc11_ac14_search_reads_product_list_from_cache(redis, monkeypatch, hx):
 def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
     # Mô phỏng kiểm tra phiếu nhập chưa triển khai: sản phẩm chưa có phiếu CONFIRMED.
     monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
-    product = pr25.product(variants=(("M", 300_000, 1, "ACTIVE"),))
+    product = pr25.product(variants=(("M", 300_000, 1),))
     gender = pr25.sql("""
         SELECT product_gender_key FROM catalog.product WHERE product_key = $1
     """, product.key)[0][0]
@@ -106,7 +106,7 @@ def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
 @pytest.mark.parametrize("operation", ["get", "set"])
 def test_uc11_ac28_redis_down_falls_back_to_db(pr25, redis, monkeypatch, caplog, operation):
     monkeypatch.setattr(redis, operation, AsyncMock(side_effect=RedisError("offline")))
-    product = pr25.product(variants=(("M", 300_000, 1, "ACTIVE"),))
+    product = pr25.product(variants=(("M", 300_000, 1),))
     response = pr25.client().get(SEARCH, params={"q": product.name}, headers=HTML)
     assert response.status_code == 200
     assert product.name in response.text
@@ -117,7 +117,7 @@ def test_uc11_ac28_redis_down_falls_back_to_db(pr25, redis, monkeypatch, caplog,
 def test_uc14_ac26_delete_failure_preserves_committed_status(pr25, redis, monkeypatch, caplog):
     # Mô phỏng sản phẩm chưa có phiếu CONFIRMED trong phần kiểm tra chưa triển khai.
     monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
-    product = pr25.product(variants=(("M", 300_000, 1, "ACTIVE"),))
+    product = pr25.product(variants=(("M", 300_000, 1),))
     monkeypatch.setattr(reporting, "get_top_sellers", AsyncMock(
         return_value=[TopSeller(product_id=product.id, quantity=10)],
     ))

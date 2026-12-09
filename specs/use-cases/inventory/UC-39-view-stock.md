@@ -18,7 +18,7 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 ## Main Flow
 1. Nhân viên mở màn hình tồn kho.
 2. Hệ thống kiểm tra phiên đăng nhập còn hiệu lực và vai trò Nhân viên ở mỗi request xem danh sách, kể cả tìm kiếm, lọc và chuyển trang.
-3. Hệ thống đọc từ Database tồn kho hiện tại theo biến thể (`catalog.variant.variant_quantity`) cùng tên sản phẩm, size và các danh mục của sản phẩm (0..N) qua service công khai (facade) của catalog. Danh sách bao gồm cả sản phẩm/biến thể ngừng bán và biến thể tồn 0.
+3. Hệ thống đọc từ Database tồn kho hiện tại theo biến thể (`catalog.variant.variant_quantity`) cùng tên sản phẩm, size và các danh mục của sản phẩm (0..N) qua service công khai (facade) của catalog. Danh sách bao gồm cả biến thể thuộc sản phẩm ngừng bán và biến thể tồn 0.
 4. Hệ thống sắp xếp theo tên sản phẩm, khi trùng tên thì theo SKU (`catalog.variant.variant_id`); cả hai tăng dần. Danh sách được phân trang 20 biến thể/trang.
 5. Hệ thống hiển thị trang đầu với tên sản phẩm, size, số lượng tồn; đánh dấu các biến thể tồn ≤ 5 (bao gồm tồn 0), không hiển thị giá vốn và không có thao tác sửa tay tồn kho. Response trả `Cache-Control: no-store`.
 
@@ -28,7 +28,7 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 - **3c. Kết hợp tìm kiếm và lọc:** Nhân viên nhập từ khóa đồng thời chọn danh mục → hệ thống chỉ lấy biến thể thỏa cả hai điều kiện; tiếp tục bước 4–5 với kết quả kết hợp.
 - **3d. Không có kết quả:** chưa có biến thể nào hoặc từ khóa/bộ lọc không khớp biến thể nào → hệ thống hiển thị danh sách trống kèm thông báo "Không tìm thấy biến thể".
 - **5a. Chuyển trang:** Nhân viên chọn trang khác → hệ thống thực hiện lại bước 2–4 với từ khóa và danh mục đang áp dụng, hiển thị trang được chọn theo bước 5.
-- **5b. Mở lại hoặc tải lại màn hình:** hệ thống thực hiện lại bước 2–5, đọc số lượng tồn mới nhất đã được lưu sau đặt hàng (UC-19, UC-20), hủy đơn (UC-22, UC-24), xác nhận phiếu nhập (UC-34) hoặc giao không thành công (UC-35).
+- **5b. Mở lại hoặc tải lại màn hình:** hệ thống thực hiện lại bước 2–5, đọc số lượng tồn mới nhất đã được lưu sau đặt đơn COD (UC-19), hủy đơn (UC-22), xác nhận phiếu nhập (UC-34) hoặc giao không thành công (UC-35). Giai đoạn 2 áp dụng cùng quy tắc sau khi đặt đơn QR (UC-20) hoặc tự hủy đơn QR quá hạn (UC-24).
 
 ## Exceptions
 - **E1. Vai trò không được phép:** Khách hàng hoặc Admin truy cập màn hình tồn kho → hệ thống từ chối.
@@ -93,7 +93,7 @@ When: Nhân viên mở màn hình tồn kho
 Then: danh sách hiển thị số lượng tồn 10 nhưng không hiển thị giá vốn
 
 ### AC-11: Hiển thị hàng ngừng bán
-Given: sản phẩm A đã ngừng bán có biến thể X tồn 10; sản phẩm B có biến thể Y đã ngừng bán tồn 0
+Given: sản phẩm A đã ngừng bán có biến thể X tồn 10; sản phẩm B đã ngừng bán có biến thể Y tồn 0
 When: Nhân viên mở màn hình tồn kho
 Then: danh sách vẫn hiển thị biến thể X tồn 10 và biến thể Y tồn 0
 
@@ -122,13 +122,13 @@ And: số lượng tồn của X vẫn là 10
 
 ### AC-16: Hiển thị tồn mới sau đặt hàng
 Given: Nhân viên đã xem biến thể X tồn 10
-When: một đơn COD (UC-19) hoặc QR (UC-20) được tạo thành công với 2 cái X, sau đó Nhân viên mở lại hoặc tải lại màn hình tồn kho
+When: một đơn COD (UC-19) được tạo thành công với 2 cái X, sau đó Nhân viên mở lại hoặc tải lại màn hình tồn kho
 Then: biến thể X hiển thị tồn 8
 And: việc xem tồn kho không trừ thêm tồn
 
 ### AC-17: Hiển thị tồn mới sau hủy đơn
 Given: Nhân viên đã xem biến thể X tồn 8; đơn cần hủy có 2 cái X đã được trừ tồn
-When: Khách hàng/Nhân viên hủy đơn thành công theo UC-22 hoặc hệ thống tự hủy theo UC-24, sau đó Nhân viên mở lại hoặc tải lại màn hình tồn kho
+When: Khách hàng/Nhân viên hủy đơn thành công theo UC-22, sau đó Nhân viên mở lại hoặc tải lại màn hình tồn kho
 Then: biến thể X hiển thị tồn 10
 And: việc xem tồn kho không cộng thêm tồn
 
@@ -149,8 +149,10 @@ When: Nhân viên xem, tìm kiếm, lọc, chuyển trang hoặc tải lại dan
 Then: hệ thống đọc dữ liệu hiện tại từ Database, không sử dụng cache danh sách
 And: response trả `Cache-Control: no-store`
 
+Ở giai đoạn 2, áp dụng lại AC-16 cho đặt đơn QR (UC-20) và AC-17 cho tự hủy đơn QR quá hạn (UC-24).
+
 ## Dependencies
-- **Upstream UC:** UC-02, UC-15, UC-19, UC-20, UC-22, UC-24, UC-34, UC-35
+- **Upstream UC:** UC-02, UC-15, UC-19, UC-22, UC-34, UC-35. Giai đoạn 2: UC-20, UC-24
 - **Downstream UC:** không có
 - **External Systems:** không có
 
@@ -167,7 +169,7 @@ And: response trả `Cache-Control: no-store`
 - Tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường, có phân biệt dấu; có lọc theo danh mục và kết hợp được với tìm kiếm (đã chốt 22/11/2026). Từ 06/12/2026 sản phẩm thuộc 0..N danh mục qua `catalog.product_category`; lọc giữ sản phẩm thuộc danh mục đã chọn.
 - Ngưỡng tồn kho thấp hard-code là 5; đánh dấu khi tồn ≤ 5, bao gồm cả tồn 0 (đã chốt 22/11/2026).
 - Không hiển thị giá vốn (đã chốt 22/11/2026).
-- Sản phẩm/biến thể ngừng bán vẫn hiển thị trong danh sách tồn kho (đã chốt 22/11/2026).
+- Biến thể thuộc sản phẩm ngừng bán vẫn hiển thị trong danh sách tồn kho (đã chốt 22/11/2026).
 - Chỉ Nhân viên được xem; Khách hàng và Admin không truy cập được màn hình tồn kho (theo BR-GIAIDOAN1: Nhân viên vận hành cửa hàng, Admin chỉ quản lý tài khoản và vai trò).
 - Không thêm cột Danh mục vào danh sách tồn kho; giữ các cột tên sản phẩm, size, số lượng tồn (dev chốt 06/12/2026).
 
@@ -178,3 +180,4 @@ And: response trả `Cache-Control: no-store`
 - v4 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v5 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc theo danh mục dựa trên quan hệ thuộc danh mục; mở câu hỏi [GD] về cột Danh mục.
 - v6 (2026-12-06): đọc tồn kho từ `catalog.variant.variant_quantity` qua service công khai của catalog (bỏ `inventory.stock`); chốt không thêm cột Danh mục, bỏ câu hỏi mở [GD].
+- v7 (2026-12-09): nghiệm thu thay đổi tồn sau đặt và hủy đơn COD ở giai đoạn 1. Đặt và tự hủy đơn QR áp dụng cùng quy tắc ở giai đoạn 2.

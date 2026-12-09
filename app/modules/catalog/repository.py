@@ -46,7 +46,6 @@ def _product_cards_query(condition: ColumnElement[bool]):
         select(func.min(models.Variant.variant_sell_price))
         .where(
             models.Variant.variant_product_key == models.Product.product_key,
-            models.Variant.variant_status == "ACTIVE",
         )
         .correlate(models.Product)
         .scalar_subquery()
@@ -125,7 +124,6 @@ def _product_sell_prices():
         )
         .where(
             models.Variant.variant_product_key == models.Product.product_key,
-            models.Variant.variant_status == "ACTIVE",
             models.Variant.variant_sell_price > 0,
         )
         .correlate(models.Product)
@@ -180,7 +178,6 @@ class CatalogRepository:
             )
             .where(
                 variant.variant_product_key == product.product_key,
-                variant.variant_status == "ACTIVE",
                 variant.variant_sell_price > 0,
             )
             .correlate(product)
@@ -211,7 +208,7 @@ class CatalogRepository:
 
     async def storefront_product_rows(self, db: AsyncSession):
         product, variant, gallery = models.Product, models.Variant, models.Gallery
-        sellable = and_(variant.variant_status == "ACTIVE", variant.variant_sell_price > 0)
+        sellable = variant.variant_sell_price > 0
         size_order = _variant_size_order()
         variants = (
             select(
@@ -338,7 +335,6 @@ class CatalogRepository:
     async def find_product_variants(self, db: AsyncSession, product_key: UUID):
         query = select(
             models.Variant.variant_key,
-            models.Variant.variant_status,
             models.Variant.variant_sell_price,
             models.Size.size_name,
         ).join(
@@ -417,9 +413,8 @@ class CatalogRepository:
     async def find_cart_variants(self, db: AsyncSession, variant_keys: Iterable[UUID]):
         keys = bindparam("variant_keys", list(variant_keys), type_=ARRAY(Uuid))
         sellable = and_(
-            models.Variant.variant_status == "ACTIVE",
             models.Product.product_status == "ACTIVE",
-            models.Variant.variant_sell_price.is_not(None),
+            models.Variant.variant_sell_price > 0,
         )
         image_url = (
             select(models.Gallery.gallery_url)
@@ -658,6 +653,12 @@ class CatalogRepository:
             })
         return variants
 
+    async def update_variant_prices(self, db: AsyncSession, prices: Mapping[UUID, int]) -> None:
+        for key, price in sorted(prices.items()):
+            await db.exec(
+                update(models.Variant).where(models.Variant.variant_key == key).values(variant_sell_price=price),
+            )
+
     async def existing_variant_ids(self, db: AsyncSession, variant_ids: Iterable[str]) -> set[str]:
         variant = models.Variant
         query = select(variant.variant_id).where(variant.variant_id.in_(variant_ids))
@@ -829,7 +830,6 @@ class CatalogRepository:
             .join(models.Size, models.Size.size_key == models.Variant.variant_size_key)
             .where(
                 models.Variant.variant_product_key.in_(key_list),
-                models.Variant.variant_status == "ACTIVE",
                 models.Variant.variant_sell_price.is_not(None),
             )
             .order_by(*_variant_size_order())
@@ -844,7 +844,6 @@ class CatalogRepository:
             models.Variant.variant_product_key, models.Variant.variant_key, models.Variant.variant_sell_price,
         ).where(
             models.Variant.variant_product_key.in_(list(product_keys)),
-            models.Variant.variant_status == "ACTIVE",
         )
         return (await db.exec(query)).all()
 
@@ -907,8 +906,7 @@ async def find_cart_variants(db, variant_keys):
     rows = await db.execute(
         text("""
             SELECT v.variant_key, v.variant_id, p.product_name,
-                   (v.variant_status = 'ACTIVE' AND p.product_status = 'ACTIVE'
-                    AND v.variant_sell_price IS NOT NULL) AS sellable
+                   (p.product_status = 'ACTIVE' AND v.variant_sell_price > 0) AS sellable
             FROM catalog.variant v
             JOIN catalog.product p ON p.product_key = v.variant_product_key
             WHERE v.variant_key = ANY(:variant_keys)

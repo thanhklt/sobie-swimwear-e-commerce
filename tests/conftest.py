@@ -120,12 +120,12 @@ def pr25(monkeypatch):
                 """, key, order, url)
 
             sizes = {}
-            for index, (label, price, stock, variant_status) in enumerate(variants, 1):
+            for index, (label, price, stock) in enumerate(variants, 1):
                 variant_key = create_row("""
                     INSERT INTO catalog.variant (
-                        variant_id, variant_product_key, variant_size_key, variant_sell_price, variant_status, variant_quantity
-                    ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING variant_key
-                """, (f"{product_id}-T{index}", key, taxonomy("size", label), price, variant_status, stock),
+                        variant_id, variant_product_key, variant_size_key, variant_sell_price, variant_quantity
+                    ) VALUES ($1, $2, $3, $4, $5) RETURNING variant_key
+                """, (f"{product_id}-T{index}", key, taxonomy("size", label), price, stock),
                     "DELETE FROM catalog.variant WHERE variant_key = $1")
                 sizes[label] = variant_key
             return SimpleNamespace(

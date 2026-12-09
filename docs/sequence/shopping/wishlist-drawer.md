@@ -22,9 +22,9 @@ sequenceDiagram
   Service->>Repo: list_wishlist_product_keys
   Service->>Catalog: get_wishlist_products(product_keys)
   Catalog->>CatalogService: get_wishlist_products
-  CatalogService->>CatalogRepo: Đọc sản phẩm, ảnh và biến thể ACTIVE
+  CatalogService->>CatalogRepo: Đọc sản phẩm, ảnh và các biến thể
   CatalogRepo->>DB: SELECT product, gallery và variant
-  opt Có biến thể ACTIVE của sản phẩm ACTIVE
+  opt Có biến thể giá dương của sản phẩm ACTIVE
     CatalogService->>CatalogRepo: get_stock(db, variant_keys)
     CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
   end

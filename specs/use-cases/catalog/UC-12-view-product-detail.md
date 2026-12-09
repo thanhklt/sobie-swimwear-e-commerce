@@ -23,10 +23,10 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
    - Ba bảng size dùng chung theo giới tính (Nữ, Nam, Trẻ em), áp dụng cho mọi sản phẩm cùng giới tính ở mọi danh mục và bộ sưu tập. Phụ kiện giữ hướng dẫn riêng. Không hiển thị bảng hoặc liên kết hướng dẫn size cho kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo.
    - Nút thả tim (yêu thích): hiển thị trạng thái đã chọn nếu Khách hàng đã đăng nhập và đã lưu sản phẩm này vào danh sách yêu thích; ngược lại hiển thị trạng thái chưa chọn.
    - Các lựa chọn kích cỡ (size) của sản phẩm. Ban đầu không chọn sẵn size, kể cả khi chỉ có một size.
-   - Khoảng giá ban đầu: từ giá size thấp nhất đến giá size cao nhất trong tập các biến thể ở trạng thái Đang hoạt động có giá bán hợp lệ (`variant_status = ACTIVE` và `variant_sell_price > 0`), độc lập với tình trạng tồn kho (biến thể hết hàng vẫn tham gia tính giá; biến thể INACTIVE hoặc chưa có giá không tham gia tính giá). Nếu mọi size hợp lệ cùng mức giá, hiển thị một mức giá duy nhất. Nếu sản phẩm có chương trình khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hệ thống hiển thị đồng thời khoảng giá gốc và khoảng giá sau giảm.
+   - Khoảng giá ban đầu: từ giá size thấp nhất đến giá size cao nhất trong tập các biến thể có giá bán hợp lệ (`variant_sell_price > 0`), độc lập với tình trạng tồn kho (biến thể hết hàng vẫn tham gia tính giá; biến thể chưa có giá không tham gia tính giá). Nếu mọi size hợp lệ cùng mức giá, hiển thị một mức giá duy nhất. Nếu sản phẩm có chương trình khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hệ thống hiển thị đồng thời khoảng giá gốc và khoảng giá sau giảm.
    - Bộ chọn số lượng (mặc định là 1) và nút "Thêm vào giỏ hàng".
-   - Khối “Sobie đề xuất cho bạn” hiển thị tối đa bốn sản phẩm Đang bán có ít nhất một biến thể ACTIVE có giá bán hợp lệ. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem. Nếu chưa đủ bốn, hệ thống bổ sung sản phẩm cùng giới tính và có chung ít nhất một danh mục với sản phẩm đang xem, sau đó bổ sung sản phẩm cùng giới tính còn lại (không có chung danh mục nào, kể cả sản phẩm chưa thuộc danh mục nào) nếu vẫn còn thiếu. Sản phẩm đang xem chưa thuộc danh mục nào thì bỏ qua mức cùng danh mục [GD]. Mỗi mức sắp theo `product_id`. Hệ thống loại sản phẩm đang xem và chỉ hiển thị mỗi sản phẩm một lần. Khối được ẩn khi không có sản phẩm phù hợp. Nút “Xem thêm” chờ UC-11.
-3. Người dùng chọn size. Hệ thống vô hiệu hóa các size có biến thể INACTIVE hoặc chưa có giá bán hợp lệ.
+   - Khối “Sobie đề xuất cho bạn” hiển thị tối đa bốn sản phẩm Đang bán có ít nhất một biến thể có giá bán hợp lệ. Hệ thống ưu tiên sản phẩm có chung ít nhất một bộ sưu tập với sản phẩm đang xem. Nếu chưa đủ bốn, hệ thống bổ sung sản phẩm cùng giới tính và có chung ít nhất một danh mục với sản phẩm đang xem, sau đó bổ sung sản phẩm cùng giới tính còn lại (không có chung danh mục nào, kể cả sản phẩm chưa thuộc danh mục nào) nếu vẫn còn thiếu. Sản phẩm đang xem chưa thuộc danh mục nào thì bỏ qua mức cùng danh mục [GD]. Mỗi mức sắp theo `product_id`. Hệ thống loại sản phẩm đang xem và chỉ hiển thị mỗi sản phẩm một lần. Khối được ẩn khi không có sản phẩm phù hợp. Nút “Xem thêm” chờ UC-11.
+3. Người dùng chọn size. Hệ thống vô hiệu hóa các size chưa có giá bán hợp lệ.
 4. Hệ thống xác định biến thể theo size đã chọn và hiển thị đơn giá của size đó (giá gốc và giá sau giảm nếu có khuyến mãi).
 5. Hệ thống đọc dữ liệu tồn kho của biến thể (`catalog.variant.variant_quantity`) trong module catalog và hiển thị tình trạng "Còn hàng" (khi tồn kho > 0). Bộ chọn số lượng giới hạn giá trị tối đa không vượt quá số lượng tồn kho khả dụng của biến thể.
 6. Người dùng chọn số lượng mong muốn (mặc định là 1) và bấm nút "Thêm vào giỏ hàng".
@@ -35,7 +35,7 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
 ## Alternative Flows
 - **2a. Khách hàng thả tim hoặc bỏ thả tim sản phẩm:** Khách hàng đã đăng nhập bấm nút thả tim trên trang chi tiết; hệ thống lưu hoặc xóa sản phẩm khỏi danh sách yêu thích qua module shopping (UC-38) và chuyển đổi trạng thái hiển thị của nút tim tương ứng.
 - **2b. Khách vãng lai bấm nút thả tim:** Người dùng chưa đăng nhập bấm nút thả tim; hệ thống chuyển hướng tới trang Đăng nhập (UC-02) kèm tham số đường dẫn nội bộ an toàn `return_url` trỏ về trang chi tiết sản phẩm hiện tại. Sau khi đăng nhập thành công, hệ thống chuyển hướng người dùng quay lại đúng trang chi tiết sản phẩm đang xem, KHÔNG tự động thực hiện thích/bỏ thích và không tự tạo `wishlist_item`. Trạng thái hiển thị của nút tim được tải theo dữ liệu thực tế của tài khoản (hiển thị chưa chọn nếu tài khoản chưa từng lưu sản phẩm này, hoặc hiển thị đã chọn nếu tài khoản đã lưu sản phẩm này từ trước theo Main Flow bước 2 / Q4 / AC-17); người dùng có thể chủ động bấm thả tim lại nếu chưa chọn.
-- **2c. Sản phẩm không có biến thể Đang hoạt động nào:** Sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) nhưng không có biến thể ACTIVE có giá bán hợp lệ (> 0). Hệ thống trả HTTP 200, vẫn hiển thị tên, mô tả và bộ ảnh, để trống khoảng giá, vô hiệu hóa các nút chọn size, bộ chọn số lượng và nút "Thêm vào giỏ hàng", đồng thời hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh".
+- **2c. Sản phẩm chưa có biến thể có giá hợp lệ:** Sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) nhưng không có biến thể có giá bán hợp lệ (> 0). Hệ thống trả HTTP 200, vẫn hiển thị tên, mô tả và bộ ảnh, để trống khoảng giá, vô hiệu hóa các nút chọn size, bộ chọn số lượng và nút "Thêm vào giỏ hàng", đồng thời hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh".
 - **3a. Đổi size hoặc bỏ chọn size:** Người dùng có thể bấm một size khả dụng khác để đổi lựa chọn, hoặc bấm lại size đang chọn để bỏ chọn, kể cả khi chỉ có một size. Khi bỏ chọn, giá quay về khoảng giá ban đầu và tồn kho của biến thể trở về trạng thái chưa xác định.
 - **5a. Biến thể đã chọn hết hàng:** Size có giá và tồn kho = 0 vẫn chọn được ở hàng size chính và khung mua hàng nổi. Ô vuông chỉ hiển thị chữ size ở giữa và đường chéo mảnh từ góc dưới trái lên góc trên phải. Trạng thái “Tạm hết hàng” có trong nhãn trợ năng và chú thích khi di chuột. Khi người dùng chọn size này, hệ thống hiển thị thông báo "Tạm hết hàng", vô hiệu hóa bộ chọn số lượng và nút "Thêm vào giỏ hàng", đồng thời đổi nhãn nút thành "Tạm hết hàng". Size chưa có giá vẫn bị vô hiệu hóa và hiển thị ô không có đường chéo.
 - **6a. Bấm thêm vào giỏ khi chưa chọn size:** Hệ thống giữ nguyên trang và giỏ hàng, đồng thời hiển thị thông báo "Vui lòng chọn size".
@@ -192,13 +192,13 @@ When: người dùng bấm lại vào nút size S
 Then: sản phẩm trở về trạng thái chưa chọn size, tồn kho của biến thể chưa xác định và giá hiển thị quay về khoảng giá ban đầu
 And: người dùng có thể bỏ chọn size ngay cả khi sản phẩm chỉ có một size
 
-### AC-22: Tính khoảng giá ban đầu trên tập biến thể ACTIVE có giá hợp lệ
+### AC-22: Tính khoảng giá ban đầu trên tập biến thể có giá hợp lệ
 Given: sản phẩm A đang bán có khuyến mãi giảm 10% còn hiệu lực
-And: size S có giá 100.000đ nhưng chỉ có biến thể ở trạng thái INACTIVE (tồn kho 5)
+And: size S chưa có giá (tồn kho 5)
 And: size M có giá 200.000đ (sau giảm 180.000đ) ở trạng thái ACTIVE nhưng tồn kho = 0
 And: size L có giá 250.000đ (sau giảm 225.000đ) ở trạng thái ACTIVE có tồn kho 10
 When: người dùng mở trang chi tiết sản phẩm A (chưa chọn size)
-Then: khoảng giá gốc ban đầu hiển thị là "200.000đ - 250.000đ" (biến thể INACTIVE size S không tham gia tính giá; biến thể ACTIVE size M hết hàng vẫn tham gia tính giá)
+Then: khoảng giá gốc ban đầu hiển thị là "200.000đ - 250.000đ" (size S chưa có giá không tham gia tính giá. Size M hết hàng vẫn tham gia tính giá)
 And: khoảng giá sau giảm hiển thị là "180.000đ - 225.000đ" kèm nhãn "-10%"
 When: người dùng chọn size M
 Then: đơn giá gốc hiển thị là 200.000đ và giá sau giảm là 180.000đ
@@ -206,11 +206,11 @@ When: người dùng bấm bỏ chọn size M (toggle unselect)
 Then: hiển thị quay trở lại khoảng giá gốc "200.000đ - 250.000đ" và giá sau giảm "180.000đ - 225.000đ"
 
 ### AC-23: Truy cập URL trực tiếp của sản phẩm cha ACTIVE nhưng không có biến thể hợp lệ
-Given: sản phẩm B ở trạng thái Đang bán (`product_status = ACTIVE`) nhưng tất cả các biến thể đều ở trạng thái Ngừng bán (`variant_status = INACTIVE`) hoặc không có biến thể nào có giá bán hợp lệ (> 0)
+Given: sản phẩm B ở trạng thái Đang bán (`product_status = ACTIVE`) nhưng không có biến thể nào có giá bán hợp lệ (> 0)
 When: người dùng truy cập trực tiếp vào URL trang chi tiết sản phẩm B
 Then: hệ thống trả về mã trạng thái HTTP 200 (không trả về lỗi 404 như Exception E1)
 And: hệ thống vẫn hiển thị tên, mô tả và bộ ảnh của sản phẩm B
-And: không hiển thị khoảng giá bán (tuyệt đối không lấy giá từ các biến thể INACTIVE để lấp khoảng giá)
+And: không hiển thị khoảng giá bán
 And: tất cả các nút chọn size, bộ chọn số lượng và nút "Thêm vào giỏ hàng" đều bị vô hiệu hóa (disabled)
 And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 
@@ -232,16 +232,16 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - Giá bán đổi theo size (đã chốt 15/11/2026).
 - Có chức năng thả tim lưu sản phẩm vào danh sách yêu thích (đã chốt 15/11/2026, UC-38).
 - Dùng ba bảng size theo giới tính Nữ, Nam và Trẻ em, chung cho mọi danh mục và bộ sưu tập (dev chốt 03/12/2026). Phụ kiện giữ hướng dẫn riêng. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không hiển thị bảng size (đã chốt 29/11/2026).
-- Size có biến thể INACTIVE hoặc chưa có giá hợp lệ vẫn hiển thị và bị vô hiệu hóa (UC-12-Q1, cập nhật 29/11/2026).
+- Size chưa có giá hợp lệ vẫn hiển thị và bị vô hiệu hóa (UC-12-Q1, cập nhật 29/11/2026).
 - Khi chưa chọn size, hiển thị khoảng giá min - max (kèm giá sau giảm nếu có khuyến mãi). Chọn size sẽ hiển thị đơn giá của size đó (UC-12-Q2, cập nhật 29/11/2026).
-- Tập biến thể tính khoảng giá min - max ban đầu chỉ gồm biến thể `variant_status = ACTIVE` và `variant_sell_price > 0`, kể cả biến thể hết hàng. Bỏ chọn size đưa giá về khoảng ban đầu (đã chốt 23/11/2026, phê duyệt liên UC theo UC-10-Q9/Q10/Q11 và UC-14-Q10).
+- Tập biến thể tính khoảng giá min - max ban đầu chỉ gồm biến thể có `variant_sell_price > 0`, kể cả biến thể hết hàng. Bỏ chọn size đưa giá về khoảng ban đầu (đã chốt 23/11/2026, phê duyệt liên UC theo UC-10-Q9/Q10/Q11 và UC-14-Q10).
 - Tồn kho hiển thị nhãn "Còn hàng" hoặc "Tạm hết hàng". Bộ chọn số lượng giới hạn theo tồn kho khả dụng. Khi hết hàng, vô hiệu hóa nút thêm giỏ và đổi nhãn nút thành "Tạm hết hàng" (UC-12-Q3, cập nhật 29/11/2026).
 - Nút thả tim: hiển thị trạng thái đã chọn nếu Khách hàng đã đăng nhập và đã thích sản phẩm; Khách vãng lai bấm tim chuyển hướng sang trang đăng nhập và quay lại trang chi tiết sau khi đăng nhập (đã chốt 22/11/2026, UC-12-Q4).
 - Khi có size còn hàng, nút "Thêm vào giỏ hàng" vẫn bấm được lúc chưa chọn size để hiển thị "Vui lòng chọn size" (UC-12-Q5, đồng bộ AC-13 ngày 29/11/2026).
 - Bấm size khác để đổi lựa chọn hoặc bấm lại size đang chọn để bỏ chọn, kể cả khi chỉ có một size (UC-12-Q6b, cập nhật 29/11/2026).
 - Xử lý số lượng mua không hợp lệ và đổi biến thể: tự động đưa về 1 nếu nhập ≤ 0, chuỗi rỗng, chữ cái hoặc số thập phân; tự động đưa về tồn kho tối đa nếu vượt tồn; tự giảm về tồn kho mới khi đổi biến thể; khi đổi sang biến thể tồn kho 0 thì vô hiệu hóa ô số lượng và nút thêm giỏ (áp dụng 5a); kết quả thêm vào giỏ phụ thuộc service UC-18 (đã chốt 22/11/2026, UC-12-Q7).
 - Khách vãng lai bấm nút thả tim: chuyển sang trang đăng nhập (UC-02) kèm tham số `return_url` nội bộ an toàn; sau đăng nhập thành công quay lại trang chi tiết, hệ thống KHÔNG tự động thực hiện thích/bỏ thích và không tự tạo `wishlist_item` mới. Trạng thái nút tim hiển thị theo đúng dữ liệu thực tế của tài khoản (chưa chọn nếu tài khoản chưa từng lưu A, hoặc đã chọn nếu tài khoản đã lưu A từ trước theo Main 2/Q4/AC-17), bảo toàn trạng thái cũ không bị reset (đã chốt 23/11/2026, developer duyệt Phương án A tại UC-12-Q8 và làm rõ ràng buộc fixture/trạng thái; khớp UC-38 Flow 1b).
-- Xử lý URL trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể ACTIVE có giá > 0: trả về mã trạng thái HTTP 200 (khác Exception E1 trả về HTTP 404 khi sản phẩm cha INACTIVE hoặc không tồn tại); vẫn mở trang chi tiết hiển thị tên, mô tả, bộ ảnh nhưng không hiển thị khoảng giá bán (tuyệt đối không lấy giá từ các biến thể INACTIVE để lấp khoảng giá), vô hiệu hóa toàn bộ nút chọn size và mua hàng, đồng thời hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh" (đã chốt 23/11/2026, developer duyệt Phương án 1 tại UC-12-Q9b và làm rõ HTTP 200/cấm lấp giá).
+- Xử lý URL trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể có giá > 0: trả về mã trạng thái HTTP 200 (khác Exception E1 trả về HTTP 404 khi sản phẩm cha INACTIVE hoặc không tồn tại); vẫn mở trang chi tiết hiển thị tên, mô tả, bộ ảnh nhưng không hiển thị khoảng giá bán, vô hiệu hóa toàn bộ nút chọn size và mua hàng, đồng thời hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh" (đã chốt 23/11/2026, developer duyệt Phương án 1 tại UC-12-Q9b và làm rõ HTTP 200/cấm lấp giá).
 
 ### Giả định [GD]
 - [GD] Cần xác nhận câu “Sản phẩm chưa có mô tả.” khi `product_description` trống.

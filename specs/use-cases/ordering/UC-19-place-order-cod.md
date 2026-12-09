@@ -23,10 +23,10 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 ## Main Flow
 1. Hệ thống mở biểu mẫu với các trường tên người nhận, số điện thoại nhận hàng, và địa chỉ nhận hàng gồm số nhà và đường, phường/xã, tỉnh/thành phố. Khách có thể nhập tay ngay.
 2. Khách nhập thông tin nhận hàng hoặc bấm "Sử dụng thông tin hồ sơ". Nếu hồ sơ có đủ họ tên, ngày sinh, số điện thoại và địa chỉ hợp lệ, hệ thống sao chép tên, số điện thoại và địa chỉ vào biểu mẫu. Nếu hồ sơ chưa đầy đủ, áp dụng 2a. Khách vẫn có thể sửa các trường nhận hàng trước khi xác nhận. Đơn lưu thông tin nhận hàng cuối cùng trên biểu mẫu.
-3. Khách chọn phương thức "Thanh toán khi nhận hàng (COD)" và có thể nhập mã voucher.
+3. Khách xác nhận phương thức "Thanh toán khi nhận hàng (COD)" và có thể nhập mã voucher. Ở giai đoạn 1, COD là phương thức duy nhất có thể chọn. Lựa chọn chuyển khoản QR hiển thị mờ, bị vô hiệu hóa và có nhãn "Sắp ra mắt".
 4. Hệ thống tính và hiển thị: tạm tính trước khuyến mãi sản phẩm, giảm theo sản phẩm, mức giảm do UC-31 chọn (tối đa 1 khuyến mãi: theo hóa đơn hoặc voucher), phí vận chuyển cố định, tổng thanh toán. Mọi mức giảm tính theo phần trăm, tiền làm tròn `ROUND_HALF_UP` về số nguyên VND.
 5. Khách bấm "Xác nhận đặt hàng".
-6. Trong cùng một transaction, hệ thống gọi Service công khai của `catalog` để khóa các dòng sản phẩm cha theo thứ tự `product_key` tăng dần, dùng chung giao thức `FOR UPDATE` với UC-14/15, rồi kiểm tra từ Database đồng thời sản phẩm cha có `product_status = ACTIVE` và từng biến thể có `variant_status = ACTIVE` (không dùng cache storefront); giữ khóa từ trước kiểm tra đến commit/rollback. Nếu sản phẩm hoặc biến thể không còn được bán thì áp dụng E7. Sau đó, hệ thống kiểm tra lại tồn kho từng dòng (`catalog.variant.variant_quantity`) qua Service công khai catalog, giá hiện tại, điều kiện và lượt còn lại của khuyến mãi được chọn; trừ tồn kho, tăng lượt đã dùng của khuyến mãi được chọn (voucher hoặc khuyến mãi theo hóa đơn) `[GD]`, tạo đơn ở trạng thái "Chưa xử lý" với phương thức COD, lưu lịch sử trạng thái đơn và xóa các dòng đã đặt khỏi giỏ `[GD]`.
+6. Trong cùng một transaction, hệ thống gọi Service công khai của `catalog` để khóa các dòng sản phẩm cha theo thứ tự `product_key` tăng dần, dùng chung giao thức `FOR UPDATE` với UC-14/15, rồi kiểm tra trực tiếp từ DB rằng sản phẩm cha có `product_status = ACTIVE` và size có giá hợp lệ (không dùng cache storefront); giữ khóa từ trước kiểm tra đến commit/rollback. Nếu dòng không còn mua được thì áp dụng E7. Sau đó, hệ thống kiểm tra lại tồn kho từng dòng (`catalog.variant.variant_quantity`) qua Service công khai catalog, giá hiện tại, điều kiện và lượt còn lại của khuyến mãi được chọn; trừ tồn kho, tăng lượt đã dùng của khuyến mãi được chọn (voucher hoặc khuyến mãi theo hóa đơn) `[GD]`, tạo đơn ở trạng thái "Chưa xử lý" với phương thức COD, lưu lịch sử trạng thái đơn và xóa các dòng đã đặt khỏi giỏ `[GD]`.
 7. Sau khi transaction thành công, hệ thống hiển thị trang đặt hàng thành công kèm mã đơn.
 
 ## Alternative Flows
@@ -43,7 +43,7 @@ Khách bấm "Đặt hàng" trên trang giỏ hàng.
 - **E4. Giá, mức giảm hoặc nguồn mức giảm thay đổi trước khi xác nhận:** hệ thống tính lại và yêu cầu khách xác nhận kết quả mới trước khi tạo đơn (UC-31 E5).
 - **E5. Khuyến mãi hết lượt hoặc không còn đủ điều kiện khi xác nhận:** hệ thống không tạo đơn, không trừ tồn kho hoặc tăng lượt khuyến mãi; cập nhật tổng thanh toán và yêu cầu khách xác nhận lại `[GD]`.
 - **E6. Lỗi tạo đơn hoặc cập nhật giỏ:** rollback toàn bộ transaction; đơn, tồn kho, lượt khuyến mãi và giỏ giữ nguyên.
-- **E7. Sản phẩm hoặc biến thể đã ngừng bán khi xác nhận:** tại bước 6, một sản phẩm cha hoặc biến thể không còn tồn tại hoặc đã INACTIVE trong Database → rollback toàn bộ transaction, báo rõ dòng không còn được bán; không tạo đơn, không trừ tồn kho, không thay đổi lượt dùng khuyến mãi hay xóa dòng giỏ.
+- **E7. Dòng không còn mua được khi xác nhận:** Sau khi khóa sản phẩm cha, nếu sản phẩm đã Ngừng bán, size chưa có giá hợp lệ hoặc dòng không còn tồn tại thì rollback toàn bộ. Báo dòng không còn được bán. Giữ nguyên giỏ, tồn và lượt ưu đãi.
 
 ## Postconditions
 - Đơn COD ở trạng thái "Chưa xử lý", tồn kho các biến thể đã bị trừ, tồn kho không âm.
@@ -122,24 +122,20 @@ Given: voucher còn 10 lượt lúc khách xem trang thanh toán, sau đó còn 
 When: khách xác nhận đặt hàng và hệ thống kiểm tra lại lượt trong transaction
 Then: đơn được tạo với cùng mức giảm và tổng thanh toán, không yêu cầu xác nhận lại
 And: lượt còn lại giảm từ 9 xuống 8 do đơn này, không ghi đè theo số lượt cũ
-### AC-12: Chặn đặt COD cho biến thể đã ngừng bán dù cache còn hàng
-Given: dữ liệu kiểm thử có sản phẩm cha ACTIVE, "Đỏ / M" đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED và hiện tồn 5; khách gửi yêu cầu đặt số lượng 1 từ dữ liệu thanh toán cũ thể hiện biến thể đang bán
-When: khách xác nhận đặt hàng COD
-Then: trong transaction tạo đơn, hệ thống kiểm tra trạng thái hiện hành qua Service công khai của catalog và từ chối theo E7, báo dòng "Đỏ / M" không còn được bán
-And: không tạo đơn hoặc lịch sử đơn, tồn kho vẫn là 5, lượt dùng khuyến mãi và giỏ hàng giữ nguyên
+### AC-12: Chặn đặt COD khi size không có giá hợp lệ
+Given: khách có báo giá cũ nhưng size đang chọn chưa có giá hợp lệ tại DB
+When: khách xác nhận đặt đơn COD
+Then: hệ thống từ chối và giữ nguyên giỏ, tồn kho và lượt ưu đãi
 
-### AC-13: Ngừng bán sau CONFIRMED bị chặn, đặt COD đọc lại trạng thái sau chờ
-Given: sản phẩm cha và "Đỏ / M" đều ACTIVE, đã có phiếu CONFIRMED, tồn 5 và giá hợp lệ; khách đặt 1 sản phẩm với các điều kiện COD khác hợp lệ, không áp dụng khuyến mãi; transaction UC-15 đang giữ khóa cha để xử lý yêu cầu ngừng bán và chưa kết thúc
-When: khách xác nhận đặt COD cho "Đỏ / M" và transaction tạo đơn yêu cầu cùng khóa qua Service catalog
-Then: UC-15 kiểm tra CONFIRMED, từ chối ngừng bán theo E7 của UC-15 và rollback, giữ nguyên trạng thái ACTIVE; transaction tạo đơn chờ đến khi khóa được giải phóng
-And: sau chờ, UC-19 đọc lại cả sản phẩm và biến thể vẫn ACTIVE, tiếp tục đặt COD thành công theo Main Flow; không từ chối với E7 của UC-19
-And: chỉ một đơn và lịch sử tương ứng được tạo, tồn còn 4 và các dòng đã đặt được xóa khỏi giỏ trong transaction tạo đơn; yêu cầu ngừng bán không thay đổi dữ liệu
+### AC-13: Đọc lại trạng thái sau khi chờ khóa sản phẩm cha
+Given: khách có báo giá hợp lệ và Nhân viên đang giữ khóa sản phẩm cha để chuyển sang Ngừng bán
+When: transaction đặt đơn COD chờ cùng khóa và thao tác Ngừng bán commit trước
+Then: checkout đọc lại trạng thái `INACTIVE`, từ chối tạo đơn và giữ nguyên giỏ, tồn kho, lượt ưu đãi
 
-### AC-14: Chặn đặt COD khi sản phẩm cha ngừng bán nhưng biến thể vẫn ACTIVE
-Given: dữ liệu kiểm thử có sản phẩm cha đã INACTIVE từ trước khi phiếu nhập chuyển CONFIRMED, biến thể "Đỏ / M" vẫn ACTIVE và hiện tồn 5; khách gửi yêu cầu đặt số lượng 1 từ dữ liệu thanh toán cũ thể hiện sản phẩm đang bán
-When: khách xác nhận đặt COD
-Then: sau khi có khóa, Service catalog đọc trạng thái hiện hành của cả sản phẩm và biến thể; hệ thống từ chối theo E7 vì sản phẩm cha INACTIVE
-And: transaction tạo đơn rollback toàn bộ; không tạo đơn/lịch sử đơn, tồn kho vẫn là 5, lượt dùng khuyến mãi và giỏ hàng giữ nguyên
+### AC-14: Chặn đặt COD từ báo giá cũ khi sản phẩm cha ngừng bán
+Given: khách có nhiều size của cùng một sản phẩm trong giỏ, các size đều có giá hợp lệ và đủ tồn khi tải báo giá
+When: Nhân viên ngừng bán sản phẩm trước khi khách gửi xác nhận COD
+Then: hệ thống từ chối vì sản phẩm cha `INACTIVE`, không tạo đơn và giữ nguyên mọi dòng giỏ, tồn kho, lượt ưu đãi
 
 ### AC-15: Sao chép thông tin nhận hàng từ hồ sơ khi khách yêu cầu
 Given: khách đã lưu hồ sơ có đủ họ tên, ngày sinh, số điện thoại và địa chỉ nhận hàng hợp lệ
@@ -168,6 +164,13 @@ Given: khách đang mở biểu mẫu bổ sung hồ sơ từ checkout
 When: khách đóng biểu mẫu hồ sơ
 Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập tay thông tin nhận hàng
 
+### AC-20: Checkout giai đoạn 1 chỉ cho đặt đơn COD
+Given: khách đã đăng nhập và mở checkout giai đoạn 1
+When: khách xem phần phương thức thanh toán
+Then: COD được chọn mặc định và là phương thức duy nhất có thể chọn
+And: lựa chọn chuyển khoản QR hiển thị mờ, bị vô hiệu hóa và có nhãn "Sắp ra mắt"
+And: checkout chỉ gửi yêu cầu đặt đơn COD. Yêu cầu đặt đơn QR trực tiếp bị từ chối và không tạo đơn.
+
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-04 Cập nhật hồ sơ khách hàng, UC-14 Quản lý sản phẩm, UC-15 Quản lý biến thể theo size, UC-18 Quản lý giỏ hàng, UC-31 Tính mức giảm cho đơn hàng
 - **Downstream UC:** UC-21 Theo dõi đơn hàng, UC-22 Hủy đơn hàng, UC-23 Xác nhận đơn hàng
@@ -183,7 +186,7 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 
 ### Quyết định đã chốt
 - Nếu giá, mức giảm hoặc nguồn mức giảm thay đổi, khách xác nhận lại kết quả mới trước khi tạo đơn (UC-31 E5).
-- Xác nhận COD phải kiểm tra đồng thời sản phẩm cha ACTIVE, biến thể ACTIVE và tồn kho hiện hành qua Service công khai trong transaction tạo đơn; sản phẩm hoặc biến thể đã ngừng bán thì từ chối, rollback toàn bộ và báo dòng lỗi (UC-15-Q7; bổ sung điều kiện sản phẩm cha theo yêu cầu xử lý rà soát vòng 3 tại Codex 23/11/2026).
+- Xác nhận đặt hàng đọc lại trạng thái sản phẩm cha, giá và tồn kho từ DB sau khi lấy khóa cha trong transaction.
 - Trạng thái đơn: Chưa xử lý → Đã xác nhận → Chờ lấy hàng → Đang giao → Giao thành công | Giao không thành công; Đã hủy (đã chốt 15/11/2026, cập nhật 20/11/2026: thêm "Chờ lấy hàng", bỏ "Bị từ chối").
 - Mọi mức giảm tính theo phần trăm; tiền làm tròn `ROUND_HALF_UP` về số nguyên VND (đã chốt 15/11/2026).
 - Mỗi đơn áp tối đa 1 khuyến mãi (theo hóa đơn hoặc voucher); khuyến mãi theo sản phẩm được ghi theo từng dòng đơn (theo ERD).
@@ -215,3 +218,4 @@ Then: khách trở lại biểu mẫu đặt hàng và vẫn có thể nhập ta
 - v18 (2026-12-04): triển khai Main 7 và AC-1 qua route `GET /api/v1/ordering/orders/{order_code}/placed` sau khi đặt COD thành công.
 - (2026-12-05): theo quyết định dev chặn cả đơn nếu giỏ có dòng không thể đặt và tách số tiền giảm theo sản phẩm tại checkout.
 - v19 (2026-12-06): kiểm tra/trừ tồn kho và đọc giá vốn trên `catalog.variant` qua facade catalog trong cùng transaction thay cho service inventory (bỏ `inventory.stock`); cập nhật Main 6, Postconditions, Internal Services.
+- v20 (2026-12-09): thêm AC-20 cho checkout giai đoạn 1 chỉ đặt COD và hiển thị lựa chọn QR mờ với nhãn "Sắp ra mắt".

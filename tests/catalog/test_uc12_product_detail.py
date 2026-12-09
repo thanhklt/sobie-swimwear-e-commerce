@@ -14,7 +14,7 @@ IMAGES = tuple(f"https://example.com/product-{number}.jpg" for number in (1, 2, 
 # UC-12 AC-1: Hiển thị thông tin ban đầu của sản phẩm
 def test_uc12_ac1_initial_product_detail(pr25):
     product = pr25.product(
-        variants=(("M", 320_000, 5, "ACTIVE"), ("S", 300_000, 5, "ACTIVE")),
+        variants=(("M", 320_000, 5), ("S", 300_000, 5)),
         images=tuple(enumerate(IMAGES, 1)),
     )
     response = pr25.client().get(product.url)
@@ -85,7 +85,7 @@ def ten_percent_promotion(monkeypatch):
 
 # UC-12 AC-7: Hiển thị khoảng giá ban đầu khi có khuyến mãi theo sản phẩm
 def test_uc12_ac7_initial_promotion_price_range(pr25, ten_percent_promotion):
-    product = pr25.product(variants=(("S", 300_000, 5, "ACTIVE"), ("M", 320_000, 5, "ACTIVE")))
+    product = pr25.product(variants=(("S", 300_000, 5), ("M", 320_000, 5)))
     ten_percent_promotion(product)
     response = pr25.client().get(product.url)
     data = pr25.page_data(response)
@@ -97,7 +97,7 @@ def test_uc12_ac7_initial_promotion_price_range(pr25, ten_percent_promotion):
 
 # UC-12 AC-8: Hiển thị đơn giá sau khuyến mãi khi chọn size cụ thể
 def test_uc12_ac8_selected_size_promotion_price(pr25, ten_percent_promotion, live_server, browser_type_launch_args):
-    product = pr25.product(variants=(("S", 300_000, 5, "ACTIVE"), ("M", 320_000, 5, "ACTIVE")))
+    product = pr25.product(variants=(("S", 300_000, 5), ("M", 320_000, 5)))
     ten_percent_promotion(product)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(**(browser_type_launch_args | {"channel": "msedge"}))
@@ -147,11 +147,11 @@ def test_uc12_ac20_unavailable_product_renders_html_404(pr25, inactive):
     assert "Không tìm thấy sản phẩm" in response.text
 
 
-# UC-12 AC-22: Tính khoảng giá ban đầu trên tập biến thể ACTIVE có giá hợp lệ
-def test_uc12_ac22_price_range_uses_active_priced_sizes(pr25, ten_percent_promotion):
+# UC-12 AC-22: Tính khoảng giá ban đầu trên tập biến thể có giá hợp lệ
+def test_uc12_ac22_price_range_uses_priced_sizes(pr25, ten_percent_promotion):
     product = pr25.product(variants=(
-        ("S", 100_000, 5, "INACTIVE"), ("M", 200_000, 0, "ACTIVE"),
-        ("L", 250_000, 10, "ACTIVE"), ("XL", None, 5, "ACTIVE"),
+        ("S", None, 5), ("M", 200_000, 0),
+        ("L", 250_000, 10), ("XL", None, 5),
     ))
     ten_percent_promotion(product)
     data = pr25.page_data(pr25.client().get(product.url))
@@ -169,7 +169,7 @@ def test_uc12_ac22_price_range_uses_active_priced_sizes(pr25, ten_percent_promot
 # UC-12 AC-23: Truy cập URL trực tiếp của sản phẩm cha ACTIVE nhưng không có biến thể hợp lệ
 def test_uc12_ac23_detail_without_sellable_variants(pr25):
     product = pr25.product(
-        variants=(("S", 100_000, 5, "INACTIVE"), ("M", 200_000, 5, "INACTIVE")),
+        variants=(("S", None, 5), ("M", None, 5)),
         images=((1, IMAGES[0]),),
     )
     response = pr25.client().get(product.url)

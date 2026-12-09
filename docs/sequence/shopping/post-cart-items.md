@@ -1,6 +1,6 @@
 # POST /api/v1/shopping/cart/items
 
-UC-18 kiểm tra trạng thái bán và tồn kho theo biến thể trước khi cập nhật giỏ. Khung thêm nhanh trên thẻ gửi số lượng 1 theo UC-18 1a. Khách vãng lai gửi số lượng đang có trong localStorage. Với Khách hàng, backend đọc và ghi giỏ cùng một transaction.
+UC-18 kiểm tra trạng thái bán của sản phẩm cha, giá và tồn kho của size trước khi cập nhật giỏ. Khung thêm nhanh trên thẻ gửi số lượng 1 theo UC-18 1a. Khách vãng lai gửi số lượng đang có trong localStorage. Với Khách hàng, backend đọc và ghi giỏ cùng một transaction.
 
 ```mermaid
 sequenceDiagram
@@ -21,7 +21,7 @@ sequenceDiagram
     end
     Service->>Catalog: get_cart_variants(variant_key)
     Service->>Catalog: lock_stock(db, variant_keys, mode="share")
-    alt Biến thể không bán hoặc cộng dồn vượt tồn kho
+    alt Sản phẩm đã ngừng bán, size chưa có giá hợp lệ hoặc cộng dồn vượt tồn kho
         Service-->>Route: CartItemRejected
         Route-->>Browser: 409 message, available, in_cart
         alt Gọi từ khung thêm nhanh

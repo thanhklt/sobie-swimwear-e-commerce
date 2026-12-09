@@ -38,7 +38,7 @@ sequenceDiagram
         Note over Reporting: Đọc Redis hoặc tính qua DB nếu cache thiếu, hỏng hoặc lỗi
         Reporting-->>Service: Top 15 trong 168 giờ
         Service->>CatalogRepo: home_product_rows(db, 15, product_ids)
-        CatalogRepo->>DB: Lọc ACTIVE + biến thể ACTIVE giá dương, giữ thứ tự trong top 15
+        CatalogRepo->>DB: Lọc sản phẩm ACTIVE có biến thể giá dương, giữ thứ tự trong top 15
         CatalogRepo-->>Service: Tên, giá thấp nhất, ảnh thứ nhất và khóa biến thể hợp lệ
         Service->>Redis: GET catalog:products
         opt Thiếu key, thiếu variants, payload hỏng hoặc GET lỗi

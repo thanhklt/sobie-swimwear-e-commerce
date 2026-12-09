@@ -22,7 +22,7 @@ Nhân viên mở trang dashboard trong khu vực quản trị.
    1. **Doanh thu:** tổng tiền hàng sau giảm của các đơn có ngày chuyển sang "Giao thành công" nằm trong kỳ, không gồm phí vận chuyển.
    2. **Lợi nhuận gộp:** doanh thu − giá vốn hàng bán (tổng số lượng bán × giá vốn) của cùng các đơn đó.
    3. **Số đơn theo trạng thái:** số đơn tạo trong kỳ theo từng trạng thái (Chưa xử lý, Đã xác nhận, Chờ lấy hàng, Đang giao, Giao thành công, Giao không thành công, Đã hủy).
-   4. **Sản phẩm bán chạy:** tối đa 3 sản phẩm ở Tổng quan và tối đa 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng bán giảm dần của cùng nhóm đơn dùng để tính doanh thu. Tính cả biến thể đã ngừng bán. Mỗi dòng hiển thị ảnh đại diện Catalog (`gallery_order_no = 1`) hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
+   4. **Sản phẩm bán chạy:** tối đa 3 sản phẩm ở Tổng quan và tối đa 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng bán giảm dần của cùng nhóm đơn dùng để tính doanh thu. Tính cả đơn đã bán của sản phẩm hiện ngừng bán. Mỗi dòng hiển thị ảnh đại diện Catalog (`gallery_order_no = 1`) hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
    5. **Tồn kho thấp:** các biến thể có tồn kho ≤ ngưỡng tồn kho thấp (hard-code) tại thời điểm xem. Mỗi SKU hiển thị ảnh đại diện của sản phẩm trong Catalog hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
    6. **Tiền nhập hàng theo nhà cung cấp:** tổng tiền các phiếu nhập có ngày tạo (`goods_receipt_created_date`) thuộc kỳ báo cáo theo múi giờ `Asia/Ho_Chi_Minh` và ở trạng thái "Đã xác nhận" tại thời điểm xem, nhóm theo nhà cung cấp. Xác nhận muộn có thể làm tăng số liệu kỳ cũ.
 4. Ngày giao thành công dùng để xác định kỳ báo cáo và thời gian hiển thị đều theo múi giờ `Asia/Ho_Chi_Minh`.
@@ -55,7 +55,7 @@ Then: số đơn hiển thị đúng 3, 2, 1 cho từng trạng thái, các tr�
 
 **Có 3 sản phẩm bán chạy**
 
-Given: các đơn "Giao thành công" trong kỳ bán 6 đơn vị A, 8 đơn vị B và 2 đơn vị C. Biến thể đã bán của B hiện ở trạng thái "Ngừng bán".
+Given: các đơn "Giao thành công" trong kỳ bán 6 đơn vị A, 8 đơn vị B và 2 đơn vị C. Sản phẩm B hiện ở trạng thái "Ngừng bán".
 When: Nhân viên xem dashboard của kỳ đó
 Then: danh sách hiển thị lần lượt B (8), A (6), C (2)
 
@@ -146,7 +146,7 @@ Then: báo cáo hiển thị kết quả hoặc trạng thái trống.
 And: khi nhập năm ngoài phạm vi 1900–9999 hoặc sai định dạng, bộ lọc trả HTTP 400 và giữ báo cáo hợp lệ đang hiển thị.
 
 ## Dependencies
-- **Upstream UC:** UC-19, UC-20, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36
+- **Upstream UC:** UC-19, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36; UC-20 (giai đoạn 2)
 - **Downstream UC:** không có
 - **External Systems:** không có
 

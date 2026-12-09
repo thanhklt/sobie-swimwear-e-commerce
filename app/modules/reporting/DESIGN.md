@@ -67,7 +67,7 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 | **Doanh thu** | Số tiền VND trên thẻ Doanh thu. | Cộng tiền hàng sau giảm của các đơn giao thành công trong kỳ, đã loại phí vận chuyển. |
 | **Lợi nhuận gộp** | Số tiền VND trên thẻ Lợi nhuận gộp. | Doanh thu trừ tổng `số lượng × giá vốn đã lưu lúc đặt` của cùng nhóm đơn. |
 | **Đơn theo trạng thái** | Tổng đơn trên thẻ. Biểu đồ vòng đi kèm nhãn và số đếm của cả 7 trạng thái, kể cả trạng thái có số lượng `0`. | Đếm theo ngày tạo đơn trong kỳ và nhóm theo trạng thái hiện tại. |
-| **Sản phẩm bán chạy** | Tối đa 3 sản phẩm ở Tổng quan và 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng giảm dần. Mỗi dòng có ảnh đại diện Catalog, tên, mã sản phẩm và số chiếc. Ảnh trống hoặc lỗi tải hiển thị ô ảnh mặc định. | Cộng số lượng các biến thể theo sản phẩm từ các đơn giao thành công trong kỳ, gồm biến thể đã ngừng bán. |
+| **Sản phẩm bán chạy** | Tối đa 3 sản phẩm ở Tổng quan và 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng giảm dần. Mỗi dòng có ảnh đại diện Catalog, tên, mã sản phẩm và số chiếc. Ảnh trống hoặc lỗi tải hiển thị ô ảnh mặc định. | Cộng số lượng các biến thể theo sản phẩm từ các đơn giao thành công trong kỳ, gồm cả các đơn của sản phẩm hiện đã ngừng bán. |
 | **Tồn kho thấp** | Số SKU tồn thấp trên thẻ. Màn hình Tổng quan hiển thị SKU đầu tiên. Tab Tồn kho thấp hiển thị toàn bộ SKU với ảnh đại diện Catalog, tên, mã và số lượng tồn. Dùng ô ảnh mặc định nếu thiếu ảnh hoặc ảnh lỗi tải. | Tính tại thời điểm xem, bao gồm SKU có tồn bằng ngưỡng. |
 | **Tiền nhập theo nhà cung cấp** | Bảng mã, tên nhà cung cấp và tổng tiền nhập VND. | Chỉ gồm phiếu đã xác nhận tại thời điểm xem, tính vào kỳ lập phiếu. |
 

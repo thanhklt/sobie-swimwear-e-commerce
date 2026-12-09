@@ -26,7 +26,7 @@ Người dùng bấm "Đăng nhập", hoặc bị yêu cầu đăng nhập khi t
 7. Sau khi xác thực đúng vai trò/cổng và tạo phiên thành công, Khách hàng đăng nhập storefront được quay lại theo `return_url` nội bộ hợp lệ (1a, 1e, 1f). Nếu thiếu hoặc không hợp lệ, bỏ qua `return_url` và áp dụng chuyển hướng mặc định theo vai trò: Khách hàng về trang bán hàng; Nhân viên và Admin về trang đầu của portal quản trị. `return_url` không thay thế kiểm tra vai trò/cổng ở bước 4.
 
 ## Alternative Flows
-- **1a. Đăng nhập khi đang đặt hàng:** khách chưa có phiên truy cập `GET /api/v1/ordering/checkout` được chuyển đến `GET /api/v1/identity/login` kèm `return_url` nội bộ trỏ về checkout. Sau khi khách đăng nhập bằng mật khẩu Sobie hoặc Google, server kiểm tra lại đích rồi chuyển về checkout nếu hợp lệ. Ngay khi mở trang storefront sau đăng nhập, trình duyệt gửi giỏ trong `localStorage` để gộp theo UC-18 2b và AC-6. Tại checkout, tải lại báo giá để hiển thị giỏ tài khoản cho UC-19 và UC-20.
+- **1a. Đăng nhập khi đang đặt hàng:** khách chưa có phiên truy cập `GET /api/v1/ordering/checkout` được chuyển đến `GET /api/v1/identity/login` kèm `return_url` nội bộ trỏ về checkout. Sau khi khách đăng nhập bằng mật khẩu Sobie hoặc Google, server kiểm tra lại đích rồi chuyển về checkout nếu hợp lệ. Ngay khi mở trang storefront sau đăng nhập, trình duyệt gửi giỏ trong `localStorage` để gộp theo UC-18 2b và AC-6. Tại checkout, tải lại báo giá để hiển thị giỏ tài khoản cho UC-19 và UC-20 (giai đoạn 2).
 - **1b. Bấm "Quên mật khẩu":** trong giai đoạn 1, storefront hiển thị nút "Quên mật khẩu" và giữ khách ở trang đăng nhập khi bấm nút. Chức năng khôi phục mật khẩu làm ở giai đoạn 2. Portal quản trị không hiển thị nút này trong giai đoạn 1.
 - **1c. Đăng nhập với Google (storefront):** Khách chọn “Đăng nhập với Google” và xác thực với Google qua OpenID Connect (OAuth 2.0), hoặc tiếp tục từ E1 của UC-01 với kết quả xác thực Google vừa nhận. Sobie kiểm tra phản hồi và xác nhận email đã được Google xác minh. Nếu đã có tài khoản liên kết với định danh Google (`sub`), chuyển đến bước 4. Nếu chưa có liên kết nhưng email đã xác minh trùng với tài khoản Sobie hiện có, chuyển đến 1d. Nếu chưa có tài khoản, Sobie tạo tài khoản theo UC-01 nhánh 1b rồi đăng nhập. Khách không phải nhập hoặc tạo mật khẩu Sobie.
 - **1d. Dùng Google lần đầu với tài khoản Sobie hiện có:** Sau khi kiểm tra vai trò và trạng thái theo bước 4 và 5, Sobie cập nhật định danh Google vào tài khoản có email trùng rồi cấp phiên trong cùng một transaction, không gửi OTP. Nếu tài khoản đã liên kết với định danh Google khác thì xử lý theo E6.
@@ -180,7 +180,7 @@ Then: hệ thống từ chối theo E4, không tạo phiên; return_url hợp l�
 
 ## Dependencies
 - **Upstream UC:** UC-01 Đăng ký tài khoản, UC-06 Admin tạo tài khoản, UC-08 Khóa và mở khóa tài khoản
-- **Downstream UC:** UC-03 Đăng xuất, UC-04, UC-05, UC-12 Xem chi tiết sản phẩm, UC-18 Quản lý giỏ hàng, UC-19, UC-20 (đặt hàng cần đăng nhập), UC-38 Quản lý danh sách yêu thích
+- **Downstream UC:** UC-03 Đăng xuất, UC-04, UC-05, UC-12 Xem chi tiết sản phẩm, UC-18 Quản lý giỏ hàng, UC-19, UC-20 (giai đoạn 2), UC-38 Quản lý danh sách yêu thích
 - **External Systems:** Redis (bộ đếm rate limit), Google (OpenID Connect).
 
 ## Notes

@@ -189,14 +189,14 @@ CROSS JOIN shopping.cart c
 JOIN identity.account a ON a.account_key = c.cart_account_key
 WHERE a.account_email = 'khachhang123@gmail.com';
 
--- Danh sách yêu thích: cấp wishlist_item_added_order cho SP-0001 rồi SP-0002.
-INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
-SELECT w.wishlist_key, p.product_key
-FROM shopping.wishlist w
+-- Danh sách yêu thích: SP-0001 được thêm trước SP-0002.
+INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key, wishlist_item_added_at)
+SELECT w.wishlist_key, p.product_key, now() - x.seconds_ago * interval '1 second'
+FROM (VALUES ('SP-0001', 15), ('SP-0002', 14)) AS x (product_id, seconds_ago)
+JOIN catalog.product p ON p.product_id = x.product_id
+CROSS JOIN shopping.wishlist w
 JOIN identity.account a ON a.account_key = w.wishlist_account_key
-JOIN catalog.product p ON p.product_id IN ('SP-0001', 'SP-0002')
-WHERE a.account_email = 'khachhang123@gmail.com'
-ORDER BY p.product_id;
+WHERE a.account_email = 'khachhang123@gmail.com';
 
 -- ---------------------------------------------------------------------
 -- catalog: 100 products imported from sobie.vn for dev/demo
@@ -2567,8 +2567,8 @@ WHERE p.product_id = 'SP-0200';
 -- Danh sách yêu thích của khách test có 15 sản phẩm (2 trang, 12 sp/trang).
 -- Thứ tự thêm: còn hàng trước, rồi hết hàng (không có tồn kho), cuối cùng ngừng bán,
 -- nên trang 1 (mới thêm nhất trước) có đủ 3 trạng thái.
-INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
-SELECT w.wishlist_key, p.product_key
+INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key, wishlist_item_added_at)
+SELECT w.wishlist_key, p.product_key, now() - (14 - x.position) * interval '1 second'
 FROM (VALUES
   (1, 'SP-0004'), (2, 'SP-0011'), (3, 'SP-0024'), (4, 'SP-0048'), (5, 'SP-0056'),
   (6, 'SP-0057'), (7, 'SP-0080'), (8, 'SP-0102'),
@@ -2578,8 +2578,7 @@ FROM (VALUES
 JOIN catalog.product p ON p.product_id = x.product_id
 CROSS JOIN shopping.wishlist w
 JOIN identity.account a ON a.account_key = w.wishlist_account_key
-WHERE a.account_email = 'khachhang123@gmail.com'
-ORDER BY x.position;
+WHERE a.account_email = 'khachhang123@gmail.com';
 
 -- Khuyến mãi theo sản phẩm (giá gạch + giá sau giảm) và voucher đang hiệu lực / đã hết hạn.
 INSERT INTO promotion.promotion

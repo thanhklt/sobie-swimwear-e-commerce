@@ -1,8 +1,9 @@
 """Model lưu trữ danh sách yêu thích trong schema shopping."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Column, Identity, Index, UniqueConstraint, func
+from sqlalchemy import DateTime, Index, UniqueConstraint, func
 from sqlmodel import Field, SQLModel
 
 
@@ -35,13 +36,14 @@ class WishlistItem(SQLModel, table=True):
     wishlist_item_product_key: UUID = Field(
         foreign_key="catalog.product.product_key", ondelete="CASCADE",
     )
-    wishlist_item_added_order: int | None = Field(
-        default=None, sa_column=Column(BigInteger, Identity(always=True), nullable=False),
+    wishlist_item_added_at: datetime = Field(
+        sa_type=DateTime(timezone=True), sa_column_kwargs={"server_default": func.now()},
     )
 
 
 Index(
-    "wishlist_item_added_order_idx",
+    "wishlist_item_added_at_idx",
     WishlistItem.wishlist_item_wishlist_key,
-    WishlistItem.wishlist_item_added_order.desc(),
+    WishlistItem.wishlist_item_added_at.desc(),
+    WishlistItem.wishlist_item_product_key,
 )

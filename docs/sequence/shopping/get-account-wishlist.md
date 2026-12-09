@@ -37,7 +37,7 @@ sequenceDiagram
   else Phiên Khách hàng
     Router->>Service: get_wishlist_page(account_key, page)
     Service->>Repo: list_wishlist_product_keys(account_key, newest_first=True)
-    Repo->>DB: Đọc khóa sản phẩm theo thứ tự thêm giảm dần
+    Repo->>DB: Đọc khóa sản phẩm theo wishlist_item_added_at DESC, wishlist_item_product_key ASC
     Service->>Service: Giới hạn số trang yêu cầu và lấy tối đa 12 khóa
     opt Trang có sản phẩm
       Service->>Catalog: get_wishlist_products(product_keys)

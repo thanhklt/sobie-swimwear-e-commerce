@@ -240,11 +240,11 @@ CREATE TABLE shopping.wishlist_item (
   wishlist_item_key          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   wishlist_item_wishlist_key uuid NOT NULL REFERENCES shopping.wishlist (wishlist_key) ON DELETE CASCADE,
   wishlist_item_product_key  uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
-  wishlist_item_added_order  bigint GENERATED ALWAYS AS IDENTITY,
+  wishlist_item_added_at     timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT wishlist_item_wishlist_product_uq UNIQUE (wishlist_item_wishlist_key, wishlist_item_product_key)
 );
-CREATE INDEX wishlist_item_added_order_idx
-  ON shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_added_order DESC);
+CREATE INDEX wishlist_item_added_at_idx
+  ON shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_added_at DESC, wishlist_item_product_key);
 
 CREATE TABLE shopping.cart (
   cart_key         uuid PRIMARY KEY DEFAULT gen_random_uuid(),

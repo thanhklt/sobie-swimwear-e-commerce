@@ -153,6 +153,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 ## Wishlist / WishlistItem
 - **Đại diện:** danh sách yêu thích của Khách hàng / một sản phẩm được thả tim.
 - **Bảng:** `shopping.wishlist`, `shopping.wishlist_item`
+- **Thời điểm thêm** nằm ở `wishlist_item_added_at`, kiểu `timestamptz`.
 - **Thuộc:** Wishlist thuộc Account (mỗi khách 1 danh sách); WishlistItem thuộc Wishlist
 - **Tham chiếu:** Product
 - **Quy tắc:**

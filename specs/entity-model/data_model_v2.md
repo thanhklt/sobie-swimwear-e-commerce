@@ -124,6 +124,7 @@ erDiagram
         uuid wishlist_item_key PK
         uuid wishlist_item_wishlist_key FK "NOT NULL"
         uuid wishlist_item_product_key FK "NOT NULL"
+        timestamptz wishlist_item_added_at "NOT NULL - DEFAULT now()"
     }
     SUPPLIER {
         uuid supplier_key PK
@@ -675,6 +676,7 @@ erDiagram
         uuid wishlist_item_key PK
         uuid wishlist_item_wishlist_key FK "NOT NULL"
         uuid wishlist_item_product_key FK "NOT NULL"
+        timestamptz wishlist_item_added_at "NOT NULL - DEFAULT now()"
     }
     ACCOUNT {
         uuid account_key PK "thuộc module identity"
@@ -758,10 +760,12 @@ Danh sách yêu thích của khách, cấu trúc giống cart / cart_item (đã 
 | `wishlist_item_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `wishlist_item_wishlist_key` | `uuid` | FK | NOT NULL | → `shopping.wishlist.wishlist_key`. [SUA] trỏ tới wishlist (đã chốt Q11) |
 | `wishlist_item_product_key` | `uuid` | FK | NOT NULL | → `catalog.product.product_key` |
+| `wishlist_item_added_at` | `timestamptz` | | NOT NULL DEFAULT `now()` | Thời điểm thêm sản phẩm. |
 
 **Index / ràng buộc nhiều cột**
 
 - UNIQUE (wishlist_item_wishlist_key, wishlist_item_product_key) — [MOI] mỗi sản phẩm 1 lần / danh sách yêu thích (BR-002)
+- `wishlist_item_added_at_idx` trên `(wishlist_item_wishlist_key, wishlist_item_added_at DESC, wishlist_item_product_key)` hỗ trợ sắp xếp mới thêm trước.
 
 ## 4. ordering — đơn hàng, lịch sử trạng thái, hóa đơn (BR-003)
 

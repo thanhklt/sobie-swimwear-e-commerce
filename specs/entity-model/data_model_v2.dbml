@@ -339,10 +339,11 @@ Table shopping.wishlist_item {
   wishlist_item_key          uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   wishlist_item_wishlist_key uuid [not null, note: '[SUA] trỏ tới wishlist (đã chốt Q11)']
   wishlist_item_product_key  uuid [not null]
-  wishlist_item_added_at     timestamptz [not null, default: `now()`, note: '[GD] UC-38 AC-3 sắp xếp mới thêm trước; ERD trước đó không có cột thời gian']
+  wishlist_item_added_at     timestamptz [not null, default: `now()`, note: 'Thời điểm thêm vào danh sách, dùng cho UC-38 AC-3.']
 
   indexes {
     (wishlist_item_wishlist_key, wishlist_item_product_key) [unique, note: '[MOI] mỗi sản phẩm 1 lần / danh sách yêu thích (BR-002)']
+    (wishlist_item_wishlist_key, wishlist_item_added_at, wishlist_item_product_key) [name: 'wishlist_item_added_at_idx', note: 'PostgreSQL sắp theo thời điểm giảm dần, khóa sản phẩm tăng dần.']
   }
 }
 

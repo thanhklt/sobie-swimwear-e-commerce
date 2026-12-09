@@ -28,7 +28,8 @@ sequenceDiagram
         Service->>Repo: Tìm wishlist của tài khoản
         Repo->>DB: Đọc wishlist_key
         Service->>Repo: insert_wishlist_item(wishlist_key, product_key)
-        Repo->>DB: INSERT ON CONFLICT DO NOTHING
+        Repo->>DB: INSERT với wishlist_item_added_at mặc định now()
+        Note over Repo,DB: ON CONFLICT DO NOTHING giữ thời điểm thêm ban đầu.
         Service-->>Route: Commit
         Route-->>Browser: 200 liked=true
     end

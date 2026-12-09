@@ -279,7 +279,7 @@ Mỗi dòng là một giả định đang có trong mục *Notes* của UC, ch�
 | UC-33 | Danh sách phiếu nhập lọc được theo trạng thái và nhà cung cấp. |
 | UC-36 | Danh sách trên trang giả lập gồm: mã đơn, trạng thái, người nhận, số điện thoại, địa chỉ, người gửi, số tiền thu khi giao với đơn COD. |
 | UC-38 | Nút tim có trên cả thẻ sản phẩm và trang chi tiết. |
-| UC-38 | Danh sách yêu thích sắp xếp mới thêm nhất trước (theo thứ tự thêm; ERD không có cột thời gian riêng), có phân trang. |
+| UC-38 | Trang danh sách yêu thích sắp theo `wishlist_item_added_at` giảm dần, rồi `wishlist_item_product_key` tăng dần khi trùng thời điểm. Mỗi trang hiển thị 12 mục. |
 | UC-38 | Sản phẩm ngừng bán vẫn ở danh sách, hiển thị nhãn "Ngừng bán" và không mở được trang chi tiết. |
 | UC-40 | Có thể bàn giao nhiều đơn một lúc; đơn không hợp lệ thì bỏ qua và báo lại. |
 

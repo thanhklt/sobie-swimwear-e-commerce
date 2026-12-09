@@ -2,6 +2,15 @@ _PAGE = "/account/wishlist"
 _HTML = {"Accept": "text/html"}
 
 
+def added_at(pr25, account, product):
+    return pr25.sql("""
+        SELECT wishlist_item_added_at
+        FROM shopping.wishlist_item
+        JOIN shopping.wishlist ON wishlist_key = wishlist_item_wishlist_key
+        WHERE wishlist_account_key = $1 AND wishlist_item_product_key = $2
+    """, account.key, product.key)[0][0]
+
+
 # UC-38 AC-3: Xem danh sách yêu thích
 def test_uc38_ac3_wishlist_page_lists_newest_first(pr25):
     account = pr25.customer()
@@ -17,6 +26,7 @@ def test_uc38_ac3_wishlist_page_lists_newest_first(pr25):
     for product in (first, second):
         assert browser.put(product.wishlist_url, headers=pr25.origin).status_code == 200
 
+    assert added_at(pr25, account, second) > added_at(pr25, account, first)
     response = browser.get(_PAGE, headers=_HTML)
     assert response.status_code == 200
     html = response.text
@@ -26,6 +36,52 @@ def test_uc38_ac3_wishlist_page_lists_newest_first(pr25):
     assert "350.000₫" in html
     assert "Từ " in html and "250.000₫" in html
     assert "100.000₫" not in html
+
+
+# UC-38 AC-2, AC-4: Lặp yêu cầu giữ thời điểm, bỏ tim rồi thêm lại cấp thời điểm mới.
+def test_uc38_ac2_ac4_repeat_like_keeps_added_at_and_relike_moves_to_front(pr25):
+    account = pr25.customer()
+    first = pr25.product()
+    second = pr25.product()
+    browser = pr25.client(account)
+    assert browser.put(first.wishlist_url, headers=pr25.origin).status_code == 200
+    original = added_at(pr25, account, first)
+    assert browser.put(second.wishlist_url, headers=pr25.origin).status_code == 200
+
+    assert browser.put(first.wishlist_url, headers=pr25.origin).status_code == 200
+    assert added_at(pr25, account, first) == original
+    assert browser.delete(first.wishlist_url, headers=pr25.origin).status_code == 200
+    assert browser.put(first.wishlist_url, headers=pr25.origin).status_code == 200
+    assert added_at(pr25, account, first) > added_at(pr25, account, second) > original
+
+    page = browser.get(_PAGE, headers=_HTML)
+    assert page.status_code == 200
+    assert page.text.index(f"<h2>{first.name}</h2>") < page.text.index(f"<h2>{second.name}</h2>")
+
+
+# UC-38 AC-3: Các mục cùng thời điểm giữ thứ tự ổn định qua hai trang.
+def test_uc38_ac3_tied_timestamps_paginate_by_product_key(pr25):
+    account = pr25.customer()
+    products = sorted([pr25.product() for _ in range(13)], key=lambda product: product.key)
+    for product in reversed(products):
+        pr25.seed_like(account, product)
+    pr25.sql("""
+        UPDATE shopping.wishlist_item
+        SET wishlist_item_added_at = TIMESTAMPTZ '2026-12-08 00:00:00+00'
+        FROM shopping.wishlist
+        WHERE wishlist_key = wishlist_item_wishlist_key AND wishlist_account_key = $1
+    """, account.key)
+    browser = pr25.client(account)
+    first_page = browser.get(_PAGE, headers=_HTML)
+    second_page = browser.get(_PAGE, params={"page": 2}, headers=_HTML)
+
+    assert first_page.status_code == second_page.status_code == 200
+    headings = [f"<h2>{product.name}</h2>" for product in products]
+    order = [first_page.text.index(heading) for heading in headings[:12]]
+    assert order == sorted(order)
+    assert headings[12] not in first_page.text
+    assert headings[12] in second_page.text
+    assert all(heading not in second_page.text for heading in headings[:12])
 
 
 # UC-38 AC-6: Danh sách rỗng

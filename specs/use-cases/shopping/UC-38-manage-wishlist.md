@@ -17,9 +17,9 @@ Khách hàng bấm nút thả tim trên thẻ sản phẩm hoặc trang chi ti�
 
 ## Main Flow
 1. Khách hàng bấm nút thả tim trên một sản phẩm chưa có trong danh sách yêu thích (trên thẻ sản phẩm `[GD]` hoặc trang chi tiết UC-12).
-2. Hệ thống lưu sản phẩm vào danh sách yêu thích của tài khoản và hiển thị nút tim ở trạng thái đã chọn.
+2. Hệ thống lưu sản phẩm với thời điểm thêm `wishlist_item_added_at` do DB cấp và hiển thị nút tim ở trạng thái đã chọn.
 3. Khách hàng mở trang "Danh sách yêu thích".
-4. Hệ thống hiển thị các sản phẩm trong danh sách, mới thêm nhất trước `[GD]`, có phân trang `[GD]`: ảnh, tên, giá bán thấp nhất theo size, giá sau khuyến mãi theo sản phẩm (nếu có).
+4. Hệ thống hiển thị các sản phẩm trong danh sách, mới thêm nhất trước, 12 sản phẩm mỗi trang: ảnh, tên, giá bán thấp nhất theo size, giá sau khuyến mãi theo sản phẩm (nếu có).
 5. Khách hàng bấm một sản phẩm để xem chi tiết (UC-12).
 
 ## Alternative Flows
@@ -30,7 +30,7 @@ Khách hàng bấm nút thả tim trên thẻ sản phẩm hoặc trang chi ti�
 - **4c. Sản phẩm hết hàng:** sản phẩm đang bán nhưng mọi biến thể có giá hợp lệ đều hết tồn vẫn nằm trong danh sách, hiển thị màu xám kèm nhãn "Hết hàng"; khách vẫn mở được trang chi tiết và bỏ tim được.
 
 ## Exceptions
-- **E1. Sản phẩm đã có trong danh sách:** yêu cầu thêm trùng (ví dụ bấm tim hai lần liên tiếp từ hai thẻ) — hệ thống không tạo thêm bản ghi, danh sách vẫn chỉ có sản phẩm đó một lần.
+- **E1. Sản phẩm đã có trong danh sách:** yêu cầu thêm trùng (ví dụ bấm tim hai lần liên tiếp từ hai thẻ) — hệ thống giữ một bản ghi duy nhất cùng thời điểm thêm ban đầu.
 - **E2. Sản phẩm không tồn tại:** hệ thống báo "Không tìm thấy sản phẩm", không lưu.
 
 ## Postconditions
@@ -48,17 +48,18 @@ And: nút tim của sản phẩm A hiển thị trạng thái đã chọn
 Given: sản phẩm A đang có trong danh sách yêu thích của Khách hàng
 When: Khách hàng bấm lại nút tim của sản phẩm A
 Then: sản phẩm A bị xóa khỏi danh sách yêu thích
-And: nút tim trở về trạng thái chưa chọn
+And: nút tim trở về trạng thái chưa chọn. Nếu thả tim lại, A có thời điểm `wishlist_item_added_at` mới.
 
 ### AC-3: Xem danh sách yêu thích
 Given: Khách hàng đã thả tim sản phẩm A rồi sản phẩm B
 When: Khách hàng mở trang "Danh sách yêu thích"
 Then: hệ thống hiển thị sản phẩm B rồi đến sản phẩm A, kèm ảnh, tên và giá
+And: các mục trùng thời điểm thêm được xếp theo `wishlist_item_product_key` tăng dần để vị trí giữa các trang ổn định
 
 ### AC-4: Không trùng sản phẩm
 Given: sản phẩm A đã có trong danh sách yêu thích
 When: hệ thống nhận thêm một yêu cầu thêm sản phẩm A cho cùng tài khoản
-Then: danh sách vẫn chỉ có sản phẩm A một lần
+Then: danh sách vẫn chỉ có sản phẩm A một lần và giữ nguyên thời điểm thêm ban đầu
 
 ### AC-5: Khách vãng lai bấm tim
 Given: người dùng chưa đăng nhập đang xem chi tiết sản phẩm A tại UC-12; tài khoản Khách hàng sẽ đăng nhập chưa lưu A vào wishlist
@@ -120,10 +121,10 @@ And: Khách hàng vẫn mở được trang chi tiết B và bỏ tim được B
 - Mỗi sản phẩm chỉ xuất hiện 1 lần trong danh sách của một tài khoản (theo ERD: unique account + product).
 - Sản phẩm ngừng bán hoặc hết hàng vẫn ở danh sách, hiển thị màu xám kèm nhãn "Ngừng bán" / "Hết hàng"; sản phẩm ngừng bán không mở được trang chi tiết. Số trên biểu tượng yêu thích đếm mọi sản phẩm trong danh sách và đúng trên mọi trang storefront (developer chốt 03/12/2026).
 - Mỗi Khách hàng có đúng 1 danh sách yêu thích trong DB, tạo cùng lúc tạo tài khoản Khách hàng (UC-01, UC-06). Trang danh sách yêu thích luôn có danh sách để đọc / ghi, không tạo danh sách khi thả tim lần đầu (đã chốt 21/11/2026, Q39).
+- Trang danh sách yêu thích sắp theo `wishlist_item_added_at` giảm dần, rồi `wishlist_item_product_key` tăng dần khi trùng thời điểm. Mỗi trang hiển thị 12 sản phẩm.
 
 ### Giả định [GD]
 - Nút tim có trên cả thẻ sản phẩm và trang chi tiết.
-- Danh sách yêu thích sắp xếp mới thêm nhất trước (theo thứ tự thêm; ERD không có cột thời gian riêng), có phân trang.
 
 ## History
 - v1 (2026-11-15): initial
@@ -136,3 +137,4 @@ And: Khách hàng vẫn mở được trang chi tiết B và bỏ tim được B
 - v7 (2026-11-23): merge main, giữ quyết định module shopping và contract quay lại từ UC-12, bảo toàn wishlist sau đăng nhập.
 - v8 (2026-12-03): developer chốt hiển thị màu xám cho sản phẩm ngừng bán / hết hàng (4b, thêm 4c), số trên biểu tượng yêu thích đúng ở mọi trang; sửa AC-7, thêm AC-10, AC-11; chuyển giả định "Sản phẩm ngừng bán…" thành quyết định đã chốt.
 - v9 (2026-12-03): thêm khung thêm nhanh vào thẻ trên trang yêu thích theo UC-18 1a (Lượt E).
+- v10 (2026-12-09): lưu thời điểm thêm wishlist bằng timestamptz. Thêm tiêu chí sắp xếp ổn định và bảo toàn thời điểm khi gửi yêu cầu thêm trùng.

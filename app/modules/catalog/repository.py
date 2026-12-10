@@ -651,7 +651,7 @@ class CatalogRepository:
             select(models.Variant, models.Size.size_name)
             .join(models.Size, models.Size.size_key == models.Variant.variant_size_key)
             .where(models.Variant.variant_product_key == product_key)
-            .order_by(models.Size.size_name, models.Variant.variant_id)
+            .order_by(*_variant_size_order())
         )
         variants = []
         for variant, size_name in await db.exec(query):

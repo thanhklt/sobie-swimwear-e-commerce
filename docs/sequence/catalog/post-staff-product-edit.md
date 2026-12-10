@@ -49,6 +49,7 @@ sequenceDiagram
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         Service-->>Route: CatalogError với status tương ứng
+        Note over Route: Tên trùng trả 409 và hiện lỗi tại ô Tên sản phẩm.
         Route-->>Client: HTML lỗi, giữ dữ liệu đã nhập khi form còn truy cập được
     end
     Note over Service,Redis: DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.

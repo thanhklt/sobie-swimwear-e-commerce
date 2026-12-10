@@ -23,13 +23,13 @@ sequenceDiagram
     Repo->>DB: SELECT giới tính và danh mục
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
-    Service-->>Route: Giới tính và danh mục bắt buộc, khối size tải sau khi chọn danh mục
+    Service-->>Route: Giới tính và danh mục bắt buộc, khối size và giá tải sau khi chọn danh mục
     Route-->>Client: HTML 200, staff/edit.html trong portal chung
 ```
 
 ## GET /api/v1/catalog/staff/products/new/sizes
 
-UC-14 bước 3. Form tạo gọi HTMX khi đổi `category_key` và thay toàn bộ khối size. Xóa lựa chọn danh mục đưa khối về trạng thái ban đầu.
+UC-14 bước 3. Form tạo gọi HTMX khi đổi `category_key` và thay toàn bộ khối size và giá. Lựa chọn size và giá đã nhập bị xóa khi đổi danh mục. Xóa lựa chọn danh mục đưa khối về trạng thái ban đầu.
 
 ```mermaid
 sequenceDiagram
@@ -48,5 +48,5 @@ sequenceDiagram
         Repo->>DB: SELECT size WHERE size_name IN tập size hợp lệ
     end
     Service-->>Route: Loại size và các lựa chọn theo thứ tự chuẩn
-    Route-->>NV: HTML fragment chọn size, Free size hoặc nhắc chọn danh mục
+    Route-->>NV: HTML fragment với ô giá cho từng size, ô giá bắt buộc cho Free size hoặc lời nhắc chọn danh mục
 ```

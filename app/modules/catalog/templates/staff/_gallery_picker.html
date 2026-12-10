@@ -1,0 +1,48 @@
+{% from "catalog/staff/components.html" import field_error, field_attributes %}
+
+{% macro gallery_item(image, position, allow_mixed_order) -%}
+<li>
+  <span class="ordered-list-handle" data-gallery-handle draggable="false" title="Kéo để di chuyển" aria-hidden="true">⠿</span>
+  <img width="64" height="80"{% if image %} src="{{ image.gallery_url }}"{% endif %} alt="" draggable="false">
+  <div class="gallery-picker__details">
+    <span data-gallery-name>{% if image %}Ảnh {{ image.gallery_order_no }}{% endif %}</span>
+    {% if not image %}<small class="muted" data-gallery-size></small><small class="muted">Mới</small>{% endif %}
+    <small data-gallery-cover{% if position != 1 %} hidden{% endif %}>Ảnh đại diện</small>
+  </div>
+  {% if image %}
+    <input type="hidden" name="gallery_key" value="{{ image.gallery_key }}">
+    <input type="hidden" name="order_no" value="{{ position }}" data-gallery-order>
+  {% elif allow_mixed_order %}
+    <input type="hidden" name="upload_order_no" data-gallery-order>
+  {% endif %}
+  <div class="ordered-list-actions">
+    <button type="button" class="button-secondary" data-gallery-action="up" disabled>Lên</button>
+    <button type="button" class="button-secondary" data-gallery-action="down" disabled>Xuống</button>
+    <button type="button" class="button-secondary" data-gallery-action="remove" disabled>Gỡ</button>
+  </div>
+</li>
+{%- endmacro %}
+
+{% macro gallery_picker(images, errors, initial=false, locked=false, reselect=false) -%}
+<fieldset class="gallery-picker" data-gallery-picker{% if locked %} disabled{% endif %}>
+  <legend>{{ 'Ảnh ban đầu' if initial else 'Ảnh sản phẩm' }}</legend>
+  <div class="gallery-picker__toolbar">
+    <label>Chọn ảnh
+      <input type="file" name="gallery_image" accept="image/jpeg,image/png,image/webp" multiple {{ field_attributes(errors, 'gallery_image', 'gallery-image-error') }}>
+    </label>
+    <span class="muted" data-gallery-count role="status">{{ images|length }} ảnh</span>
+  </div>
+  <small class="muted">JPEG, PNG hoặc WebP. Tối đa 5 MB mỗi ảnh.</small>
+  {{ field_error(errors, 'gallery_image', 'gallery-image-error') }}
+  {{ field_error(errors, 'gallery_key', 'gallery-key-error') }}
+  {{ field_error(errors, 'order_no', 'gallery-order-error') }}
+  {{ field_error(errors, 'upload_order_no', 'gallery-upload-order-error') }}
+  <ol class="ordered-list" aria-label="Thứ tự bộ ảnh" data-gallery-list{% if not images %} hidden{% endif %}>
+    {% for image in images %}{{ gallery_item(image, loop.index, not initial) }}{% endfor %}
+  </ol>
+  <p class="muted" data-gallery-empty{% if images %} hidden{% endif %}>Chưa có ảnh. Có thể thêm sau.</p>
+  <template>{{ gallery_item(none, none, not initial) }}</template>
+  {% if reselect %}<p class="notice">Chọn lại các tệp ảnh trước khi lưu.</p>{% endif %}
+  {% if not initial %}<div class="form-actions"><button>Lưu bộ ảnh</button></div>{% endif %}
+</fieldset>
+{%- endmacro %}

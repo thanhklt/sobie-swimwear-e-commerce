@@ -310,6 +310,7 @@ class ProductSizeOptionsQuery(BaseModel):
 
 class ProductCreate(ProductBase):
     size_key: list[UUID] = Field(default_factory=list)
+    sell_prices: dict[UUID, _sell_price_value] = Field(default_factory=dict)
     gallery_image: list[UploadFile] = Field(default_factory=list)
 
 
@@ -374,11 +375,17 @@ class ProductStatusForm(BaseModel):
 class GalleryForm(BaseModel):
     gallery_key: list[UUID] = Field(default_factory=list)
     order_no: list[_gallery_order] = Field(default_factory=list)
+    upload_order_no: list[_gallery_order] = Field(default_factory=list)
     gallery_image: list[UploadFile] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_order_and_keys(self) -> Self:
-        if len(self.order_no) != len(self.gallery_key) or len(set(self.order_no)) != len(self.order_no):
+        orders = self.order_no + self.upload_order_no
+        if (
+            len(self.order_no) != len(self.gallery_key)
+            or (self.upload_order_no and len(self.upload_order_no) != len(self.gallery_image))
+            or len(set(orders)) != len(orders)
+        ):
             raise PydanticCustomError(
                 "catalog_gallery_order", "Mỗi ảnh cần một thứ tự dương và không trùng", {"field": "order_no"},
             )
@@ -414,6 +421,7 @@ _FIELD_MESSAGES = {
     "status": "Trạng thái không hợp lệ",
     "confirm": "Cần xác nhận xóa",
     "order_no": "Thứ tự ảnh phải là số nguyên dương",
+    "upload_order_no": "Mỗi ảnh cần một thứ tự dương và không trùng",
     "sell_price": "Giá bán phải là số nguyên lớn hơn 0",
     "sort": "Sắp xếp không hợp lệ",
     "page": "Trang phải là số nguyên",
@@ -431,6 +439,9 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
         if loc and loc[0] in {"query", "path", "body"}:
             loc = loc[1:]
         field = str(loc[0]) if loc else "form"
+        product_price = field == "sell_prices" and len(loc) > 1
+        if product_price:
+            field = "sell_price"
         code = error["type"]
         if code.startswith("catalog_"):
             field = error.get("ctx", {}).get("field", field)
@@ -451,7 +462,9 @@ def field_errors(exc: ValidationError | RequestValidationError) -> dict[str, str
             message = "Khóa không hợp lệ"
         else:
             message = "Dữ liệu không hợp lệ"
-        if field == "sell_price" and len(loc) > 1 and isinstance(loc[1], int):
+        if product_price:
+            field = f"sell_price_{loc[1]}"
+        elif field == "sell_price" and len(loc) > 1 and isinstance(loc[1], int):
             field = f"{field}.{loc[1]}"
         errors.setdefault(field, message)
     return errors

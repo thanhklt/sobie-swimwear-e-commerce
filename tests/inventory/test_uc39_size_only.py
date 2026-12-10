@@ -122,6 +122,45 @@ def test_uc39_ac21_combines_product_code_with_category(inventory):
     assert stock_rows(response) == [(product.name, "M", "7")]
 
 
+@pytest.mark.parametrize("low_stock", [True, False])
+@pytest.mark.parametrize("by_code", [True, False])
+def test_uc39_ac24_low_stock_boundaries_with_search_and_category(inventory, low_stock, by_code):
+    product = inventory.product(variants=[("M", 100_000, 0), ("L", 100_000, 3), ("XL", 100_000, 5), ("XXL", 100_000, 6)])
+    response = inventory.staff_client().get(PATH, params={
+        "q": product.id if by_code else product.name, "category_key": str(product.category_key), "low_stock": low_stock,
+    })
+    assert response.status_code == 200
+    expected = [(product.name, "M", "0"), (product.name, "L", "3"), (product.name, "XL", "5")]
+    assert stock_rows(response) == expected + ([] if low_stock else [(product.name, "XXL", "6")])
+
+
+def test_uc39_ac24_low_stock_is_filtered_before_pagination(inventory):
+    product = inventory.product(variants=[(f"LOW{n}", 100_000, n % 6) for n in range(21)] + [("HIGH", 100_000, 6)])
+    client = inventory.staff_client()
+    params = {"q": product.id, "category_key": str(product.category_key), "sort": "quantity_desc", "low_stock": "true"}
+    first = client.get(PATH, params=params)
+    second = client.get(PATH, params=params | {"page": 2})
+    assert first.status_code == second.status_code == 200
+    first_rows, second_rows = stock_rows(first), stock_rows(second)
+    assert len(first_rows) == 20 and len(second_rows) == 1
+    rows = first_rows + second_rows
+    assert len({row[1] for row in rows}) == 21
+    quantities = [int(row[2]) for row in rows]
+    assert quantities == sorted(quantities, reverse=True)
+    assert min(quantities) == 0 and max(quantities) == 5
+    assert "low_stock=true&amp;page=2" in first.text
+    assert re.search(r'id="stock-low"[^>]*checked', second.text)
+
+
+def test_uc39_ac24_low_stock_empty_state(inventory):
+    product = inventory.product(variants=[("M", 100_000, 6)])
+    response = inventory.staff_client().get(PATH, params={"q": product.id, "low_stock": "true"})
+    assert response.status_code == 200
+    assert not stock_rows(response)
+    assert "Không tìm thấy biến thể" in response.text
+    assert re.search(r'id="stock-low"[^>]*checked', response.text)
+
+
 def test_uc39_ac23_browser_submits_filters_from_second_page(inventory, live_server, browser_type_launch_args):
     from playwright.sync_api import expect, sync_playwright
 
@@ -151,8 +190,20 @@ def test_uc39_ac23_browser_submits_filters_from_second_page(inventory, live_serv
             expect(page.locator(".table-product")).to_have_count(20)
             expect(page.locator("td.quantity").first).to_have_text("20")
             assert parse_qs(urlsplit(page.url).query) == {"q": [product.id.lower()], "sort": ["quantity_desc"]}
+            page.wait_for_load_state()
+            page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp").check()
+            expect(page.locator(".table-product")).to_have_count(6)
+            expect(page.locator("td.quantity").first).to_have_text("5")
+            assert parse_qs(urlsplit(page.url).query) == {
+                "q": [product.id.lower()], "sort": ["quantity_desc"], "low_stock": ["true"],
+            }
+            page.wait_for_load_state()
+            page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp").uncheck()
+            expect(page.locator(".table-product")).to_have_count(20)
+            expect(page.locator("td.quantity").first).to_have_text("20")
             page.get_by_role("link", name="Xóa bộ lọc").click()
             expect(page.get_by_label("Sắp xếp")).to_have_value("name_asc")
             expect(page.get_by_label("Tên hoặc mã sản phẩm")).to_have_value("")
+            expect(page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp")).not_to_be_checked()
         finally:
             browser.close()

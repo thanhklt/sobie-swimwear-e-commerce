@@ -107,6 +107,7 @@ class StockQuery(BaseModel):
     q: Annotated[str, BeforeValidator(_strip_text)] = ""
     category_key: UUID | None = None
     sort: Literal["name_asc", "name_desc", "quantity_desc", "quantity_asc"] = "name_asc"
+    low_stock: bool = False
     page: int = Field(default=1, ge=1, le=_MAX_INT4)
 
     @field_validator("category_key", mode="before")

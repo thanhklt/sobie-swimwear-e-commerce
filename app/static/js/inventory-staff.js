@@ -1,7 +1,7 @@
 (() => {
   const root = document.getElementById('inventory-content');
-  root.querySelectorAll('#stock-category, #stock-sort').forEach(select => {
-    select.addEventListener('change', () => select.form.requestSubmit());
+  root.querySelectorAll('#stock-category, #stock-sort, #stock-low').forEach(control => {
+    control.addEventListener('change', () => control.form.requestSubmit());
   });
   const dialog = root.querySelector('#inventory-confirmation');
   let pendingForm = null;

@@ -27,6 +27,7 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 - **3b. Lọc theo danh mục:** Nhân viên chọn danh mục → hệ thống chỉ lấy biến thể của sản phẩm thuộc danh mục đó (sản phẩm có thể thuộc thêm danh mục khác; sản phẩm chưa thuộc danh mục nào không xuất hiện khi lọc); mỗi biến thể chỉ hiển thị một lần; tiếp tục bước 4–5 với kết quả lọc.
 - **3c. Kết hợp tìm kiếm và lọc:** Nhân viên nhập từ khóa đồng thời chọn danh mục → hệ thống chỉ lấy biến thể thỏa cả hai điều kiện; tiếp tục bước 4–5 với kết quả kết hợp.
 - **3d. Không có kết quả:** chưa có biến thể nào hoặc từ khóa/bộ lọc không khớp biến thể nào → hệ thống hiển thị danh sách trống kèm thông báo "Không tìm thấy biến thể".
+- **3e. Chỉ xem tồn kho thấp:** Nhân viên bật bộ lọc → hệ thống chỉ lấy biến thể tồn từ 0 đến 5, kết hợp với tìm tên/mã sản phẩm, danh mục và sắp xếp trước khi phân trang. Bật/tắt tự cập nhật về trang 1, giữ các điều kiện khác và giữ lựa chọn khi chuyển trang.
 - **5a. Chuyển trang:** Nhân viên chọn trang khác → hệ thống thực hiện lại bước 2–4 với từ khóa, danh mục và thứ tự sắp xếp đang áp dụng, hiển thị trang được chọn theo bước 5. Gửi form tìm kiếm/lọc/sắp xếp mới quay về trang 1.
 - **5b. Mở lại hoặc tải lại màn hình:** hệ thống thực hiện lại bước 2–5, đọc số lượng tồn mới nhất đã được lưu sau đặt đơn COD (UC-19), hủy đơn (UC-22), xác nhận phiếu nhập (UC-34) hoặc giao không thành công (UC-35). Giai đoạn 2 áp dụng cùng quy tắc sau khi đặt đơn QR (UC-20) hoặc tự hủy đơn QR quá hạn (UC-24).
 
@@ -169,6 +170,14 @@ When: Nhân viên chọn thứ tự sắp xếp, chuyển trang rồi thay đổ
 Then: danh sách tự cập nhật ngay khi chọn mỗi dropdown, giữ từ khóa và điều kiện còn lại, quay về trang 1; chuyển trang giữ từ khóa, danh mục và thứ tự sắp xếp
 And: xóa bộ lọc khôi phục danh sách mặc định A–Z
 
+### AC-24: Chỉ xem tồn kho thấp
+Given: có biến thể tồn 0, 3, 5 và 6
+When: Nhân viên bật "Chỉ xem tồn kho thấp"
+Then: chỉ hiển thị biến thể tồn 0, 3 và 5; kết hợp được với tìm theo tên/mã, danh mục và sắp xếp
+And: lọc trước khi phân trang 20 biến thể/trang; giữ lựa chọn khi chuyển trang, không lặp hoặc bỏ sót kết quả
+And: bật/tắt tự cập nhật, về trang 1 và giữ điều kiện khác; tắt hiển thị lại cả biến thể tồn trên 5
+And: không có biến thể phù hợp thì hiển thị "Không tìm thấy biến thể"; xóa bộ lọc tắt lựa chọn tồn thấp
+
 Ở giai đoạn 2, áp dụng lại AC-16 cho đặt đơn QR (UC-20) và AC-17 cho tự hủy đơn QR quá hạn (UC-24).
 
 ## Dependencies
@@ -204,3 +213,4 @@ And: xóa bộ lọc khôi phục danh sách mặc định A–Z
 - v8 (2026-12-11): bổ sung tìm theo mã sản phẩm, sắp xếp tên A–Z/Z–A và số lượng tồn cao–thấp/thấp–cao; giữ điều kiện khi phân trang, đặt lại trang 1 khi gửi form mới.
 - v9 (2026-12-11): dropdown danh mục và sắp xếp tự gửi form khi chọn, giữ điều kiện còn lại và quay về trang 1.
 - v10 (2026-12-11): tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường để "ao" khớp "Áo" nhưng không khớp "đáo"; giữ tìm mã theo chuỗi con.
+- v11 (2026-12-11): bổ sung "Chỉ xem tồn kho thấp" theo issue #58, lọc tồn 0–5, kết hợp tìm kiếm/danh mục/sắp xếp, tự cập nhật và giữ khi phân trang.

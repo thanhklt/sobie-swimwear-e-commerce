@@ -262,7 +262,7 @@ class CatalogRepository:
 
     async def list_inventory_variants(
         self, db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
-        offset: int = 0, limit: int | None = 20, sort: str = "name_asc",
+        offset: int = 0, limit: int | None = 20, sort: str = "name_asc", max_quantity: int | None = None,
     ) -> tuple[list[dict], int]:
         product = models.Product
         variant = models.Variant
@@ -276,6 +276,8 @@ class CatalogRepository:
             ))
         if category_key is not None:
             conditions.append(models.Product.product_category_key == category_key)
+        if max_quantity is not None:
+            conditions.append(variant.variant_quantity <= max_quantity)
 
         ordering = {
             "name_asc": (product.product_name, variant.variant_id),

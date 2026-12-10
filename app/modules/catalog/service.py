@@ -982,10 +982,10 @@ class CatalogService:
 
     async def list_inventory_variants(
         self, db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
-        offset: int = 0, limit: int | None = 20, sort: str = "name_asc",
+        offset: int = 0, limit: int | None = 20, sort: str = "name_asc", max_quantity: int | None = None,
     ) -> tuple[list[dict], int]:
         return await self._repository.list_inventory_variants(
-            db, q=q, category_key=category_key, offset=offset, limit=limit, sort=sort,
+            db, q=q, category_key=category_key, offset=offset, limit=limit, sort=sort, max_quantity=max_quantity,
         )
 
     async def inventory_categories(self, db: AsyncSession) -> list[dict]:

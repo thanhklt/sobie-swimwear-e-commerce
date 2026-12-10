@@ -21,7 +21,8 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 3. Nhân viên chọn thêm mới và nhập tên mục.
    - Hai tab có nút "Thêm danh mục" hoặc "Thêm bộ sưu tập" mở popup: ô tên ở trên, bên dưới là danh sách sản phẩm để tick chọn, có tìm theo tên/mã sản phẩm và lọc theo danh mục hiện tại. Danh sách gồm cả Đang bán và Ngừng bán; lựa chọn được giữ khi thay đổi bộ lọc. Có thể không chọn sản phẩm để tạo mục rỗng như trước.
    - Bộ lọc "Bộ sưu tập" chỉ hiển thị các sản phẩm thuộc bộ đã chọn, kết hợp với từ khóa và bộ lọc danh mục hiện tại. Mặc định "Tất cả bộ sưu tập". Nhân viên tự tick từng sản phẩm; đổi bộ lọc không tự tick hay bỏ tick sản phẩm. Bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp." Khi lưu, gắn tất cả sản phẩm đang được tick, kể cả sản phẩm đang bị bộ lọc ẩn.
-   - Hai bộ lọc có lựa chọn "Chưa thuộc danh mục nào" và "Chưa thuộc bộ sưu tập nào". Chọn cả hai chỉ hiện sản phẩm không có liên kết với cả hai loại; có thể kết hợp với từ khóa. "Tất cả" vẫn bao gồm cả sản phẩm đã được gắn và chưa được gắn.
+   - Bộ lọc Bộ sưu tập có lựa chọn "Chưa thuộc bộ sưu tập nào". Lọc danh mục theo danh mục hiện tại của sản phẩm.
+   - Khi thêm danh mục, phải chọn loại size APPAREL, SHOES hoặc FREE. Sản phẩm được chọn sẽ chuyển từ danh mục cũ.
    - Khi thêm bộ sưu tập, popup có thêm tệp "Ảnh banner" bắt buộc và "Mô tả banner" tùy chọn, tối đa 300 ký tự, trong biểu mẫu multipart.
 4. Hệ thống chuẩn hóa tên (cắt khoảng trắng đầu/cuối - trim, gom nhiều khoảng trắng liên tiếp bên trong thành một khoảng trắng đơn) và kiểm tra dữ liệu:
    - Tên không được để trống (xem E1).
@@ -30,11 +31,11 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
    - Ảnh banner tối đa 5 MB, được nhận diện JPEG, PNG hoặc WebP bằng chữ ký tệp. Ảnh hợp lệ được lưu với tên UUID do hệ thống sinh.
    - Tên không trùng lặp (so sánh không phân biệt hoa/thường - case-insensitive) với các mục đã có trong cùng loại (xem E1).
 5. Hệ thống lưu bản ghi mới vào cơ sở dữ liệu PostgreSQL trong một transaction:
-   - Khi tạo danh mục hoặc bộ sưu tập, kiểm tra mọi sản phẩm đã chọn còn tồn tại, tạo mục và ghi các liên kết `catalog.product_category` hoặc `catalog.product_collection` trong cùng transaction. Khóa sản phẩm trùng trong request chỉ tạo một liên kết. Nếu một sản phẩm không còn tồn tại hoặc ghi liên kết thất bại, rollback toàn bộ, không tạo mục hay liên kết nào và không gửi `DEL`; ảnh banner mới cũng được dọn khi tạo bộ sưu tập thất bại.
+   - Kiểm tra mọi sản phẩm đã chọn, tạo mục và đổi `catalog.product.product_category_key` hoặc ghi `catalog.product_collection` trong cùng giao dịch. Khi chuyển, kiểm tra mọi size thuộc loại của danh mục đích. Khóa trùng xử lý một lần. Lỗi bất kỳ thì rollback, không xóa cache và dọn ảnh banner mới nếu có.
    - Việc kiểm tra trùng tên trên chuỗi đã chuẩn hóa (không phân biệt hoa/thường) phải được đảm bảo nguyên tử khi ghi (kể cả khi có thao tác đồng thời tạo mục cùng tên). Nếu trùng tên hoặc lỗi kết nối, transaction rollback, hệ thống dừng xử lý, không gửi `DEL`, chuyển sang E1 hoặc báo lỗi hệ thống.
    - Sau khi cơ sở dữ liệu commit thành công: hệ thống xóa hai key `catalog:taxa` và `catalog:products` bằng `DEL` để làm mới cache storefront. Nếu Redis gặp sự cố, hệ thống xử lý theo E4.
 6. Hệ thống báo thêm thành công. Với Danh mục, hệ thống chuyển về trang hai khung với khóa danh mục vừa tạo và giữ các điều kiện lọc của hai khung. Với Bộ sưu tập, hệ thống mở bộ vừa tạo, tính lại trang trái để bộ xuất hiện trong danh sách đang xem và nới điều kiện lọc trái nếu chúng ẩn bộ mới. Khung sản phẩm về trang 1 và giữ từ khóa, trạng thái.
-   - Bảng sản phẩm của mục đã có các sản phẩm tick trong popup. Khi biểu mẫu không hợp lệ, popup tự mở lại với thông báo lỗi, giữ tên, mô tả banner và các sản phẩm đã chọn còn tồn tại. Trình duyệt không giữ tệp banner sau khi tải lại biểu mẫu nên cần chọn lại ảnh; popup có hướng dẫn. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
+   - Bảng sản phẩm của mục đã có các sản phẩm tick trong popup. Khi biểu mẫu không hợp lệ, popup tự mở lại với thông báo lỗi, giữ tên, loại size hoặc mô tả banner và các sản phẩm đã chọn còn tồn tại. Trình duyệt không giữ tệp banner sau khi tải lại biểu mẫu nên cần chọn lại ảnh; popup có hướng dẫn. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
 
 ## Alternative Flows
 - **2a. Tìm theo tên:**
@@ -54,36 +55,36 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 
 - **2c. Xem sản phẩm của một mục:**
   1. Nhân viên bấm tên danh mục hoặc bộ sưu tập để mở sản phẩm ở khung phải. Nếu chưa chọn hoặc mục đã chọn không còn trong kết quả lọc, hệ thống chọn danh mục đầu tiên của danh sách [GD-6] hoặc bộ sưu tập đầu tiên của trang trái hiện tại [GD-8]. Nếu bộ đang chọn vẫn khớp bộ lọc sau khi thứ tự thay đổi, khung trái hiển thị trang có bộ đó. Khi Nhân viên bấm chuyển trang trái, hệ thống mở bộ đầu tiên của trang vừa chọn.
-  2. Khung phải hiển thị tên và tổng số thành viên của mục, kể cả khi đang lọc sản phẩm. Bộ sưu tập đang hiển thị có nhãn "Trang chủ #n" cạnh tên. Nhân viên tìm theo tên hoặc mã `SP-xxxx` và lọc "Tất cả", "Đang bán" hoặc "Ngừng bán". Bảng gồm checkbox, mã, tên, giá bán theo quy tắc trang Sản phẩm, trạng thái và liên kết "Chi tiết →" tới màn hình sửa sản phẩm của Nhân viên. Chân bảng hiển thị khoảng kết quả đang xem, tổng sau lọc và điều khiển phân trang.
+  2. Khung phải hiển thị tên và tổng số thành viên của mục, kể cả khi đang lọc sản phẩm. Bộ sưu tập đang hiển thị có nhãn "Trang chủ #n" cạnh tên. Nhân viên tìm theo tên hoặc mã `SP-xxxx` và lọc "Tất cả", "Đang bán" hoặc "Ngừng bán". Bảng gồm mã, tên, giá bán theo quy tắc trang Sản phẩm, trạng thái và liên kết "Chi tiết →" tới màn hình sửa sản phẩm của Nhân viên. Tab Bộ sưu tập có checkbox để gỡ. Chân bảng hiển thị khoảng kết quả đang xem, tổng sau lọc và điều khiển phân trang.
   3. Khung phải mặc định "Tất cả" và hiển thị 10 sản phẩm mỗi trang [GD-7] [GD-8]. Đổi mục đang chọn hoặc đổi bộ lọc sản phẩm đưa khung phải về trang 1. Hai khung giữ điều kiện lọc độc lập.
   4. Khi danh sách trái rỗng, khung phải hướng dẫn chọn mục. Khung trái phân biệt chưa có mục và không tìm được mục phù hợp. Với mục đã chọn, khung phải phân biệt chưa có thành viên và bộ lọc sản phẩm không có kết quả. Trên màn hình hẹp, khung trái nằm phía trên khung sản phẩm.
   5. Liên kết chi tiết cũ chuyển hướng 303 về trang hai khung theo khóa mục trên đường dẫn, chuyển `q` cũ sang `product_q` và giữ `page`.
 
-- **2d. Thêm sản phẩm vào mục:**
-  1. Nhân viên bấm "+ Chọn sản phẩm" ở khung sản phẩm. Hệ thống mở ngăn chọn, liệt kê các sản phẩm chưa thuộc mục này (cả Đang bán và Ngừng bán), kể cả sản phẩm đã thuộc mục khác. Có thể tìm theo tên hoặc mã `SP-xxxx` và lọc theo danh mục. Mỗi dòng ghi các danh mục sản phẩm đang thuộc, hoặc "Chưa thuộc danh mục nào".
-  2. Nhân viên chọn một hoặc nhiều sản phẩm rồi bấm "Thêm n sản phẩm".
-  3. Trong một transaction, hệ thống khóa dòng mục bằng `FOR KEY SHARE` (kiểm tra mục còn tồn tại), kiểm tra mọi sản phẩm còn tồn tại rồi ghi liên kết vào `catalog.product_category` hoặc `catalog.product_collection`. Liên kết đã có thì bỏ qua, không báo lỗi.
-  4. Việc thêm không phụ thuộc phiếu nhập: sản phẩm đã có phiếu `CONFIRMED` vẫn thêm được. Các liên kết ở mục khác được giữ nguyên.
-  5. Sau commit, xóa `catalog:taxa` và `catalog:products` (lỗi Redis xử lý theo E4). Hệ thống báo "Đã thêm n sản phẩm vào …" và quay về trang hai khung với mục đang thao tác cùng các điều kiện lọc. Hệ thống cập nhật số lượng, thứ tự và phân trang theo dữ liệu mới, đồng thời áp dụng luồng 2c nếu mục không còn khớp bộ lọc.
+- **2d. Chuyển danh mục hoặc thêm vào bộ sưu tập:**
+  1. Danh mục mở ngăn "+ Chuyển sản phẩm" và liệt kê sản phẩm thuộc danh mục khác. Bộ sưu tập mở "+ Chọn sản phẩm", liệt kê sản phẩm chưa thuộc bộ đó. Hai ngăn cho tìm theo tên/mã, lọc và hiển thị danh mục hiện tại.
+  2. Trong giao dịch, kiểm tra mục và mọi sản phẩm còn tồn tại. Với danh mục, dùng chung khóa giao dịch với tạo biến thể, kiểm tra mọi size rồi đổi `product_category_key`. Nếu có size sai loại, từ chối toàn bộ. Với bộ sưu tập, khóa mục bằng `FOR KEY SHARE` rồi ghi liên kết.
+  3. Bỏ qua sản phẩm đã thuộc mục đích. Phiếu nhập CONFIRMED không chặn thao tác. Khi chuyển danh mục, giữ các bộ sưu tập hiện có.
+  4. Sau commit, xóa `catalog:taxa` và `catalog:products` rồi tải lại hai khung cùng tham số lọc và thông báo số sản phẩm được xử lý.
 
-- **2e. Gỡ sản phẩm khỏi mục:**
-  1. Trong khung sản phẩm, Nhân viên tick từng dòng hoặc dùng checkbox đầu bảng để chọn cả trang đang xem. Thanh thao tác hiển thị số đã chọn, "Bỏ chọn" và "Gỡ khỏi danh mục" hoặc "Gỡ khỏi bộ sưu tập". Nhân viên bấm gỡ rồi xác nhận. Đổi trang, đổi mục hoặc đổi bộ lọc sản phẩm xóa lựa chọn cũ.
-  2. Trong một transaction, hệ thống xóa các liên kết tương ứng. Sản phẩm không bị xóa và vẫn thuộc các mục khác. Sản phẩm có thể còn 0 danh mục: vẫn bán và tìm được, chỉ không hiện ở trang danh mục nào.
+- **2e. Gỡ sản phẩm khỏi bộ sưu tập:**
+  1. Trong khung sản phẩm, Nhân viên tick từng dòng hoặc dùng checkbox đầu bảng để chọn cả trang đang xem. Thanh thao tác hiển thị số đã chọn, "Bỏ chọn" và "Gỡ khỏi bộ sưu tập". Nhân viên bấm gỡ rồi xác nhận. Đổi trang, đổi mục hoặc đổi bộ lọc sản phẩm xóa lựa chọn cũ.
+  2. Trong một transaction, hệ thống xóa các liên kết tương ứng. Giữ sản phẩm, danh mục và các bộ sưu tập khác.
   3. Việc gỡ không phụ thuộc phiếu nhập và không phụ thuộc trạng thái sản phẩm.
   4. Sau commit, xóa `catalog:taxa` và `catalog:products` (lỗi Redis xử lý theo E4), báo "Đã gỡ n sản phẩm khỏi …". Trang hai khung giữ các bộ lọc, cập nhật số lượng và thứ tự, rồi hiển thị trang sản phẩm cuối còn hợp lệ nếu trang đã xem vượt số trang mới. Nếu mục vừa gỡ không còn khớp bộ lọc, áp dụng luồng 2c.
 
 - **3a. Sửa mục:**
-  1. Nhân viên mở menu ⋯ và chọn "Đổi tên" cho Danh mục hoặc "Sửa bộ sưu tập" cho Bộ sưu tập, rồi nhập tên mới.
+  1. Nhân viên mở menu ⋯ và chọn "Sửa danh mục" cho Danh mục hoặc "Sửa bộ sưu tập" cho Bộ sưu tập, rồi nhập tên mới.
   2. Hệ thống chuẩn hóa và kiểm tra tên mới như bước 4 của Main Flow (không trống, tối đa 255 ký tự, không trùng với mục khác cùng loại).
   3. Với Bộ sưu tập, biểu mẫu multipart cho phép đổi tên, thay ảnh JPEG, PNG hoặc WebP tối đa 5 MB và sửa mô tả tối đa 300 ký tự. Giữ ảnh cũ khi không chọn tệp mới. Ảnh mới được ghi trước khi lưu DB và được dọn nếu lưu thất bại. Ảnh cũ trong thư mục banner chỉ được dọn sau khi DB commit nếu không còn bộ sưu tập tham chiếu.
   4. Đổi tên Danh mục và Bộ sưu tập không kiểm tra sản phẩm đang liên kết hay phiếu nhập: mục đang có sản phẩm, kể cả sản phẩm đã nhập kho, vẫn đổi tên được. Liên kết sản phẩm được giữ nguyên.
   5. Hệ thống khóa dòng mục `FOR UPDATE` rồi cập nhật. Kiểm tra trùng tên không phân biệt hoa/thường trên chuỗi đã chuẩn hóa được đảm bảo nguyên tử khi ghi; nếu cập nhật thất bại (kể cả do thao tác đồng thời dẫn đến trùng tên): transaction rollback, dừng xử lý, chuyển sang E1 hoặc báo lỗi hệ thống.
   6. Sau khi cơ sở dữ liệu commit thành công, hệ thống xóa `catalog:taxa` và `catalog:products` bằng `DEL` (nếu Redis lỗi, xem E4), báo sửa thành công và cập nhật lại danh sách. URL chuyển hướng giữ khóa mục vừa sửa và điều kiện lọc hai khung. Nếu tên mới không còn thỏa bộ lọc, áp dụng luồng 2c.
+  - Form sửa danh mục có loại size. Trước khi ghi loại mới, kiểm tra mọi biến thể của các sản phẩm trong danh mục. Nếu có size sai loại, từ chối toàn bộ lần lưu.
 
 - **3b. Xóa danh mục:**
-  1. Nhân viên chọn "Xóa danh mục" trong menu ⋯. Hộp xác nhận hiển thị tên danh mục và giải thích rằng các sản phẩm vẫn tồn tại sau khi xóa.
-  2. Khi Nhân viên xác nhận, hệ thống khóa danh mục bằng `FOR UPDATE` và xóa cứng bản ghi trong một transaction. Khóa ngoại `ON DELETE CASCADE` dọn các liên kết của danh mục trong `catalog.product_category`. Sản phẩm, biến thể, tồn kho, phiếu nhập và liên kết ở các mục khác được giữ nguyên.
-  3. Nếu yêu cầu thêm sản phẩm lấy khóa `FOR KEY SHARE` và commit trước, thao tác xóa dọn cả liên kết vừa tạo. Nếu thao tác xóa commit trước, yêu cầu thêm xử lý theo E5.
+  1. Nhân viên chọn "Xóa danh mục" trong menu ⋯. Hộp xác nhận hiển thị tên danh mục và điều kiện danh mục trống.
+  2. Trong giao dịch, khóa danh mục và kiểm tra số sản phẩm đang thuộc. Chỉ xóa cứng nếu số sản phẩm bằng 0. Nếu còn sản phẩm, trả 409. Khóa ngoại ON DELETE RESTRICT bảo vệ điều kiện tại DB.
+  3. Nếu chuyển sản phẩm vào danh mục commit trước, thao tác xóa thấy danh mục có sản phẩm và trả 409. Nếu xóa commit trước, yêu cầu chuyển xử lý theo E5.
   4. Sau commit, hệ thống xóa `catalog:taxa` và `catalog:products` (lỗi Redis xử lý theo E4), báo xóa thành công và hiển thị lại trang hai khung theo bộ lọc hiện tại. Hệ thống bỏ khóa danh mục đã xóa khỏi URL chuyển hướng và áp dụng quy tắc chọn danh mục ở luồng 2c.
 - **3c. Xóa bộ sưu tập:**
   1. Nhân viên chọn "Xóa bộ sưu tập" trong menu ⋯ và xác nhận. Hộp xác nhận nêu tên bộ và giải thích rằng các sản phẩm vẫn tồn tại sau khi xóa.
@@ -109,8 +110,8 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 
 ## Postconditions
 - Danh mục hoặc Bộ sưu tập được tạo, đổi tên/sửa banner hoặc xóa cứng khỏi PostgreSQL; liên kết sản phẩm ↔ mục được thêm hoặc gỡ.
-- Một sản phẩm thuộc 0..N danh mục và 0..N bộ sưu tập.
-- Sản phẩm Đang bán còn thuộc danh mục khác tiếp tục xuất hiện ở danh mục đó nếu đáp ứng điều kiện storefront (UC-10). Sản phẩm Đang bán vừa mất danh mục cuối vẫn có thể xuất hiện trong tìm kiếm chung theo các điều kiện thông thường (UC-11).
+- Mỗi sản phẩm thuộc đúng một danh mục và 0..N bộ sưu tập. Mọi biến thể có size thuộc loại size của danh mục.
+- Sản phẩm Đang bán vừa chuyển hiển thị theo danh mục mới nếu đáp ứng điều kiện storefront. Chuyển danh mục giữ sản phẩm và các liên kết bộ sưu tập.
 - Bộ sưu tập đã xóa biến mất khỏi trang chủ (UC-09). Sản phẩm hợp lệ vẫn xuất hiện ở các mục còn liên kết và trong kết quả tìm kiếm chung.
 - Khi cập nhật Redis thành công: hai key bị xóa. Lượt tải tiếp theo đọc lại dữ liệu cho menu, bộ lọc, banner và danh sách sản phẩm.
 - Khi Redis gặp sự cố: xử lý theo E4.
@@ -118,10 +119,11 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 
 ## Acceptance Criteria
 
-### AC-1: Thêm danh mục thành công
-Given: chưa có danh mục "Đồ bơi liền thân"
-When: Nhân viên nhập "Đồ bơi liền thân" và bấm lưu
-Then: danh mục được lưu thành công vào cơ sở dữ liệu, trang quản trị chuyển về hai khung với khóa danh mục vừa tạo và danh mục xuất hiện trong menu storefront
+### AC-1: Tạo danh mục với loại size
+Given: Nhân viên có quyền quản lý danh mục
+When: Nhân viên lưu tên hợp lệ và chọn loại size
+Then: hệ thống tạo danh mục, lưu loại size và báo thành công
+And: thiếu hoặc gửi ngoài APPAREL, SHOES, FREE thì không tạo
 
 ### AC-2: Chặn thêm trùng tên (không phân biệt hoa/thường)
 Given: đã có danh mục "Bikini"
@@ -162,12 +164,11 @@ Then: hệ thống không lưu vào cơ sở dữ liệu và báo lỗi "Tên đ
 
 ### AC-11: (bỏ: không còn quản lý Size, 06/12/2026)
 
-### AC-12: Xóa danh mục đang có sản phẩm
-Given: danh mục "Bikini" có sản phẩm Đang bán thuộc hai danh mục, có biến thể và phiếu nhập CONFIRMED, và có sản phẩm Đang bán khác chỉ thuộc "Bikini"
-When: Nhân viên chọn xóa, thấy hộp xác nhận nêu tên "Bikini" và cho biết sản phẩm vẫn tồn tại, rồi xác nhận
-Then: hệ thống xóa danh mục và tất cả liên kết của nó, giữ sản phẩm, biến thể, tồn kho, phiếu nhập và mọi liên kết ở các mục khác
-And: sau commit hệ thống xóa `catalog:taxa` và `catalog:products`, báo thành công và tải lại trang hai khung với cùng điều kiện lọc, chọn mục đầu tiên còn phù hợp hoặc hiển thị danh sách rỗng
-And: sản phẩm hợp lệ tiếp tục xuất hiện trong các danh mục còn liên kết, sản phẩm hợp lệ vừa mất danh mục cuối vẫn tìm được qua tìm kiếm chung, và liên kết storefront cũ tới "Bikini" áp dụng UC-10 E1
+### AC-12: Chặn xóa danh mục đang có sản phẩm
+Given: danh mục có sản phẩm
+When: Nhân viên xác nhận xóa
+Then: trả 409, giữ danh mục, sản phẩm, biến thể, tồn kho và liên kết bộ sưu tập
+And: không xóa cache
 
 ### AC-13: Xóa bộ sưu tập đang có sản phẩm
 Given: bộ sưu tập "Hè 2026" có sản phẩm Đang bán thuộc cả bộ khác và một danh mục, có biến thể, tồn kho và phiếu nhập CONFIRMED
@@ -210,13 +211,13 @@ Then: hệ thống từ chối lưu vào cơ sở dữ liệu và báo lỗi "T�
 
 ### AC-22: (bỏ: không còn quản lý Giới tính/Size, 06/12/2026)
 
-### AC-23: Thêm sản phẩm đồng thời với xóa danh mục hoặc bộ sưu tập
-Given: hai yêu cầu đồng thời thêm sản phẩm vào và xóa cùng một danh mục hoặc bộ sưu tập
-When: yêu cầu thêm giữ khóa `FOR KEY SHARE` và commit trước yêu cầu xóa
-Then: yêu cầu thêm thành công, sau đó yêu cầu xóa thành công và CASCADE dọn cả liên kết vừa tạo
-When: yêu cầu xóa giữ khóa `FOR UPDATE` và commit trước yêu cầu thêm
-Then: yêu cầu xóa thành công, yêu cầu thêm rollback và báo "Không tìm thấy danh mục" hoặc "Không tìm thấy bộ sưu tập" (lỗi nghiệp vụ 404), không ghi liên kết
-And: với cả hai loại mục và cả hai thứ tự commit, sản phẩm và các liên kết ở mục khác vẫn còn, mọi liên kết tới mục đã xóa đều được dọn
+### AC-23: Chuyển hoặc thêm sản phẩm đồng thời với xóa mục
+Given: hai yêu cầu đồng thời chuyển/thêm sản phẩm vào và xóa cùng một danh mục hoặc bộ sưu tập
+When: yêu cầu chuyển/thêm commit trước
+Then: với danh mục, xóa trả 409 vì đã có sản phẩm. Với bộ sưu tập, xóa thành công và CASCADE dọn liên kết vừa tạo
+When: yêu cầu xóa mục trống commit trước
+Then: yêu cầu chuyển/thêm rollback và báo không tìm thấy mục (lỗi nghiệp vụ 404)
+And: cả hai thứ tự đều giữ bản ghi sản phẩm. Chuyển thành công chỉ đổi danh mục hiện tại, thêm vào bộ sưu tập giữ danh mục
 
 ### AC-24: Xử lý lỗi Redis sau khi cơ sở dữ liệu đã commit thành công
 Given: kết nối Redis gặp sự cố (mất kết nối hoặc timeout)
@@ -276,21 +277,21 @@ When: Nhân viên tìm "hot" ở tab Bộ sưu tập
 Then: bảng danh sách chỉ hiển thị "So Hot"
 And: khối "Hiển thị trên trang chủ" vẫn hiển thị đủ các bộ đã chọn
 
-### AC-37: Thêm nhiều sản phẩm vào danh mục, sản phẩm giữ danh mục cũ
-Given: danh mục "Kính bơi" vừa tạo; SP-0041 và SP-0042 đang thuộc danh mục "Phụ kiện"
-When: Nhân viên mở khung sản phẩm của "Kính bơi", chọn SP-0041, SP-0042 và bấm "Thêm 2 sản phẩm"
-Then: "Kính bơi" có 2 sản phẩm; SP-0041 và SP-0042 thuộc cả "Phụ kiện" và "Kính bơi"
-And: hệ thống gửi `DEL catalog:taxa catalog:products` sau commit
+### AC-37: Chuyển nhiều sản phẩm vào danh mục
+Given: hai sản phẩm thuộc danh mục cũ và có size tương thích với danh mục đích
+When: Nhân viên chọn và chuyển cả hai
+Then: cả hai chỉ thuộc danh mục đích, số sản phẩm ở danh mục cũ giảm tương ứng
+And: xóa cache sau commit
 
 ### AC-38: Thêm và gỡ sản phẩm đã nhập kho
 Given: sản phẩm A đã có phiếu nhập CONFIRMED
-When: Nhân viên thêm A vào bộ sưu tập "So Hot" rồi gỡ A khỏi danh mục "Bikini"
+When: Nhân viên thêm A vào bộ sưu tập "So Hot" rồi chuyển A sang danh mục tương thích
 Then: cả hai thao tác thành công; phiếu nhập, biến thể và tồn kho của A không đổi
 
-### AC-39: Gỡ sản phẩm khỏi danh mục cuối cùng
-Given: sản phẩm B Đang bán và chỉ thuộc danh mục "Phụ kiện"
-When: Nhân viên gỡ B khỏi "Phụ kiện"
-Then: B không còn thuộc danh mục nào, vẫn Đang bán, vẫn tìm được ở storefront (UC-11) nhưng không xuất hiện ở trang danh mục nào (UC-10)
+### AC-39: Không thể gỡ sản phẩm khỏi danh mục
+Given: sản phẩm đang thuộc một danh mục
+When: Nhân viên mở danh mục hoặc gửi POST tới URL gỡ cũ
+Then: giao diện không có thao tác gỡ, URL cũ trả 404 và sản phẩm giữ danh mục
 
 ### AC-40: Gỡ nhiều sản phẩm khỏi bộ sưu tập
 Given: bộ sưu tập "So Hot" có 4 sản phẩm
@@ -339,18 +340,18 @@ And: bộ lọc sản phẩm trong khung phải và thứ tự đã lưu ở kh�
 ### AC-48: Popup thêm danh mục có tìm kiếm và bộ lọc sản phẩm
 Given: Nhân viên đang ở tab Danh mục
 When: bấm "Thêm danh mục"
-Then: popup hiện ô tên ở trên, danh sách sản phẩm có checkbox bên dưới và bộ lọc theo tên/mã, danh mục hiện tại
+Then: popup hiện ô tên và loại size ở trên, danh sách sản phẩm có checkbox bên dưới và bộ lọc theo tên/mã, danh mục hiện tại
 And: có thể chọn sản phẩm thuộc nhiều danh mục, gồm cả Đang bán và Ngừng bán; thay bộ lọc không làm mất lựa chọn; Hủy hoặc Escape đóng popup và không lưu dữ liệu
 
 ### AC-49: Tạo danh mục cùng các sản phẩm đã chọn
-Given: popup có tên hợp lệ và nhiều sản phẩm đã tick, kể cả sản phẩm đã nhập kho
+Given: popup có tên và loại size hợp lệ, nhiều sản phẩm tương thích đã tick, kể cả sản phẩm đã nhập kho
 When: Nhân viên bấm "Tạo danh mục"
-Then: danh mục và tất cả liên kết được lưu trong cùng transaction, mỗi sản phẩm chỉ có một liên kết; các danh mục cũ của sản phẩm được giữ nguyên
+Then: danh mục được tạo và mọi sản phẩm được chuyển vào trong cùng transaction
 And: sau commit mới xóa cache và chuyển đến trang hai khung với khóa danh mục vừa tạo và điều kiện lọc hiện tại; khung sản phẩm hiển thị các sản phẩm đã gắn khi danh mục được chọn và sản phẩm khớp bộ lọc. Không tick sản phẩm vẫn tạo được danh mục rỗng
 
 ### AC-50: Rollback toàn bộ khi sản phẩm hoặc liên kết không hợp lệ
 Given: Nhân viên đã chọn nhiều sản phẩm trong popup thêm danh mục
-When: một khóa không còn tồn tại hoặc có lỗi khi ghi liên kết
+When: một khóa không còn tồn tại, có size không tương thích hoặc có lỗi khi ghi
 Then: không tạo danh mục, không lưu liên kết nào, không gửi DEL và hiển thị thông báo lỗi trong popup
 
 ### AC-51: Giữ dữ liệu khi popup tạo danh mục báo lỗi
@@ -365,11 +366,11 @@ Then: danh sách chỉ hiện sản phẩm của bộ đã chọn, kết hợp v
 And: lựa chọn hiện có và tổng số đã chọn được giữ nguyên khi đổi bộ lọc; chọn bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp."; chọn "Tất cả bộ sưu tập" bỏ điều kiện lọc theo bộ
 And: bấm "Tạo danh mục" lưu đúng các sản phẩm đang tick, kể cả sản phẩm đang bị ẩn, và giữ các liên kết bộ sưu tập hiện có
 
-### AC-53: Lọc sản phẩm chưa thuộc danh mục hoặc bộ sưu tập
-Given: popup có sản phẩm thuộc cả hai loại, chỉ thuộc danh mục, chỉ thuộc bộ sưu tập hoặc chưa thuộc cả hai
-When: Nhân viên chọn "Chưa thuộc danh mục nào" hoặc "Chưa thuộc bộ sưu tập nào"
-Then: danh sách chỉ hiện sản phẩm chưa có liên kết tương ứng, kết hợp với từ khóa và điều kiện lọc còn lại
-And: chọn đồng thời cả hai chỉ hiện sản phẩm chưa thuộc cả hai loại; chuyển về "Tất cả" bỏ điều kiện tương ứng; các checkbox đã chọn vẫn được giữ, không tự tick thêm
+### AC-53: Lọc sản phẩm chưa thuộc bộ sưu tập
+Given: mọi sản phẩm có danh mục và một số chưa thuộc bộ sưu tập
+When: chọn "Chưa thuộc bộ sưu tập nào"
+Then: chỉ hiện sản phẩm chưa thuộc bộ sưu tập, kết hợp với từ khóa và danh mục hiện tại
+And: không có lựa chọn "Chưa thuộc danh mục nào"
 
 ### AC-54: Popup thêm bộ sưu tập có banner và bộ lọc sản phẩm
 Given: Nhân viên đang ở tab Bộ sưu tập
@@ -413,14 +414,9 @@ And: số ở tiêu đề là tổng thành viên của danh mục, số ở ch�
 Given: danh mục đang chọn có hơn 10 sản phẩm khớp bộ lọc
 When: Nhân viên dùng điều khiển chuyển trang
 Then: mỗi trang có tối đa 10 sản phẩm, chân bảng hiển thị khoảng đang xem trong tổng kết quả sau lọc, và các liên kết phân trang giữ khóa danh mục cùng bộ lọc hai khung
-And: nếu gỡ hết dòng trên trang cuối khiến trang đó không còn, bảng hiển thị trang cuối còn hợp lệ
+And: nếu chuyển hết sản phẩm ở trang cuối sang danh mục khác khiến trang đó không còn, bảng hiển thị trang cuối còn hợp lệ
 
-### AC-61: Chọn và gỡ nhiều sản phẩm trong danh mục
-Given: khung sản phẩm của danh mục đang hiển thị nhiều kết quả
-When: Nhân viên chọn từng dòng hoặc bấm checkbox đầu bảng
-Then: checkbox đầu bảng chỉ áp dụng cho trang hiện tại và hiển thị dấu − khi đã chọn một phần. Dòng được chọn nổi bật, thanh thao tác hiển thị số đã chọn và nút "Bỏ chọn". Đổi danh mục, bộ lọc sản phẩm hoặc trang xóa lựa chọn cũ
-When: Nhân viên bấm "Gỡ khỏi danh mục" và xác nhận
-Then: hệ thống chỉ xóa liên kết được chọn, giữ sản phẩm và liên kết ở các mục khác, rồi tải lại số lượng, thứ tự và kết quả ở cả hai khung với điều kiện lọc hiện tại
+### AC-61: (Thay bằng AC-39 từ 10/12/2026)
 
 ### AC-62: Lọc và sắp xếp danh sách bộ sưu tập
 Given: có bộ sưu tập trống, có sản phẩm hoặc đang hiển thị trên trang chủ, trong đó có các bộ có cùng số thành viên
@@ -463,6 +459,16 @@ Then: URL chuyển hướng giữ trạng thái hai khung và nhãn "Trang chủ
 When: Nhân viên xóa một bộ đang hiển thị trên trang chủ
 Then: vị trí của bộ đó được giải phóng, số vị trí đã dùng giảm một, các bộ còn lại giữ nguyên số vị trí đã lưu và banner của bộ đã xóa biến mất khỏi trang chủ storefront
 
+### AC-68: Chặn đổi loại size không tương thích
+Given: danh mục APPAREL có sản phẩm biến thể size S
+When: Nhân viên sửa loại size thành SHOES
+Then: trả 409 và giữ loại size, tên danh mục và các biến thể
+
+### AC-69: Từ chối chuyển lô có size ngoài loại danh mục đích
+Given: lô có một sản phẩm size S và một sản phẩm size 36
+When: Nhân viên chuyển cả lô tới danh mục SHOES
+Then: trả 409, không chuyển sản phẩm nào và không xóa cache
+
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-14 Quản lý sản phẩm (cung cấp danh sách sản phẩm để chọn)
 - **Downstream UC:** UC-09 Xem trang chủ, UC-10 Xem sản phẩm theo danh mục, UC-11 Tìm kiếm sản phẩm, UC-12 Xem chi tiết sản phẩm, UC-14 Quản lý sản phẩm (bộ lọc danh mục), UC-39 Xem tồn kho (bộ lọc danh mục)
@@ -472,27 +478,27 @@ Then: vị trí của bộ đó được giải phóng, số vị trí đã dùn
 - Giao diện: hai mục "Danh mục" và "Bộ sưu tập" nằm ngay dưới "Sản phẩm" trong sidebar chung của portal nhân viên. Danh mục dùng hai khung theo mẫu B. Bộ sưu tập dùng hai khung theo mẫu A dưới khối "Hiển thị trên trang chủ". Đầu trang Bộ sưu tập có tiêu đề, mô tả và nút vàng "+ Thêm bộ sưu tập". Chọn mục, menu ⋯, bộ lọc, biểu mẫu và hộp xác nhận dùng được bằng bàn phím.
 - `GET /api/v1/catalog/staff/taxonomy/categories` dùng `q`, `availability` (`all`, `with_products`, `empty`) và `sort` (mặc định `count_desc`) cho khung trái. Khung phải dùng `category_key`, `product_q`, `product_status` (`all`, `active`, `inactive`) và `page`. Mặc định cả hai bộ lọc chip là `all` và `page=1`.
 - `GET /api/v1/catalog/staff/taxonomy/collections` dùng `q`, `availability`, `sort` như Danh mục, thêm `home` (`all`, `shown`, `hidden`) và `collection_page` cho khung trái. Khung phải dùng `collection_key`, `product_q`, `product_status` và `page`. Mặc định `home=all`, `collection_page=1` và `page=1`.
-- Các endpoint ghi hiện có giữ nguyên đường dẫn. Tạo, đổi tên, thêm và gỡ thành công chuyển về trang hai khung với khóa danh mục được thao tác và các tham số lọc. Tạo, xóa hoặc đổi danh mục đang mở hiển thị trang sản phẩm 1. Thêm hoặc gỡ giữ trang yêu cầu và số trang được giới hạn theo kết quả mới.
+- Gỡ sản phẩm chỉ dùng POST /api/v1/catalog/staff/taxonomy/collections/{key}/products/remove. Tạo, đổi tên, thêm và gỡ thành công chuyển về trang hai khung với khóa danh mục được thao tác và các tham số lọc. Tạo, xóa hoặc đổi danh mục đang mở hiển thị trang sản phẩm 1. Thêm hoặc gỡ giữ trang yêu cầu và số trang được giới hạn theo kết quả mới.
 - Với Bộ sưu tập, các thao tác ghi chuyển về trang hai khung theo luồng tương ứng. Form lưu Trang chủ vẫn gửi các khóa được xếp thứ tự trong body và gửi trạng thái hai khung qua query của form.
 - Giới tính và Size là danh sách cố định, không có trang quản lý trên portal. Nhân viên chọn giới tính và size khi tạo sản phẩm (UC-14); thêm hoặc đổi giá trị chỉ qua dữ liệu seed.
-- Liên kết sản phẩm ↔ danh mục lưu trong `catalog.product_category`, sản phẩm ↔ bộ sưu tập trong `catalog.product_collection`. Khóa ngoại của các bảng liên kết tới sản phẩm, danh mục và bộ sưu tập dùng `ON DELETE CASCADE`.
-- Thêm/gỡ/đổi tên không lấy khóa sản phẩm và không gọi inventory: quản lý danh mục, bộ sưu tập không phụ thuộc phiếu nhập.
+- Danh mục lưu ở `catalog.product.product_category_key` (NOT NULL, ON DELETE RESTRICT). Liên kết bộ sưu tập lưu trong `catalog.product_collection` (ON DELETE CASCADE).
+- Tạo, sửa và chuyển danh mục dùng khóa giao dịch chung với luồng tạo biến thể. Phiếu nhập không quyết định quyền thay đổi phân loại.
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung): danh mục, bộ sưu tập công khai được cache ở Redis trong `catalog:taxa`, tên danh mục/bộ sưu tập đi kèm sản phẩm trong `catalog:products`. Mọi thao tác ghi thành công đều commit DB trước rồi mới gửi `DEL catalog:taxa catalog:products`.
 - Trình tự xử lý lỗi hạ tầng: SQL commit thành công là nguồn sự thật duy nhất. Nếu Redis lỗi sau khi DB đã commit, không rollback DB mà dựa vào TTL 1 giờ của Redis.
 - Out of Scope (BR-GIAIDOAN1): Mega menu, danh mục phân cấp nhiều tầng (chỉ dùng danh mục 1 cấp).
 
 ### Quyết định đã chốt
-- Dev chốt 07/12/2026: Danh mục dùng bố cục hai khung mẫu B, mặc định sắp theo số sản phẩm giảm dần và cho phép xóa danh mục còn thành viên.
+- Dev chốt 07/12/2026: Danh mục dùng bố cục hai khung mẫu B, mặc định sắp theo số sản phẩm giảm dần và chỉ xóa danh mục trống theo quyết định 10/12/2026.
 - Dev chốt 07/12/2026: Bộ sưu tập dùng bố cục hai khung mẫu A dưới khối "Hiển thị trên trang chủ" hiện có, mặc định sắp theo số sản phẩm giảm dần và cho phép xóa bộ còn thành viên.
 - Dev yêu cầu 07/12/2026: đổi Thêm bộ sưu tập thành popup có tên, banner, mô tả và chọn/lọc sản phẩm tương tự Danh mục.
-- Dev yêu cầu 07/12/2026: thêm lọc sản phẩm chưa thuộc danh mục hoặc bộ sưu tập trong popup Thêm danh mục.
+- Dev yêu cầu 07/12/2026: thêm lọc sản phẩm chưa thuộc bộ sưu tập trong popup Thêm danh mục.
 - Dev chốt 07/12/2026: trong popup Thêm danh mục, thay chọn cả bộ bằng bộ lọc Bộ sưu tập; Nhân viên tự tick sản phẩm.
 - Dev yêu cầu 07/12/2026: thay khối thêm Danh mục bằng nút mở popup nhập tên và chọn sản phẩm, có tìm kiếm và bộ lọc.
 - Dev yêu cầu 07/12/2026: thêm sắp xếp danh sách theo tên A–Z/Z–A và số sản phẩm tăng/giảm dần.
 - Dev yêu cầu 07/12/2026: tự cập nhật khi đổi sắp xếp; nút "Bỏ lọc" khôi phục sắp xếp mặc định của loại mục.
 - Dev chốt 06/12/2026:
   - Bỏ quản lý Giới tính và Size trên portal; Giới tính và Size được chọn khi tạo sản phẩm (UC-14), hệ thống tạo biến thể theo size đã chọn.
-  - Mỗi sản phẩm thuộc nhiều danh mục và nhiều bộ sưu tập, không bắt buộc có danh mục.
+  - Quy tắc 0..N danh mục được thay thế ngày 10/12/2026. Bộ sưu tập vẫn là 0..N.
   - Thêm sản phẩm vào danh mục/bộ sưu tập làm tại tab Danh mục/Bộ sưu tập. Phiếu nhập chỉ có thông tin phiếu và biến thể.
   - Quản lý danh mục, bộ sưu tập không phụ thuộc phiếu nhập: sản phẩm đã nhập kho vẫn thêm/gỡ được, đổi tên danh mục không còn bị chặn (bỏ E5 cũ và AC-25..28).
   - Dùng xóa cứng.
@@ -540,3 +546,4 @@ Then: vị trí của bộ đó được giải phóng, số vị trí đã dùn
 - v23 (2026-12-07): hiển thị ảnh banner thu nhỏ trong ô chọn tệp, cập nhật khi đổi/xóa lựa chọn; bổ sung AC-57.
 - v24 (2026-12-07): bố cục Danh mục hai khung theo mẫu B, mặc định sắp theo số sản phẩm giảm dần và xóa danh mục bằng CASCADE. Cập nhật AC-12, AC-23, AC-42–47 và bổ sung AC-58–61.
 - v25 (2026-12-07): bố cục Bộ sưu tập hai khung theo mẫu A, giữ khối Hiển thị trên trang chủ, chuyển hướng liên kết chi tiết cũ và xóa bộ sưu tập bằng CASCADE. Cập nhật các AC bị ảnh hưởng và bổ sung AC-62–67.
+- v26 (2026-12-10): Thêm loại size, chuyển sản phẩm giữa danh mục, bỏ gỡ khỏi danh mục và chặn xóa danh mục đang có sản phẩm. Thay thế quyết định 06/12/2026 về sản phẩm thuộc 0..N danh mục.

@@ -6,8 +6,12 @@ import pytest
 @pytest.fixture
 def catalog_product(pr25):
     with ExitStack() as cleanup:
-        def taxonomy_key(table, name):
+        def taxonomy_key(table, name, size_type="APPAREL"):
             columns, placeholders, values = f"{table}_name", "$1", (name,)
+            if table == "category":
+                columns += ", category_size_type"
+                placeholders += ", $2"
+                values += (size_type,)
             if table == "collection":
                 columns += ", collection_banner_image_url"
                 placeholders += ", $2"
@@ -24,7 +28,13 @@ def catalog_product(pr25):
 
         def product(name, category, gender, *, size="S", price=300_000, collections=()):
             item = pr25.product(variants=((size, price, 5),))
-            item.category_key = taxonomy_key("category", category)
+            original_category = item.category_key
+            size_type = "FREE" if size == "Free size" else "SHOES" if size.isdecimal() else "APPAREL"
+            item.category_key = taxonomy_key("category", category, size_type)
+            cleanup.callback(
+                pr25.sql, "UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1",
+                item.key, original_category,
+            )
             item.gender_key = taxonomy_key("gender", gender)
             for collection in collections:
                 collection_key = taxonomy_key("collection", collection)
@@ -37,18 +47,11 @@ def catalog_product(pr25):
                     DELETE FROM catalog.product_collection
                     WHERE product_collection_product_key = $1 AND product_collection_collection_key = $2
                 """, item.key, collection_key)
-            pr25.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", item.key)
             pr25.sql("""
-                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-                VALUES ($1, $2)
-            """, item.key, item.category_key)
-            cleanup.callback(pr25.sql, """
-                DELETE FROM catalog.product_category
-                WHERE product_category_product_key = $1 AND product_category_category_key = $2
-            """, item.key, item.category_key)
-            pr25.sql("""
-                UPDATE catalog.product SET product_name = $2, product_gender_key = $3 WHERE product_key = $1
-            """, item.key, name, item.gender_key)
+                UPDATE catalog.product
+                SET product_name = $2, product_gender_key = $3, product_category_key = $4
+                WHERE product_key = $1
+            """, item.key, name, item.gender_key, item.category_key)
             return item
 
         yield product

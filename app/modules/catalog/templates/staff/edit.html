@@ -46,7 +46,7 @@
   </div>
   <a class="button button-secondary" href="{{ products_path }}">Về danh sách</a>
 </div>
-{% if locked %}<p class="notice">Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, giá bán và trạng thái bán.</p>{% endif %}
+{% if locked %}<p class="notice">Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, danh mục, giá bán và trạng thái bán.</p>{% endif %}
 {% if product %}
   <nav class="editor-nav" aria-label="Các phần của sản phẩm">
     <a href="#product-information">Thông tin</a><a href="#product-gallery">Bộ ảnh</a><a href="#product-variants">Biến thể</a><a href="#size-prices">Giá theo size</a>
@@ -73,27 +73,32 @@
         {{ field_error(product_errors, 'gender_key', 'product-gender-error') }}
       </label>
       {% if locked %}<input type="hidden" name="gender_key" value="{{ product.product_gender_key }}">{% endif %}
+      {% set category = product_form.get('category_key', product.product_category_key|string if product else '') %}
+      <label>Danh mục <span class="required" aria-hidden="true">*</span>
+        <select name="category_key" required {{ field_attributes(product_errors, 'category_key', 'product-category-error') }}
+                {% if not product %}hx-get="{{ request.url_for('staff_product_new_sizes').path }}"
+                hx-trigger="change" hx-target="#product-size-options" hx-swap="outerHTML"
+                hx-sync="this:replace"{% endif %}>
+          <option value="">Chọn danh mục</option>
+          {% for row in taxa.categories %}
+            <option value="{{ row.key }}"{% if category == row.key|string %} selected{% endif %}>{{ row.name }}</option>
+          {% endfor %}
+        </select>
+        {{ field_error(product_errors, 'category_key', 'product-category-error') }}
+      </label>
     </div>
     {% if product %}
       <dl class="product-taxonomy">
-        {% for label, kind, members in [('Danh mục', 'categories', product_categories), ('Bộ sưu tập', 'collections', product_collections)] %}
-          <dt>{{ label }}</dt>
-          <dd>
-            {% for row in members %}
-              <a href="{{ request.url_for('staff_taxonomy_detail', kind=kind, key=row.key).path }}">{{ row.name }}</a>{% if not loop.last %}, {% endif %}
-            {% else %}—{% endfor %}
-          </dd>
-        {% endfor %}
+        <dt>Bộ sưu tập</dt>
+        <dd>
+          {% for row in product_collections %}
+            <a href="{{ request.url_for('staff_taxonomy_detail', kind='collections', key=row.key).path }}">{{ row.name }}</a>{% if not loop.last %}, {% endif %}
+          {% else %}—{% endfor %}
+        </dd>
       </dl>
     {% else %}
       {% set selected_sizes = product_form.getlist('size_key') if form_section == 'product' else [] %}
-      <fieldset {{ field_attributes(product_errors, 'size_key', 'product-size-error') }}>
-        <legend>Size <span class="required" aria-hidden="true">*</span></legend>
-        {% for size in taxa.sizes %}
-          <label><input type="checkbox" name="size_key" value="{{ size.key }}"{% if size.key|string in selected_sizes %} checked{% endif %}>{{ size.name }}</label>
-        {% endfor %}
-        {{ field_error(product_errors, 'size_key', 'product-size-error') }}
-      </fieldset>
+      {% include "catalog/staff/_product_size_options.html" %}
       {{ gallery_upload('Ảnh ban đầu', product_errors, 'product-initial-image-error') }}
       {% if select_gallery_images_again %}<p>Chọn lại các tệp ảnh trước khi lưu.</p>{% endif %}
     {% endif %}
@@ -145,7 +150,6 @@
 </section>
 {% set variant_errors = errors if form_section == 'variants' else {} %}
 {% set selected_sizes = form.getlist('size_key') if form_section == 'variants' else [] %}
-{% set size_choices = taxa.sizes|map(attribute='key')|map('string')|list %}
 <section class="panel" id="product-variants">
   <div class="panel-heading"><h2>Biến thể theo size</h2><span class="muted">{{ variants|length }} biến thể</span></div>
   {% if request.method == 'GET' and 'created' in request.query_params %}
@@ -163,9 +167,6 @@
         <legend>Size</legend>
         {% for row in taxa.sizes %}
           <label><input type="checkbox" name="size_key" value="{{ row.key }}" {% if row.key|string in selected_sizes %}checked{% endif %}>{{ row.name }}</label>
-        {% endfor %}
-        {% for value in selected_sizes if value not in size_choices %}
-          <label><input type="checkbox" name="size_key" value="{{ value }}" checked>Giá trị đã nhập ({{ value }})</label>
         {% endfor %}
         {{ field_error(variant_errors, 'size_key', 'variant-size-error') }}
       </fieldset>

@@ -14,7 +14,6 @@ from fastapi.staticfiles import StaticFiles
 from app.config.settings import Config
 from app.database.engine import engine, session_factory
 from app.error.handlers import register_error_handlers
-from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS, ACCESSORY_MENU_IMAGE
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.router import CatalogServiceDep, storefront_home
 from app.modules.catalog.router import router as catalog_router
@@ -109,9 +108,6 @@ register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
 register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
 register_templates("reporting", app_dir / "modules" / "reporting" / "templates")
 templates.env.globals.update(
-    accessory_category_name=ACCESSORY_CATEGORY_NAME,
-    accessory_groups=tuple(ACCESSORY_GROUPS.values()),
-    accessory_menu_image=ACCESSORY_MENU_IMAGE,
     home_category_tiles=HOME_CATEGORY_TILES,
 )
 

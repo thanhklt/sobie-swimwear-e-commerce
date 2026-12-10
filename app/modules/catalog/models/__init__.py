@@ -1,6 +1,6 @@
 """SQLModel mappings cho schema PostgreSQL catalog."""
 
-from .product import Gallery, Product, ProductCategory, ProductCollection, Variant
+from .product import Gallery, Product, ProductCollection, Variant
 from .taxonomy import Category, Collection, Gender, Size
 
 __all__ = (
@@ -9,7 +9,6 @@ __all__ = (
     "Gender",
     "Size",
     "Product",
-    "ProductCategory",
     "ProductCollection",
     "Variant",
     "Gallery",

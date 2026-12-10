@@ -14,7 +14,6 @@ from fastapi.routing import APIRoute
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.catalog import schemas
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
-from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME
 from app.modules.catalog.schemas import ProductDetailParams
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import Role
@@ -57,6 +56,7 @@ async def storefront_home(request: Request, catalog: CatalogService) -> Response
 
 
 @router.get("/api/v1/catalog/navigation")
+# UC-10 Xem sản phẩm theo danh mục — Bước 1, tải danh mục theo tên cho menu (specs/use-cases/catalog/UC-10-browse-category.md)
 async def storefront_navigation(request: Request, catalog: CatalogServiceDep) -> JSONResponse:
     groups = await catalog.get_navigation_groups()
     menus: dict[str, list[dict[str, str]]] = {"danh-muc": [], "bo-suu-tap": []}
@@ -93,7 +93,6 @@ async def storefront_product_detail(
         "name": product.name,
         "category": product.category,
         "gender": product.gender,
-        "isAccessory": product.category == ACCESSORY_CATEGORY_NAME,
         "images": product.images,
         "variants": [
             {"key": str(variant.key), "label": variant.size,
@@ -159,7 +158,7 @@ storefront_router = APIRouter(prefix="/api/v1/catalog", route_class=CatalogStore
     "/search", response_class=HTMLResponse, dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
 )
 # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc theo tên hoặc hạng tuần, sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
-# UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục, bộ sưu tập và nhóm phụ kiện qua query (specs/use-cases/catalog/UC-10-browse-category.md)
+# UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục và bộ sưu tập qua query (specs/use-cases/catalog/UC-10-browse-category.md)
 async def storefront_search(
     request: Request, query: Annotated[schemas.SearchQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:

@@ -1,6 +1,6 @@
 # C09 — GET /api/v1/catalog/staff/products/{product_key}/edit
 
-Nếu sản phẩm đã có biến thể trên phiếu nhập xác nhận, form thông tin chỉ cho sửa mô tả. Nhân viên vẫn có thể đổi trạng thái bán và đặt giá bán theo size bằng các form tương ứng. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nếu sản phẩm đã có biến thể trên phiếu nhập xác nhận, form thông tin chỉ cho sửa mô tả và danh mục tương thích. Nhân viên vẫn có thể đổi trạng thái bán và đặt giá bán theo size bằng các form tương ứng. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -22,15 +22,15 @@ sequenceDiagram
         Route-->>Client: HTML 400
     end
     Route->>Service: get_product_editor(product_key)
-    Service->>Repo: Đọc sản phẩm, biến thể kèm variant_quantity, gallery và liên kết danh mục/bộ sưu tập
-    Repo->>DB: SELECT theo product_key, product_category và product_collection
+    Service->>Repo: Đọc sản phẩm, biến thể kèm variant_quantity, gallery, danh mục, loại size và liên kết bộ sưu tập
+    Repo->>DB: SELECT theo product_key, product_category_key và product_collection
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     participant Inventory as inventory.facade
     Service->>Inventory: Kiểm tra phiếu CONFIRMED theo các biến thể trong cùng session
     alt Sản phẩm tồn tại
         Service-->>Route: Context của form
-        Route-->>Client: HTML 200, staff/edit.html trong portal chung, danh mục và bộ sưu tập có link chỉ đọc
+        Route-->>Client: HTML 200, staff/edit.html trong portal chung, ô danh mục và size được phép thêm, liên kết bộ sưu tập chỉ đọc
     else Sản phẩm không tồn tại
         Service-->>Route: CatalogError 404
         Route-->>Client: HTML 404

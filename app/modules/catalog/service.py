@@ -29,7 +29,7 @@ from app.database.transaction import transaction
 from app.modules.catalog import _hard_code_value as size_data
 from app.modules.catalog import cache, models, repository, schemas
 from app.modules.catalog import gallery_storage
-from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME, ACCESSORY_GROUPS
+from app.modules.catalog._hard_code_value import SIZES_BY_TYPE, SIZE_TYPE_LABELS, SIZE_TYPES
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import (
@@ -37,7 +37,6 @@ from app.modules.catalog.schemas import (
     CatalogGroup,
     HomePage,
     ProductDetail,
-    ProductLink,
     ProductVariant,
     SizeGuide,
     VariantSummary,
@@ -410,7 +409,7 @@ class CatalogService:
             await cache.write(cache.TAXA, cache.TAXONOMIES, taxa)
         return taxa
 
-    # UC-10 Xem sản phẩm theo danh mục — Tải nhóm điều hướng (specs/use-cases/catalog/UC-10-browse-category.md)
+    # UC-10 Xem sản phẩm theo danh mục — Bước 1, tải mọi danh mục theo tên cho menu (specs/use-cases/catalog/UC-10-browse-category.md)
     async def get_navigation_groups(self) -> tuple[CatalogGroup, ...]:
         async with self._open_session() as db:
             return (await self._storefront_taxa(db)).navigation
@@ -424,9 +423,6 @@ class CatalogService:
             product = await self._repository.find_product(db, product_id)
             if product is None:
                 return None
-            categories = await self._repository.product_taxa(db, "categories", [product.product_key])
-            primary = next(iter(categories.get(product.product_key, [])), None)
-            category_name = primary["name"] if primary else None
             images = await self._repository.find_product_images(db, product.product_key)
             rows = await self._repository.find_product_variants(db, product.product_key)
             stock = await get_stock(db, [row.variant_key for row in rows])
@@ -451,21 +447,15 @@ class CatalogService:
             variants = tuple(variants)
             prices = [variant.price for variant in variants if variant.price is not None]
             sale_prices = [variant.sale_price for variant in variants if variant.sale_price is not None]
-            accessories = ()
             traits = ()
             accessory_editorial = None
             size_guide = None
-            if category_name == ACCESSORY_CATEGORY_NAME:
-                accessories = tuple(
-                    ProductLink(row.product_id, row.product_name)
-                    for row in await self._repository.list_accessories(db)
-                )
-                for pattern, guide_kind, editorial in _ACCESSORY_PROFILES:
-                    if pattern.search(product.product_name):
-                        accessory_editorial = editorial
-                        if guide_kind is not None:
-                            size_guide = _accessory_size_guide(guide_kind, editorial.label, product.product_name, variants)
-                        break
+            for pattern, guide_kind, editorial in _ACCESSORY_PROFILES:
+                if pattern.search(product.product_name):
+                    accessory_editorial = editorial
+                    if guide_kind is not None:
+                        size_guide = _accessory_size_guide(guide_kind, editorial.label, product.product_name, variants)
+                    break
             else:
                 name = product.product_name.casefold()
                 traits = tuple(
@@ -474,7 +464,7 @@ class CatalogService:
                 )
                 size_guide = _apparel_size_guide(product.gender_name, variants)
             related = await self._repository.list_related_products(
-                db, product.product_key, gender_key=product.product_gender_key,
+                db, product.product_key, gender_key=product.product_gender_key, category_key=product.product_category_key,
             )
             related_ids = {row.product_id for row in related}
             listed = await self._storefront_products(db) if related_ids else ()
@@ -484,8 +474,8 @@ class CatalogService:
                 product_id=product.product_id,
                 name=product.product_name,
                 description=product.product_description,
-                category_key=primary["key"] if primary else None,
-                category=category_name,
+                category_key=product.product_category_key,
+                category=product.category_name,
                 gender=product.gender_name,
                 traits=traits,
                 images=images,
@@ -495,7 +485,6 @@ class CatalogService:
                 minimum_sale_price=min(sale_prices, default=None),
                 maximum_sale_price=max(sale_prices, default=None),
                 discount_percent=percent if sale_prices else None,
-                accessories=accessories,
                 related=tuple(cards[row.product_id] for row in related if row.product_id in cards),
                 size_guide=size_guide,
                 accessory_editorial=accessory_editorial,
@@ -521,7 +510,6 @@ class CatalogService:
         product_filters = {"sort": query.sort or "newest"}
         if query.q:
             product_filters["q"] = query.q
-        accessory_group = ACCESSORY_GROUPS.get(query.group)
 
         async with self._read_session() as db:
             if query.best_sellers:
@@ -560,27 +548,7 @@ class CatalogService:
                     filters[field] = matches[0]["name"]
                     product_filters[f"{field}_key"] = matches[0]["key"]
 
-            selected_categories = product_filters.get("category_keys", [])
-            accessory_key = None
-            if accessory_group or query.exclude_accessories or len(selected_categories) == 1:
-                names = [ACCESSORY_CATEGORY_NAME]
-                accessories = (
-                    await self._repository.find_taxonomies_by_names(db, "categories", names)
-                    if query.best_sellers else _match_taxa(taxa["categories"], names)
-                )
-                if accessories:
-                    accessory_key = accessories[0]["key"]
-
-            if query.exclude_accessories and accessory_key is not None:
-                product_filters["exclude_category_key"] = accessory_key
-            if accessory_group:
-                filters["group"] = accessory_group.slug
-                product_filters["category_key"] = accessory_key
-                product_filters["name_patterns"] = accessory_group.name_patterns
-
-            if accessory_group and accessory_key is None:
-                items = []
-            elif query.best_sellers:
+            if query.best_sellers:
                 cards = await self._home_cards(db, eligible)
                 cards_by_id = {card.product_id: card for card in cards.values()}
                 rows = await self._repository.search_products(db, product_filters)
@@ -618,8 +586,6 @@ class CatalogService:
         ]
         if query.q:
             pagination_filters.append(("q", query.q))
-        if query.exclude_accessories:
-            pagination_filters.append(("exclude_accessories", "true"))
         if query.sort:
             pagination_filters.append(("sort", query.sort))
         if lower is not None:
@@ -632,13 +598,11 @@ class CatalogService:
                 **filters,
                 "q": query.q,
                 "sort": query.sort or ("" if query.best_sellers else "newest"),
-                "exclude_accessories": query.exclude_accessories,
                 "min_price": lower if lower is not None else "",
                 "max_price": upper if upper is not None else "",
             },
             "pagination_filters": pagination_filters,
             "taxa": taxa,
-            "show_accessory_groups": accessory_key is not None and selected_categories == [accessory_key],
             "total": len(items),
             "pages": pages,
             "page": page,
@@ -695,6 +659,7 @@ class CatalogService:
             context = {
                 "kind": kind, "q": q, "sort": sort, "home_collections": home_collections,
                 "categories": creation_categories,
+                "size_types": SIZE_TYPES, "size_type_labels": SIZE_TYPE_LABELS,
                 "creation_products": creation_products, "creation_categories": creation_categories,
                 "creation_collections": creation_collections,
             }
@@ -811,15 +776,20 @@ class CatalogService:
             )
         return {"kind": kind, "items": items}
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d, thêm liên kết sản phẩm (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d, chuyển danh mục hoặc thêm sản phẩm vào bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def add_taxonomy_products(
         self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.TaxonomyProductsForm,
     ) -> int:
         async with self._write_transaction() as db:
-            await self._require_taxonomy_item(db, kind, item_key, key_share=True)
+            if kind == "categories":
+                await self._lock_category_sizes(db)
+            item = await self._require_taxonomy_item(db, kind, item_key, key_share=kind == "collections")
             keys = await self._require_taxonomy_products(db, body)
             try:
-                added = await self._repository.add_taxonomy_products(db, kind, item_key, keys)
+                if kind == "categories":
+                    added = await self._move_category_products(db, item_key, item.category_size_type, keys)
+                else:
+                    added = await self._repository.add_collection_products(db, item_key, keys)
             except IntegrityError as exc:
                 if getattr(exc.orig, "sqlstate", None) == "23503":
                     raise schemas.CatalogError("Có sản phẩm không còn tồn tại, vui lòng tải lại danh sách", 404) from exc
@@ -827,14 +797,14 @@ class CatalogService:
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         return added
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2e, gỡ liên kết sản phẩm (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2e, gỡ sản phẩm khỏi bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def remove_taxonomy_products(
-        self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.TaxonomyProductsRemoveForm,
+        self, item_key: UUID, body: schemas.TaxonomyProductsRemoveForm,
     ) -> int:
         async with self._write_transaction() as db:
-            await self._require_taxonomy_item(db, kind, item_key, key_share=True)
+            await self._require_taxonomy_item(db, "collections", item_key, key_share=True)
             keys = await self._require_taxonomy_products(db, body)
-            removed = await self._repository.remove_taxonomy_products(db, kind, item_key, keys)
+            removed = await self._repository.remove_collection_products(db, item_key, keys)
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         return removed
 
@@ -911,7 +881,7 @@ class CatalogService:
             return
         await _unlink_banner(image_url)
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–5, thêm phân loại và lưu ảnh bắt buộc cho bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–5, tạo danh mục có loại size hoặc tạo bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def create_taxonomy(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm) -> UUID:
         if kind == "collections" and (not isinstance(body, schemas.CollectionForm) or body.banner_image is None):
             raise schemas.CatalogError("Vui lòng chọn ảnh banner")
@@ -923,10 +893,14 @@ class CatalogService:
             if kind == "collections" and isinstance(body, schemas.CollectionForm):
                 key = await self._repository.insert_collection(db, body.name, image_url, body.banner_description)
             else:
-                key = await self._repository.insert_taxonomy(db, kind, body.name)
+                assert isinstance(body, schemas.CategoryCreateForm)
+                key = await self._repository.insert_category(db, body.name, body.size_type)
             if keys:
                 try:
-                    await self._repository.add_taxonomy_products(db, kind, key, keys)
+                    if isinstance(body, schemas.CategoryCreateForm):
+                        await self._move_category_products(db, key, body.size_type, keys)
+                    else:
+                        await self._repository.add_collection_products(db, key, keys)
                 except IntegrityError as exc:
                     if getattr(exc.orig, "sqlstate", None) == "23503":
                         raise schemas.CatalogError("Có sản phẩm không còn tồn tại, vui lòng tải lại danh sách", 404) from exc
@@ -934,7 +908,7 @@ class CatalogService:
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         return key
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3a, giữ ảnh banner khi không chọn tệp mới (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3a, kiểm tra loại size khi sửa danh mục hoặc cập nhật bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def rename_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.TaxonomyNameForm) -> None:
         unused_image = None
         async with self._taxonomy_write(kind, body) as (db, image_url):
@@ -950,7 +924,11 @@ class CatalogService:
                 if old_image != image_url:
                     unused_image = old_image
             else:
-                await self._repository.update_taxonomy(db, kind, item_key, body.name)
+                assert isinstance(body, schemas.CategoryEditForm)
+                if item.category_size_type != body.size_type:
+                    names = await self._repository.variant_size_names(db, category_key=item_key)
+                    self._check_size_type(body.size_type, names, field="size_type")
+                await self._repository.update_category(db, item, body.name, body.size_type)
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         await self._remove_unused_banner(unused_image)
 
@@ -967,7 +945,7 @@ class CatalogService:
             await self._repository.replace_collection_home_order(db, collections, [by_key[key] for key in keys])
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3b, xóa mục cùng liên kết sản phẩm (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3b, chặn xóa danh mục đang có sản phẩm hoặc xóa bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def delete_taxonomy(self, kind: schemas.TaxonomyKind, item_key: UUID, body: schemas.ConfirmForm) -> None:
         unused_image = None
         async with self._write_transaction() as db:
@@ -975,6 +953,10 @@ class CatalogService:
             item = await self._require_taxonomy_item(db, kind, item_key, lock=True)
             if kind == "collections":
                 unused_image = item.collection_banner_image_url
+            else:
+                counts = await self._repository.list_taxonomy_product_counts(db, kind)
+                if counts.get(item_key, 0):
+                    raise schemas.CatalogError("Chỉ có thể xóa danh mục không có sản phẩm", 409)
             await self._repository.delete_taxonomy(db, kind, item_key)
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         await self._remove_unused_banner(unused_image)
@@ -990,7 +972,7 @@ class CatalogService:
     async def _require_editable(self, db: AsyncSession, product_key: UUID) -> list[dict]:
         variants = await self._repository.list_variants_by_product_key(db, product_key)
         if await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]):
-            raise schemas.CatalogError("Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, giá bán và trạng thái bán.", 409)
+            raise schemas.CatalogError("Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, danh mục, giá bán và trạng thái bán.", 409)
         return variants
 
     async def get_inventory_variants(
@@ -1014,23 +996,36 @@ class CatalogService:
         async with self._read_session() as db:
             taxa = {
                 "genders": await self._repository.list_taxonomy(db, "genders"),
-                "sizes": await self._repository.list_taxonomy(db, "sizes"),
+                "categories": await self._repository.list_taxonomy(db, "categories"),
             }
-            return {"taxa": taxa, "product": None, "locked": False}
+            return {"taxa": taxa, "product": None, "locked": False, "sizes": (), "size_type": None}
+
+    # UC-14 Quản lý sản phẩm — Bước 3, tải khối size theo danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
+    async def get_product_size_options(self, category_key: UUID | None) -> dict:
+        if category_key is None:
+            return {"sizes": (), "size_type": None}
+        async with self._read_session() as db:
+            category = await self._require_taxonomy_item(db, "categories", category_key)
+            return {
+                "sizes": await self.allowed_sizes(db, category.category_size_type),
+                "size_type": category.category_size_type,
+            }
 
     # UC-14 Quản lý sản phẩm — Luồng 2a, mở trang sửa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
     async def get_product_editor(self, product_key: UUID) -> dict:
         async with self._read_session() as db:
             product = await self._require_product(db, product_key)
             variants = await self._repository.list_variants_by_product_key(db, product_key)
-            categories = await self._repository.product_taxa(db, "categories", [product_key])
+            category = await self._require_taxonomy_item(db, "categories", product.product_category_key)
+            taxa = await self._taxonomies(db)
+            sizes = await self.allowed_sizes(db, category.category_size_type)
+            taxa["sizes"] = [{"key": key, "name": name} for key, name in sizes.items()]
             collections = await self._repository.product_taxa(db, "collections", [product_key])
             return {
                 "product": product,
                 "variants": variants,
                 "gallery": await self._repository.list_gallery(db, product_key),
-                "taxa": await self._taxonomies(db),
-                "product_categories": categories.get(product_key, []),
+                "taxa": taxa,
                 "product_collections": collections.get(product_key, []),
                 "locked": await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]),
             }
@@ -1046,6 +1041,15 @@ class CatalogService:
     async def create_product(self, body: schemas.ProductCreate) -> UUID:
         images = await gallery_storage.validate_images(body.gallery_image)
         async with self._gallery_transaction() as (db, attempted):
+            await self._lock_category_sizes(db)
+            category = await self._require_taxonomy_item(db, "categories", body.category_key)
+            sizes = await self.allowed_sizes(db, category.category_size_type)
+            selected = set(body.size_key)
+            if category.category_size_type == "FREE" and not selected:
+                if len(sizes) != 1:
+                    raise schemas.CatalogError("Thiếu size của danh mục", 409)
+                selected = set(sizes)
+            await self._validate_selected_sizes(db, sizes, selected)
             await self._lock_unique_product_name(db, body.name)
             code = await self._repository.next_product_code(db)
             if code > 9999:
@@ -1058,10 +1062,10 @@ class CatalogService:
                     product_name=body.name,
                     product_description=body.description,
                     product_gender_key=body.gender_key,
+                    product_category_key=body.category_key,
                 ),
             )
-            sizes = await self._variant_sizes(db, set(body.size_key))
-            await self._insert_variants(db, product_key, product_id, sizes, set(body.size_key))
+            await self._insert_variants(db, product_key, product_id, sizes, selected)
             urls = await gallery_storage.upload_images(product_id, images, attempted)
             if urls:
                 await self._repository.replace_gallery(
@@ -1073,6 +1077,7 @@ class CatalogService:
     # UC-14 Quản lý sản phẩm — Luồng 2a và E10, sửa thông tin sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
     async def update_product(self, product_key: UUID, body: schemas.ProductUpdate) -> UUID:
         async with self._write_transaction() as db:
+            await self._lock_category_sizes(db)
             product = await self._require_product(db, product_key, lock=True)
             changed = body.name != product.product_name or body.gender_key != product.product_gender_key
             changes = {"product_description": body.description}
@@ -1083,6 +1088,11 @@ class CatalogService:
                     product_name=body.name,
                     product_gender_key=body.gender_key,
                 )
+            if body.category_key != product.product_category_key:
+                category = await self._require_taxonomy_item(db, "categories", body.category_key)
+                names = await self._repository.variant_size_names(db, product_keys=[product_key])
+                self._check_size_type(category.category_size_type, names, field="category_key")
+                changes["product_category_key"] = body.category_key
             product.sqlmodel_update(changes)
             await self._repository.update_product(db, product)
         await cache.invalidate(cache.PRODUCTS)
@@ -1145,13 +1155,16 @@ class CatalogService:
         removed = set(current.values()) - {url for _, url in images}
         await self._remove_unused_gallery_images(dict.fromkeys(removed))
 
-    # UC-15 Quản lý biến thể theo size — Tạo biến thể (specs/use-cases/catalog/UC-15-manage-variants.md)
+    # UC-15 Quản lý biến thể theo size — Tạo biến thể theo loại size của danh mục (specs/use-cases/catalog/UC-15-manage-variants.md)
     async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> tuple[int, int]:
         async with self._write_transaction() as db:
+            await self._lock_category_sizes(db)
             product = await self._require_product(db, product_key, lock=True)
             current = await self._require_editable(db, product_key)
+            category = await self._require_taxonomy_item(db, "categories", product.product_category_key)
             selected = set(body.size_key)
-            sizes = await self._variant_sizes(db, selected)
+            sizes = await self.allowed_sizes(db, category.category_size_type)
+            await self._validate_selected_sizes(db, sizes, selected)
             new_sizes = selected - {variant["variant_size_key"] for variant in current}
             skipped = len(selected) - len(new_sizes)
             if not new_sizes:
@@ -1166,18 +1179,49 @@ class CatalogService:
         await cache.invalidate(cache.PRODUCTS)
         return len(new_sizes), skipped
 
-    async def _variant_sizes(self, db: AsyncSession, selected: set[UUID]) -> dict[UUID, str]:
-        sizes = {size["key"]: size["name"] for size in await self._repository.list_taxonomy(db, "sizes")}
-        if not selected.issubset(sizes):
+    async def _lock_category_sizes(self, db: AsyncSession) -> None:
+        # Dùng cùng khóa với tạo/sửa/xóa danh mục để kiểm tra C4 và ghi trong một giao dịch.
+        await self._repository.lock_scope(db, f"catalog.name.{_TAXONOMY_TABLES['categories']}")
+
+    async def allowed_sizes(self, db: AsyncSession, size_type: schemas.SizeType) -> dict[UUID, str]:
+        names = SIZES_BY_TYPE[size_type]
+        sizes = await self._repository.sizes_by_name(db, names)
+        keys_by_name = {name: key for key, name in sizes.items()}
+        return {keys_by_name[name]: name for name in names if name in keys_by_name}
+
+    @staticmethod
+    def _check_size_type(size_type: schemas.SizeType, names: set[str], *, field: str) -> None:
+        if not names.issubset(SIZES_BY_TYPE[size_type]):
+            message = "Size của biến thể không thuộc loại size của danh mục"
+            raise schemas.CatalogError(message, 409, errors={field: message})
+
+    async def _validate_selected_sizes(
+        self, db: AsyncSession, sizes: dict[UUID, str], selected: set[UUID],
+    ) -> None:
+        if not selected:
+            message = "Vui lòng chọn ít nhất một size"
+            raise schemas.CatalogError(message, errors={"size_key": message})
+        if selected.issubset(sizes):
+            return
+        known = {size["key"] for size in await self._repository.list_taxonomy(db, "sizes")}
+        if not selected.issubset(known):
             raise schemas.CatalogError("Vui lòng kiểm tra lại danh sách size", 404)
-        return sizes
+        message = "Size đã chọn không thuộc loại size của danh mục"
+        raise schemas.CatalogError(message, errors={"size_key": message})
+
+    async def _move_category_products(
+        self, db: AsyncSession, category_key: UUID, size_type: schemas.SizeType, keys: list[UUID],
+    ) -> int:
+        names = await self._repository.variant_size_names(db, product_keys=keys)
+        self._check_size_type(size_type, names, field="product_key")
+        return await self._repository.move_category_products(db, category_key, keys)
 
     async def _insert_variants(
         self, db: AsyncSession, product_key: UUID, product_id: str, sizes: dict[UUID, str], selected: set[UUID],
     ) -> None:
         variants = []
         for size_key in sorted(selected):
-            # Bỏ dấu, viết hoa, chỉ giữ A-Z0-9: "XL (5Y)" -> "XL5Y" (UC-15, dev chốt 10/12/2026).
+            # Bỏ dấu, viết hoa, chỉ giữ A-Z0-9: "Free size" -> "FREESIZE" (UC-15, dev chốt 10/12/2026).
             size_code = re.sub(r"[^A-Z0-9]", "", _fold_accents(sizes[size_key]).upper())
             sku = f"{product_id}-{size_code}"
             variants.append(models.Variant(
@@ -1278,15 +1322,6 @@ def _match_taxa(taxa, names):
     return [item for item in taxa if normalize(item["name"]) in normalized]
 
 
-def _ilike_pattern(pattern: str) -> re.Pattern:
-    wildcards = {"%": ".*", "_": "."}
-    tokens = re.findall(r"\\.|[^\\]", pattern.lower(), flags=re.DOTALL)
-    return re.compile("".join(
-        re.escape(token[1:]) if token.startswith("\\") else wildcards.get(token, re.escape(token))
-        for token in tokens
-    ), re.DOTALL)
-
-
 def _card_price(card: schemas.HomeProductCard) -> int:
     return card.sale_price if card.sale_price is not None else card.price
 
@@ -1313,24 +1348,19 @@ def _filter_products(products: list[cache.Product], filters: dict) -> list[cache
     keyword = _fold_accents(filters.get("q", ""))
     category = filters.get("category_key")
     categories = set(filters.get("category_keys", ()))
-    excluded = filters.get("exclude_category_key")
     gender = filters.get("gender_key")
     size = filters.get("size_key")
     collections = set(filters.get("collection_keys", ()))
-    patterns = tuple(_ilike_pattern(pattern) for pattern in filters.get("name_patterns", ()))
 
     matched = []
     for row in products:
         category_keys = {item.key for item in row.categories}
         if (category and category not in category_keys) or (categories and categories.isdisjoint(category_keys)):
             continue
-        if excluded in category_keys:
-            continue
         if (
             (not gender or row.gender.key == gender)
             and (not size or size in row.size_keys)
             and (not collections or any(item.key in collections for item in row.collections))
-            and (not patterns or any(pattern.fullmatch(row.product_name.lower()) for pattern in patterns))
             and (not keyword or keyword in _fold_accents(row.product_name)
                  or keyword in _fold_accents(row.product_description or ""))
         ):
@@ -1419,25 +1449,18 @@ def _accessory_size_guide(
         })
 
     intro, measure = size_data.ACCESSORY_SIZE_NOTES[kind]
-    first_size = variants[0].size if variants else ""
     heading = "Cách chọn"
     note = size_data.ACCESSORY_SELECTION_NOTES[kind]
     if kind == "dimensions":
         dimensions = re.search(r"\b(\d+)\s*[x×]\s*(\d+)\b", name, re.IGNORECASE | re.ASCII)
-        dimensions = dimensions or re.fullmatch(r"(\d+)X(\d+)", first_size, re.IGNORECASE | re.ASCII)
         if dimensions:
             heading = "Kích thước"
             note = f"{dimensions[1]} × {dimensions[2]}"
-    if kind == "head":
-        head_range = re.fullmatch(r"(\d+)-(\d+)CM", first_size, re.IGNORECASE | re.ASCII)
-        if head_range:
-            heading = "Vòng đầu"
-            note = f"{head_range[1]}–{head_range[2]} cm"
     return SizeGuide(
         title=label,
         intro=intro,
         columns=("Kích cỡ", heading),
-        rows=tuple(("Một cỡ (OSFA)" if variant.size == "OSFA" else variant.size, note) for variant in variants),
+        rows=tuple((variant.size, note) for variant in variants),
         measure_label="Cách chọn:" if kind == "pads" else "Cách đo:",
         measure=measure,
     )

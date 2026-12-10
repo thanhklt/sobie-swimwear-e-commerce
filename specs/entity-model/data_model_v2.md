@@ -12,7 +12,7 @@
    - Khóa chính (đã chốt):
        * Mọi bảng dùng khóa chính uuid, tên cột có hậu tố _key,
          default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
-       * Bảng nối product_collection, product_category dùng PK ghép từ 2 khóa ngoại;
+       * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
          3 bảng con của promotion dùng promotion_key làm PK + FK.
        * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
    - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
@@ -37,7 +37,7 @@
      = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
        identity  : role, account, session
        catalog   : category, collection, gender, size, product,
-                   product_category, product_collection, variant, gallery
+                   product_collection, variant, gallery
        shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
        ordering  : payment (phương thức), order, order_detail,
                    order_status_history, invoice, invoice_job
@@ -97,11 +97,8 @@ erDiagram
     PRODUCT {
         uuid product_key PK
         varchar(10) product_id UK "NOT NULL"
-        uuid product_gender_key FK "NOT NULL"
-    }
-    PRODUCT_CATEGORY {
-        uuid product_category_product_key PK, FK
-        uuid product_category_category_key PK, FK
+        uuid product_gender_key FK
+        uuid product_category_key FK "NOT NULL"
     }
     PRODUCT_COLLECTION {
         uuid product_collection_product_key PK, FK
@@ -207,8 +204,7 @@ erDiagram
 
     ROLE ||--o{ ACCOUNT : "account_role_key"
     ACCOUNT ||--o{ SESSION : "session_account_key"
-    PRODUCT ||--o{ PRODUCT_CATEGORY : "product_category_product_key"
-    CATEGORY ||--o{ PRODUCT_CATEGORY : "product_category_category_key"
+    CATEGORY ||--o{ PRODUCT : "product_category_key"
     GENDER ||--o{ PRODUCT : "product_gender_key"
     PRODUCT ||--o{ PRODUCT_COLLECTION : "product_collection_product_key"
     COLLECTION ||--o{ PRODUCT_COLLECTION : "product_collection_collection_key"
@@ -416,6 +412,7 @@ erDiagram
     CATEGORY {
         uuid category_key PK
         varchar(255) category_name UK "NOT NULL"
+        varchar(20) category_size_type "NOT NULL; APPAREL, SHOES, FREE"
     }
     COLLECTION {
         uuid collection_key PK
@@ -440,11 +437,8 @@ erDiagram
         varchar(20) product_status "NOT NULL - DEFAULT INACTIVE"
         timestamptz product_created_at "NOT NULL - DEFAULT now()"
         timestamptz product_updated_at "NOT NULL - DEFAULT now()"
-        uuid product_gender_key FK "NOT NULL"
-    }
-    PRODUCT_CATEGORY {
-        uuid product_category_product_key PK, FK
-        uuid product_category_category_key PK, FK
+        uuid product_gender_key FK
+        uuid product_category_key FK "NOT NULL"
     }
     PRODUCT_COLLECTION {
         uuid product_collection_product_key PK, FK
@@ -481,8 +475,7 @@ erDiagram
         uuid order_detail_key PK "thuộc module ordering"
     }
 
-    PRODUCT ||--o{ PRODUCT_CATEGORY : "product_category_product_key"
-    CATEGORY ||--o{ PRODUCT_CATEGORY : "product_category_category_key"
+    CATEGORY ||--o{ PRODUCT : "product_category_key"
     GENDER ||--o{ PRODUCT : "product_gender_key"
     PRODUCT ||--o{ PRODUCT_COLLECTION : "product_collection_product_key"
     COLLECTION ||--o{ PRODUCT_COLLECTION : "product_collection_collection_key"
@@ -502,6 +495,7 @@ erDiagram
 |---|---|---|---|---|
 | `category_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `category_name` | `varchar(255)` | UK | NOT NULL |  |
+| `category_size_type` | `varchar(20)` | | NOT NULL, CHECK IN (APPAREL, SHOES, FREE) | Xác định tập size hợp lệ của sản phẩm |
 
 ### `catalog.collection`
 
@@ -528,7 +522,7 @@ Danh sách cố định theo dữ liệu seed, portal không có màn hình thê
 | `size_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
 | `size_name` | `varchar(50)` | UK | NOT NULL |  |
 
-Danh sách cố định theo dữ liệu seed, portal không có màn hình thêm/sửa/xóa (developer chốt 06/12/2026). [GD] Thêm giá trị mới chỉ qua seed.
+Tập size cố định: APPAREL XS, S, M, L, XL, 2XL, 3XL, 4XL. SHOES 36–44. FREE Free size. Portal không có màn hình quản lý size.
 
 ### `catalog.product`
 
@@ -543,9 +537,11 @@ Danh sách cố định theo dữ liệu seed, portal không có màn hình thê
 | `product_created_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` | [MOI] sắp xếp mặc định "mới nhất" (BR-002, đã chốt Q6); updated_at đổi mỗi lần sửa nên không dùng được |
 | `product_updated_at` | `timestamptz` |  | NOT NULL DEFAULT `now()` |  |
 | `product_gender_key` | `uuid` | FK | NOT NULL | → `catalog.gender.gender_key`. [KEY] |
+| `product_category_key` | `uuid` | FK | NOT NULL | → `catalog.category.category_key`, ON DELETE RESTRICT |
 
 **Index / ràng buộc biểu thức**
 
+- Index `product_category_key_idx` trên `product_category_key`.
 - Unique index `idx_product_name_unique` trên `LOWER(TRIM(product_name))`: bảo đảm tên duy nhất không phân biệt hoa/thường sau trim khi tạo hoặc sửa đồng thời (UC-14-Q9; developer duyệt đồng bộ 23/11/2026 tại Codex).
 
 **Ghi chú**
@@ -558,26 +554,8 @@ Nhân viên có thể đổi trạng thái sản phẩm bất cứ lúc nào, k�
 Đổi trạng thái và đặt hàng dùng chung khóa dòng sản phẩm FOR UPDATE.
 Khách chỉ mua được biến thể có giá dương, đủ tồn và thuộc sản phẩm ACTIVE.
 Portal không xóa sản phẩm hoặc biến thể đã tạo.
-[BO] product_category_key (developer chốt 06/12/2026): sản phẩm thuộc 0..N danh mục
-qua bảng nối product_category, không bắt buộc có danh mục.
-```
-
-### `catalog.product_category`
-
-| Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
-|---|---|---|---|---|
-| `product_category_product_key` | `uuid` | PK, FK | NOT NULL | → `catalog.product.product_key`, ON DELETE CASCADE |
-| `product_category_category_key` | `uuid` | PK, FK | NOT NULL | → `catalog.category.category_key`, ON DELETE RESTRICT. [KEY] |
-
-**Index / ràng buộc nhiều cột**
-
-- PK ghép: (product_category_product_key, product_category_category_key)
-
-**Ghi chú**
-
-```text
-[MOI] Bảng nối sản phẩm - danh mục 0..N (developer chốt 06/12/2026), giống product_collection.
-Chỉ gắn/gỡ tại tab Danh mục (UC-17), không phụ thuộc phiếu nhập.
+Từ 10/12/2026, mỗi sản phẩm bắt buộc thuộc đúng một danh mục.
+Size của biến thể phải thuộc loại size của danh mục sản phẩm.
 ```
 
 ### `catalog.product_collection`

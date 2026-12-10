@@ -191,6 +191,7 @@
     const count = drawer.querySelector('#taxonomy-selection-count');
     const add = drawer.querySelector('#taxonomy-add-products');
     const addButton = add.querySelector('button[type="submit"]');
+    const verb = addButton.dataset.selectionVerb;
     const selected = new Map();
 
     function refreshResultChecks() {
@@ -216,7 +217,7 @@
         chips.append(chip, input);
       }
       count.textContent = 'Đã chọn ' + selected.size + ' sản phẩm';
-      addButton.textContent = selected.size ? 'Thêm ' + selected.size + ' sản phẩm' : 'Thêm sản phẩm';
+      addButton.textContent = selected.size ? verb + ' ' + selected.size + ' sản phẩm' : verb + ' sản phẩm';
       addButton.disabled = !selected.size;
     }
 

@@ -1,6 +1,6 @@
 # C08 — POST /api/v1/catalog/staff/products/new
 
-Tạo sản phẩm INACTIVE và một biến thể cho mỗi size trong cùng transaction. Giá bán để NULL, tồn kho và giá vốn mặc định 0. Form nhận `name`, `description`, `gender_key`, các `size_key` bắt buộc và các tệp gallery_image tùy chọn qua multipart/form-data. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Tạo sản phẩm INACTIVE và một biến thể cho mỗi size trong cùng transaction. Giá bán để NULL, tồn kho và giá vốn mặc định 0. Form nhận `name`, `description`, `gender_key`, `category_key` bắt buộc và `size_key` theo loại và các tệp gallery_image tùy chọn qua multipart/form-data. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -34,8 +34,10 @@ sequenceDiagram
     Service->>Service: Mở transaction
     Service->>Repo: Khóa tên, kiểm tra trùng và cấp mã sản phẩm
     Repo->>DB: pg_advisory_xact_lock và SELECT
-    Service->>Repo: insert_product rồi đọc size và kiểm tra SKU
-    Repo->>DB: INSERT sản phẩm, SELECT size cố định và SKU
+    Service->>Repo: Khóa giao dịch danh mục, đọc loại size và tập size
+    Service->>Service: Kiểm tra size hoặc tự chọn Free size
+    Service->>Repo: insert_product với category_key và kiểm tra SKU
+    Repo->>DB: INSERT sản phẩm và SELECT SKU đang tồn tại
     Service->>Repo: insert_variants
     Repo->>DB: INSERT một variant cho mỗi size, SKU mã SP-size
     opt Có ảnh tải lên

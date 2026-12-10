@@ -26,15 +26,11 @@ def test_uc39_ac1_ac2_ac4_stock_page_includes_zero_and_inactive(inventory):
 # UC-39 AC-3: Lọc theo danh mục
 def test_uc39_ac3_filters_variants_by_category_membership(inventory):
     product = inventory.product(variants=[("M", 250_000, 0)])
-    unlinked = inventory.product(variants=[("M", 250_000, 0)])
-    category = inventory.sql("SELECT category_key FROM catalog.category WHERE category_name = 'Bikini'")[0][0]
-    inventory.sql("""
-        INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-        VALUES ($1, $2)
-    """, product.key, category)
-    inventory.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", unlinked.key)
+    other_category = inventory.product(variants=[("M", 250_000, 0)])
+    category = inventory.sql("SELECT category_key FROM catalog.category WHERE category_name = 'Set bikini'")[0][0]
+    inventory.sql("UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1", product.key, category)
     client = inventory.staff_client()
     response = client.get("/api/v1/inventory/staff/stock", params={"category_key": str(category), "q": "Sobie Test"})
     assert response.status_code == 200
     assert response.text.count(product.name) == 1
-    assert unlinked.name not in response.text
+    assert other_category.name not in response.text

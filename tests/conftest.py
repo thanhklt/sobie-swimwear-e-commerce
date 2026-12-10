@@ -77,11 +77,16 @@ def pr25(monkeypatch):
             cleanup.callback(sql, delete, key)
             return key
 
-        def taxonomy(table, name):
+        def taxonomy(table, name, *, size_type="APPAREL"):
+            columns, placeholders, values = f"{table}_name", "$1", (name,)
+            if table == "category":
+                columns += ", category_size_type"
+                placeholders += ", $2"
+                values += (size_type,)
             rows = sql(f"""
-                INSERT INTO catalog.{table} ({table}_name) VALUES ($1)
+                INSERT INTO catalog.{table} ({columns}) VALUES ({placeholders})
                 ON CONFLICT ({table}_name) DO NOTHING RETURNING {table}_key
-            """, name)
+            """, *values)
             if rows:
                 key = rows[0][0]
                 cleanup.callback(sql, f"DELETE FROM catalog.{table} WHERE {table}_key = $1", key)
@@ -96,23 +101,19 @@ def pr25(monkeypatch):
                 ) LIMIT 1
             """)[0][0]
 
-        def product(*, status="ACTIVE", variants=(), images=()):
+        def product(*, status="ACTIVE", variants=(), images=(), category_key=None):
             product_id = next_product_id()
             name = f"Sobie Test {product_id}"
             description = f"Mô tả chi tiết {product_id}"
-            category = taxonomy("category", "Đồ bơi test PR25")
+            category = category_key or taxonomy("category", "Đồ bơi test PR25")
             gender = taxonomy("gender", "Nữ")
             key = create_row("""
                 INSERT INTO catalog.product (
                     product_id, product_name, product_description, product_status,
-                    product_gender_key
-                ) VALUES ($1, $2, $3, $4, $5) RETURNING product_key
-            """, (product_id, name, description, status, gender),
+                    product_gender_key, product_category_key
+                ) VALUES ($1, $2, $3, $4, $5, $6) RETURNING product_key
+            """, (product_id, name, description, status, gender, category),
                 "DELETE FROM catalog.product WHERE product_key = $1")
-            sql("""
-                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-                VALUES ($1, $2)
-            """, key, category)
             for order, url in images:
                 sql("""
                     INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)
@@ -129,7 +130,7 @@ def pr25(monkeypatch):
                     "DELETE FROM catalog.variant WHERE variant_key = $1")
                 sizes[label] = variant_key
             return SimpleNamespace(
-                id=product_id, key=key, name=name, description=description, sizes=sizes,
+                id=product_id, key=key, name=name, description=description, sizes=sizes, category_key=category,
                 url=f"/products/{product_id}", wishlist_url=f"/api/v1/shopping/wishlist/items/{product_id}",
             )
 

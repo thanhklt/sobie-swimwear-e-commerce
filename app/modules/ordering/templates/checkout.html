@@ -155,7 +155,7 @@
           {% endif %}
           <div class="co-line__info">
             <p class="co-line__name">{{ item.name }}</p>
-            <p class="muted">Size {{ "Một cỡ (OSFA)" if item.size == "OSFA" else item.size }} · SL {{ item.quantity }}</p>
+            <p class="muted">Size {{ item.size }} · SL {{ item.quantity }}</p>
           </div>
           <div class="co-line__price">
             {% if not item.sellable %}

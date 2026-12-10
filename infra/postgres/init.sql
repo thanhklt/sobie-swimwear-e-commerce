@@ -148,7 +148,8 @@ CREATE INDEX session_expires_at_idx ON identity.session (session_expires_at);
 
 CREATE TABLE catalog.category (
   category_key  uuid         PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_name varchar(255) NOT NULL UNIQUE
+  category_name varchar(255) NOT NULL UNIQUE,
+  category_size_type varchar(20) NOT NULL CHECK (category_size_type IN ('APPAREL', 'SHOES', 'FREE'))
 );
 -- Tên duy nhất sau chuẩn hóa khoảng trắng, không phân biệt hoa/thường (UC-17).
 CREATE UNIQUE INDEX category_normalized_name_uq ON catalog.category (lower(regexp_replace(trim(category_name), '[[:space:]]+', ' ', 'g')));
@@ -187,19 +188,14 @@ CREATE TABLE catalog.product (
   product_status             varchar(20)  NOT NULL DEFAULT 'INACTIVE' CHECK (product_status IN ('ACTIVE', 'INACTIVE')),
   product_created_at         timestamptz  NOT NULL DEFAULT now(),
   product_updated_at         timestamptz  NOT NULL DEFAULT now(),
-  product_gender_key         uuid         NOT NULL REFERENCES catalog.gender (gender_key) ON DELETE RESTRICT
+  product_gender_key         uuid         NOT NULL REFERENCES catalog.gender (gender_key) ON DELETE RESTRICT,
+  product_category_key       uuid         NOT NULL REFERENCES catalog.category (category_key) ON DELETE RESTRICT
 );
 CREATE INDEX product_created_at_idx ON catalog.product (product_created_at DESC);
 -- Tên sản phẩm duy nhất, không phân biệt hoa/thường (UC-14).
 CREATE UNIQUE INDEX product_normalized_name_uq ON catalog.product (lower(trim(product_name)));
 
-CREATE TABLE catalog.product_category (
-  product_category_product_key  uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,
-  product_category_category_key uuid NOT NULL REFERENCES catalog.category (category_key) ON DELETE CASCADE,
-  PRIMARY KEY (product_category_product_key, product_category_category_key)
-);
-
-CREATE INDEX product_category_category_idx ON catalog.product_category (product_category_category_key);
+CREATE INDEX product_category_key_idx ON catalog.product (product_category_key);
 
 CREATE TABLE catalog.product_collection (
   product_collection_product_key    uuid NOT NULL REFERENCES catalog.product (product_key) ON DELETE CASCADE,

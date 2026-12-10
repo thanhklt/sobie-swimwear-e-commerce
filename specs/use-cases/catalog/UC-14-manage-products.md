@@ -14,41 +14,42 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 ## Preconditions
 - Nhân viên đã đăng nhập thành công vào portal quản trị (UC-02).
-- Hệ thống đã có danh sách Giới tính và danh sách Size cố định theo dữ liệu seed để chọn (không có màn hình quản lý giới tính, size). Sản phẩm không bắt buộc thuộc danh mục hay bộ sưu tập nào.
-- Sau khi bất kỳ biến thể nào của sản phẩm thuộc phiếu nhập `CONFIRMED`, Nhân viên vẫn được sửa Mô tả, trạng thái bán, giá bán theo size (UC-16) và liên kết danh mục, bộ sưu tập (UC-17). Các thao tác đổi tên, giới tính, gallery và thêm biến thể bị khóa. Phiếu `DRAFT` hoặc `CANCELLED` chưa kích hoạt khóa chỉnh sửa.
+- Hệ thống đã có danh sách Giới tính và danh sách Size cố định theo dữ liệu seed để chọn (không có màn hình quản lý giới tính, size). Sản phẩm thuộc đúng một danh mục và có thể thuộc 0..N bộ sưu tập.
+- Sau khi bất kỳ biến thể nào của sản phẩm thuộc phiếu nhập `CONFIRMED`, Nhân viên vẫn được sửa Mô tả, trạng thái bán, giá bán theo size (UC-16) và danh mục nếu tương thích size. Liên kết bộ sưu tập được quản lý ở UC-17. Các thao tác đổi tên, giới tính, gallery và thêm biến thể bị khóa. Phiếu `DRAFT` hoặc `CANCELLED` chưa kích hoạt khóa chỉnh sửa.
 
 ## Main Flow
 1. Hệ thống hiển thị danh sách sản phẩm có phân trang cố định 20 sản phẩm/trang, sắp xếp theo sản phẩm mới tạo nhất lên đầu (`product_created_at` giảm dần). Màn hình hỗ trợ:
    - Tìm kiếm theo Tên sản phẩm hoặc Mã sản phẩm (`SP-xxxx`).
-   - Lọc theo Trạng thái (Tất cả / Đang bán / Ngừng bán), Danh mục (sản phẩm thuộc danh mục đã chọn, qua `catalog.product_category`), Giới tính.
-   - Mỗi dòng hiển thị: Mã sản phẩm, Ảnh đại diện (ảnh vị trí số 1), Tên sản phẩm, Danh mục (mọi danh mục của sản phẩm, ngăn cách bằng dấu phẩy, "—" nếu chưa thuộc danh mục nào [GD]), Giới tính, Trạng thái (Đang bán / Ngừng bán), Ngày tạo.
+   - Lọc theo Trạng thái (Tất cả / Đang bán / Ngừng bán), Danh mục (sản phẩm thuộc danh mục đã chọn, qua `catalog.product.product_category_key`), Giới tính.
+   - Mỗi dòng hiển thị: Mã sản phẩm, Ảnh đại diện (ảnh vị trí số 1), Tên sản phẩm, Danh mục duy nhất của sản phẩm, Giới tính, Trạng thái (Đang bán / Ngừng bán), Ngày tạo.
 2. Nhân viên chọn "Thêm sản phẩm".
 3. Nhân viên nhập thông tin sản phẩm:
    - Tên sản phẩm (bắt buộc, tối đa 255 ký tự, không trùng với tên sản phẩm đã có).
    - Mô tả (tùy chọn).
    - Giới tính (bắt buộc, chọn đúng 1 giới tính từ danh sách giới tính cố định).
-   - Size (bắt buộc, chọn một hoặc nhiều size từ danh sách size cố định). Mỗi size được chọn sinh một biến thể ở bước 5.
-   - Form không có ô Danh mục và Bộ sưu tập. Việc gắn/gỡ sản phẩm vào danh mục, bộ sưu tập chỉ thực hiện tại tab Danh mục / Bộ sưu tập (UC-17) [GD].
+   - Danh mục (bắt buộc, chọn đúng một mục, đặt trước khối size).
+   - Khi chọn hoặc đổi danh mục, HTMX gọi `GET /api/v1/catalog/staff/products/new/sizes?category_key=<uuid>`, thay khối size và bỏ lựa chọn cũ. APPAREL cho chọn một hoặc nhiều size XS–4XL. SHOES cho chọn một hoặc nhiều size 36–44. FREE hiển thị Free size và tự tạo đúng một biến thể, không yêu cầu chọn.
+   - Bộ sưu tập quản lý tại UC-17.
    - Bộ ảnh (gallery): có thể tải lên một hoặc nhiều tệp JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh. Có thể để trống và thêm sau.
    - Không nhập bảng size: cửa hàng dùng một bảng size chung cố định (BR-002).
 4. Nhân viên bấm "Lưu sản phẩm".
 5. Trong CÙNG MỘT Database Transaction duy nhất (bảo đảm tính nguyên tử từ bước kiểm tra đến ghi):
    - Không khóa dòng Giới tính và Size: hai danh sách cố định theo seed, không có màn hình sửa hoặc xóa trên portal. Khóa ngoại của CSDL bảo đảm giá trị được chọn còn tồn tại; nếu không tồn tại (form cũ) thì rollback và yêu cầu tải lại form (dev chốt 06/12/2026).
    - Hệ thống chuẩn hóa cắt bỏ khoảng trắng thừa ở đầu và cuối tên sản phẩm (`trim()`).
-   - Kiểm tra các trường bắt buộc (Tên sản phẩm, Giới tính, ít nhất một Size) -> nếu thiếu hoặc để trống sau khi trim thì rollback và chuyển sang Exception E1.
+   - Kiểm tra các trường bắt buộc (Tên sản phẩm, Giới tính, Danh mục và ít nhất một Size nếu loại size là APPAREL hoặc SHOES) -> nếu thiếu hoặc để trống sau khi trim thì rollback và chuyển sang Exception E1.
    - Kiểm tra độ dài tên sản phẩm không vượt quá 255 ký tự -> nếu vượt quá rollback và chuyển sang Exception E1.
    - Kiểm tra tính duy nhất của tên sản phẩm nguyên tử (yêu cầu cơ chế bảo đảm duy nhất toàn cục như unique index ở database hoặc advisory lock, phân biệt với khóa dòng sản phẩm đơn lẻ): so sánh chuỗi sau khi trim, không phân biệt hoa/thường, không cho phép trùng với bất kỳ sản phẩm nào khác trong hệ thống (kể cả khi có 2 request gửi đồng thời) -> nếu trùng rollback và chuyển sang Exception E1.
    - Tự động cấp mã sản phẩm duy nhất `product_id` theo định dạng `SP-<4 số tăng dần>` (ví dụ SP-0001, không cho sửa).
    - Tạo bản ghi sản phẩm trong bảng `catalog.product` với tên sản phẩm đã trim (giữ nguyên định dạng chữ hoa/thường nhân viên nhập), trạng thái mặc định `INACTIVE` (Ngừng bán), `product_total_score_review = 0`.
    - Với mỗi size đã chọn, tạo một bản ghi `catalog.variant`: SKU `variant_id` sinh theo quy tắc `<mã SP>-<SIZE>` của UC-15, `variant_sell_price = NULL`. Biến thể mới có tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026). SKU trùng hoặc vượt 60 ký tự thì rollback toàn bộ, không tạo sản phẩm, báo lỗi như UC-15 E4 [GD].
    - Lỗi kỹ thuật khi tạo biến thể: rollback toàn bộ, không lưu sản phẩm hay biến thể nào (AC-32).
-   - Không ghi `catalog.product_category` hay `catalog.product_collection` ở bước này; sản phẩm mới thuộc 0 danh mục và 0 bộ sưu tập.
+   - Ghi `product_category_key` bắt buộc và kiểm tra size thuộc loại của danh mục trong cùng transaction với tạo sản phẩm và biến thể. Sản phẩm mới chưa thuộc bộ sưu tập.
    - Sau khi có mã sản phẩm, tải các ảnh hợp lệ lên Cloudflare R2. Lưu URL công khai vào `catalog.gallery.gallery_url` với `gallery_order_no` đánh số liên tục từ 1 theo thứ tự gửi tệp.
 6. Hệ thống commit Database Transaction thành công, hiển thị thông báo "Thêm sản phẩm thành công" và chuyển đến màn hình chi tiết sản phẩm vừa tạo.
 7. Nhân viên tiếp tục cấu hình sản phẩm:
    - Bổ sung ảnh gallery nếu chưa có (Alternative Flow 2d).
    - Thêm biến thể qua UC-15 nếu cần (các biến thể ban đầu đã được tạo ở bước 5).
-   - Gắn sản phẩm vào danh mục, bộ sưu tập tại UC-17 (không bắt buộc).
+   - Có thể chuyển danh mục hoặc gắn bộ sưu tập tại UC-17.
    - Thiết lập giá bán theo size qua UC-16.
 8. Nhân viên chọn "Đang bán" và lưu. Nhân viên có thể đổi sang Đang bán hoặc Ngừng bán bất cứ lúc nào, kể cả sau phiếu nhập `CONFIRMED`. Thao tác đổi trạng thái không phụ thuộc vào biến thể, ảnh, giá hay tồn kho.
 9. Trong một transaction, hệ thống khóa dòng sản phẩm cha `FOR UPDATE`, cập nhật `product_status` và `product_updated_at`, rồi commit. Sau commit gửi `DEL catalog:products catalog:taxa`. Nếu Redis lỗi, áp dụng E9.
@@ -58,18 +59,19 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 - **1a. Tìm kiếm, lọc và phân trang danh sách:**
   - Điều kiện vào: Nhân viên nhập từ khóa tìm kiếm (theo tên hoặc mã `SP-xxxx`), chọn bộ lọc (trạng thái, danh mục, giới tính) hoặc chuyển trang tại danh sách sản phẩm.
-  - Xử lý: Hệ thống truy vấn trực tiếp Database (không cache theo quy định portal quản trị), trả về danh sách sản phẩm thỏa mãn điều kiện tìm kiếm/lọc và phân trang tương ứng (20 sản phẩm/trang). Lọc theo danh mục giữ sản phẩm có liên kết `catalog.product_category` tới danh mục đó; sản phẩm thuộc nhiều danh mục chỉ xuất hiện một lần.
+  - Xử lý: Hệ thống truy vấn trực tiếp Database (không cache theo quy định portal quản trị), trả về danh sách sản phẩm thỏa mãn điều kiện tìm kiếm/lọc và phân trang tương ứng (20 sản phẩm/trang). Lọc theo danh mục giữ sản phẩm có `product_category_key` bằng khóa danh mục đã chọn.
 
 - **2a. Sửa sản phẩm:**
   - Điều kiện vào: Nhân viên chọn sửa một sản phẩm từ danh sách hoặc màn hình chi tiết.
   - Xử lý:
-    1. Hệ thống hiển thị form chỉnh sửa gồm: Tên sản phẩm, Mô tả, Giới tính. Form không có ô Danh mục, Bộ sưu tập (gắn tại UC-17) và không sửa size (biến thể quản lý tại UC-15). Mã sản phẩm `product_id` hiển thị ở chế độ chỉ đọc, không cho sửa. Nếu đã có phiếu `CONFIRMED`, form thông tin chỉ cho nhập Mô tả. Các thao tác đổi trạng thái bán và giá bán dùng form riêng.
+    1. Form có Tên sản phẩm, Mô tả, Giới tính và Danh mục. Mã sản phẩm chỉ đọc. Size quản lý ở UC-15 và bộ sưu tập ở UC-17. Sau phiếu `CONFIRMED`, tên và giới tính chỉ đọc. Nhân viên vẫn có thể sửa mô tả và đổi sang danh mục tương thích size.
     2. Nhân viên sửa thông tin và bấm "Lưu thay đổi".
     3. Trong CÙNG MỘT Database Transaction duy nhất (bảo đảm tính nguyên tử từ kiểm tra đến ghi):
        - Đổi Giới tính không khóa dòng giới tính (danh sách cố định, dev chốt 06/12/2026); khóa ngoại của CSDL bảo đảm giá trị còn tồn tại. Giá trị không hợp lệ thì rollback, yêu cầu tải lại form.
-       - Khóa dòng sản phẩm cha `FOR UPDATE` và kiểm tra phiếu `CONFIRMED` qua facade inventory. Nếu đã nhập kho, form thông tin chỉ lưu Mô tả và dấu thời gian sửa. Request sửa tên hoặc giới tính bị từ chối toàn bộ theo E10. Đổi trạng thái bán dùng thao tác riêng tại bước 8–9.
+       - Khóa dòng sản phẩm cha `FOR UPDATE` và kiểm tra phiếu `CONFIRMED` qua facade inventory. Nếu đã nhập kho, form thông tin chỉ lưu Mô tả, danh mục tương thích và dấu thời gian sửa. Request sửa tên hoặc giới tính bị từ chối toàn bộ theo E10. Đổi trạng thái bán dùng thao tác riêng tại bước 8–9.
        - Hệ thống chuẩn hóa cắt khoảng trắng thừa đầu/cuối của tên sản phẩm (`trim()`), kiểm tra độ dài tối đa 255 ký tự, kiểm tra đủ trường bắt buộc.
        - Kiểm tra tính duy nhất tên sản phẩm nguyên tử: cho phép giữ nguyên tên hiện tại của chính sản phẩm đang sửa, nhưng chặn nếu trùng với bất kỳ sản phẩm nào khác trong hệ thống (so sánh chuỗi sau khi trim, không phân biệt hoa/thường). Nếu không hợp lệ -> rollback và chuyển sang Exception E1.
+       - Trước khi đổi danh mục, kiểm tra mọi biến thể thuộc loại size của danh mục đích. Từ chối toàn bộ lần lưu nếu có size không tương thích.
        - Cập nhật thông tin trong bảng `catalog.product` với tên đã trim (giữ nguyên định dạng hoa/thường nhập) và ghi nhận `product_updated_at = now()`.
     4. Sau khi Database Transaction commit thành công:
        - Hệ thống gửi `DEL catalog:products` tới Redis để làm mới cache storefront ở request tiếp theo.
@@ -119,14 +121,15 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 ## Exceptions
 
-- **E10. Khóa chỉnh sửa thông tin sau xác nhận nhập kho:** Sau khi khóa sản phẩm cha, nếu tồn tại biến thể thuộc phiếu `CONFIRMED`, hệ thống chặn đổi tên, giới tính, gallery và thêm biến thể. Trong form thông tin, Nhân viên chỉ sửa được Mô tả. Trạng thái bán, giá bán theo size và liên kết danh mục, bộ sưu tập vẫn đổi được qua các thao tác riêng.
+- **E10. Khóa chỉnh sửa thông tin sau xác nhận nhập kho:** Sau khi khóa sản phẩm cha, nếu tồn tại biến thể thuộc phiếu `CONFIRMED`, hệ thống chặn đổi tên, giới tính, gallery và thêm biến thể. Trong form thông tin, Nhân viên sửa được Mô tả và danh mục tương thích. Trạng thái bán, giá bán theo size và liên kết bộ sưu tập vẫn đổi được qua các thao tác riêng.
   - Server kiểm tra lại trong transaction. Request sửa đồng thời Mô tả và trường bị khóa phải rollback toàn bộ, kể cả khi gửi từ form cũ. Tồn kho về 0 không gỡ khóa.
 
 - **E1. Thiếu trường bắt buộc, sai định dạng hoặc tên sản phẩm bị trùng:**
   - Thiếu tên sản phẩm hoặc tên chỉ chứa khoảng trắng: hệ thống từ chối lưu và báo "Tên sản phẩm là bắt buộc".
   - Tên sản phẩm vượt quá 255 ký tự: hệ thống từ chối lưu và báo "Tên sản phẩm không được vượt quá 255 ký tự".
   - Chưa chọn giới tính: hệ thống từ chối lưu và báo "Vui lòng chọn giới tính cho sản phẩm".
-  - Khi tạo mới mà chưa chọn size nào: hệ thống từ chối lưu và báo "Vui lòng chọn ít nhất một size" [GD].
+  - Chưa chọn danh mục: từ chối lưu và yêu cầu chọn danh mục hợp lệ.
+  - Với APPAREL hoặc SHOES, chưa chọn size báo "Vui lòng chọn ít nhất một size". Gửi size ngoài loại của danh mục bị từ chối. Với FREE, server tự chọn Free size nếu biểu mẫu không gửi size.
   - Trùng tên sản phẩm đã có trong hệ thống (so sánh chuỗi sau khi trim, không phân biệt hoa/thường, bao gồm cả trường hợp 2 request cạnh tranh gửi cùng tên đồng thời thì đúng một request thành công và một request bị chặn bởi lỗi này): hệ thống từ chối lưu và báo "Tên sản phẩm đã tồn tại".
 
 - **E7. Chặn xóa ảnh cuối cùng của sản phẩm đang Đang bán:**
@@ -148,7 +151,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 ## Postconditions
 - Sản phẩm được tạo, cập nhật hoặc đổi trạng thái đúng theo thao tác. Ngừng bán và Mở bán giữ nguyên các bản ghi sản phẩm và biến thể.
 - Mã sản phẩm tự nhiên `SP-xxxx` được cấp duy nhất, không thể sửa đổi trong suốt vòng đời sản phẩm.
-- Sản phẩm mới tạo có đúng 1 giới tính, một biến thể cho mỗi size đã chọn và chưa thuộc danh mục, bộ sưu tập nào.
+- Sản phẩm mới tạo có đúng 1 giới tính, một biến thể cho mỗi size đã chọn thuộc đúng một danh mục và chưa thuộc bộ sưu tập nào.
 - Sau khi DB commit thay đổi sản phẩm hoặc gallery, hệ thống gửi `DEL catalog:products`. Nếu thay đổi ảnh hưởng nhóm điều hướng (đổi trạng thái), hệ thống xóa thêm `catalog:taxa`.
 - Nếu Redis bị lỗi khi gửi `DEL catalog:products` sau khi DB đã commit: hệ thống ghi log cảnh báo mức warning, không rollback DB; độ trễ tối đa TTL 1 giờ chỉ áp dụng cho dữ liệu đọc từ cache công khai, các truy vấn trực tiếp Database luôn thấy trạng thái mới nhất ngay sau khi commit.
 - Nếu Database Transaction bị rollback: hệ thống tuyệt đối không gửi `DEL catalog:products`.
@@ -158,7 +161,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 ### AC-1: Thêm sản phẩm hợp lệ
 Given: Nhân viên đã đăng nhập và danh sách cố định có giới tính "Nữ", size "S", "M"
-When: Nhân viên nhập tên "  Bikini Liền Thân Classic  ", chọn giới tính "Nữ", size "S", "M" và lưu
+When: Nhân viên nhập tên "  Bikini Liền Thân Classic  ", chọn giới tính "Nữ", danh mục APPAREL, size "S", "M" và lưu
 Then: hệ thống tự động cắt khoảng trắng thừa thành "Bikini Liền Thân Classic" và lưu vào DB với đúng định dạng chữ hoa/thường nhập trong cùng một transaction
 And: sản phẩm được tạo thành công ở trạng thái Ngừng bán (`INACTIVE`)
 And: hệ thống tự cấp mã sản phẩm duy nhất theo định dạng `SP-<4 số>` (ví dụ `SP-0001`)
@@ -167,7 +170,7 @@ And: trong cùng transaction, hệ thống tạo 2 biến thể `<mã SP>-S`, `<
 
 ### AC-2: Thiếu trường bắt buộc
 Given: Nhân viên đang thêm sản phẩm
-When: Nhân viên để trống tên sản phẩm hoặc không chọn giới tính hoặc không chọn size nào và bấm lưu
+When: Nhân viên để trống tên sản phẩm hoặc không chọn giới tính, không chọn danh mục hoặc không chọn size khi danh mục yêu cầu và bấm lưu
 Then: hệ thống từ chối lưu và chỉ rõ trường bắt buộc còn thiếu
 And: không có sản phẩm hay biến thể nào được tạo
 
@@ -257,12 +260,12 @@ Given: người dùng đăng nhập với vai trò Khách hàng, hoặc Admin, h
 When: truy cập vào màn hình hoặc gửi yêu cầu API quản lý sản phẩm
 Then: hệ thống từ chối truy cập và chuyển hướng hoặc báo lỗi quyền truy cập
 
-### AC-21: Tạo sản phẩm với 1 giới tính, nhiều size, chưa thuộc danh mục/bộ sưu tập
-Given: danh sách cố định có giới tính "Nữ" và size "S", "M", "L"
-When: Nhân viên mở form thêm sản phẩm, chọn giới tính "Nữ", size "S", "M", "L" và lưu
-Then: form không có ô Danh mục và Bộ sưu tập
-And: trong một Database Transaction, hệ thống tạo sản phẩm với đúng 1 giới tính và 3 biến thể `<mã SP>-S`, `<mã SP>-M`, `<mã SP>-L` có `variant_sell_price = NULL`, tồn kho 0
-And: sản phẩm có 0 liên kết `catalog.product_category` và 0 liên kết `catalog.product_collection`
+### AC-21: Tạo sản phẩm với một danh mục và nhiều size
+Given: danh mục APPAREL có size S và M
+When: Nhân viên mở form, chọn giới tính Nữ, danh mục và hai size S, M rồi lưu
+Then: form có ô Danh mục và không có ô Bộ sưu tập
+And: sản phẩm Ngừng bán có đúng danh mục đã chọn và hai biến thể SKU S, M với giá NULL, tồn kho và giá vốn bằng 0 trong cùng transaction
+And: sản phẩm chưa thuộc bộ sưu tập nào
 
 ### AC-22: Ngừng bán sản phẩm giữ lại các biến thể
 Given: sản phẩm có một hoặc nhiều biến thể
@@ -310,7 +313,7 @@ When: Nhân viên lần lượt gửi yêu cầu đổi tên hoặc giới tính
 Then: các thay đổi cấu hình bị từ chối theo E10. Đổi trạng thái bán và giá bán được kiểm tra tại AC-6b và UC-16 AC-17.
 And: toàn bộ DB giữ nguyên, kể cả Mô tả trong request hỗn hợp; không gửi `DEL catalog:products`
 And: chặn cả request gửi trực tiếp và form đã mở trước khi phiếu chuyển sang CONFIRMED
-And: E10 không áp dụng cho việc gắn/gỡ A vào danh mục, bộ sưu tập tại UC-17
+And: E10 không chặn chuyển A sang danh mục tương thích hoặc gắn/gỡ bộ sưu tập tại UC-17
 
 ### AC-29: Khóa chỉnh sửa cấu hình chỉ áp dụng sau xác nhận nhập kho
 Given: A chỉ có phiếu DRAFT và CANCELLED; B có hai biến thể, chỉ một biến thể từng thuộc phiếu CONFIRMED và tồn kho hiện tại của cả hai bằng 0
@@ -324,7 +327,11 @@ Then: nếu xác nhận nhập commit trước, request sửa tên chờ khóa r
 And: nếu sửa tên commit trước, thay đổi hợp lệ được giữ; xác nhận nhập sau đó thành công thì những yêu cầu chỉnh sửa cấu hình theo E10 tiếp theo bị chặn
 And: không có thay đổi bị cấm nào commit dựa trên kết quả kiểm tra trước xác nhận nhập; nhánh từ chối không gửi `DEL catalog:products`
 
-### AC-31: (bỏ: form sản phẩm không còn đổi danh mục/bộ sưu tập; gắn/gỡ tại UC-17)
+### AC-31: Đổi danh mục khi sửa sản phẩm
+Given: sản phẩm có ít nhất một biến thể
+When: Nhân viên đổi danh mục trong form sửa
+Then: lưu danh mục mới khi toàn bộ size hiện hữu thuộc loại size của danh mục đó
+And: nếu có size không tương thích, báo lỗi và giữ danh mục cùng dữ liệu đã lưu trước đó
 
 ### AC-32: Tạo sản phẩm và biến thể nguyên tử
 Given: Nhân viên tạo sản phẩm với giới tính "Nữ", size "S" và "M"
@@ -348,6 +355,18 @@ Given: biểu mẫu có một hoặc nhiều ảnh
 When: một ảnh hỏng, vượt giới hạn dung lượng, lỗi tải lên R2 hoặc lỗi ghi DB
 Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không còn tham chiếu được dọn khi xác minh được kết quả lưu. Nếu phiếu nhập đã xác nhận trước khi nhân viên gửi form cũ, trả lỗi khóa chỉnh sửa và giữ bộ ảnh hiện hành.
 
+### AC-36: Tải và kiểm tra size theo danh mục
+Given: có danh mục APPAREL, SHOES và FREE
+When: Nhân viên chọn hoặc đổi danh mục ở form tạo
+Then: khối size tải lại theo loại đã chọn. APPAREL chỉ có XS–4XL, SHOES chỉ có 36–44
+And: thiếu danh mục hoặc gửi size ngoài loại bị từ chối, không ghi sản phẩm hay biến thể
+
+### AC-37: Tạo sản phẩm Free size
+Given: danh mục thuộc loại FREE
+When: Nhân viên mở khối size và lưu sản phẩm không gửi size_key
+Then: biểu mẫu hiển thị Free size, không có ô chọn size
+And: DB lưu đúng một biến thể có tên size Free size và hậu tố SKU FREESIZE
+
 ## Dependencies
 - **Upstream UC:**
   - UC-02 Đăng nhập (xác thực quyền Nhân viên quản trị).
@@ -358,7 +377,7 @@ Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không c�
   - UC-11 Tìm kiếm sản phẩm (tìm kiếm sản phẩm công khai).
   - UC-12 Xem chi tiết sản phẩm (hiển thị thông tin chi tiết, gallery, giá và chọn biến thể).
   - UC-15 Quản lý biến thể theo size (thêm size khi được phép và giữ các biến thể đã tạo).
-  - UC-17 Quản lý danh mục và bộ sưu tập (gắn/gỡ sản phẩm vào danh mục, bộ sưu tập).
+  - UC-17 Quản lý danh mục và bộ sưu tập (chuyển danh mục, thêm/gỡ sản phẩm trong bộ sưu tập).
   - UC-16 Quản lý giá bán theo size (định giá từng size để khách có thể chọn mua).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (áp dụng mức giảm giá cho sản phẩm).
   - UC-33 Lập phiếu nhập (nhập hàng theo biến thể của sản phẩm).
@@ -371,7 +390,7 @@ Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không c�
 ## Notes
 - **Khóa sau nhập kho (UC-14-Q11, cập nhật 09/12/2026):** Sau phiếu `CONFIRMED`, khóa tên, giới tính, gallery và việc thêm size. Nhân viên vẫn sửa được Mô tả, trạng thái bán, giá bán và liên kết danh mục, bộ sưu tập. Tồn kho về 0 không gỡ khóa.
 - **Hợp đồng với inventory:** kiểm tra phiếu xác nhận qua Service công khai dùng cùng DB transaction sau khóa sản phẩm cha; UC-34 khóa dòng phiếu nhập, rồi gọi Service Catalog khóa tất cả sản phẩm theo `product_key ASC` trước khi khóa biến thể theo `variant_key ASC`. Giữ khóa đến commit/rollback và kiểm tra lại dữ liệu đã commit sau khi chờ. UC-34 đã đồng bộ đặc tả hợp đồng này theo yêu cầu xử lý rà soát tại Codex ngày 23/11/2026; chưa xác nhận triển khai/kiểm thử runtime.
-- **Thứ tự khóa:** UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định, không ai sửa hoặc xóa khi hệ thống chạy; khóa ngoại của CSDL bảo đảm tồn tại (dev chốt 06/12/2026). Gắn/gỡ danh mục, bộ sưu tập theo UC-17, không khóa sản phẩm. Sản phẩm khóa theo `product_key ASC`, sau đó mới đến biến thể.
+- **Thứ tự khóa:** UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định, không ai sửa hoặc xóa khi hệ thống chạy; khóa ngoại của CSDL bảo đảm tồn tại (dev chốt 06/12/2026). Các thao tác kiểm tra và ghi danh mục hoặc size dùng khóa giao dịch chung với UC-17 trước khi khóa sản phẩm. Thêm/gỡ bộ sưu tập dùng luồng riêng. Sản phẩm khóa theo `product_key ASC`, sau đó mới đến biến thể.
 - Service inventory kiểm tra CONFIRMED từ Catalog chỉ đọc trạng thái đã commit, không khóa dòng phiếu nhập sau khi Catalog đã khóa sản phẩm. Khóa sản phẩm chung với UC-34 ngăn một lần xác nhận mới chen vào giữa kiểm tra và ghi; không đảo sang thứ tự sản phẩm → phiếu nhập.
 - Giao thức khóa/kiểm tra này dùng isolation `READ COMMITTED`: truy vấn CONFIRMED phải chạy sau khi đã được cấp khóa sản phẩm, không tái sử dụng dữ liệu form, kết quả tải trước hoặc snapshot transaction cũ. Câu lệnh mới sau chờ khóa phải thấy lần xác nhận đã commit.
 - **Quy tắc Cache (BR-GIAIDOAN1):** 
@@ -386,8 +405,8 @@ Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không c�
 
 ### Quyết định đã chốt
 - Admin chỉ quản lý tài khoản và gán vai trò cho tài khoản; mọi thao tác vận hành cửa hàng do Nhân viên thực hiện (đã chốt 15/11/2026).
-- Sản phẩm gồm: mã tự nhiên `product_id`, tên, mô tả, trạng thái, 1 giới tính, 0..N danh mục, 0..N bộ sưu tập, bộ ảnh (gallery) gắn theo sản phẩm có thứ tự hiển thị (đã chốt 15/11/2026 theo ERD; danh mục chuyển sang 0..N ngày 06/12/2026).
-- Developer chốt 06/12/2026: Giới tính và Size là danh sách cố định theo seed, portal không có màn hình quản lý. Tạo sản phẩm chọn đúng 1 giới tính và ít nhất 1 size; hệ thống tạo một biến thể cho mỗi size trong cùng transaction với sản phẩm. Danh mục không còn bắt buộc; sản phẩm thuộc 0..N danh mục qua `catalog.product_category`. Liên kết danh mục, bộ sưu tập độc lập với phiếu nhập.
+- Sản phẩm gồm: mã tự nhiên `product_id`, tên, mô tả, trạng thái, 1 giới tính, 1 danh mục, 0..N bộ sưu tập, bộ ảnh (gallery) gắn theo sản phẩm có thứ tự hiển thị (đã chốt 15/11/2026 theo ERD; danh mục bắt buộc ngày 10/12/2026).
+- Dev duyệt 10/12/2026: một danh mục bắt buộc và loại size bất biến APPAREL, SHOES hoặc FREE. Tạo, sửa và chuyển sản phẩm kiểm tra size tương thích trong cùng giao dịch với cập nhật.
 - Đánh giá sản phẩm (review) để giai đoạn 2, không làm trong MVP; `product_total_score_review` mặc định 0 (đã chốt 15/11/2026).
 - Bảng size không phải trường của sản phẩm; cả cửa hàng dùng một bảng size chung, nội dung cố định (hard-code như trang thông tin) (đã chốt 15/11/2026).
 - Sản phẩm có 2 trạng thái: Đang bán (`ACTIVE`) và Ngừng bán (`INACTIVE`). Sản phẩm mới tạo ở trạng thái Ngừng bán. Mã sản phẩm dạng `SP-<4 số tăng dần>` do hệ thống cấp, không cho sửa (đã chốt 22/11/2026, UC-14-Q1).
@@ -403,11 +422,9 @@ Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không c�
 
 ### Giả định [GD]
 - [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
-- [GD] Form sản phẩm bỏ ô Danh mục/Bộ sưu tập, chỉ gắn tại UC-17.
 - [GD] Biến thể tạo cùng sản phẩm dùng mặc định UC-15: giá NULL; tồn kho và giá vốn = 0 theo DEFAULT cột `catalog.variant` (phần tồn kho đã chốt 06/12/2026).
 - [GD] SKU trùng hoặc vượt 60 ký tự khi tạo sản phẩm thì rollback cả sản phẩm, dùng thông báo của UC-15 E4.
 - [GD] Thiếu size khi tạo mới dùng thông báo "Vui lòng chọn ít nhất một size" như UC-15 E1.
-- [GD] Cột Danh mục ở danh sách quản trị liệt kê mọi danh mục, ngăn cách bằng dấu phẩy, "—" khi không có.
 
 ## History
 - v1 (2026-11-15): initial
@@ -426,10 +443,11 @@ Then: giữ nguyên dữ liệu trước lần lưu. Các object mới không c�
 - v14 (2026-11-23): xử lý rà soát logic theo yêu cầu developer: taxonomy KEY SHARE trước khóa sản phẩm khi tạo/đặt tham chiếu, thêm AC-31; đồng bộ khóa phiếu/sản phẩm/biến thể với UC-34 và kiểm tra CONFIRMED sau chờ ở READ COMMITTED, không khóa phiếu ngược từ Catalog.
 - v15 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v16 (2026-12-03): xóa catalog:products sau commit, xóa thêm catalog:taxa khi đổi nhóm điều hướng. Cập nhật AC và lỗi Redis theo TTL 1 giờ.
-- v17 (2026-12-06): giới tính, size cố định theo seed; tạo sản phẩm chọn 1 giới tính và nhiều size, sinh biến thể cùng transaction; bỏ ô Danh mục/Bộ sưu tập khỏi form (gắn tại UC-17); danh mục không bắt buộc (0..N qua `catalog.product_category`); E10 không chặn liên kết danh mục/bộ sưu tập. Sửa AC-1, AC-2, AC-5, AC-7, AC-16, AC-21, AC-25, AC-27, AC-28; bỏ AC-31; thêm AC-32.
+- v17 (2026-12-06): giới tính, size cố định theo seed; tạo sản phẩm chọn 1 giới tính và nhiều size, sinh biến thể cùng transaction; bỏ ô Danh mục/Bộ sưu tập khỏi form (gắn tại UC-17); danh mục không bắt buộc (0..N qua `catalog.product.product_category_key`); E10 không chặn liên kết danh mục/bộ sưu tập. Sửa AC-1, AC-2, AC-5, AC-7, AC-16, AC-21, AC-25, AC-27, AC-28; bỏ AC-31; thêm AC-32.
 - v18 (2026-12-06): bỏ khóa `FOR KEY SHARE` trên Giới tính/Size khi tạo, sửa sản phẩm (danh sách cố định, dev chốt GD-16); cập nhật Main 5, Alt 2a và ghi chú thứ tự khóa.
 - v19 (2026-12-06): bỏ `inventory.stock`; tồn kho đọc trên `catalog.variant.variant_quantity`, biến thể mới có tồn/giá vốn 0 theo DEFAULT cột, không gọi inventory khởi tạo/dọn tồn kho. Sửa Main 5, Alt xóa sản phẩm, E5, E6 (dữ liệu liên kết), AC-15 (điểm lỗi chuyển sang Service shopping), AC-16 (dữ liệu con), AC-32, Internal Services, Giả định.
 - v20 (2026-12-09): chỉ sản phẩm có trạng thái bán. Cho đổi trạng thái bất cứ lúc nào, kể cả sau xác nhận nhập kho. Bỏ xóa sản phẩm và biến thể trong portal.
 - v21 (2026-12-09): cập nhật E10 và AC-28 để Nhân viên có thể đặt/sửa giá bán theo UC-16 sau xác nhận nhập kho.
 
 - v22 (2026-12-09): ảnh sản phẩm tải lên Cloudflare R2 với tên UUID hex theo mã sản phẩm. Bổ sung AC-33 đến AC-35.
+- v23 (2026-12-10): Bắt buộc danh mục, tải size theo loại, tạo biến thể Free size tự động và kiểm tra khi đổi danh mục. Thay thế quyết định 06/12/2026 về sản phẩm thuộc 0..N danh mục.

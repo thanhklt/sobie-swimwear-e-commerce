@@ -1,8 +1,7 @@
 {% extends "storefront.html" %}
 {% from "_storefront/icons.html" import icon %}
 
-{% set is_accessory = product.category == accessory_category_name %}
-{% set active_nav = "accessories" if is_accessory else "products" %}
+{% set active_nav = "products" %}
 
 {% macro price_range(minimum, maximum) -%}
   {%- if minimum is not none -%}
@@ -32,15 +31,6 @@
         <span aria-hidden="true">›</span>{% endif %}
         <strong aria-current="page">{{ product.name }}</strong>
       </nav>
-      {% if product.accessories %}
-      <label class="picker" for="picker">Chọn phụ kiện
-        <select id="picker">
-          {% for item in product.accessories %}
-          <option value="{{ request.url_for('storefront_product_detail', product_id=item.product_id).path }}"{% if item.product_id == product.product_id %} selected{% endif %}>{{ item.name }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      {% endif %}
     </div>
     <article class="product" aria-labelledby="title">
       <div class="product-title">

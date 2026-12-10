@@ -35,18 +35,7 @@ class Product(SQLModel, table=True):
         sa_type=DateTime(timezone=True), sa_column_kwargs={"server_default": func.now()},
     )
     product_gender_key: UUID = Field(foreign_key="catalog.gender.gender_key", ondelete="RESTRICT")
-
-
-class ProductCategory(SQLModel, table=True):
-    __tablename__ = "product_category"
-    __table_args__ = {"schema": "catalog"}
-
-    product_category_product_key: UUID = Field(
-        primary_key=True, foreign_key="catalog.product.product_key", ondelete="CASCADE",
-    )
-    product_category_category_key: UUID = Field(
-        primary_key=True, foreign_key="catalog.category.category_key", ondelete="CASCADE",
-    )
+    product_category_key: UUID = Field(foreign_key="catalog.category.category_key", ondelete="RESTRICT")
 
 
 class ProductCollection(SQLModel, table=True):
@@ -101,7 +90,7 @@ class Gallery(SQLModel, table=True):
     gallery_url: str = Field(max_length=500)
 
 
-Index("product_category_category_idx", ProductCategory.product_category_category_key)
+Index("product_category_key_idx", Product.product_category_key)
 Index("product_collection_collection_idx", ProductCollection.product_collection_collection_key)
 Variant.__table__.append_constraint(
     UniqueConstraint("variant_product_key", "variant_size_key", name="variant_product_size_uq"),

@@ -23,7 +23,7 @@ sequenceDiagram
     end
     Route->>Service: list_staff_products(StaffProductListQuery)
     Service->>Repo: search_products với staff=True
-    Repo->>DB: SELECT sản phẩm theo từ khóa, trạng thái và EXISTS trên product_category
+    Repo->>DB: SELECT sản phẩm theo từ khóa, trạng thái và product_category_key trên catalog.product
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Danh sách phân trang và bộ lọc

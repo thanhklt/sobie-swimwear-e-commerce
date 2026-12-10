@@ -235,7 +235,7 @@ def test_uc13_ac11_size_guide_page(client):
         assert response.headers["Vary"] == "HX-Request"
         assert "ETag" not in response.headers
         _assert_page_content(response.text, "Bảng size SOBIE", ())
-        for tab in ("Nữ", "Nam", "Trẻ em", "Phụ kiện"):
+        for tab in ("Nữ", "Nam", "Trẻ em", "Chân vịt và giày"):
             assert re.search(rf'<button\b[^>]*role="tab"[^>]*>{tab}</button>', response.text)
         assert re.search(r'<th scope="row">2XL</th>\s*<td>132–140</td>', response.text)
         size_guide = re.search(r'<div class="size-guide"[^>]*>.*?</article>', response.text, re.S)

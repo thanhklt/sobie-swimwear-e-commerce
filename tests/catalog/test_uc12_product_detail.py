@@ -37,8 +37,8 @@ def test_uc12_ac2_size_guide_by_gender(pr25, catalog_product):
     wetsuit = catalog_product("Wetsuit UC12 nữ", "Wetsuit UC12", "Nữ")
     men = catalog_product("Áo bơi UC12 nam", "Đồ bơi UC12", "Nam")
     kids = catalog_product("Áo bơi UC12 trẻ em", "Đồ bơi UC12", "Trẻ em", size="2XL")
-    fins = catalog_product("Chân vịt UC12", "Phụ kiện", "Unisex")
-    goggles = catalog_product("Kính bơi UC12", "Phụ kiện", "Unisex", size="OSFA")
+    fins = catalog_product("Chân vịt UC12", "Chân vịt", "Unisex")
+    goggles = catalog_product("Kính bơi UC12", "Kính bơi", "Unisex", size="Free size")
     client = pr25.client()
 
     def guide_markup(item, tag):

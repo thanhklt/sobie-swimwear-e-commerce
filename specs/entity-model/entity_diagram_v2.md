@@ -96,7 +96,8 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - **Trường:** name, description, total_score_review (giai đoạn 2, chưa dùng), status, created_at, updated_at
 - **Trạng thái:** Đang bán (`ACTIVE`) | Ngừng bán (`INACTIVE`, mặc định khi tạo)
 - **Thuộc:** Gender (đúng 1)
-- **Có nhiều:** Variant, Gallery, Category (nhiều – nhiều qua `catalog.product_category`, 0..N), Collection (nhiều – nhiều, 0..N), ProductPromotion (theo thời gian)
+- **Thuộc đúng một:** Category qua `product_category_key`. Danh mục quy định loại size APPAREL, SHOES hoặc FREE của biến thể.
+- **Có nhiều:** Variant, Gallery, Collection (nhiều – nhiều, 0..N), ProductPromotion (theo thời gian)
 - **Quy tắc:**
   - Chỉ chuyển Đang bán khi đã có biến thể và mọi size đã có giá.
   - Sắp xếp mặc định "mới nhất" theo created_at.
@@ -348,3 +349,4 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 - v2.4 (2026-11-30): đồng bộ CartMerge theo bảng gộp giỏ, giữ kết quả cho yêu cầu gửi lại.
 - v2.5 (2026-12-06): sản phẩm thuộc 0..N danh mục qua `catalog.product_category` (bỏ `product_category_key`); Giới tính và Size là danh sách cố định theo seed, không có màn hình quản lý.
 - v2.6 (2026-12-06): bỏ Stock (`inventory.stock`); tồn kho và giá vốn quay lại Variant (module catalog), module khác đọc / ghi qua service công khai của catalog (developer chốt 06/12/2026, thay quyết định tách Stock của v2).
+- v2.6 (2026-12-10): mỗi sản phẩm thuộc đúng một danh mục, loại size lưu trên danh mục và bỏ bảng nối sản phẩm–danh mục.

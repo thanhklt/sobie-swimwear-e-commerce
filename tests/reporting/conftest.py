@@ -182,11 +182,10 @@ class DashboardData:
         variant_key = self._value(
             """
             WITH product AS (
-                INSERT INTO catalog.product (product_id, product_name, product_status, product_gender_key)
-                SELECT $1, $2, $4, gender_key FROM catalog.gender RETURNING product_key
-            ), membership AS (
-                INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-                SELECT product_key, category_key FROM product CROSS JOIN catalog.category
+                INSERT INTO catalog.product
+                    (product_id, product_name, product_status, product_gender_key, product_category_key)
+                SELECT $1, $2, $4, gender_key, category_key FROM catalog.gender CROSS JOIN catalog.category
+                RETURNING product_key
             )
             INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key,
                                          variant_sell_price, variant_quantity, variant_cost_price)
@@ -363,7 +362,7 @@ class DashboardData:
 
     def seed_lookups(self):
         self._execute("""
-            INSERT INTO catalog.category (category_name) VALUES ('Đồ bơi');
+            INSERT INTO catalog.category (category_name, category_size_type) VALUES ('Đồ bơi', 'APPAREL');
             INSERT INTO catalog.gender (gender_name) VALUES ('Unisex');
             INSERT INTO catalog.size (size_name) VALUES ('M');
         """)

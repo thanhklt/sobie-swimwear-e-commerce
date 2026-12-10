@@ -25,7 +25,7 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ �
    - **Trang Giới thiệu (`/api/v1/about`):** Thông tin thương hiệu đồ bơi Soobie, sứ mệnh, hotline và thông tin liên hệ của cửa hàng.
    - **Trang Chính sách (`/api/v1/policy`):** Quy định mua hàng, vận chuyển, bảo mật thông tin và hướng dẫn giải quyết đổi/trả ngoài hệ thống.
    - **Trang FAQ (`/api/v1/faq`):** Danh sách các câu hỏi thường gặp và câu trả lời liên quan đến sản phẩm, chọn size, cách đặt hàng và thanh toán.
-   - **Trang Bảng size (`/api/v1/size-guide`):** Nội dung cố định gồm tab Nữ, Nam, Trẻ em và Phụ kiện. Ba tab giới tính dùng chung bảng số đo với trang chi tiết sản phẩm. Tab Phụ kiện gồm bảng chân vịt, bảng giày đi biển và ghi chú về các nhóm phụ kiện dùng một cỡ.
+   - **Trang Bảng size (`/api/v1/size-guide`):** Nội dung cố định gồm tab Nữ, Nam, Trẻ em và Chân vịt và giày. Ba tab giới tính dùng chung bảng số đo với trang chi tiết sản phẩm. Tab Chân vịt và giày gồm bảng chân vịt, bảng giày đi biển và ghi chú về các sản phẩm dùng Free size.
 
 ## Alternative Flows
 - **1a. Truy cập trực tiếp qua đường dẫn URL (Direct URL / Full page reload):**
@@ -126,9 +126,9 @@ And: biểu tượng giỏ hàng ở header hiển thị 2
 ### AC-11: Xem trang bảng size
 Given: người dùng mở trang `/api/v1/size-guide` trực tiếp hoặc từ liên kết Bảng size ở header
 When: hệ thống phản hồi yêu cầu thông thường hoặc HTMX
-Then: phản hồi HTTP 200 hiển thị đủ bốn tab Nữ, Nam, Trẻ em và Phụ kiện
+Then: phản hồi HTTP 200 hiển thị đủ bốn tab Nữ, Nam, Trẻ em và Chân vịt và giày
 And: bảng Trẻ em có hàng 2XL với chiều cao 132–140 cm
-And: tab Phụ kiện có bảng chân vịt và bảng giày đi biển, không có hướng dẫn nón
+And: tab Chân vịt và giày có bảng chân vịt và bảng giày đi biển, không có hướng dẫn nón
 
 ## Dependencies
 - **Upstream UC:** không có
@@ -163,3 +163,4 @@ And: tab Phụ kiện có bảng chân vịt và bảng giày đi biển, không
 - v8 (2026-11-30): dev chốt URL `/api/v1/about`, `/api/v1/policy` và `/api/v1/faq`.
 - v9 (2026-12-03): developer chốt mọi URL không khớp route và mọi trang "không tìm thấy" của storefront dùng chung một template 404 theo giao diện storefront (E1.4); thêm AC-10.
 - v10 (2026-12-03): thêm trang thông tin Bảng size với bốn tab và bổ sung AC-11.
+- v11 (2026-12-10): Đổi tên tab Bảng size thành Chân vịt và giày. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.

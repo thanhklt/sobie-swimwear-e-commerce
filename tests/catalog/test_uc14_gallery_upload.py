@@ -66,7 +66,11 @@ def new_product_form(pr25):
         SELECT gender_key, size_key FROM catalog.gender CROSS JOIN catalog.size
         WHERE gender_name = 'Nữ' AND size_name = 'M'
     """)[0]
-    return {"name": f"Ảnh sản phẩm {uuid4().hex}", "gender_key": str(gender), "size_key": str(size)}
+    category = pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = 'Áo bơi'")[0][0]
+    return {
+        "name": f"Ảnh sản phẩm {uuid4().hex}", "gender_key": str(gender),
+        "size_key": str(size), "category_key": str(category),
+    }
 
 
 def gallery_rows(pr25, product_key):

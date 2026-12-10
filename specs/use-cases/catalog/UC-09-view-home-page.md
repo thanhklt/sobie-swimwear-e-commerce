@@ -34,8 +34,8 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
    - Bấm vào một thẻ sản phẩm để xem chi tiết sản phẩm (UC-12).
    - Bấm vào mục trong menu Danh mục hoặc Bộ sưu tập để mở `/api/v1/catalog/search` với `category` hoặc `collection` theo tên đã mã hóa (UC-10).
    - Gửi yêu cầu từ ô tìm kiếm, có thể để trống từ khóa (UC-11).
-   - Bấm ô "Đồ bơi nữ", "Đồ bơi nam" hoặc "Đồ bơi trẻ em" để mở trang tìm kiếm với `gender=<tên giới tính>` đã mã hóa và `exclude_accessories=true` (UC-11).
-   - Bấm ô "Phụ kiện" để mở trang tìm kiếm với `category=Phụ kiện` đã mã hóa. Menu Phụ kiện cũng dùng đường dẫn đó và thêm `group=<slug>` cho từng nhóm.
+   - Bấm ô "Đồ bơi nữ", "Đồ bơi nam" hoặc "Đồ bơi trẻ em" để mở trang tìm kiếm với `gender=<tên giới tính>` đã mã hóa (UC-11).
+   - Bấm ô "Danh mục" để mở trang tìm kiếm không lọc.
    - Bấm "Xem tất cả sản phẩm" ở khối "Bán chạy trong tuần" để xem top 10 sản phẩm hợp lệ, còn hàng trước rồi theo hạng, hoặc ở khối "Khám phá thêm" để xem toàn bộ sản phẩm hợp lệ, còn hàng trước rồi theo thứ tự mới nhất (UC-11).
    - Bấm "Khám phá bộ sưu tập" trên banner để mở trang tìm kiếm với `collection` là tên bộ sưu tập đã mã hóa.
    - Bấm vào hotline để gọi điện hoặc link Zalo để mở liên kết ngoài.
@@ -48,7 +48,7 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 - **6a. Người dùng bấm vào danh mục:** Hệ thống mở trang tìm kiếm với `category` theo tên danh mục (UC-10).
 - **6b. Người dùng tìm kiếm:** Hệ thống chuyển hướng sang trang kết quả tìm kiếm (UC-11).
 - **6c. Người dùng bấm vào thẻ sản phẩm:** Hệ thống chuyển hướng sang trang chi tiết sản phẩm tương ứng (UC-12).
-- **6d. Người dùng bấm ô Đồ bơi:** Hệ thống mở trang tìm kiếm với `exclude_accessories=true` và `gender` là tên giới tính Nữ, Nam hoặc Trẻ em tương ứng.
+- **6d. Người dùng bấm ô Đồ bơi:** Hệ thống mở trang tìm kiếm chỉ với `gender` là tên giới tính Nữ, Nam hoặc Trẻ em tương ứng.
 - **6e. Người dùng bấm "Xem tất cả sản phẩm":** Liên kết của khối Bán chạy mở `/api/v1/catalog/search?best_sellers=week`. Liên kết của khối Khám phá thêm mở `/api/v1/catalog/search` không tham số.
 
 ## Exceptions
@@ -304,3 +304,4 @@ Then: khối Bán chạy hiển thị lần lượt hạng 2, 7, 15 và 1
 - v13 (2026-12-03): đưa thêm nhanh từ thẻ trang chủ vào phạm vi theo UC-18 1a (Lượt E).
 - v14 (2026-12-04): khung trượt bộ sưu tập tự chuyển sau 5 giây (Lượt I).
 - v15 (2026-12-06): tồn kho đọc từ `catalog.variant.variant_quantity` ngay trong module catalog, bỏ `inventory.stock` và lời gọi service inventory (Main Flow nhãn Hết hàng, AC liên quan, Dependencies, Notes).
+- v16 (2026-12-10): Ba ô Đồ bơi lọc theo giới tính. Ô Danh mục mở trang tìm kiếm không lọc. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.

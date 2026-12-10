@@ -24,9 +24,9 @@ from app.modules.shopping import service as shopping_service
 
 CATALOG_KEY = UUID("00000000-0000-0000-0000-000000000001")
 SEARCH = "/api/v1/catalog/search"
-CATEGORY = f"{SEARCH}?{urlencode({'category': 'Phụ kiện'})}"
+CATEGORY = f"{SEARCH}?{urlencode({'category': 'Kính bơi'})}"
 COLLECTION = f"{SEARCH}?{urlencode({'collection': 'Mùa hè'})}"
-ACCESSORIES = f"{SEARCH}?{urlencode({'category': 'Phụ kiện', 'group': 'chan-vit'})}"
+FINS = f"{SEARCH}?{urlencode({'category': 'Chân vịt'})}"
 PRODUCT = "/products/SP-0001"
 ABOUT = "/api/v1/about"
 PROFILE = "/api/v1/identity/account/profile"
@@ -40,7 +40,7 @@ def storefront_app(monkeypatch):
         yield object()
 
     repo = SimpleNamespace(
-        list_taxonomy=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Phụ kiện"}]),
+        list_taxonomy=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Kính bơi"}]),
         list_staff_collections=AsyncMock(return_value=[
             {
                 "key": CATALOG_KEY, "name": "Mùa hè",
@@ -54,8 +54,8 @@ def storefront_app(monkeypatch):
     catalog = CatalogService(session_factory, repository=repo)
     product = ProductDetail(
         key=uuid4(), product_id="SP-0001", name="Sản phẩm kiểm thử", description=None,
-        category_key=CATALOG_KEY, category="Phụ kiện", gender="Nữ", traits=(), images=(),
-        variants=(), minimum_price=None, maximum_price=None, accessories=(), related=(),
+        category_key=CATALOG_KEY, category="Kính bơi", gender="Nữ", traits=(), images=(),
+        variants=(), minimum_price=None, maximum_price=None, related=(),
         size_guide=None, accessory_editorial=None,
     )
     monkeypatch.setattr(catalog, "get_home_page", AsyncMock(return_value=HomePage()))
@@ -89,7 +89,7 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
         html = {"Accept": "text/html"}
         client.cookies.set("storefront_session", "customer")
         paths = {
-            "/": 200, CATEGORY: 200, COLLECTION: 200, ACCESSORIES: 200, SEARCH: 200, PRODUCT: 200,
+            "/": 200, CATEGORY: 200, COLLECTION: 200, FINS: 200, SEARCH: 200, PRODUCT: 200,
             ABOUT: 200, "/api/v1/policy": 200, "/api/v1/faq": 200, PROFILE: 200,
             "/api/v1/ordering/checkout": 200, ORDERS: 200, ORDERS + "/UNKNOWN": 404,
             "/khong-ton-tai": 404,

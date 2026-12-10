@@ -18,16 +18,27 @@
           <input id="category-create-name" name="name" required maxlength="255" placeholder="Nhập tên {{ label }}" value="{{ create_form.get('name', '') }}" {{ field_attributes(create_errors, 'name', 'taxonomy-create-name-error') }}>
           {{ field_error(create_errors, 'name', 'taxonomy-create-name-error') }}
         </div>
-        {% if is_collection %}{{ banner_fields(create_form.get('banner_description'), create_errors, 'taxonomy-create', required=true, multiline=true, preview=true) }}{% endif %}
+        {% if is_collection %}
+          {{ banner_fields(create_form.get('banner_description'), create_errors, 'taxonomy-create', required=true, multiline=true, preview=true) }}
+        {% else %}
+          <label for="taxonomy-create-size-type">Loại size <span class="required" aria-hidden="true">*</span></label>
+          <select id="taxonomy-create-size-type" name="size_type" required {{ field_attributes(create_errors, 'size_type', 'taxonomy-create-size-type-error') }}>
+            <option value="">Chọn loại size</option>
+            {% for size_type in size_types %}
+              <option value="{{ size_type }}"{% if create_form.get('size_type') == size_type %} selected{% endif %}>{{ size_type_labels[size_type] }}</option>
+            {% endfor %}
+          </select>
+          {{ field_error(create_errors, 'size_type', 'taxonomy-create-size-type-error') }}
+        {% endif %}
       </div>
       {{ field_error(create_errors, 'product_key', 'taxonomy-create-products-error') }}
       {% if is_collection %}
       {% if form_section == 'create' and 'banner_image' not in create_errors %}<p class="muted collection-create-upload-notice">Vui lòng chọn lại ảnh banner trước khi gửi lại biểu mẫu.</p>{% endif %}
       {% endif %}
-      <div class="category-create-product-heading"><h3>Chọn sản phẩm</h3><span class="muted" id="category-product-matches">{{ creation_products|default([])|length }} sản phẩm</span></div>
+      <div class="category-create-product-heading"><h3>{{ 'Chọn sản phẩm' if is_collection else 'Chọn sản phẩm để chuyển vào danh mục' }}</h3><span class="muted" id="category-product-matches">{{ creation_products|default([])|length }} sản phẩm</span></div>
       <div class="category-create-filters">
         <div><label for="category-product-search">Tìm sản phẩm</label><input id="category-product-search" type="search" placeholder="Tên hoặc mã SP-xxxx" aria-controls="category-create-products"></div>
-        <div><label for="category-product-filter">Danh mục hiện tại</label><select id="category-product-filter" aria-controls="category-create-products"><option value="">Tất cả danh mục</option><option value="none">Chưa thuộc danh mục nào</option>{% for category in creation_categories|default([]) %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}</select></div>
+        <div><label for="category-product-filter">Danh mục hiện tại</label><select id="category-product-filter" aria-controls="category-create-products"><option value="">Tất cả danh mục</option>{% for category in creation_categories|default([]) %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}</select></div>
         <div><label for="category-collection-filter">Bộ sưu tập</label><select id="category-collection-filter" aria-controls="category-create-products"><option value="">Tất cả bộ sưu tập</option><option value="none">Chưa thuộc bộ sưu tập nào</option>{% for collection in creation_collections|default([]) %}<option value="{{ collection.key }}">{{ collection.name }}</option>{% endfor %}</select></div>
       </div>
     </div>

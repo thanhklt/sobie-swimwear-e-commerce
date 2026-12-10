@@ -1,6 +1,6 @@
 # C14 — POST /api/v1/catalog/staff/products/{product_key}/variants
 
-Nhận `size_key` lặp. UC-15 tạo biến thể cho các size mới trên sản phẩm đủ điều kiện. PostgreSQL đặt tồn kho và giá vốn mặc định bằng 0. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận `size_key` lặp. UC-15 tạo biến thể cho các size mới thuộc loại của danh mục sản phẩm. Giao dịch khóa phạm vi danh mục trước khóa sản phẩm. PostgreSQL đặt tồn kho và giá vốn mặc định bằng 0. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -33,7 +33,7 @@ sequenceDiagram
     Repo->>DB: SELECT catalog.product FOR UPDATE, SELECT catalog.variant
     participant Inventory as inventory.facade
     Service->>Inventory: has_confirmed_receipt(db, variant_keys)
-    Service->>Repo: Đọc tên size cố định và kiểm tra trùng SKU
+    Service->>Repo: Đọc loại size của danh mục, kiểm tra size đã chọn và trùng SKU
     alt Sản phẩm đã nhập kho, size sai, SKU lỗi, hoặc đang bán và có size mới chưa có giá
         Service->>DB: ROLLBACK
         Service-->>Route: CatalogError

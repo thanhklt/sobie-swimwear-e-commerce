@@ -1,6 +1,6 @@
 # GET /api/v1/size-guide
 
-Liên kết Bảng size trên header và Hướng dẫn chọn size ở footer mở trang thông tin UC-13. Nội dung cố định gồm ba bảng giới tính dùng chung với trang chi tiết và các bảng chân vịt, giày đi biển. Cả hai dạng phản hồi có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
+Liên kết Bảng size trên header và Hướng dẫn chọn size ở footer mở trang thông tin UC-13. Nội dung cố định gồm ba bảng giới tính dùng chung với trang chi tiết và tab Chân vịt và giày gồm hai bảng tương ứng. Cả hai dạng phản hồi có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram

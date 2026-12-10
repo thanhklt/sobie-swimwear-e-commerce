@@ -1,6 +1,6 @@
 # POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/products
 
-UC-17 luồng 2d. Form gửi một hoặc nhiều giá trị `product_key`. Số sản phẩm trong thông báo là số liên kết vừa thêm.
+UC-17 luồng 2d. Form gửi một hoặc nhiều giá trị `product_key`. Số sản phẩm trong thông báo là số sản phẩm vừa chuyển danh mục hoặc số liên kết bộ sưu tập vừa thêm.
 
 ```mermaid
 sequenceDiagram
@@ -16,10 +16,18 @@ sequenceDiagram
     R->>S: add_taxonomy_products(kind, key, body)
     S->>DB: BEGIN
     S->>P: Khóa mục và kiểm tra tất cả sản phẩm đã chọn
-    P->>DB: SELECT mục FOR KEY SHARE, SELECT các sản phẩm
+    P->>DB: Khóa giao dịch cho Danh mục hoặc FOR KEY SHARE cho Bộ sưu tập, SELECT các sản phẩm
     alt Mục và sản phẩm còn tồn tại
-        S->>P: Ghi liên kết vào bảng của loại mục
-        P->>DB: INSERT ON CONFLICT DO NOTHING RETURNING khóa sản phẩm
+        alt Danh mục
+            S->>P: Đọc size của tất cả biến thể trong lô
+            P->>DB: SELECT DISTINCT size_name
+            S->>S: Kiểm tra size theo loại đích, rollback và trả 409 khi không tương thích
+            S->>P: Chuyển các sản phẩm hợp lệ
+            P->>DB: UPDATE product_category_key RETURNING khóa sản phẩm
+        else Bộ sưu tập
+            S->>P: Thêm liên kết
+            P->>DB: INSERT ON CONFLICT DO NOTHING RETURNING khóa sản phẩm
+        end
         S->>DB: COMMIT
         S->>Redis: DEL catalog:taxa catalog:products
         S-->>R: Số liên kết vừa thêm

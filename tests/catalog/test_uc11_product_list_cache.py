@@ -92,6 +92,7 @@ def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
     new_name = f"Tên mới {uuid4().hex}"
     written = client.post(f"{STAFF}/products/{product.key}/edit", headers=pr25.origin, data={
         "name": new_name, "description": product.description, "gender_key": str(gender),
+        "category_key": str(product.category_key),
     })
     assert written.status_code == 303
     assert cache.PRODUCTS not in redis.data
@@ -158,7 +159,7 @@ def test_uc17_ac20_taxonomy_change_deletes_cache_after_commit(pr25, redis, monke
     monkeypatch.setattr(redis, "delete", delete_after_commit)
     try:
         response = pr25.staff_client().post(
-            f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name},
+            f"{STAFF}/taxonomy/collections", headers=pr25.origin, data={"name": name, "size_type": "APPAREL"},
             files={"banner_image": ("banner.png", b"\x89PNG\r\n\x1a\n", "image/png")},
         )
         assert response.status_code == 303
@@ -173,7 +174,7 @@ def test_uc17_ac24_redis_delete_failure_preserves_taxonomy(pr25, redis, monkeypa
     monkeypatch.setattr(redis, "delete", delete)
     name = f"Kính bơi {uuid4().hex}"
     try:
-        response = pr25.staff_client().post(f"{STAFF}/taxonomy/categories", headers=pr25.origin, data={"name": name})
+        response = pr25.staff_client().post(f"{STAFF}/taxonomy/categories", headers=pr25.origin, data={"name": name, "size_type": "APPAREL"})
         assert response.status_code == 303
         assert pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = $1", name)
         delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)

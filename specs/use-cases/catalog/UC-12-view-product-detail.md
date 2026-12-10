@@ -20,7 +20,7 @@ Người dùng bấm vào một thẻ sản phẩm (từ trang chủ, danh mục
 2. Hệ thống tải thông tin sản phẩm và hiển thị:
    - Tên sản phẩm và mô tả chi tiết lấy từ `product_description`. Nếu mô tả trống, hiển thị “Sản phẩm chưa có mô tả.” [GD]
    - Bộ ảnh (gallery) theo thứ tự hiển thị (`gallery_order_no`), ảnh đầu tiên làm ảnh chính.
-   - Ba bảng size dùng chung theo giới tính (Nữ, Nam, Trẻ em), áp dụng cho mọi sản phẩm cùng giới tính ở mọi danh mục và bộ sưu tập. Phụ kiện giữ hướng dẫn riêng. Không hiển thị bảng hoặc liên kết hướng dẫn size cho kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo.
+   - Hệ thống chọn biên tập và hướng dẫn riêng theo mẫu tên sản phẩm. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không có bảng hoặc liên kết hướng dẫn size. Số đo vòng đầu của nón nằm trong mô tả sản phẩm. Các sản phẩm không khớp mẫu dùng bảng size quần áo theo giới tính.
    - Nút thả tim (yêu thích): hiển thị trạng thái đã chọn nếu Khách hàng đã đăng nhập và đã lưu sản phẩm này vào danh sách yêu thích; ngược lại hiển thị trạng thái chưa chọn.
    - Các lựa chọn kích cỡ (size) của sản phẩm. Ban đầu không chọn sẵn size, kể cả khi chỉ có một size.
    - Khoảng giá ban đầu: từ giá size thấp nhất đến giá size cao nhất trong tập các biến thể có giá bán hợp lệ (`variant_sell_price > 0`), độc lập với tình trạng tồn kho (biến thể hết hàng vẫn tham gia tính giá; biến thể chưa có giá không tham gia tính giá). Nếu mọi size hợp lệ cùng mức giá, hiển thị một mức giá duy nhất. Nếu sản phẩm có chương trình khuyến mãi theo sản phẩm còn hiệu lực (UC-28), hệ thống hiển thị đồng thời khoảng giá gốc và khoảng giá sau giảm.
@@ -63,10 +63,10 @@ And: khoảng giá hiển thị là "300.000đ - 320.000đ"
 And: nút "Thêm vào giỏ hàng" hiển thị bình thường, số lượng mặc định là 1
 
 ### AC-2: Bảng size theo giới tính
-Given: có sản phẩm Đang bán thuộc các giới tính Nữ, Nam, Trẻ em, có sản phẩm cùng giới tính thuộc các danh mục hoặc bộ sưu tập khác nhau và có phụ kiện
+Given: có sản phẩm Đang bán thuộc các giới tính Nữ, Nam, Trẻ em, có sản phẩm cùng giới tính thuộc các danh mục hoặc bộ sưu tập khác nhau và có sản phẩm có hướng dẫn riêng theo mẫu tên
 When: người dùng lần lượt mở trang chi tiết của từng sản phẩm
 Then: trang đồ bơi hiển thị bảng size dùng chung theo giới tính. Sản phẩm cùng giới tính dùng cùng bảng số đo ở mọi danh mục và bộ sưu tập
-And: phụ kiện giữ hướng dẫn riêng. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không hiển thị bảng hoặc liên kết hướng dẫn size
+And: mẫu tên xác định hướng dẫn riêng độc lập với danh mục. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không có bảng hoặc liên kết hướng dẫn size. Nếu có số đo vòng đầu, nội dung đó xuất hiện trong mô tả sản phẩm.
 
 ### AC-3: Bộ ảnh hiển thị theo thứ tự
 Given: sản phẩm A có 3 ảnh với thứ tự hiển thị `gallery_order_no` lần lượt là 1, 2, 3
@@ -231,7 +231,7 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - Bộ ảnh (gallery) gắn theo sản phẩm và có thứ tự hiển thị (theo ERD, đã chốt 15/11/2026).
 - Giá bán đổi theo size (đã chốt 15/11/2026).
 - Có chức năng thả tim lưu sản phẩm vào danh sách yêu thích (đã chốt 15/11/2026, UC-38).
-- Dùng ba bảng size theo giới tính Nữ, Nam và Trẻ em, chung cho mọi danh mục và bộ sưu tập (dev chốt 03/12/2026). Phụ kiện giữ hướng dẫn riêng. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo không hiển thị bảng size (đã chốt 29/11/2026).
+- Mẫu tên sản phẩm xác định phần biên tập và hướng dẫn size riêng. Các trường hợp còn lại dùng bảng size theo giới tính Nữ, Nam hoặc Trẻ em.
 - Size chưa có giá hợp lệ vẫn hiển thị và bị vô hiệu hóa (UC-12-Q1, cập nhật 29/11/2026).
 - Khi chưa chọn size, hiển thị khoảng giá min - max (kèm giá sau giảm nếu có khuyến mãi). Chọn size sẽ hiển thị đơn giá của size đó (UC-12-Q2, cập nhật 29/11/2026).
 - Tập biến thể tính khoảng giá min - max ban đầu chỉ gồm biến thể có `variant_sell_price > 0`, kể cả biến thể hết hàng. Bỏ chọn size đưa giá về khoảng ban đầu (đã chốt 23/11/2026, phê duyệt liên UC theo UC-10-Q9/Q10/Q11 và UC-14-Q10).
@@ -245,7 +245,7 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 
 ### Giả định [GD]
 - [GD] Cần xác nhận câu “Sản phẩm chưa có mô tả.” khi `product_description` trống.
-- [GD] Khối đề xuất: sản phẩm thuộc 0..N danh mục (06/12/2026); "cùng danh mục" nghĩa là có chung ít nhất một danh mục. Sản phẩm chưa thuộc danh mục nào chỉ vào mức cùng giới tính còn lại; sản phẩm đang xem chưa thuộc danh mục nào thì bỏ qua mức cùng danh mục.
+- Khối đề xuất xét cùng danh mục khi hai sản phẩm có cùng `product_category_key`. Ưu tiên chung bộ sưu tập, rồi cùng giới tính và danh mục, rồi cùng giới tính.
 
 ## History
 - v1 (2026-11-15): initial
@@ -267,3 +267,4 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - v17 (2026-12-03): thêm khung thêm nhanh vào thẻ sản phẩm liên quan theo UC-18 1a (Lượt E).
 - v18 (2026-12-06): sản phẩm thuộc 0..N danh mục; khối đề xuất xét "cùng danh mục" theo chung ít nhất một danh mục.
 - v19 (2026-12-06): tồn kho biến thể đọc từ `catalog.variant.variant_quantity` trong module catalog thay cho `inventory.stock` qua service inventory (Main Flow bước 5, Notes).
+- v20 (2026-12-10): Chọn hướng dẫn theo mẫu tên sản phẩm, chuyển số đo vòng đầu vào mô tả. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.

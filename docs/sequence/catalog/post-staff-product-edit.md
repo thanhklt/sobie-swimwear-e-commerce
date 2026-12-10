@@ -2,6 +2,8 @@
 
 Cập nhật tên, mô tả và giới tính. Đổi tên hoặc giới tính của sản phẩm có phiếu nhập đã xác nhận trả 409. Sửa mô tả vẫn được. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
+Form nhận một danh mục. Khi đổi danh mục, giao dịch kiểm tra tất cả size của sản phẩm và từ chối nếu có size ngoài loại của danh mục đích.
+
 ```mermaid
 sequenceDiagram
     actor Client as Nhân viên

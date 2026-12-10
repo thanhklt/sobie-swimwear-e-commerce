@@ -35,7 +35,7 @@
 <div class="page-heading category-page-heading">
   <div>
     <h1 id="staff-heading">{{ kind_label }}</h1>
-    <p class="muted">{{ 'Quản lý banner, sản phẩm và vị trí hiển thị trên Trang chủ.' if is_collection else 'Thêm, đổi tên, xóa danh mục và chọn sản phẩm cho từng danh mục.' }}</p>
+    <p class="muted">{{ 'Quản lý banner, sản phẩm và vị trí hiển thị trên Trang chủ.' if is_collection else 'Quản lý loại size và chuyển sản phẩm giữa các danh mục.' }}</p>
   </div>
   <button class="button button-primary" type="button" data-category-create-open aria-haspopup="dialog">+ Thêm {{ label }}</button>
 </div>
@@ -46,8 +46,8 @@
 {% set removed = request.query_params.get('removed') %}
 {% set item_key_param = 'collection_key' if is_collection else 'category_key' %}
 {% set feedback_name = selected_item.name if selected_item and request.query_params.get(item_key_param) == key|string else none %}
-{% if added is not none %}<p class="success" role="status">Đã thêm {{ added|int }} sản phẩm vào {{ label }}{% if feedback_name %} “{{ feedback_name }}”{% endif %}.</p>{% endif %}
-{% if removed is not none %}<p class="success" role="status">Đã gỡ {{ removed|int }} sản phẩm khỏi {{ label }}{% if feedback_name %} “{{ feedback_name }}”{% endif %}.</p>{% endif %}
+{% if added is not none %}<p class="success" role="status">{{ 'Đã thêm' if is_collection else 'Đã chuyển' }} {{ added|int }} sản phẩm vào {{ label }}{% if feedback_name %} “{{ feedback_name }}”{% endif %}.</p>{% endif %}
+{% if is_collection and removed is not none %}<p class="success" role="status">Đã gỡ {{ removed|int }} sản phẩm khỏi {{ label }}{% if feedback_name %} “{{ feedback_name }}”{% endif %}.</p>{% endif %}
 {% if form_section in ('membership', 'delete') and errors %}<p class="error" role="alert">{{ errors.values()|join(' ') }}</p>{% endif %}
 {% if is_collection %}
   {% set selected = home_collections|selectattr('home_order_no')|sort(attribute='home_order_no') %}

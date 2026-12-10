@@ -8,12 +8,16 @@ from sqlmodel import Field, SQLModel
 
 class Category(SQLModel, table=True):
     __tablename__ = "category"
-    __table_args__ = {"schema": "catalog"}
+    __table_args__ = (
+        CheckConstraint("category_size_type IN ('APPAREL', 'SHOES', 'FREE')"),
+        {"schema": "catalog"},
+    )
 
     category_key: UUID | None = Field(
         default=None, primary_key=True, sa_column_kwargs={"server_default": func.gen_random_uuid()},
     )
     category_name: str = Field(max_length=255, unique=True)
+    category_size_type: str = Field(max_length=20)
 
 
 class Collection(SQLModel, table=True):

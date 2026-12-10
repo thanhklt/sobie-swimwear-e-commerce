@@ -44,6 +44,7 @@ sequenceDiagram
         Report-->>Route: Sáu chỉ số, gồm Top 10 theo số lượng; Tổng quan hiển thị ba dòng đầu
         alt Khoảng ngày hợp lệ hoặc dùng mặc định
             Route-->>Employee: HTTP 200, mảnh HTMX (#dashboard-results + OOB #period-filter), mảnh trang (#main-content + OOB sidebar), hoặc HTML đầy đủ, no-store
+            Note over Route,Employee: Thanh tab #dashboard-nav chỉ giữ 2 tab Tổng quan (#tong-quan) và Sản phẩm bán chạy (#ban-chay); khung Tổng quan vẫn giữ 4 thẻ chỉ số và 4 panel tóm tắt (bỏ liên kết chuyển sang #ton-kho).
         else Khoảng ngày sai trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, trang kèm lỗi và kết quả kỳ trước nếu có, no-store
         end

@@ -171,7 +171,10 @@ def test_uc37_ac2_order_count_by_status(employee_dashboard):
     report = _dashboard(response)
 
     assert '<h2 id="status-title">Đơn theo trạng thái</h2>' in response.text
-    assert 'href="#don-hang" data-report-link' in response.text
+    nav = response.text.split('id="dashboard-nav"', 1)[1].split("</nav>", 1)[0]
+    assert 'href="#tong-quan" data-report-link' in nav
+    assert 'href="#ban-chay" data-report-link' in nav
+    assert all(removed not in response.text for removed in ('href="#don-hang"', 'href="#ton-kho"', 'href="#nhap-hang"'))
     assert report["orders_by_status"] == {
         "PENDING": 3,
         "CONFIRMED": 0,

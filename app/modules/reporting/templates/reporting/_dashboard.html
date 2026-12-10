@@ -138,9 +138,6 @@
           </tbody>
         </table>
       </div>
-      {% if dashboard.low_stock | length > 1 %}
-      <a class="report-shortcut stock-shortcut" href="#ton-kho" data-report-link>Xem {{ dashboard.low_stock | length - 1 }} SKU khác <span aria-hidden="true">→</span></a>
-      {% endif %}
       {% else %}<p class="empty-state">Hiện tại không có sản phẩm nào ở mức tồn kho thấp</p>{% endif %}
     </section>
 

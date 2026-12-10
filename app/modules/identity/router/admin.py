@@ -188,5 +188,5 @@ async def lock_account(request: Request, admin_service: AdminServiceDep, account
 
 
 @router.post("/portal/accounts/{account_key}/unlock")
-async def unlock_account(request: Request, admin_service: AdminServiceDep, account_service: AccountServiceDep, account_key: UUID, actor: Admin) -> Response:
+async def unlock_account(request: Request, admin_service: AdminServiceDep, account_service: AccountServiceDep, account_key: UUID, actor: Internal) -> Response:
     return await _lock_action(request, account_key, actor, admin_service, account_service, locked=False)

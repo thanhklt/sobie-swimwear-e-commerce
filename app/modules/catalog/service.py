@@ -1177,7 +1177,8 @@ class CatalogService:
     ) -> None:
         variants = []
         for size_key in sorted(selected):
-            size_code = "".join(_fold_accents(sizes[size_key]).upper().split())
+            # Bỏ dấu, viết hoa, chỉ giữ A-Z0-9: "XL (5Y)" -> "XL5Y" (UC-15, dev chốt 10/12/2026).
+            size_code = re.sub(r"[^A-Z0-9]", "", _fold_accents(sizes[size_key]).upper())
             sku = f"{product_id}-{size_code}"
             variants.append(models.Variant(
                 variant_id=sku, variant_product_key=product_key, variant_size_key=size_key,

@@ -39,7 +39,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
    - **Quy tắc thêm size vào sản phẩm Đang bán:** Nếu sản phẩm cha đang Đang bán (`product_status = ACTIVE`) và lô cần tạo có size chưa có giá, hệ thống từ chối cả lô theo Exception E5.
    - Nếu sản phẩm đang Ngừng bán (`product_status = INACTIVE`), hệ thống cho phép tạo biến thể cho size mới với `variant_sell_price = NULL`.
    - Với mỗi size mới hợp lệ cần tạo:
-     + Tự động sinh mã biến thể tự nhiên SKU (`variant_id`) theo quy tắc `<mã SP>-<SIZE>`. Chuẩn hóa tên size bằng cách bỏ dấu tiếng Việt, viết hoa và bỏ khoảng trắng. Ví dụ sản phẩm `SP-0001`, size "M" có SKU `SP-0001-M`.
+     + Tự động sinh mã biến thể tự nhiên SKU (`variant_id`) theo quy tắc `<mã SP>-<SIZE>`. Chuẩn hóa tên size bằng cách bỏ dấu tiếng Việt, viết hoa và chỉ giữ ký tự `A-Z0-9` (bỏ khoảng trắng, ngoặc, gạch, gạch chéo và mọi ký tự khác). Ví dụ sản phẩm `SP-0001`, size "M" có SKU `SP-0001-M`; size "XL (5Y)" có SKU `SP-0001-XL5Y`.
      + Kiểm tra hợp lệ của SKU sinh ra: Nếu có bất kỳ SKU nào bị trùng với biến thể đã tồn tại trong hệ thống hoặc vượt quá độ dài 60 ký tự (`varchar(60)`), hệ thống hủy bỏ quá trình tạo lô và chuyển sang Exception E4 (toàn bộ transaction bị rollback, không một biến thể mới nào trong lô được lưu).
      + Tạo bản ghi biến thể mới trong bảng `catalog.variant`; tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026).
    - Nếu xảy ra lỗi kỹ thuật, lỗi mạng liên module hoặc vi phạm ràng buộc dữ liệu tại bất kỳ biến thể nào trong lô: chuyển sang Exception E3 (toàn bộ transaction bị rollback, các biến thể đã tồn tại từ trước giữ nguyên không đổi).
@@ -82,7 +82,7 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
   - Điểm rẽ: Bắt đầu từ bước 6 của Main Flow.
   - Điều kiện: Ít nhất một SKU `<mã SP>-<SIZE>` trong lô trùng SKU đã tồn tại (ví dụ hai tên size trùng sau chuẩn hóa), hoặc vượt quá 60 ký tự (`varchar(60)`).
   - Xử lý: Hệ thống rollback toàn bộ Database Transaction của cả lô tạo biến thể (không lưu bất kỳ biến thể mới nào trong lô; các biến thể đã tồn tại từ trước giữ nguyên), không tự ý cắt ngắn hoặc thêm hậu tố ngẫu nhiên, và hiển thị thông báo lỗi: "Mã SKU sinh ra ({variant_id}) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại danh sách size" [GD].
-  - [GD] Q20 quy định bỏ dấu, viết hoa và bỏ khoảng trắng. DB chỉ nhận hậu tố `[A-Z0-9]+`. Cần chốt cách xử lý tên size có ký tự khác, ví dụ "2-XL".
+  - Ký tự ngoài `A-Z0-9` trong tên size bị bỏ khi chuẩn hóa (dev chốt 10/12/2026), ví dụ "2-XL" thành `2XL`. Hai tên size trùng nhau sau chuẩn hóa (ví dụ "S (2Y)" và "S2Y") rơi vào E4.
 
 - **E5. Chặn tạo biến thể thuộc size chưa có giá khi sản phẩm Đang bán (đồng bộ UC-14):**
   - Điểm rẽ: Bắt đầu từ bước 6 của Main Flow.
@@ -109,6 +109,11 @@ And: transaction được commit và hệ thống thông báo "Đã tạo thành
 Given: sản phẩm có mã "SP-0001"
 When: hệ thống tạo biến thể cho size "m dài"
 Then: mã biến thể SKU `variant_id` được sinh tự động là "SP-0001-MDAI" (viết hoa, không dấu, không khoảng trắng)
+
+Scenario: tên size có ký tự ngoài chữ và số
+Given: sản phẩm có mã "SP-0001" đang Ngừng bán
+When: hệ thống tạo biến thể cho size "XL (5Y)", "55-60CM" và "OSFA / Black"
+Then: các SKU sinh ra là "SP-0001-XL5Y", "SP-0001-5560CM" và "SP-0001-OSFABLACK" (chỉ giữ `A-Z0-9`)
 
 ### AC-3: (bỏ: không còn thuộc tính màu)
 
@@ -235,7 +240,7 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7
 - Theo UC-14-Q11, có phiếu `CONFIRMED` ở bất kỳ biến thể nào thì chặn thêm size, kể cả khi tồn kho về 0. Trạng thái bán của sản phẩm vẫn đổi được theo UC-14.
 - **Ranh giới Modular Monolith (AGENTS.md):** Module `catalog` không truy cập trực tiếp bảng `inventory.goods_receipt_detail` hay `ordering.order_detail`. Mọi thao tác kiểm tra giao dịch đều thông qua Service công khai của module tương ứng. Tồn kho và giá vốn nằm trên `catalog.variant` do catalog sở hữu; module khác đọc/ghi qua facade của catalog.
 - **Tồn kho biến thể (BR-005, Data Model v2):** Tồn kho và giá vốn nằm trên `catalog.variant` (`variant_quantity`, `variant_cost_price`), bỏ bảng `inventory.stock` (developer chốt 06/12/2026). Tồn kho chỉ thay đổi qua các nghiệp vụ xác nhận phiếu nhập, đặt/hủy đơn hàng, giao hàng không thành công, do inventory/ordering gọi facade của catalog trong cùng transaction. Tồn kho không bao giờ âm.
-- **Mã tự nhiên SKU (Data Model v2):** Cấp tự động theo định dạng `<mã SP>-<SIZE>` (bỏ dấu tiếng Việt, viết hoa, bỏ khoảng trắng), NOT NULL, UNIQUE, không cho phép chỉnh sửa.
+- **Mã tự nhiên SKU (Data Model v2):** Cấp tự động theo định dạng `<mã SP>-<SIZE>` (bỏ dấu tiếng Việt, viết hoa, chỉ giữ `A-Z0-9`), NOT NULL, UNIQUE, không cho phép chỉnh sửa.
 - **Toàn vẹn Transaction & Cơ chế khóa đồng bộ (AGENTS.md, đã chốt 23/11/2026):**
   - Mọi thao tác ghi dữ liệu biến thể chạy trong MỘT Database Transaction, khóa sản phẩm cha `FOR UPDATE` trước khi đọc trạng thái, đối chiếu size hoặc ghi dữ liệu và giữ đến commit/rollback. Không khóa dòng Size khi tạo lô vì danh sách size cố định (dev chốt 06/12/2026).
   - Sau khi có được khóa `FOR UPDATE`, hệ thống bắt buộc phải truy vấn kiểm tra lại biến thể hiện có theo size.
@@ -245,7 +250,7 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7
 - Size lấy từ danh sách cố định theo seed, không có màn hình quản lý size. Biến thể ban đầu tạo cùng sản phẩm ở UC-14 trong cùng transaction, theo cùng quy tắc SKU, giá NULL và tồn kho mặc định của UC-15 (developer chốt 06/12/2026).
 - Tồn kho và giá vốn nằm trên `catalog.variant` (`variant_quantity`, `variant_cost_price`), bỏ bảng `inventory.stock` (developer chốt 06/12/2026, thay quyết định 20/11/2026).
 - Tồn kho ban đầu của biến thể mới tạo = 0, giá vốn = 0 theo DEFAULT cột của `catalog.variant` (cách lưu đổi 06/12/2026); tồn kho không cho sửa tay (đã chốt 22/11/2026, UC-15-Q1).
-- Mã biến thể tự nhiên SKU (`variant_id`) cấp tự động theo quy tắc `<mã SP>-<SIZE>` (bỏ dấu, viết hoa, bỏ khoảng trắng), không cho sửa (Q20, chốt lại 30/11/2026).
+- Mã biến thể tự nhiên SKU (`variant_id`) cấp tự động theo quy tắc `<mã SP>-<SIZE>` (bỏ dấu, viết hoa, chỉ giữ `A-Z0-9`), không cho sửa (Q20, chốt lại 30/11/2026; bỏ ký tự ngoài `A-Z0-9` chốt 10/12/2026).
 - Mỗi size chỉ có một biến thể trong một sản phẩm (đã chốt bỏ màu 29/11/2026). Biến thể mới có `variant_sell_price = NULL` chờ định giá ở UC-16.
 - Nhân viên không xóa biến thể và không đổi trạng thái bán theo size. Đổi trạng thái sản phẩm cha tại UC-14.
 - Khi chỉ một số size đã có biến thể, hệ thống bỏ qua các size đó, chỉ tạo biến thể cho size mới và thông báo số lượng tạo mới cũng như số lượng bỏ qua (UC-15-Q5).
@@ -259,7 +264,7 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7
   + Thêm vào giỏ và đặt hàng đọc lại trạng thái của sản phẩm cha, giá và tồn kho trực tiếp từ DB. Cache storefront và dữ liệu đã mở trong trình duyệt không quyết định điều kiện mua.
 
 ### Câu hỏi mở & Giả định `[GD]` đang chờ chốt
-- [GD] E4 và AC-17: cách xử lý ký tự ngoài `[A-Z0-9]` và dữ liệu kiểm SKU vượt 60 ký tự.
+- [GD] E4 và AC-17: dữ liệu kiểm SKU vượt 60 ký tự.
 - [GD] E5: luồng thêm size khi sản phẩm vẫn Đang bán.
 - [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
 - [GD] E4 và AC-17: đổi câu gợi ý cuối thông báo thành "Vui lòng kiểm tra lại danh sách size" vì không còn màn hình quản lý size ở UC-17.
@@ -286,3 +291,4 @@ And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7
 - v19 (2026-12-06): bỏ khóa `FOR KEY SHARE` trên Size khi tạo biến thể (danh sách cố định, dev chốt GD-16); cập nhật Main 6 và Notes.
 - v20 (2026-12-06): bỏ `inventory.stock`; tồn kho/giá vốn nằm trên `catalog.variant` (DEFAULT 0 khi tạo), không gọi inventory khởi tạo/xóa/đọc tồn kho. Sửa Main 1, 6, 7, Alt 1b, 5a, E2, E3, E4, E5, E7, Postconditions, AC-1, AC-8, AC-11, AC-14, AC-15, AC-16 (điểm lỗi đổi sang ghi/xóa `catalog.variant` hoặc Service kiểm tra), AC-17, AC-19, AC-25, Dependencies, Notes, Quyết định đã chốt.
 - v21 (2026-12-09): bỏ trạng thái bán riêng và thao tác xóa biến thể. Dùng trạng thái sản phẩm cha theo UC-14.
+- v22 (2026-12-10): dev chốt chuẩn hóa mã size chỉ giữ `A-Z0-9` (bỏ ngoặc, gạch, gạch chéo...), khớp mã seed như `XL5Y`, `OSFABLACK`. Sửa Main 6, E4, AC-2 (thêm scenario), Notes; gỡ [GD] về ký tự đặc biệt.

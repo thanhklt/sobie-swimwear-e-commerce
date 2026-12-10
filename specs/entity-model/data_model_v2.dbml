@@ -39,6 +39,7 @@
 //       * Khuyến mãi: KM-<4 số> (cả 3 loại dùng chung bộ đếm)
 //       * Hóa đơn   : HD-<order_code> (không có bộ đếm, 1 đơn 1 hóa đơn)
 //     <HỌ TÊN>, <SIZE>: bỏ dấu (Đ -> D), viết hoa, bỏ khoảng trắng.
+//     <SIZE> chỉ giữ A-Z0-9, bỏ mọi ký tự khác, ví dụ "XL (5Y)" -> XL5Y (chốt 10/12/2026).
 //   - Module (đã chốt 20/11/2026): 1 module = 1 schema PostgreSQL = 1 TableGroup
 //     = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
 //       identity  : role, account, session

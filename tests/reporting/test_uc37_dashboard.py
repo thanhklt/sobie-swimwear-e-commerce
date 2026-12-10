@@ -349,8 +349,8 @@ def test_uc37_ac7_invalid_period_preserves_report(employee_dashboard, invalid_pe
     assert _dashboard(full_page, status_code=400) == previous_result
 
 
-# UC-37 AC-8 — Tổng quan và Thống kê chỉ dành cho nhân viên.
-@pytest.mark.parametrize("page", ["dashboard", "statistics"])
+# UC-37 AC-8 — Tổng quan, Thống kê và xuất Excel chỉ dành cho nhân viên.
+@pytest.mark.parametrize("page", ["dashboard", "statistics", "statistics_export"])
 @pytest.mark.parametrize(
     "role, denied_statuses", [("customer", {303, 401, 403}), ("admin", {403})]
 )
@@ -360,7 +360,7 @@ def test_uc37_ac8_rejects_non_employee(
     client, data = dashboard_db
     data.sign_in(client, role)
 
-    path = dashboard_path if page == "dashboard" else client.app.url_path_for("reporting_statistics")
+    path = dashboard_path if page == "dashboard" else client.app.url_path_for(f"reporting_{page}")
     response = client.get(path, follow_redirects=False)
 
     assert response.status_code in denied_statuses

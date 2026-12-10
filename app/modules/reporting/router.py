@@ -1,24 +1,26 @@
 """Tầng Route của module reporting: kiểm tra bộ lọc và trả dashboard HTML."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 
 from app.error.handlers import LOGIN_ROUTES
 from app.modules.identity.facade import Role, SessionPortal
-from app.modules.reporting import service
+from app.modules.reporting import excel_export, service
 from app.modules.reporting.schemas import REPORTING_TIME_ZONE, ReportPeriod
 from app.security.session import STAFF_REPORTING_PREFIX, require_roles
 from app.shared.web.rendering import templates
 
 router = APIRouter(prefix=STAFF_REPORTING_PREFIX)
 _HEADERS = {"Cache-Control": "no-store", "Vary": "HX-Request, HX-Target"}
+_XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _DATE_ERROR = (
     "Ngày bắt đầu phải nhỏ hơn ngày kết thúc. Nhập ngày theo định dạng dd/mm/yyyy."
 )
 _SINGLE_DATE_ERROR = "Ngày báo cáo không hợp lệ. Hãy chọn một ngày hoặc một khoảng ngày."
+QUARTER_RANK_COLORS = ("#3B608C", "#007F7B", "#7657AD", "#A85F2D", "#A23D69")
 
 
 def _parse_date(value: str) -> date:
@@ -207,6 +209,7 @@ def _parse_year(value: str | None) -> int:
         )
     ],
 )
+# UC-37 Xem dashboard — Thống kê: AC-12–AC-17 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def statistics(
     request: Request,
     year: str | None = None,
@@ -297,20 +300,31 @@ async def statistics(
         for index, item in enumerate(stats.top_products, start=1)
     ]
 
-    quarter_axis_max = _nice_axis_max(max(stats.quarter_totals, default=0), steps=4)
+    largest_quarter_entry = max(
+        (entry.amount for entries in stats.quarter_top_products for entry in entries),
+        default=0,
+    )
+    quarter_axis_max = _nice_axis_max(largest_quarter_entry, steps=4)
     quarter_ticks = tuple(
         _format_millions((quarter_axis_max * step) // 4) for step in range(4, -1, -1)
     )
-    quarter_colors = ("#3B608C", "#007683", "#84C8BE", "#F3B76B")
-    quarter_bars = [
+    quarter_groups = [
         {
-            "label": f"Q{index}",
-            "value_text": _format_millions(amount),
-            "vnd": _format_vnd(amount),
-            "pct": _bar_height_percent(amount, quarter_axis_max),
-            "color": quarter_colors[index - 1],
+            "label": f"Quý {index}",
+            "bars": [
+                {
+                    "rank": rank,
+                    "name": entry.name,
+                    "code": entry.code,
+                    "pct": _bar_height_percent(entry.amount, quarter_axis_max),
+                    "vnd": _format_vnd(entry.amount),
+                    "color": QUARTER_RANK_COLORS[rank - 1],
+                }
+                for rank, entry in enumerate(entries, start=1)
+            ],
+            "empty": not entries,
         }
-        for index, amount in enumerate(stats.quarter_totals, start=1)
+        for index, entries in enumerate(stats.quarter_top_products, start=1)
     ]
 
     if is_page_swap:
@@ -325,6 +339,8 @@ async def statistics(
         template_name,
         {
             "stats": stats,
+            "export_url": f"{request.url_for('reporting_statistics_export').path}?year={stats.year}",
+            "oob_statistics_export": is_htmx and request.headers.get("HX-Target") == "statistics-results",
             "year_options": year_options,
             "year_error": year_error,
             "annual_ticks": annual_ticks,
@@ -332,7 +348,7 @@ async def statistics(
             "annual_bars": annual_bars,
             "product_rows": product_rows,
             "quarter_ticks": quarter_ticks,
-            "quarter_bars": quarter_bars,
+            "quarter_groups": quarter_groups,
             "format_millions": _format_millions,
             "format_vnd": _format_vnd,
             "format_amount": _format_amount,
@@ -342,4 +358,38 @@ async def statistics(
         },
         status_code=400 if year_error else 200,
         headers=_HEADERS,
+    )
+
+
+@router.get(
+    "/statistics/export",
+    name="reporting_statistics_export",
+    response_class=Response,
+    dependencies=[
+        Depends(
+            require_roles(Role.EMPLOYEE, login_route=LOGIN_ROUTES[SessionPortal.PORTAL])
+        )
+    ],
+)
+# UC-37 Xem dashboard — Thống kê: xuất Excel AC-16 (specs/use-cases/reporting/UC-37-view-dashboard.md)
+async def statistics_export(year: str | None = None) -> Response:
+    current_year = datetime.now(REPORTING_TIME_ZONE).date().year
+    try:
+        selected_year = current_year if year is None else _parse_year(year)
+    except ValueError as error:
+        return PlainTextResponse(str(error), status_code=400, headers=_HEADERS)
+
+    stats = await service.get_quarterly_statistics(selected_year, reference_year=current_year)
+    try:
+        payload = excel_export.build_statistics_xlsx(stats, datetime.now(UTC))
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return PlainTextResponse("Không xuất được file Excel.", status_code=500, headers=_HEADERS)
+
+    return Response(
+        content=payload,
+        media_type=_XLSX_MEDIA_TYPE,
+        headers={
+            **_HEADERS,
+            "Content-Disposition": f'attachment; filename="thong-ke-{stats.year}.xlsx"',
+        },
     )

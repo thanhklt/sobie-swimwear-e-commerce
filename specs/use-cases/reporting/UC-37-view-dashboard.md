@@ -145,6 +145,27 @@ When: Nhân viên chọn năm 9999.
 Then: báo cáo hiển thị kết quả hoặc trạng thái trống.
 And: khi nhập năm ngoài phạm vi 1900–9999 hoặc sai định dạng, bộ lọc trả HTTP 400 và giữ báo cáo hợp lệ đang hiển thị.
 
+### AC-15: Top 5 sản phẩm theo từng quý
+
+Given: trong năm đã chọn, Q1 có 6 sản phẩm phát sinh doanh thu, Q2 có 2 sản phẩm, Q3 không có đơn giao thành công, và sản phẩm đứng đầu Q2 không thuộc Top 5 của Q1.
+When: Nhân viên xem Thống kê.
+Then: Q1 hiển thị 5 cột theo doanh thu Q1 giảm dần (sản phẩm thứ 6 không hiện); Q2 hiển thị 2 cột theo xếp hạng riêng của Q2; Q3 không có cột.
+
+### AC-16: Xuất Excel bảng Thống kê
+
+Given: năm 2026 có đơn giao thành công.
+When: Nhân viên xem năm 2026 và bấm **Xuất Excel**.
+Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý `thong-ke-2026.xlsx`. Trình duyệt khác tải file theo cài đặt tải xuống.
+And: file gồm một sheet có bảng thu–chi 3 năm và bảng Top 10 với mã sản phẩm, Q1–Q4, Tổng cộng và dòng Tổng doanh thu trong kỳ. Các ô tiền là số nguyên VND trùng số trên trang.
+And: Khách hàng và Admin bị từ chối như AC-8.
+
+### AC-17: Tooltip số tiền chính xác
+
+Given: biểu đồ so sánh theo năm và biểu đồ Top 5 sản phẩm theo quý có cột.
+When: Nhân viên rê chuột, focus bằng bàn phím hoặc chạm vào một cột.
+Then: tooltip hiện ngay chỉ số hoặc tên sản phẩm và số tiền đầy đủ dạng `1.900.000 ₫`, kể cả lợi nhuận âm.
+And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
+
 ## Dependencies
 - **Upstream UC:** UC-19, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36; UC-20 (giai đoạn 2)
 - **Downstream UC:** không có
@@ -156,6 +177,7 @@ And: khi nhập năm ngoài phạm vi 1900–9999 hoặc sai định dạng, b�
 - Tiền tính bằng số nguyên VND; thời gian lưu UTC, hiển thị `Asia/Ho_Chi_Minh` (AGENTS.md).
 - Theo constraint cache (BR-GIAIDOAN1, Constraints chung — Cache): dashboard không cache — truy vấn trực tiếp Database và trả `Cache-Control: no-store` như mọi trang của portal quản trị (đã chốt 21/11/2026).
 - [R01 · Sơ đồ sequence của `GET /api/v1/reporting/staff/dashboard`](../../../docs/sequence/reporting/uc-37-get-dashboard.md). Gửi `from_date` và `to_date` khi lọc theo khoảng hoặc `report_date` khi chọn báo cáo một ngày. Mở dashboard không kèm các tham số này để xem tháng hiện tại.
+- [R03 · Sơ đồ sequence xuất Excel Thống kê](../../../docs/sequence/reporting/uc-37-export-statistics.md).
 - Tổng quan lấy tối đa 3 sản phẩm bán chạy từ các đơn "Giao thành công" trong kỳ báo cáo.
 
 **Quyết định đã chốt**
@@ -182,3 +204,5 @@ And: khi nhập năm ngoài phạm vi 1900–9999 hoặc sai định dạng, b�
 - v10 (2026-11-28): thêm lựa chọn nhanh Hôm nay và Hôm qua để xem báo cáo từng ngày theo giờ Việt Nam.
 - v11 (2026-11-28): hiển thị ba tab chi tiết dạng bảng và bỏ bộ lọc ngày ở tab Tồn kho thấp.
 - v12 (2026-12-02): chốt Top 3 Tổng quan, Top 10 tab chi tiết và các tiêu chí nghiệm thu Thống kê.
+- v13 (2026-12-10): thêm biểu đồ Top 5 sản phẩm theo từng quý trên Thống kê (issue #59).
+- v14 (2026-12-10): thêm xuất Excel hai bảng Thống kê và tooltip số tiền chính xác trên hai biểu đồ (AC-16, AC-17).

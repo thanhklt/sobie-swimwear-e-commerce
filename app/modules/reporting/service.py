@@ -19,6 +19,7 @@ from app.modules.reporting.schemas import (
     AnnualFinancialSummary,
     Dashboard,
     LowStock,
+    QuarterTopEntry,
     QuarterlyStatistics,
     QuarterlyTopProduct,
     ReportPeriod,
@@ -29,6 +30,7 @@ from app.redis.engine import get_redis
 
 DASHBOARD_BESTSELLERS_LIMIT = 10
 STATISTICS_BESTSELLERS_LIMIT = 10
+STATISTICS_QUARTER_TOP_LIMIT = 5
 TOP_SELLERS_KEY = "reporting:top_sellers:week"
 TOP_SELLERS_TTL = 1800
 TOP_SELLERS_LIMIT = 15
@@ -108,10 +110,11 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
     )
 
 
+# UC-37 Xem dashboard — Thống kê: AC-12–AC-15 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def get_quarterly_statistics(
     year: int, *, reference_year: int | None = None,
 ) -> QuarterlyStatistics:
-    """Thống kê thu-chi 3 năm gần nhất và Top 10 sản phẩm theo doanh thu 4 quý."""
+    """Thống kê thu-chi 3 năm gần nhất, Top 10 sản phẩm năm và Top 5 từng quý."""
     from app.database.engine import session_factory
 
     base_year = reference_year if reference_year is not None else datetime.now(REPORTING_TIME_ZONE).date().year
@@ -146,6 +149,7 @@ async def get_quarterly_statistics(
                 year=year,
                 annual_summaries=annual_summaries,
                 top_products=[],
+                quarter_top_products=([], [], [], []),
                 quarter_totals=(0, 0, 0, 0),
             )
 
@@ -158,6 +162,21 @@ async def get_quarterly_statistics(
                 totals = by_product.setdefault(variant.product_code, [0, 0, 0, 0])
                 totals[quarter_index] += amount
                 product_names[variant.product_code] = variant.product_name
+
+        quarter_top_products: list[list[QuarterTopEntry]] = []
+        for quarter_index in range(4):
+            quarter_ranked = sorted(
+                (
+                    (code, totals[quarter_index])
+                    for code, totals in by_product.items()
+                    if totals[quarter_index] > 0
+                ),
+                key=lambda row: (-row[1], row[0]),
+            )[:STATISTICS_QUARTER_TOP_LIMIT]
+            quarter_top_products.append([
+                QuarterTopEntry(code, product_names[code], amount)
+                for code, amount in quarter_ranked
+            ])
 
         ranked = sorted(
             by_product.items(),
@@ -187,6 +206,7 @@ async def get_quarterly_statistics(
         year=year,
         annual_summaries=annual_summaries,
         top_products=top_products,
+        quarter_top_products=tuple(quarter_top_products),
         quarter_totals=quarter_totals,
     )
 

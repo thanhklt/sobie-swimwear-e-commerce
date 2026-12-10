@@ -59,7 +59,7 @@
           <span class="legend-item"><span class="legend-swatch" style="background: #b5df3b"></span>Lợi nhuận ròng</span>
           <span class="chart-unit">Đơn vị: triệu đồng</span>
         </div>
-        <div class="bar-chart annual-bars" style="--zero-percent: {{ annual_zero_pct }}%" role="img" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
+        <div class="bar-chart annual-bars" style="--zero-percent: {{ annual_zero_pct }}%" role="group" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
           <div class="y-axis" aria-hidden="true">
             {% for tick in annual_ticks %}<span>{{ tick }}</span>{% endfor %}
           </div>
@@ -72,8 +72,9 @@
                 {% for bar in annual_bars %}
                 <div class="bar-group bar-group--grouped">
                   {% for point in bar.series %}
-                  <div class="bar-col">
-                    <div class="bar-fill{% if point.pct == '0' %} bar-fill--zero{% endif %}{% if point.negative %} bar-fill--negative{% endif %}" style="height: {{ point.pct }}%; background: {{ point.color }}" title="{{ bar.year }} · {{ point.label }}: {{ point.vnd }}"></div>
+                  {% set tip_title = bar.year ~ ' · ' ~ point.label %}
+                  <div class="bar-col" role="img" tabindex="0" data-tip-title="{{ tip_title }}" data-tip-value="{{ point.vnd }}" aria-label="{{ tip_title }}: {{ point.vnd }}">
+                    <div class="bar-fill{% if point.pct == '0' %} bar-fill--zero{% endif %}{% if point.negative %} bar-fill--negative{% endif %}" style="height: {{ point.pct }}%; background: {{ point.color }}"></div>
                   </div>
                   {% endfor %}
                 </div>
@@ -84,6 +85,7 @@
               {% for bar in annual_bars %}<span>{{ bar.year }}</span>{% endfor %}
             </div>
           </div>
+          <div class="chart-tooltip" role="tooltip" hidden></div>
         </div>
       </div>
     </section>
@@ -121,6 +123,16 @@
               </tr>
               {% endfor %}
             </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colspan="2">Tổng doanh thu trong kỳ</th>
+                {% for amount in stats.quarter_totals %}
+                  <td title="{{ format_vnd(amount) }}">{{ format_amount(amount) }}</td>
+                {% endfor %}
+                <td class="total-col" title="{{ format_vnd(stats.quarter_totals | sum) }}">{{ format_amount(stats.quarter_totals | sum) }}</td>
+                <td class="unit-col">VNĐ</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
         {% else %}
@@ -152,14 +164,11 @@
 
     <section class="stat-card" aria-labelledby="quarter-chart-title">
       <header class="stat-card__head">
-        <h2 id="quarter-chart-title">Tổng doanh thu theo quý</h2>
-        <p class="stat-card__sub">10 sản phẩm đứng đầu</p>
+        <h2 id="quarter-chart-title">Top 5 sản phẩm theo quý</h2>
+        <p class="stat-card__sub">Xếp theo doanh thu trong từng quý · Đơn vị: triệu đồng</p>
       </header>
       <div class="stat-card__body">
-        <div class="chart-legend">
-          <span class="chart-unit">Đơn vị: triệu đồng</span>
-        </div>
-        <div class="bar-chart" role="img" aria-label="Biểu đồ tổng doanh thu theo quý của 10 sản phẩm đứng đầu năm {{ stats.year }}">
+        <div class="bar-chart quarter-bars" role="group" aria-label="Biểu đồ cột Top 5 sản phẩm theo doanh thu trong từng quý năm {{ stats.year }}">
           <div class="y-axis" aria-hidden="true">
             {% for tick in quarter_ticks %}<span>{{ tick }}</span>{% endfor %}
           </div>
@@ -169,22 +178,48 @@
                 {% for _ in quarter_ticks %}<span></span>{% endfor %}
               </div>
               <div class="bars-groups">
-                {% for bar in quarter_bars %}
-                <div class="bar-group">
-                  <div class="bar-col">
-                    <span class="bar-val">{{ bar.value_text }}</span>
-                    <div class="bar-fill{% if bar.pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.pct }}%; background: {{ bar.color }}" title="{{ bar.label }}: {{ bar.vnd }}"></div>
+                {% for group in quarter_groups %}
+                <div class="bar-group bar-group--grouped bar-group--top5">
+                  {% for bar in group.bars %}
+                  {% set tip_title = group.label ~ ' · Hạng ' ~ bar.rank %}
+                  <div class="bar-col" role="img" tabindex="0" data-tip-title="{{ tip_title }}" data-tip-name="{{ bar.name }}" data-tip-value="{{ bar.vnd }}" aria-label="{{ tip_title }} · {{ bar.name }}: {{ bar.vnd }}">
+                    <div class="bar-fill" style="height: {{ bar.pct }}%; background: {{ bar.color }}"></div>
                   </div>
+                  {% endfor %}
                 </div>
                 {% endfor %}
               </div>
             </div>
             <div class="x-axis">
-              {% for bar in quarter_bars %}<span>{{ bar.label }}</span>{% endfor %}
+              {% for group in quarter_groups %}<span>{{ group.label }}</span>{% endfor %}
             </div>
           </div>
+          <div class="chart-tooltip" role="tooltip" hidden></div>
+        </div>
+        <div class="chart-legend quarter-legend" role="group" aria-label="Chú giải biểu đồ theo quý">
+          {% for group in quarter_groups %}
+          <div>
+            <p class="quarter-legend__heading">{{ group.label }}</p>
+            {% if group.empty %}
+            <p>Chưa có doanh thu</p>
+            {% else %}
+              {% for bar in group.bars %}
+              <p class="legend-item"><span class="legend-swatch" style="background: {{ bar.color }}" aria-hidden="true"></span>{{ bar.name }}</p>
+              {% endfor %}
+            {% endif %}
+          </div>
+          {% endfor %}
         </div>
       </div>
     </section>
   </div>
 </div>
+
+{% if oob_statistics_export %}
+<a id="statistics-export" class="export-btn" hx-swap-oob="true" href="{{ export_url }}" download="thong-ke-{{ stats.year }}.xlsx" data-filename="thong-ke-{{ stats.year }}.xlsx">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>
+  </svg>
+  Xuất Excel
+</a>
+{% endif %}

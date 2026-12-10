@@ -1,10 +1,10 @@
-{% from "catalog/staff/components.html" import status_badge %}
+{% from "catalog/staff/components.html" import status_badge, field_error, field_attributes %}
 {% from "catalog/staff/_taxonomy_components.html" import edit_form %}
 {% set has_left_filters = q or availability != 'all' or sort != 'count_desc' or (is_collection and home != 'all') %}
 {% set pane_prefix = 'collection' if is_collection else 'category' %}
 {% set item_key_param = pane_prefix ~ '_key' %}
 {% set edit_dialog = 'collection-edit' if is_collection else 'category-rename' %}
-{% set edit_label = 'Sửa bộ sưu tập' if is_collection else 'Đổi tên' %}
+{% set edit_label = 'Sửa bộ sưu tập' if is_collection else 'Sửa danh mục' %}
 {% set remove_label = 'Gỡ khỏi ' ~ label %}
 {% set delete_label = 'Xóa ' ~ label %}
 {% macro search_field(id, name, value, label, placeholder) %}
@@ -117,6 +117,7 @@
     <div class="category-pane-heading category-product-heading">
       <div>
         <p class="category-product-label">Sản phẩm trong {{ label }}</p>
+        {% if not is_collection %}<p class="muted">Loại size {{ size_type_labels.get(selected_item.size_type, '—') }}</p>{% endif %}
         {% if is_collection %}<div class="collection-product-title">{% endif %}
         <h2 id="{{ pane_prefix }}-products-heading">{{ name }}</h2>
         {% if is_collection %}{{ home_badge(selected_item) }}</div>{% endif %}
@@ -130,7 +131,7 @@
             <button type="button" data-category-dialog-open="{{ pane_prefix }}-delete-confirm" aria-haspopup="dialog">{{ delete_label }}</button>
           </div>
         </details>
-        <button class="button button-primary" type="button" data-taxonomy-drawer-open aria-haspopup="dialog">+ Chọn sản phẩm</button>
+        <button class="button button-primary" type="button" data-taxonomy-drawer-open aria-haspopup="dialog">{{ '+ Chọn sản phẩm' if is_collection else '+ Chuyển sản phẩm' }}</button>
       </div>
     </div>
     <form id="{{ pane_prefix }}-product-filters" class="category-product-filters" method="get" action="{{ index_url }}">
@@ -151,15 +152,16 @@
       </nav>
     </form>
     {% if products %}
-    <div class="category-selection-bar" hidden>
+    {% if is_collection %}<div class="category-selection-bar" hidden>
       <span role="status">Đã chọn <span data-category-selection-count>0</span> sản phẩm</span>
       <button type="button" class="category-text-link" data-category-clear-selection>Bỏ chọn</button>
       <button type="button" class="button button-danger" data-category-dialog-open="{{ pane_prefix }}-remove-confirm" aria-haspopup="dialog">{{ remove_label }}</button>
     </div>
+    {% endif %}
     <div class="table-scroll category-products-scroll" tabindex="0" role="region" aria-label="Bảng sản phẩm trong {{ label }}">
       <table id="{{ pane_prefix }}-products-table" class="category-products-table">
         <thead><tr>
-          <th scope="col"><input type="checkbox" data-category-select-all aria-label="Chọn tất cả sản phẩm trên trang này"></th>
+          {% if is_collection %}          <th scope="col"><input type="checkbox" data-category-select-all aria-label="Chọn tất cả sản phẩm trên trang này"></th>{% endif %}
           <th scope="col">Mã sản phẩm</th>
           <th scope="col">Tên sản phẩm</th>
           <th scope="col" class="numeric">Giá bán</th>
@@ -169,7 +171,7 @@
         <tbody>
           {% for row in products %}
           <tr>
-            <td><input form="taxonomy-remove-selected" type="checkbox" name="product_key" value="{{ row.product_key }}" autocomplete="off" aria-label="Chọn {{ row.product_id }}"></td>
+            {% if is_collection %}            <td><input form="taxonomy-remove-selected" type="checkbox" name="product_key" value="{{ row.product_key }}" autocomplete="off" aria-label="Chọn {{ row.product_id }}"></td>{% endif %}
             <td class="category-product-code">{{ row.product_id }}</td>
             <td><strong>{{ row.product_name }}</strong></td>
             <td class="numeric">
@@ -190,14 +192,14 @@
       <span class="muted">{{ page_start }}–{{ page_end }} trong {{ product_total }} sản phẩm</span>
       {% if pages > 1 or is_collection %}{{ pagination(page, pages, 'Phân trang sản phẩm') }}{% endif %}
     </footer>
-    <dialog id="{{ pane_prefix }}-remove-confirm" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ pane_prefix }}-remove-title" aria-describedby="{{ pane_prefix }}-remove-description">
+    {% if is_collection %}<dialog id="{{ pane_prefix }}-remove-confirm" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ pane_prefix }}-remove-title" aria-describedby="{{ pane_prefix }}-remove-description">
       <h2 id="{{ pane_prefix }}-remove-title">Gỡ sản phẩm khỏi {{ label }}</h2>
       <p id="{{ pane_prefix }}-remove-description">Gỡ các sản phẩm đã chọn khỏi {{ label }} “{{ name }}”?</p>
-      <form id="taxonomy-remove-selected" class="taxonomy-row-actions" method="post" action="{{ request.url_for('staff_taxonomy_products_remove', kind=kind, key=key).path ~ write_query }}">
+      <form id="taxonomy-remove-selected" class="taxonomy-row-actions" method="post" action="{{ request.url_for('staff_taxonomy_products_remove', key=key).path ~ write_query }}">
         <button class="button button-secondary" type="button" data-category-dialog-close autofocus>Hủy</button>
         <button class="button button-danger" type="submit" name="confirm" value="yes">{{ remove_label }}</button>
       </form>
-    </dialog>
+    </dialog>{% endif %}
     {% elif not selected_item.product_count %}
     <div class="empty-state category-empty"><h3>{{ kind_label }} chưa có sản phẩm</h3></div>
     {% else %}
@@ -208,15 +210,37 @@
     {% endif %}
     {% set editing = form_section == 'edit' and form_item_key|string == key|string %}
     <dialog id="{{ edit_dialog }}" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ edit_dialog }}-title"{% if editing %} data-category-dialog-reopen{% endif %}>
-      <h2 id="{{ edit_dialog }}-title">{{ edit_label if is_collection else 'Đổi tên danh mục' }}</h2>
+      <h2 id="{{ edit_dialog }}-title">{{ edit_label }}</h2>
       {% set edit_url = request.url_for('staff_taxonomy_edit', kind=kind, key=key).path ~ write_query %}
-      {{ edit_form(edit_url, form.get('name', '') if editing else name,
+      {% if is_collection %}
+        {{ edit_form(edit_url, form.get('name', '') if editing else name,
                    form.get('banner_description') if editing else selected_item.banner_description,
                    errors if editing else {}, is_collection, 'taxonomy-' ~ key) }}
+      {% else %}
+        {% set edit_errors = errors if editing else {} %}
+        {% set size_type_value = form.get('size_type', '') if editing else selected_item.size_type %}
+        <form class="taxonomy-edit actions" method="post" novalidate action="{{ edit_url }}">
+          <label>Tên danh mục
+            <input name="name" required maxlength="255" value="{{ form.get('name', '') if editing else selected_item.name }}" {{ field_attributes(edit_errors, 'name', 'category-edit-name-error') }}>
+            {{ field_error(edit_errors, 'name', 'category-edit-name-error') }}
+          </label>
+          <label>Loại size
+            <select name="size_type" required {{ field_attributes(edit_errors, 'size_type', 'category-edit-size-type-error') }}>
+              <option value="">Chọn loại size</option>
+              {% for size_type in size_types %}
+                <option value="{{ size_type }}"{% if size_type == size_type_value %} selected{% endif %}>{{ size_type_labels[size_type] }}</option>
+              {% endfor %}
+            </select>
+            {{ field_error(edit_errors, 'size_type', 'category-edit-size-type-error') }}
+          </label>
+          <button class="button button-secondary" type="button" data-category-dialog-close>Hủy</button>
+          <button class="button button-primary" type="submit">Lưu</button>
+        </form>
+      {% endif %}
     </dialog>
     <dialog id="{{ pane_prefix }}-delete-confirm" class="category-action-dialog" hx-boost="false" aria-labelledby="{{ pane_prefix }}-delete-title" aria-describedby="{{ pane_prefix }}-delete-description">
       <h2 id="{{ pane_prefix }}-delete-title">{{ delete_label }}</h2>
-      <p id="{{ pane_prefix }}-delete-description">{{ delete_label }} “{{ name }}”? Các sản phẩm trong {{ label }} này vẫn còn trong hệ thống.</p>
+      <p id="{{ pane_prefix }}-delete-description">{{ delete_label }} “{{ name }}”? {% if is_collection %}Các sản phẩm trong bộ sưu tập vẫn còn trong hệ thống.{% else %}Danh mục phải trống trước khi xóa.{% endif %}</p>
       <form class="taxonomy-row-actions" method="post" action="{{ request.url_for('staff_taxonomy_delete', kind=kind, key=key).path ~ write_query }}">
         <button class="button button-secondary" type="button" data-category-dialog-close autofocus>Hủy</button>
         <button class="button button-danger" type="submit" name="confirm" value="yes">{{ delete_label }}</button>

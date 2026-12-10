@@ -133,3 +133,15 @@ SHOE_GUIDE = SizeGuide(
     rows=SHOE_ROWS,
     measure=ACCESSORY_SIZE_NOTES["shoes"][1],
 )
+
+SIZE_TYPES = ("APPAREL", "SHOES", "FREE")
+SIZE_TYPE_LABELS = {
+    "APPAREL": "Quần áo (XS–4XL)",
+    "SHOES": "Giày (36–44)",
+    "FREE": "Free size",
+}
+SIZES_BY_TYPE = {
+    "APPAREL": ("XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL"),
+    "SHOES": tuple(str(size) for size in range(36, 45)),
+    "FREE": ("Free size",),
+}

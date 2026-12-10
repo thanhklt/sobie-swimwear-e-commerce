@@ -4,7 +4,6 @@
 - catalog.gender
 - catalog.size
 - catalog.product
-- catalog.product_category
 - catalog.product_collection
 - catalog.variant
 - catalog.gallery
@@ -28,7 +27,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.catalog import models
-from app.modules.catalog.accessory_groups import ACCESSORY_CATEGORY_NAME
+from app.modules.catalog._hard_code_value import SIZES_BY_TYPE
 from app.modules.catalog.schemas import VariantSummary
 
 
@@ -58,12 +57,15 @@ def _product_cards_query(condition: ColumnElement[bool]):
     ).where(models.Product.product_status == "ACTIVE", condition).order_by(models.Product.product_id)
 
 
-_SIZE_ORDER = {"XXS": 1, "XS": 2, "S": 3, "M": 4, "L": 5, "XL": 6, "2XL": 7, "XXL": 7, "3XL": 8}
+_SIZE_ORDER = {
+    name: rank
+    for rank, name in enumerate(name for sizes in SIZES_BY_TYPE.values() for name in sizes)
+}
 
 
 def _variant_size_order():
     name = models.Size.size_name
-    rank = case(_SIZE_ORDER, value=func.split_part(name, " ", 1), else_=9)
+    rank = case(_SIZE_ORDER, value=name, else_=len(_SIZE_ORDER))
     return rank, func.length(name), name, models.Variant.variant_id
 
 
@@ -73,29 +75,10 @@ _TAXONOMIES = {
     "genders": (models.Gender, models.Gender.gender_key, models.Gender.gender_name),
     "sizes": (models.Size, models.Size.size_key, models.Size.size_name),
 }
-_TAXONOMY_MEMBERSHIPS = {
-    "categories": (
-        models.ProductCategory, models.ProductCategory.product_category_product_key,
-        models.ProductCategory.product_category_category_key,
-    ),
-    "collections": (
-        models.ProductCollection, models.ProductCollection.product_collection_product_key,
-        models.ProductCollection.product_collection_collection_key,
-    ),
-}
-
-
-def _has_category(condition):
-    membership = models.ProductCategory
-    return (
-        select(literal(1))
-        .where(
-            membership.product_category_product_key == models.Product.product_key,
-            condition,
-        )
-        .correlate(models.Product)
-        .exists()
-    )
+_COLLECTION_MEMBERSHIP = (
+    models.ProductCollection, models.ProductCollection.product_collection_product_key,
+    models.ProductCollection.product_collection_collection_key,
+)
 
 
 def _escape_like(value: str) -> str:
@@ -248,7 +231,11 @@ class CatalogRepository:
 
     async def product_taxa(self, db: AsyncSession, kind: str, product_keys: Iterable[UUID]):
         taxon, key, name = _TAXONOMIES[kind]
-        _, product_column, taxonomy_column = _TAXONOMY_MEMBERSHIPS[kind]
+        if kind == "categories":
+            product_column = models.Product.product_key
+            taxonomy_column = models.Product.product_category_key
+        else:
+            _, product_column, taxonomy_column = _COLLECTION_MEMBERSHIP
         query = (
             select(product_column, key, name)
             .join(taxon, key == taxonomy_column)
@@ -283,7 +270,7 @@ class CatalogRepository:
             escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             conditions.append(product.product_name.ilike(f"%{escaped}%", escape="\\"))
         if category_key is not None:
-            conditions.append(_has_category(models.ProductCategory.product_category_category_key == category_key))
+            conditions.append(models.Product.product_category_key == category_key)
 
         count = (
             select(func.count()).select_from(variant)
@@ -312,9 +299,13 @@ class CatalogRepository:
             models.Product.product_name,
             models.Product.product_description,
             models.Product.product_gender_key,
+            models.Product.product_category_key,
+            models.Category.category_name,
             models.Gender.gender_name,
         ).join(
             models.Gender, models.Gender.gender_key == models.Product.product_gender_key,
+        ).join(
+            models.Category, models.Category.category_key == models.Product.product_category_key,
         ).where(models.Product.product_id == product_id, models.Product.product_status == "ACTIVE")
         return (await db.exec(query)).one_or_none()
 
@@ -344,16 +335,8 @@ class CatalogRepository:
         )
         return (await db.exec(query)).all()
 
-    async def list_accessories(self, db: AsyncSession):
-        keys = select(models.Category.category_key).where(models.Category.category_name == ACCESSORY_CATEGORY_NAME)
-        query = select(models.Product.product_id, models.Product.product_name).where(
-            _has_category(models.ProductCategory.product_category_category_key.in_(keys)),
-            models.Product.product_status == "ACTIVE",
-        ).order_by(models.Product.product_id)
-        return (await db.exec(query)).all()
-
     async def list_related_products(
-        self, db: AsyncSession, product_key: UUID, *, gender_key: UUID,
+        self, db: AsyncSession, product_key: UUID, *, gender_key: UUID, category_key: UUID,
     ):
         collection_keys = select(models.ProductCollection.product_collection_collection_key).where(
             models.ProductCollection.product_collection_product_key == product_key,
@@ -363,13 +346,7 @@ class CatalogRepository:
             models.ProductCollection.product_collection_collection_key.in_(collection_keys),
         ).correlate(models.Product).exists()
         matches_gender = models.Product.product_gender_key == gender_key
-        membership = models.ProductCategory
-        category_keys = select(membership.product_category_category_key).where(
-            membership.product_category_product_key == product_key,
-        )
-        matches_group = and_(
-            matches_gender, _has_category(membership.product_category_category_key.in_(category_keys)),
-        )
+        matches_group = and_(matches_gender, models.Product.product_category_key == category_key)
         condition = and_(
             models.Product.product_key != product_key,
             or_(shares_collection, matches_gender),
@@ -384,13 +361,6 @@ class CatalogRepository:
         return (await db.exec(query)).all()
 
     async def list_navigation_groups(self, db: AsyncSession):
-        membership = models.ProductCategory
-        category_has_products = select(literal(1)).select_from(membership).join(
-            models.Product, models.Product.product_key == membership.product_category_product_key,
-        ).where(
-            membership.product_category_category_key == models.Category.category_key,
-            models.Product.product_status == "ACTIVE",
-        ).exists()
         collection_has_products = select(literal(1)).select_from(models.ProductCollection).join(
             models.Product, models.Product.product_key == models.ProductCollection.product_collection_product_key,
         ).where(
@@ -401,7 +371,7 @@ class CatalogRepository:
             models.Category.category_key.label("group_key"),
             models.Category.category_name.label("name"),
             literal("danh-muc").label("kind"),
-        ).where(category_has_products)
+        )
         collections = select(
             models.Collection.collection_key,
             models.Collection.collection_name,
@@ -442,11 +412,17 @@ class CatalogRepository:
 
     async def list_taxonomy(self, db: AsyncSession, kind: str, q: str = ""):
         _, key_column, name_column = _TAXONOMIES[kind]
-        query = select(key_column, name_column).order_by(name_column, key_column)
+        query = select(key_column.label("key"), name_column.label("name")).order_by(name_column, key_column)
+        if kind == "categories":
+            query = query.add_columns(models.Category.category_size_type.label("size_type"))
+        elif kind == "sizes":
+            query = query.order_by(None).order_by(
+                case(_SIZE_ORDER, value=name_column, else_=len(_SIZE_ORDER)), name_column, key_column,
+            )
         if q:
             escaped = _escape_like(q)
             query = query.where(_normalized_taxonomy_name(name_column).ilike(f"%{escaped}%", escape="\\"))
-        return [{"key": key, "name": name} for key, name in await db.exec(query)]
+        return [dict(row) for row in (await db.exec(query)).mappings()]
 
     async def list_staff_collections(self, db: AsyncSession):
         collection = models.Collection
@@ -516,7 +492,9 @@ class CatalogRepository:
         return (await db.exec(query.limit(1))).first()
 
     async def list_taxonomy_product_counts(self, db: AsyncSession, kind: str) -> dict[UUID, int]:
-        _, _, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
+        taxon_column = (
+            models.Product.product_category_key if kind == "categories" else _COLLECTION_MEMBERSHIP[2]
+        )
         return dict((await db.exec(select(taxon_column, func.count()).group_by(taxon_column))).all())
 
     async def search_taxonomy_products(
@@ -525,15 +503,18 @@ class CatalogRepository:
         status: str | None = None,
     ) -> tuple[list[dict], int]:
         product, gallery = models.Product, models.Gallery
-        _, product_column, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
-        linked = select(literal(1)).where(
-            product_column == product.product_key, taxon_column == item_key,
-        ).correlate(product).exists()
+        if kind == "categories":
+            linked = product.product_category_key == item_key
+        else:
+            _, product_column, taxon_column = _COLLECTION_MEMBERSHIP
+            linked = select(literal(1)).where(
+                product_column == product.product_key, taxon_column == item_key,
+            ).correlate(product).exists()
         conditions = [~linked if candidates else linked]
         if q:
             conditions.append(_product_keyword(q, staff=True))
         if category_key is not None:
-            conditions.append(_has_category(models.ProductCategory.product_category_category_key == category_key))
+            conditions.append(models.Product.product_category_key == category_key)
         if status is not None:
             conditions.append(product.product_status == status)
         total = 0 if candidates else (
@@ -562,19 +543,17 @@ class CatalogRepository:
             .correlate(product)
             .scalar_subquery()
         )
-        query = query.add_columns(image.label("image"))
-        rows = [dict(row) for row in (await db.exec(query)).mappings()]
-        categories = await self.product_taxa(db, "categories", [row["product_key"] for row in rows]) if rows else {}
-        for row in rows:
-            row["categories"] = categories.get(row["product_key"], [])
-        return rows, total
+        query = query.join(
+            models.Category, models.Category.category_key == product.product_category_key,
+        ).add_columns(image.label("image"), models.Category.category_name)
+        return [dict(row) for row in (await db.exec(query)).mappings()], total
 
     async def count_products_by_keys(self, db: AsyncSession, keys: list[UUID]) -> int:
         product_key = models.Product.product_key
         return (await db.exec(select(func.count()).where(product_key.in_(keys)))).one()
 
-    async def add_taxonomy_products(self, db: AsyncSession, kind: str, item_key: UUID, keys: list[UUID]) -> int:
-        model, product_column, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
+    async def add_collection_products(self, db: AsyncSession, item_key: UUID, keys: list[UUID]) -> int:
+        model, product_column, taxon_column = _COLLECTION_MEMBERSHIP
         query = (
             insert(model)
             .values([{product_column.key: key, taxon_column.key: item_key} for key in keys])
@@ -583,17 +562,52 @@ class CatalogRepository:
         )
         return len((await db.exec(query)).all())
 
-    async def remove_taxonomy_products(self, db: AsyncSession, kind: str, item_key: UUID, keys: list[UUID]) -> int:
-        model, product_column, taxon_column = _TAXONOMY_MEMBERSHIPS[kind]
+    async def remove_collection_products(self, db: AsyncSession, item_key: UUID, keys: list[UUID]) -> int:
+        model, product_column, taxon_column = _COLLECTION_MEMBERSHIP
         query = delete(model).where(taxon_column == item_key, product_column.in_(keys)).returning(product_column)
         return len((await db.exec(query)).all())
 
-    async def insert_taxonomy(self, db: AsyncSession, kind: str, name: str) -> UUID:
-        model, key_column, name_column = _TAXONOMIES[kind]
-        item = model(**{name_column.key: name})
+    async def insert_category(self, db: AsyncSession, name: str, size_type: str) -> UUID:
+        item = models.Category(category_name=name, category_size_type=size_type)
         db.add(item)
         await db.flush()
-        return getattr(item, key_column.key)
+        assert item.category_key is not None
+        return item.category_key
+
+    async def update_category(
+        self, db: AsyncSession, item: models.Category, name: str, size_type: str,
+    ) -> None:
+        item.sqlmodel_update({"category_name": name, "category_size_type": size_type})
+        db.add(item)
+
+    async def sizes_by_name(self, db: AsyncSession, names: tuple[str, ...]) -> dict[UUID, str]:
+        size = models.Size
+        query = select(size.size_key, size.size_name).where(size.size_name.in_(names))
+        return dict((await db.exec(query)).all())
+
+    async def variant_size_names(
+        self, db: AsyncSession, *, product_keys: list[UUID] | None = None, category_key: UUID | None = None,
+    ) -> set[str]:
+        variant, size = models.Variant, models.Size
+        query = select(size.size_name).join(variant, variant.variant_size_key == size.size_key)
+        if category_key is not None:
+            product = models.Product
+            query = query.join(product, product.product_key == variant.variant_product_key).where(
+                product.product_category_key == category_key,
+            )
+        if product_keys is not None:
+            query = query.where(variant.variant_product_key.in_(product_keys))
+        return set(await db.exec(query.distinct()))
+
+    async def move_category_products(self, db: AsyncSession, category_key: UUID, keys: list[UUID]) -> int:
+        product = models.Product
+        query = (
+            update(product)
+            .where(product.product_key.in_(keys), product.product_category_key != category_key)
+            .values(product_category_key=category_key, product_updated_at=func.now())
+            .returning(product.product_key)
+        )
+        return len((await db.exec(query)).all())
 
     async def insert_collection(
         self, db: AsyncSession, name: str, image_url: str | None, description: str | None,
@@ -616,10 +630,6 @@ class CatalogRepository:
         collection.collection_banner_image_url = image_url
         collection.collection_banner_description = description
         db.add(collection)
-
-    async def update_taxonomy(self, db: AsyncSession, kind: str, item_key: UUID, name: str) -> None:
-        model, key_column, name_column = _TAXONOMIES[kind]
-        await db.exec(update(model).where(key_column == item_key).values({name_column: name}))
 
     async def delete_taxonomy(self, db: AsyncSession, kind: str, item_key: UUID) -> None:
         model, key_column, _ = _TAXONOMIES[kind]
@@ -704,13 +714,9 @@ class CatalogRepository:
         if keyword := filters.get("q"):
             query = query.where(_product_keyword(keyword, staff=staff))
         if category_key := filters.get("category_key"):
-            query = query.where(_has_category(models.ProductCategory.product_category_category_key == category_key))
+            query = query.where(models.Product.product_category_key == category_key)
         if category_keys := filters.get("category_keys"):
-            query = query.where(_has_category(models.ProductCategory.product_category_category_key.in_(category_keys)))
-        if exclude_category_key := filters.get("exclude_category_key"):
-            query = query.where(~_has_category(models.ProductCategory.product_category_category_key == exclude_category_key))
-        if name_patterns := filters.get("name_patterns"):
-            query = query.where(or_(*(models.Product.product_name.ilike(pattern) for pattern in name_patterns)))
+            query = query.where(models.Product.product_category_key.in_(category_keys))
         if gender_key := filters.get("gender_key"):
             query = query.where(models.Product.product_gender_key == gender_key)
         if size_key := filters.get("size_key"):

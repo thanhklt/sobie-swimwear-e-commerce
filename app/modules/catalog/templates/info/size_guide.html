@@ -11,7 +11,7 @@
   <p><strong>Cách đo</strong> {{ guide.measure }}</p>
 {% endmacro %}
 
-{% set tabs = [('nu', 'Nữ'), ('nam', 'Nam'), ('tre-em', 'Trẻ em'), ('phu-kien', 'Phụ kiện')] %}
+{% set tabs = [('nu', 'Nữ'), ('nam', 'Nam'), ('tre-em', 'Trẻ em'), ('phu-kien', 'Chân vịt và giày')] %}
 <div class="size-guide" id="size-guide-content">
   <p>Số đo dưới đây là bảng tham khảo chung của SOBIE. Mỗi sản phẩm có thể có ghi chú riêng ở trang chi tiết. Nếu số đo của bạn nằm giữa hai size hoặc chưa chắc chắn, hãy nhắn SOBIE qua <a href="{{ store.zalo_url }}">Zalo</a> để được tư vấn.</p>
 
@@ -30,7 +30,7 @@
     </section>
   {% endfor %}
   <section id="size-guide-phu-kien" aria-labelledby="size-guide-heading-phu-kien">
-    <h2 id="size-guide-heading-phu-kien">Phụ kiện</h2>
+    <h2 id="size-guide-heading-phu-kien">Chân vịt và giày</h2>
     {% for guide in page.accessory_guides %}
       <div class="size-guide__accessory">
         {% call guide_content(guide, guide.title) %}
@@ -38,7 +38,7 @@
         {% endcall %}
       </div>
     {% endfor %}
-    <p>Kính bơi, mặt nạ &amp; ống thở, túi khô và balo chống nước dùng một cỡ, không có bảng size.</p>
+    <p>Kính bơi, mặt nạ &amp; ống thở, túi khô và balo chống nước dùng Free size, không có bảng size.</p>
   </section>
 </div>
 <script src="{{ request.url_for('static_js', path='/size-guide.js').path }}"></script>

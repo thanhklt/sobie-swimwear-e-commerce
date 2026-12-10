@@ -51,7 +51,7 @@ sequenceDiagram
     Repo->>DB: INSERT mục phân loại và trả khóa
     opt Có sản phẩm được chọn
         Service->>Repo: add_taxonomy_products trong cùng transaction
-        Repo->>DB: INSERT catalog.product_category hoặc catalog.product_collection
+        Repo->>DB: Kiểm tra loại size rồi UPDATE product_category_key, hoặc INSERT catalog.product_collection
         Note over Service,DB: Lỗi liên kết rollback cả mục và liên kết; lỗi FK do sản phẩm bị xóa trả thông báo 404. Banner mới được dọn khi rollback.
     end
     alt Thành công

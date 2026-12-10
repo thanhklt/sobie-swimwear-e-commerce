@@ -22,14 +22,6 @@
       </p>
     {% endif %}
     {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
-    {% set exclude_accessories = filters.get('exclude_accessories') %}
-    {% if exclude_accessories %}
-      <input type="hidden" name="exclude_accessories" value="true">
-      {% set without_exclusion = pagination_filters | rejectattr('0', 'equalto', 'exclude_accessories') | list %}
-      <p class="filter-chip">Không gồm phụ kiện
-        <a href="{{ search_path }}{% if without_exclusion %}?{{ without_exclusion | urlencode }}{% endif %}" class="filter-chip-remove" aria-label="Bỏ lọc Không gồm phụ kiện">×</a>
-      </p>
-    {% endif %}
     {% set minimum = price_filter.min %}
     {% set maximum = price_filter.max %}
     <details class="filter-group" open>
@@ -72,20 +64,6 @@
         </fieldset>
       </details>
     {% endfor %}
-    {% if show_accessory_groups %}
-      <details class="filter-group" open>
-        <summary>Nhóm phụ kiện</summary>
-        <fieldset class="filter-options">
-          <legend class="sr-only">Nhóm phụ kiện — chọn một giá trị</legend>
-          {{ filter_choice('group', '', 'Tất cả', not filters.group) }}
-          {% for group in accessory_groups %}
-            {{ filter_choice('group', group.slug, group.name, filters.group == group.slug) }}
-          {% endfor %}
-        </fieldset>
-      </details>
-    {% elif filters.group %}
-      <input type="hidden" name="group" value="{{ filters.group }}">
-    {% endif %}
     {% for field, kind, label in [('gender', 'genders', 'Giới tính')] %}
       <details class="filter-group">
         <summary>{{ label }}</summary>
@@ -100,7 +78,7 @@
     {% endfor %}
     <div class="filter-actions">
       <button type="submit">Áp dụng bộ lọc</button>
-      {% set reset_filters = pagination_filters | selectattr('0', 'in', ['q', 'exclude_accessories']) | list %}
+      {% set reset_filters = pagination_filters | selectattr('0', 'equalto', 'q') | list %}
       <a href="{{ search_path }}{% if reset_filters %}?{{ reset_filters | urlencode }}{% endif %}">Xóa bộ lọc</a>
     </div>
   </form>

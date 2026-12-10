@@ -31,9 +31,9 @@
     <a class="store-logo" href="{{ request.url_for('root').path }}" aria-label="Sobie – Trang chủ">SOBIE</a>
     <nav class="store-nav" aria-label="Điều hướng chính">
       <a href="{{ request.url_for('root').path }}"{% if active_nav == "home" %} aria-current="page"{% endif %}>Trang chủ</a>
-      <button type="button" class="store-nav__trigger" id="product-trigger" aria-expanded="false" aria-controls="product-menu"{% if active_nav == "products" %} aria-current="page"{% endif %}>Sản phẩm</button>
+      <a href="{{ request.url_for('storefront_search').path }}"{% if active_nav == "products" %} aria-current="page"{% endif %}>Sản phẩm</a>
       <button type="button" class="store-nav__trigger" id="collection-trigger" aria-expanded="false" aria-controls="collection-menu"{% if active_nav == "collections" %} aria-current="page"{% endif %}>Bộ sưu tập</button>
-      <button type="button" class="store-nav__trigger" id="accessory-trigger" aria-expanded="false" aria-controls="accessory-menu"{% if active_nav == "accessories" %} aria-current="page"{% endif %}>{{ accessory_category_name }}</button>
+      <button type="button" class="store-nav__trigger" id="category-trigger" aria-expanded="false" aria-controls="category-menu">Danh mục</button>
       {% set size_guide_path = request.url_for('storefront_size_guide').path %}
       <a href="{{ size_guide_path }}" hx-get="{{ size_guide_path }}" hx-target="#main-content" hx-push-url="true">Bảng size</a>
       {% set about_path = request.url_for('storefront_about').path %}
@@ -70,20 +70,17 @@
       </button>
     </div>
   </div>
-  {{ catalog_menu("product-menu", "danh-muc", "Danh mục sản phẩm", "cat-one-piece.jpg", "Đồ bơi một mảnh Sobie") }}
   {{ catalog_menu("collection-menu", "bo-suu-tap", "Bộ sưu tập", "collection-resort.jpg", "Ảnh bộ sưu tập Sobie") }}
-  <div class="store-mega-menu" id="accessory-menu" hidden>
+  <div class="store-mega-menu" id="category-menu" data-menu-kind="danh-muc"
+       data-navigation-url="{{ request.url_for('storefront_navigation').path }}" hidden>
     <div class="store-wrap store-mega-menu__layout">
       <div>
-        <ul class="store-mega-menu__groups" aria-label="Nhóm phụ kiện">
-          {% for group in accessory_groups %}
-            <li><a href="{{ request.url_for('storefront_search').path }}?{{ {'category': accessory_category_name, 'group': group.slug} | urlencode }}">{{ group.name }}</a></li>
-          {% endfor %}
-        </ul>
-        <a class="store-mega-menu__all" href="{{ request.url_for('storefront_search').path }}?{{ {'category': accessory_category_name} | urlencode }}">Xem tất cả phụ kiện {{ icon("arrow") }}</a>
+        <ul class="store-mega-menu__groups" aria-label="Danh mục" data-menu-links></ul>
+        <p class="store-mega-menu__status" role="status"></p>
+        <a class="store-mega-menu__all" href="{{ request.url_for('storefront_search').path }}">Tất cả {{ icon("arrow") }}</a>
       </div>
-      <a class="store-mega-menu__photo" href="{{ request.url_for('storefront_search').path }}?{{ {'category': accessory_category_name, 'group': 'chan-vit'} | urlencode }}" aria-label="Xem chân vịt">
-        <img src="{{ accessory_menu_image }}" alt="Chân vịt SOBIE Blue CoreFins" width="260" height="260" loading="lazy" referrerpolicy="no-referrer">
+      <a class="store-mega-menu__photo" href="{{ request.url_for('storefront_search').path }}?{{ {'category': 'Chân vịt'} | urlencode }}" aria-label="Xem chân vịt">
+        <img src="https://cdn.hstatic.net/products/1000040071/ch_n_v_t_t_p_b_i_sobie_silicone_blue_corefins__1__22c9b81ea06d4d88bf4e93bcbe4b7642.jpg" alt="Chân vịt SOBIE Blue CoreFins" width="260" height="260" loading="lazy" referrerpolicy="no-referrer">
       </a>
     </div>
   </div>

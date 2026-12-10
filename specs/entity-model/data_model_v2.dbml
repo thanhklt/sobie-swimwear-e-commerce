@@ -19,7 +19,7 @@
 //   - Khóa chính (đã chốt):
 //       * Mọi bảng dùng khóa chính uuid, tên cột có hậu tố _key,
 //         default gen_random_uuid(). Mọi khóa ngoại cũng là uuid, hậu tố _key.
-//       * Bảng nối product_collection, product_category dùng PK ghép từ 2 khóa ngoại;
+//       * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
 //         3 bảng con của promotion dùng promotion_key làm PK + FK.
 //       * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
 //   - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
@@ -44,7 +44,7 @@
 //     = 1 thư mục specs/use-cases/<module>/ = 1 package app/modules/<module>/.
 //       identity  : role, account, session
 //       catalog   : category, collection, gender, size, product,
-//                   product_category, product_collection, variant, gallery
+//                   product_collection, variant, gallery
 //       shopping  : cart, cart_item, cart_merge, wishlist, wishlist_item
 //       ordering  : payment (phương thức), order, order_detail,
 //                   order_status_history, invoice, invoice_job
@@ -191,6 +191,7 @@ Ref: identity.session.session_account_key > identity.account.account_key [delete
 Table catalog.category {
   category_key  uuid [pk, default: `gen_random_uuid()`, note: '[KEY]']
   category_name varchar(255) [not null, unique]
+  category_size_type varchar(20) [not null, note: 'APPAREL, SHOES hoặc FREE']
 }
 
 Table catalog.collection {
@@ -230,6 +231,11 @@ Table catalog.product {
   product_created_at         timestamptz [not null, default: `now()`, note: '[MOI] sắp xếp mặc định "mới nhất" (BR-002, đã chốt Q6); updated_at đổi mỗi lần sửa nên không dùng được']
   product_updated_at         timestamptz [not null, default: `now()`]
   product_gender_key         uuid [not null, note: '[KEY]']
+  product_category_key       uuid [not null, note: 'Mỗi sản phẩm thuộc đúng một danh mục']
+
+  indexes {
+    product_category_key [name: 'product_category_key_idx']
+  }
 
   indexes {
     (`LOWER(TRIM(product_name))`) [unique, name: 'idx_product_name_unique']
@@ -243,28 +249,13 @@ Table catalog.product {
   Đổi trạng thái và đặt hàng dùng chung khóa dòng sản phẩm FOR UPDATE.
   Khách chỉ mua được biến thể có giá dương, đủ tồn và thuộc sản phẩm ACTIVE.
   Portal không xóa sản phẩm hoặc biến thể đã tạo.
-  [BO] product_category_key (developer chốt 06/12/2026): sản phẩm thuộc 0..N danh mục
-  qua bảng nối product_category, không bắt buộc có danh mục.
+  Từ 10/12/2026, size của mọi biến thể phải thuộc loại size của danh mục sản phẩm.
   '''
 }
 
 Ref: catalog.product.product_gender_key > catalog.gender.gender_key [delete: restrict]
 
-Table catalog.product_category {
-  product_category_product_key  uuid [not null]
-  product_category_category_key uuid [not null, note: '[KEY]']
-
-  indexes {
-    (product_category_product_key, product_category_category_key) [pk]
-  }
-  Note: '''
-  [MOI] Bảng nối sản phẩm - danh mục 0..N (developer chốt 06/12/2026), giống product_collection.
-  Chỉ gắn/gỡ tại tab Danh mục (UC-17), không phụ thuộc phiếu nhập.
-  '''
-}
-
-Ref: catalog.product_category.product_category_product_key > catalog.product.product_key [delete: cascade]
-Ref: catalog.product_category.product_category_category_key > catalog.category.category_key [delete: restrict]
+Ref: catalog.product.product_category_key > catalog.category.category_key [delete: restrict]
 
 Table catalog.product_collection {
   product_collection_product_key    uuid [not null]
@@ -681,7 +672,6 @@ TableGroup catalog {
   catalog.gender
   catalog.size
   catalog.product
-  catalog.product_category
   catalog.product_collection
   catalog.variant
   catalog.gallery

@@ -10,18 +10,18 @@
 Khách vãng lai, Khách hàng
 
 ## Trigger
-Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ menu/trang chủ, hoặc mở trực tiếp trang tìm kiếm với tham số tương ứng, ví dụ `/api/v1/catalog/search?category=<tên>`.
+Người dùng chọn danh mục hoặc bộ sưu tập từ menu/trang chủ, hoặc mở trực tiếp trang tìm kiếm với tham số tương ứng, ví dụ `/api/v1/catalog/search?category=<tên>`.
 
 ## Preconditions
 - Website đang hoạt động.
 
 ## Main Flow
-1. Người dùng mở `GET /api/v1/catalog/search` (UC-11) với `category=<tên>`, `collection=<tên>` hoặc `category=Phụ kiện&group=<slug>`. Các tên trong liên kết được mã hóa trên URL.
+1. Người dùng mở `GET /api/v1/catalog/search` (UC-11) với `category=<tên>`, `collection=<tên>`. Các tên trong liên kết được mã hóa trên URL. Menu Danh mục tải mọi danh mục từ DB, sắp theo tên. Tất cả mở tìm kiếm không lọc. Ảnh chân vịt liên kết tới danh mục Chân vịt.
 2. Hệ thống so khớp tên theo quy tắc chuẩn hóa của cơ sở dữ liệu. Nếu có tên danh mục không tồn tại, xử lý theo E1 và tiếp tục bước 3.
 3. Hệ thống truy vấn danh sách sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) thỏa các tiêu chí duyệt hợp lệ. Trong danh sách này, nếu có từng sản phẩm không có bất kỳ biến thể có giá bán hợp lệ (> 0) nào thì hệ thống tự động loại trừ (tạm ẩn) sản phẩm đó theo Exception E4. Việc loại trừ này được thực hiện TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và lấy dữ liệu phân trang. Nếu sau khi loại trừ không còn sản phẩm Đang bán hợp lệ nào, chuyển sang Alternative Flow 3a.
 4. Trước khi phân trang, hệ thống ưu tiên sản phẩm còn hàng (có biến thể với giá > 0 và tồn kho > 0). Trong mỗi nhóm tồn kho, dùng tiêu chí đã chọn, mặc định là `product_created_at DESC`. Khóa phụ cuối cùng là `product_id ASC`.
 5. Hệ thống hiển thị trang 1 với số sản phẩm mỗi trang cố định là 12, kèm điều khiển phân trang (danh sách trang, nút Trước/Sau) và tổng số sản phẩm tìm thấy.
-6. Trang "Tìm kiếm nâng cao" hiển thị Giới tính, Danh mục, Bộ sưu tập và khoảng giá. Các checkbox Danh mục và Bộ sưu tập tương ứng với tên hợp lệ trong `category` và `collection` được chọn sẵn. Khi chỉ chọn danh mục "Phụ kiện", hệ thống hiển thị lựa chọn Nhóm phụ kiện, gồm "Tất cả" và các nhóm theo slug.
+6. Trang "Tìm kiếm nâng cao" hiển thị Giới tính, Danh mục, Bộ sưu tập và khoảng giá. Các checkbox Danh mục và Bộ sưu tập tương ứng với tên hợp lệ trong `category` và `collection` được chọn sẵn.
 7. Mỗi sản phẩm trong danh sách được hiển thị dưới dạng thẻ gồm:
    - Ảnh đại diện của sản phẩm (lấy ảnh có thứ tự `gallery_order_no = 1` trong gallery).
    - Tên sản phẩm.
@@ -45,9 +45,9 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
   - Xử lý: Hệ thống hiển thị danh sách sản phẩm của trang được chọn (tối đa 12 sản phẩm), giữ nguyên các tiêu chí lọc và sắp xếp hiện tại. Tiếp tục bước 6.
 - **6a. Lọc sản phẩm:**
   - Điểm xuất phát: Bước 6 trong Main Flow.
-  - Điều kiện vào: Người dùng chọn Giới tính, Nhóm phụ kiện hoặc khoảng giá rồi bấm "Áp dụng bộ lọc". Đổi Danh mục hoặc Bộ sưu tập theo luồng 6c.
-  - Quy tắc: Danh mục và Bộ sưu tập cho phép chọn nhiều giá trị (OR trong từng tiêu chí). Giới tính và Nhóm phụ kiện mỗi tiêu chí cho phép chọn tối đa một giá trị.
-  - Một sản phẩm thuộc 0..N danh mục và 0..N bộ sưu tập. Sản phẩm khớp tiêu chí Danh mục khi thuộc ít nhất một danh mục đã chọn, khớp tiêu chí Bộ sưu tập khi thuộc ít nhất một bộ sưu tập đã chọn. Sản phẩm khớp nhiều giá trị chỉ hiển thị và được đếm một lần. Sản phẩm chưa thuộc danh mục nào không xuất hiện khi lọc theo danh mục.
+  - Điều kiện vào: Người dùng chọn Giới tính hoặc khoảng giá rồi bấm "Áp dụng bộ lọc". Đổi Danh mục hoặc Bộ sưu tập theo luồng 6c.
+  - Quy tắc: Danh mục và Bộ sưu tập cho phép chọn nhiều giá trị (OR trong từng tiêu chí). Giới tính chọn tối đa một giá trị.
+  - Mỗi sản phẩm thuộc đúng một danh mục và có thể thuộc 0..N bộ sưu tập. Bộ lọc Danh mục so khớp danh mục của sản phẩm với các mục đã chọn. Sản phẩm khớp nhiều bộ sưu tập chỉ hiển thị và được đếm một lần.
   - Xử lý: Hệ thống lọc danh sách sản phẩm thỏa mãn đồng thời tất cả các tiêu chí đã chọn (phép VÀ - AND), đưa danh sách về trang 1 và cập nhật lại phân trang cùng tổng số sản phẩm khớp bộ lọc. Quay lại bước 5.
 - **6b. Lọc theo size:**
   - Điểm xuất phát: Bước 6 trong Main Flow (trường hợp người dùng chọn tiêu chí Size).
@@ -58,7 +58,7 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
 - **6d. Bỏ tiêu chí lọc:**
   - Điểm xuất phát: Bước 6 trong Main Flow.
   - Điều kiện vào: Người dùng bấm bỏ chọn một tiêu chí lọc cụ thể hoặc chọn "Xóa bộ lọc".
-  - Xử lý: Hệ thống áp dụng các tiêu chí còn lại, đưa danh sách về trang 1 và cập nhật phân trang. Khi bấm "Xóa bộ lọc", hệ thống chỉ giữ `q` và `exclude_accessories`. Quay lại bước 5.
+  - Xử lý: Hệ thống áp dụng các tiêu chí còn lại, đưa danh sách về trang 1 và cập nhật phân trang. Khi bấm "Xóa bộ lọc", hệ thống chỉ giữ `q`. Quay lại bước 5.
 - **6e. Không có sản phẩm khớp bộ lọc:**
   - Điểm xuất phát: Bước 6 trong Main Flow.
   - Điều kiện vào: Sau khi áp dụng bộ lọc, không có sản phẩm nào thỏa mãn đồng thời các tiêu chí đã chọn (`total_products = 0`, `total_pages = 0`).
@@ -79,7 +79,7 @@ Người dùng chọn danh mục, bộ sưu tập hoặc nhóm phụ kiện từ
     + Khi danh sách rỗng (`total_pages = 0`, do danh mục chưa có sản phẩm hoặc bộ lọc không khớp sản phẩm nào): Hệ thống không áp dụng phân trang, không sinh trang 0, mà chuyển sang hiển thị thông báo rỗng theo Alternative Flow 3a hoặc 6e.
 - **E3. Giá trị lọc không tồn tại:**
   - Điểm xuất phát: Bước 6 trong Main Flow (khi tham số lọc trên URL chứa giá trị không hợp lệ).
-  - Điều kiện vào: Tên giới tính, size, danh mục hoặc bộ sưu tập trên URL không tồn tại, hoặc slug nhóm phụ kiện không được hỗ trợ.
+  - Điều kiện vào: Tên giới tính, size, danh mục hoặc bộ sưu tập trên URL không tồn tại.
   - Xử lý: Hệ thống bỏ qua từng giá trị không hợp lệ theo UC-11 E3 và hiển thị danh sách theo các giá trị hợp lệ còn lại.
 - **E4. Loại trừ từng sản phẩm Đang bán không có biến thể có giá hợp lệ:**
   - Điểm xuất phát: Bước 3 trong Main Flow.
@@ -293,22 +293,22 @@ Given: danh mục "Áo bơi" có sản phẩm Đang bán hợp lệ và sản ph
 When: người dùng mở `/api/v1/catalog/search?category=<tên Áo bơi đã mã hóa>`
 Then: chỉ sản phẩm hợp lệ thuộc "Áo bơi" xuất hiện và checkbox "Áo bơi" được chọn sẵn
 
-### AC-34: Duyệt nhóm phụ kiện trên trang tìm kiếm
-Given: danh mục "Phụ kiện" có chân vịt và kính bơi, còn danh mục khác cũng có sản phẩm tên bắt đầu bằng "Chân vịt"
-When: người dùng mở trang tìm kiếm với `category=Phụ kiện&group=chan-vit`
-Then: chỉ sản phẩm khớp nhóm Chân vịt thuộc danh mục "Phụ kiện" được hiển thị và radio "Chân vịt" được chọn sẵn
-And: slug nhóm không hợp lệ bị bỏ qua và danh sách vẫn lọc theo danh mục đã chọn
+### AC-34: Menu Danh mục
+Given: hệ thống có danh mục Chân vịt, Kính bơi và một danh mục chưa có sản phẩm
+When: người dùng mở menu Danh mục
+Then: menu hiển thị mọi danh mục theo tên, mỗi liên kết mở tìm kiếm với tên danh mục
+And: liên kết Tất cả mở tìm kiếm không lọc, ảnh chân vịt mở danh mục Chân vịt
 
 ### AC-35: Sản phẩm còn hàng đứng trước trong danh mục
 Given: A còn hàng, được tạo ngày 01/11 và có giá cao hơn B; B hết hàng, được tạo ngày 10/11; cả hai thuộc cùng danh mục
 When: người dùng mở danh mục theo mặc định hoặc chọn Giá tăng dần
 Then: A đứng trước B trong cả hai trường hợp
 
-### AC-36: Sản phẩm thuộc nhiều danh mục hoặc chưa thuộc danh mục nào
-Given: sản phẩm A Đang bán hợp lệ thuộc cả "Bikini" và "Áo bơi"; sản phẩm C Đang bán hợp lệ chưa thuộc danh mục nào
-When: người dùng mở trang tìm kiếm với `category=Bikini`, rồi với `category=Bikini&category=Áo bơi`
-Then: A xuất hiện ở cả hai lần, mỗi lần đúng một thẻ và được đếm một lần trong tổng số
-And: C không xuất hiện ở trang lọc theo danh mục nào, nhưng vẫn xuất hiện khi mở trang tìm kiếm không có tiêu chí `category`
+### AC-36: Lọc sản phẩm theo danh mục duy nhất
+Given: sản phẩm A Đang bán thuộc Set bikini và sản phẩm B Đang bán thuộc Áo bơi
+When: người dùng lọc từng danh mục riêng, rồi chọn cả hai
+Then: mỗi bộ lọc đơn chỉ có sản phẩm thuộc danh mục đó trong hai sản phẩm
+And: chọn cả hai cho kết quả gồm A và B, mỗi sản phẩm xuất hiện một lần
 
 ## Dependencies
 - **Upstream UC:**
@@ -330,7 +330,7 @@ And: C không xuất hiện ở trang lọc theo danh mục nào, nhưng vẫn x
 - **Chiến lược Cache:** Duyệt danh mục trên trang tìm kiếm áp dụng quy tắc cache của UC-11.
 - Thẻ sản phẩm khi duyệt danh mục có khung thêm nhanh theo UC-18 1a.
 - **Out of Scope (BR-GIAIDOAN1):**
-  - Mega menu, các bộ lọc nâng cao ngoài giới tính, size, danh mục, bộ sưu tập, nhóm phụ kiện và khoảng giá đã chốt 28/11/2026.
+  - Mega menu, các bộ lọc nâng cao ngoài giới tính, size, danh mục, bộ sưu tập và khoảng giá đã chốt 28/11/2026.
 
 ### Quyết định đã chốt
 - Tùy chọn Bán chạy nhất chỉ hiển thị ở trạng thái disabled với nhãn chưa tích hợp; chưa mở rộng Reporting/Ordering và không tạo xếp hạng giả (developer chốt 28/11/2026).
@@ -339,8 +339,8 @@ And: C không xuất hiện ở trang lọc theo danh mục nào, nhưng vẫn x
 - Lọc sản phẩm theo 4 tiêu chí: giới tính, size, danh mục, bộ sưu tập (đã chốt 15/11/2026).
 - Mọi tiêu chí ưu tiên sản phẩm còn hàng trước khi phân trang (06/12/2026). Trong mỗi nhóm tồn kho, mặc định sắp mới nhất trước (`product_created_at` giảm dần).
 - Hỗ trợ 5 tiêu chí sắp xếp: Mới nhất (mặc định), Giá tăng dần, Giá giảm dần, Tên A–Z và Tên Z–A. Căn cứ sắp xếp theo giá là mức giá bán thực tế thấp nhất hiển thị (giá sau khuyến mãi nếu có) (đã chốt 22/11/2026, UC-10-Q2).
-- Danh mục và Bộ sưu tập chọn nhiều giá trị theo OR trong từng tiêu chí. Giới tính, Size và Nhóm phụ kiện mỗi tiêu chí chọn tối đa một giá trị. Các tiêu chí khác nhau kết hợp theo AND (dev chốt 03/12/2026, D13, D15, D16).
-- Sản phẩm thuộc 0..N danh mục qua `catalog.product_category` (developer chốt 06/12/2026). Lọc danh mục giữ sản phẩm thuộc ít nhất một danh mục đã chọn; sản phẩm chưa thuộc danh mục nào chỉ xuất hiện ở tìm kiếm và bộ sưu tập, không xuất hiện ở trang lọc theo danh mục.
+- Danh mục và Bộ sưu tập chọn nhiều giá trị theo OR trong từng tiêu chí. Giới tính và Size mỗi tiêu chí chọn tối đa một giá trị. Các tiêu chí khác nhau kết hợp theo AND (dev chốt 03/12/2026, D13, D15, D16).
+- Mỗi sản phẩm có một `catalog.product.product_category_key` bắt buộc. Lọc Danh mục so khớp khóa này với tập danh mục đã chọn.
 - 06/12/2026: bỏ nhóm Size khỏi khung lọc Tìm kiếm nâng cao; tham số `size` trên URL vẫn được hỗ trợ (luồng 6b).
 - Lọc theo size: hiển thị sản phẩm có ít nhất một biến thể thuộc size đã chọn, không xét còn hàng hay hết hàng (đã chốt 22/11/2026, UC-10-Q3; giữ nguyên quy tắc lọc size độc lập với tồn kho). Riêng đối với điều kiện hiển thị nhãn "Hết hàng" trên thẻ sản phẩm, quy tắc Q9 (chốt 23/11/2026) thay thế tập xét cũ: nhãn "Hết hàng" hiển thị khi tất cả biến thể có giá hợp lệ (> 0) của sản phẩm đều có tồn kho bằng 0.
 - Thẻ sản phẩm hiển thị ảnh đại diện (`gallery_order_no = 1`), tên, giá thấp nhất theo định dạng `Từ <giá thấp nhất>đ` (hoặc `<giá>đ` nếu các size cùng giá). Nếu có khuyến mãi theo sản phẩm thì hiển thị giá gốc gạch ngang và giá sau giảm `Từ <giá thấp nhất sau giảm>đ` làm tròn số nguyên VND theo `ROUND_HALF_UP` (đã chốt 22/11/2026, UC-10-Q1).
@@ -375,3 +375,4 @@ And: C không xuất hiện ở trang lọc theo danh mục nào, nhưng vẫn x
 - v16 (2026-12-03): đưa thêm nhanh từ thẻ danh sách vào phạm vi theo UC-18 1a (Lượt E).
 - v17 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc danh mục theo quan hệ thuộc ít nhất một danh mục đã chọn, giới tính/size lấy từ danh sách cố định. Cập nhật 6a, Dependencies, Quyết định đã chốt; thêm AC-36.
 - v18 (2026-12-06): tồn kho xác định nhãn "Hết hàng" đọc từ `catalog.variant.variant_quantity` trong module catalog, bỏ `inventory.stock` và Service inventory (Main Flow nhãn Hết hàng, AC-7, Internal Services, Notes).
+- v19 (2026-12-10): Menu Danh mục và lọc theo danh mục duy nhất. Cập nhật AC-34 và AC-36. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.

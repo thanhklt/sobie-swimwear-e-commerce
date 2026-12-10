@@ -70,8 +70,26 @@ WHERE role_code = 'customer';
 -- ---------------------------------------------------------------------
 
 INSERT INTO catalog.gender (gender_name) VALUES ('Nữ'), ('Nam'), ('Trẻ em');
-INSERT INTO catalog.size (size_name) VALUES ('S'), ('M'), ('L'), ('XL');
-INSERT INTO catalog.category (category_name) VALUES ('Bikini'), ('Đồ bơi một mảnh'), ('Quần bơi nam');
+INSERT INTO catalog.size (size_name) VALUES
+  ('XS'), ('S'), ('M'), ('L'), ('XL'), ('2XL'), ('3XL'), ('4XL'), ('36'), ('37'), ('38'), ('39'), ('40'), ('41'), ('42'), ('43'), ('44'), ('Free size');
+INSERT INTO catalog.category (category_name, category_size_type) VALUES
+  ('Set bikini', 'APPAREL'),
+  ('Quần bikini', 'APPAREL'),
+  ('Đồ bơi liền thân', 'APPAREL'),
+  ('Áo bơi', 'APPAREL'),
+  ('Quần bơi', 'APPAREL'),
+  ('Quần đi biển', 'APPAREL'),
+  ('Chân váy đi biển', 'APPAREL'),
+  ('Wetsuit', 'APPAREL'),
+  ('Chân vịt', 'APPAREL'),
+  ('Giày đi biển', 'SHOES'),
+  ('Kính bơi', 'FREE'),
+  ('Nón bơi', 'FREE'),
+  ('Nón chống nắng', 'FREE'),
+  ('Mặt nạ & ống thở', 'FREE'),
+  ('Túi & balo', 'FREE'),
+  ('Khăn & áo choàng', 'FREE'),
+  ('Mút ngực', 'FREE');
 INSERT INTO catalog.collection (collection_name, collection_banner_image_url, collection_banner_description) VALUES
   ('Hè 2026', '/static/images/collections/he-2026.jpg', 'Đồ bơi cho kỳ nghỉ hè và những ngày bên làn nước.'),
   ('Demo', '/static/images/collections/demo.jpg', 'Khám phá các thiết kế đồ bơi Sobie.');
@@ -81,20 +99,16 @@ INSERT INTO catalog.collection (collection_name, collection_banner_image_url, co
 -- ---------------------------------------------------------------------
 
 INSERT INTO catalog.product
-  (product_id, product_name, product_description, product_status, product_gender_key)
+  (product_id, product_name, product_description, product_status, product_gender_key, product_category_key)
 VALUES
   ('SP-0001', 'Sản phẩm demo thanh toán QR',
    'Sản phẩm dùng để demo luồng chuyển khoản QR với số tiền nhỏ (BR-006).', 'ACTIVE',
-   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ')),
+   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'),
+   (SELECT category_key FROM catalog.category WHERE category_name = 'Đồ bơi liền thân')),
   ('SP-0002', 'Bikini Hoa Nhí',
    'Bikini hai mảnh họa tiết hoa nhí.', 'ACTIVE',
-   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'));
-
-INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-SELECT p.product_key, c.category_key
-FROM (VALUES ('SP-0001', 'Đồ bơi một mảnh'), ('SP-0002', 'Bikini')) AS i (product_id, category_name)
-JOIN catalog.product p ON p.product_id = i.product_id
-JOIN catalog.category c ON c.category_name = i.category_name;
+   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'),
+   (SELECT category_key FROM catalog.category WHERE category_name = 'Set bikini'));
 
 INSERT INTO catalog.product_collection (product_collection_product_key, product_collection_collection_key)
 SELECT p.product_key, c.collection_key
@@ -213,106 +227,106 @@ CREATE TEMP TABLE sobie_import_products (
 
 INSERT INTO sobie_import_products (product_id, product_name, category_name, gender_name)
 VALUES
-  ('SP-0003', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Short-Sleeve Sotek™ Black', 'Swim Nữ', 'Nữ'),
-  ('SP-0004', 'Đồ bơi nữ SOBIE liền thân váy sát nách Annabella', 'Water sport Nữ', 'Nữ'),
-  ('SP-0005', 'Đồ bơi nữ SOBIE liền thân tay ngắn kín đáo Valeria', 'Water sport Nữ', 'Nữ'),
-  ('SP-0006', 'Đồ bơi nữ SOBIE liền thân tay dài kín đáo Quincy', 'Water sport Nữ', 'Nữ'),
-  ('SP-0007', 'Đồ bơi nữ SOBIE liền thân tay dài kín đáo Navysuit', 'Water sport Nữ', 'Nữ'),
-  ('SP-0008', 'Đồ bơi nữ SOBIE liền thân váy tay ngắn kín đáo Angela', 'Water sport Nữ', 'Nữ'),
-  ('SP-0009', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Training Soendu™ Black', 'Swim Nữ', 'Nữ'),
-  ('SP-0010', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Open-back Sotek™ Black', 'Swim Nữ', 'Nữ'),
-  ('SP-0011', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Open-back Sotek™Red', 'Swim Nữ', 'Nữ'),
-  ('SP-0012', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Strap X-Back Sotek™ Black', 'Swim Nữ', 'Nữ'),
-  ('SP-0013', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Strap X-Back Sotek™ Red', 'Swim Nữ', 'Nữ'),
-  ('SP-0014', 'Đồ bơi nữ SOBIE liền thân váy tay ngắn kín đáo Sea Side - New', 'Water sport Nữ', 'Nữ'),
-  ('SP-0015', 'Wetsuit Nữ SOBIE Full Body sát nách giữ nhiệt 1.5mm Ocean Louisa', 'Wetsuit Nữ', 'Nữ'),
-  ('SP-0016', 'Wetsuit Nữ SOBIE Full Body giữ nhiệt 2.5mm FrontZip Ocean Wave', 'Wetsuit Nữ', 'Nữ'),
-  ('SP-0017', 'Wetsuit Nữ SOBIE tay ngắn Half Body giữ nhiệt 1.5mm Ocean Rica', 'Wetsuit Nữ', 'Nữ'),
-  ('SP-0018', 'Wetsuit Nữ SOBIE tay dài Half Body giữ nhiệt 1.5mm Ocean Santa', 'Wetsuit Nữ', 'Nữ'),
-  ('SP-0019', 'Đồ bơi nữ SOBIE liền thân monokini Hot Ora', 'Water sport Nữ', 'Nữ'),
-  ('SP-0020', 'Đồ bơi nữ SOBIE liền thân monokini kèm váy voan dài Hot Hot', 'Water sport Nữ', 'Nữ'),
-  ('SP-0021', 'Đồ bơi nữ SOBIE liền thân monokini Hot Scoop', 'Water sport Nữ', 'Nữ'),
-  ('SP-0022', 'Set bikini 2 mảnh SOBIE hoạ tiết caro Hot Golden', 'Water sport Nữ', 'Nữ'),
-  ('SP-0023', 'Set bikini SOBIE hoạ tiết caro kèm váy choàng voan So Hot', 'Water sport Nữ', 'Nữ'),
-  ('SP-0024', 'Set bikini 2 mảnh SOBIE hoạ tiết caro Hot Pearl', 'Water sport Nữ', 'Nữ'),
-  ('SP-0025', 'Chân váy đi biển nữ SOBIE dễ thương kín đáo Sea Lia', 'Water sport Nữ', 'Nữ'),
-  ('SP-0026', 'Quần bikini nữ SOBIE Sea Hot', 'Water sport Nữ', 'Nữ'),
-  ('SP-0027', 'Quần bơi nữ SOBIE short 2 layer kín đáo Sea Nity', 'Water sport Nữ', 'Nữ'),
-  ('SP-0028', 'Quần Đi Biển Nữ Short 2 Layer Sea Naty', 'Water sport Nữ', 'Nữ'),
-  ('SP-0029', 'Đồ bơi nữ SOBIE monokini cổ yếm quyến rũ Sea Saly', 'Water sport Nữ', 'Nữ'),
-  ('SP-0030', 'Đồ bơi nữ SOBIE monokini Sea Abyss', 'Water sport Nữ', 'Nữ'),
-  ('SP-0031', 'Áo bơi nữ SOBIE Croptop tay dài Sea Kailani', 'Water sport Nữ', 'Nữ'),
-  ('SP-0032', 'Đồ bơi nữ SOBIE monokini khoét lưng quyến rũ Sea Beryl', 'Water sport Nữ', 'Nữ'),
-  ('SP-0033', 'Đồ bơi nữ SOBIE monokini quyến rũ Sea Muriel', 'Water sport Nữ', 'Nữ'),
-  ('SP-0034', 'Đồ bơi nữ liền thân SOBIE monokini quyến rũ Sea Ice', 'Water sport Nữ', 'Nữ'),
-  ('SP-0035', 'Áo bơi nữ SOBIE khoá kéo tay dài kín đáo chống nắng Sea Dorian', 'Water sport Nữ', 'Nữ'),
-  ('SP-0036', 'Áo bơi nữ SOBIE khoá kéo tay dài xỏ ngón kín đáo chống nắng Sea Tide', 'Water sport Nữ', 'Nữ'),
-  ('SP-0037', 'Áo bơi nữ SOBIE tay dài kín Sea Bay', 'Water sport Nữ', 'Nữ'),
-  ('SP-0038', 'Đồ bơi nữ SOBIE liền thân tay dài chống nắng Sea Shell', 'Water sport Nữ', 'Nữ'),
-  ('SP-0039', 'Đồ bơi nữ SOBIE liền thân tay dài chống nắng Sea Horse', 'Water sport Nữ', 'Nữ'),
-  ('SP-0040', 'Đồ bơi nữ SOBIE liền thân quần tay dài chống nắng Sea Bless', 'Water sport Nữ', 'Nữ'),
-  ('SP-0041', 'Đồ bơi nữ SOBIE liền thân váy tay dài chống nắng Sea Shore', 'Water sport Nữ', 'Nữ'),
-  ('SP-0042', 'Đồ bơi nữ SOBIE liền thân váy tay ngắn kín đáo Sea Side', 'Water sport Nữ', 'Nữ'),
-  ('SP-0043', 'Quần Boxer bơi Nam Sobie Aqua Daniel', 'Swim Nam', 'Nam'),
-  ('SP-0044', 'Quần bơi Nam Sobie Boxer Aqua William', 'Swim Nam', 'Nam'),
-  ('SP-0045', 'Quần bơi Nam Sobie Jammer Aqua Andrew', 'Swim Nam', 'Nam'),
-  ('SP-0046', 'Quần bơi Nam Sobie Jammer Aqua Chad', 'Swim Nam', 'Nam'),
-  ('SP-0047', 'Quần bơi Nam Sobie Jammer Aqua Max', 'Swim Nam', 'Nam'),
-  ('SP-0048', 'Wetsuit Nam SOBIE tay ngắn Half Body giữ nhiệt 1.5mm Ocean Tube', 'Wetsuit Nam', 'Nam'),
-  ('SP-0049', 'Wetsuit Nam SOBIE tay dài Half Body giữ nhiệt 1.5mm Ocean Swell', 'Wetsuit Nam', 'Nam'),
-  ('SP-0050', 'Wetsuit Nam SOBIE Full Body giữ nhiệt 2.5mm FrontZip Ocean Pulse', 'Wetsuit Nam', 'Nam'),
-  ('SP-0051', 'Quần đi biển nam SOBIE Sea Morgan', 'Water sport Nam', 'Nam'),
-  ('SP-0052', 'Quần đi biển nam SOBIE Sea Shark', 'Water sport Nam', 'Nam'),
-  ('SP-0053', 'Quần đi biển nam SOBIE Sea Stripe', 'Water sport Nam', 'Nam'),
-  ('SP-0054', 'Quần đi biển nam SOBIE Sea Night', 'Water sport Nam', 'Nam'),
-  ('SP-0055', 'Áo bơi nam SOBIE tay dài kín đáo chống nắng Sea Star', 'Water sport Nam', 'Nam'),
-  ('SP-0056', 'Áo bơi nam SOBIE tay ngắn kín đáo Sea Lion', 'Water sport Nam', 'Nam'),
-  ('SP-0057', 'Áo bơi nam SOBIE tay dài khóa kéo kín đáo chống nắng Sea Halin', 'Water sport Nam', 'Nam'),
-  ('SP-0058', 'Áo bơi nam SOBIE tay ngắn kín đáo Sea Crew', 'Water sport Nam', 'Nam'),
-  ('SP-0059', 'Quần bơi Nam Boxer Aqua Canyon', 'Swim Nam', 'Nam'),
-  ('SP-0060', 'Quần bơi Nam Jammer Aqua Sunset', 'Swim Nam', 'Nam'),
-  ('SP-0061', 'Quần bơi Nam Jammer Aqua Glacier', 'Swim Nam', 'Nam'),
-  ('SP-0062', 'Quần bơi Nam Jammer Aqua Earth', 'Swim Nam', 'Nam'),
-  ('SP-0063', 'Quần bơi Nam Jammer Aqua Breeze', 'Swim Nam', 'Nam'),
-  ('SP-0064', 'Quần bơi nam Legging Soendu™ LEO Wildskin', 'Swim Nam', 'Nam'),
-  ('SP-0065', 'Quần bơi nam Boxer Soendu™ LEO Ferox', 'Swim Nam', 'Nam'),
-  ('SP-0066', 'Quần bơi nam Boxer Soendu™ LEO Cheetah', 'Swim Nam', 'Nam'),
-  ('SP-0067', 'Quần bơi nam Brief Soendu™ LEO Jungle', 'Swim Nam', 'Nam'),
-  ('SP-0068', 'Quần bơi nam Brief Soendu™ LEO Deep', 'Swim Nam', 'Nam'),
-  ('SP-0069', 'Quần bơi Nam Jammer Soendu™ LEO Navy', 'Swim Nam', 'Nam'),
-  ('SP-0070', 'Quần bơi nam Jammer Soendu™ LEO Savage', 'Swim Nam', 'Nam'),
-  ('SP-0071', 'Quần bơi nam Jammer Soendu™ LEO Night', 'Swim Nam', 'Nam'),
-  ('SP-0072', 'Quần bơi nam Jammer Soendu™ LEO Claw', 'Swim Nam', 'Nam'),
-  ('SP-0073', 'Quần bơi bé gái SOBIE kín đáo Sea Ariel', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0074', 'Áo bơi bé gái SOBIE tay dài kín đáo Sea Finn', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0075', 'Quần bơi trẻ em SOBIE dáng dài kín đáo Sea Wade', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0076', 'Áo bơi bé trai SOBIE tay dài năng động Sea Hurley', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0077', 'Áo bơi bé trai SOBIE tay ngắn năng động Sea Kai', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0078', 'Quần đi biển bé trai SOBIE kín đáo Sea Cove', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0079', 'Quần đi biển bé trai SOBIE kín đáo Sea Ronan', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0080', 'Áo bơi bé trai SOBIE tay dài kín đáo Sea Zale', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0081', 'Đồ bơi BABY SOBIE liền thân tay dài Sea Mako', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0082', 'Quần váy bơi dài bé gái SOBIE kín đáo Sea Talia', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0083', 'Đồ bơi bé gái SOBIE liền thân tay dài Sea Perla', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0084', 'Đồ bơi bé gái SOBIE liền thân váy tay dài Sea Dottie', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0085', 'Áo bơi bé gái SOBIE tay dài dễ thương Sea Mimi', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0086', 'Áo bơi nữ SOBIE khoá kéo tay dài kín đáo chống nắng Sea Baby', 'Water sport Nữ', 'Trẻ em'),
-  ('SP-0087', 'Áo bơi Teen SOBIE Croptop tay dài Sibling Belle', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0088', 'Quần đi biển Teen bé trai SOBIE thoải mái vận động Sibling Ryan', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0089', 'Quần đi biển Teen bé trai SOBIE thoải mái vận động Sibling Rowan', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0090', 'Áo bơi Teen SOBIE tay ngắn kín đáo chống nắng Sibling Stone', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0091', 'Áo bơi Teen SOBIE tay dài kín đáo chống nắng Sibling Cyrus', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0092', 'Áo bơi Teen SOBIE tay ngắn kín đáo chống nắng Sibling Alan', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0093', 'Áo bơi Teen SOBIE tay dài kín đáo chống nắng Sibling Atticus', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0094', 'Quần bơi Teen bé gái SOBIE tôn dáng trẻ trung năng động Sibling Amber', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0095', 'Quần đi biển Teen bé gái SOBIE nhẹ nhàng thoải mái Sibling Rose', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0096', 'Chân váy đi biển Teen bé gái Sibling Freya', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0097', 'Đồ bơi Teen bé gái SOBIE liền thân tay dài kín đáo chống nắng Sibling Sunny', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0098', 'Áo bơi Teen SOBIE tay dài kín đáo chống nắng Sibling Lillian', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0099', 'Áo bơi Teen SOBIE croptop tay ngắn Sibling Ruby', 'Water sport Kids', 'Trẻ em'),
-  ('SP-0100', 'Wetsuit KID bé gái SOBIE liền thân tay dài giữ nhiệt màu hồng Warmy Pink', 'Wetsuit kids', 'Trẻ em'),
-  ('SP-0101', 'Wetsuit KID bé gái SOBIE liền thân tay ngắn giữ nhiệt màu xanh Warmy Ocean Blue', 'Wetsuit kids', 'Trẻ em'),
-  ('SP-0102', 'Wetsuit KID giữ nhiệt màu xanh Warmy Baby Blue', 'Wetsuit kids', 'Trẻ em');
+  ('SP-0003', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Short-Sleeve Sotek™ Black', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0004', 'Đồ bơi nữ SOBIE liền thân váy sát nách Annabella', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0005', 'Đồ bơi nữ SOBIE liền thân tay ngắn kín đáo Valeria', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0006', 'Đồ bơi nữ SOBIE liền thân tay dài kín đáo Quincy', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0007', 'Đồ bơi nữ SOBIE liền thân tay dài kín đáo Navysuit', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0008', 'Đồ bơi nữ SOBIE liền thân váy tay ngắn kín đáo Angela', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0009', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Training Soendu™ Black', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0010', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Open-back Sotek™ Black', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0011', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Open-back Sotek™Red', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0012', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Strap X-Back Sotek™ Black', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0013', 'Đồ bơi nữ liền thân chuyên tập luyện Performance LANE Strap X-Back Sotek™ Red', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0014', 'Đồ bơi nữ SOBIE liền thân váy tay ngắn kín đáo Sea Side - New', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0015', 'Wetsuit Nữ SOBIE Full Body sát nách giữ nhiệt 1.5mm Ocean Louisa', 'Wetsuit', 'Nữ'),
+  ('SP-0016', 'Wetsuit Nữ SOBIE Full Body giữ nhiệt 2.5mm FrontZip Ocean Wave', 'Wetsuit', 'Nữ'),
+  ('SP-0017', 'Wetsuit Nữ SOBIE tay ngắn Half Body giữ nhiệt 1.5mm Ocean Rica', 'Wetsuit', 'Nữ'),
+  ('SP-0018', 'Wetsuit Nữ SOBIE tay dài Half Body giữ nhiệt 1.5mm Ocean Santa', 'Wetsuit', 'Nữ'),
+  ('SP-0019', 'Đồ bơi nữ SOBIE liền thân monokini Hot Ora', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0020', 'Đồ bơi nữ SOBIE liền thân monokini kèm váy voan dài Hot Hot', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0021', 'Đồ bơi nữ SOBIE liền thân monokini Hot Scoop', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0022', 'Set bikini 2 mảnh SOBIE hoạ tiết caro Hot Golden', 'Set bikini', 'Nữ'),
+  ('SP-0023', 'Set bikini SOBIE hoạ tiết caro kèm váy choàng voan So Hot', 'Set bikini', 'Nữ'),
+  ('SP-0024', 'Set bikini 2 mảnh SOBIE hoạ tiết caro Hot Pearl', 'Set bikini', 'Nữ'),
+  ('SP-0025', 'Chân váy đi biển nữ SOBIE dễ thương kín đáo Sea Lia', 'Chân váy đi biển', 'Nữ'),
+  ('SP-0026', 'Quần bikini nữ SOBIE Sea Hot', 'Quần bikini', 'Nữ'),
+  ('SP-0027', 'Quần bơi nữ SOBIE short 2 layer kín đáo Sea Nity', 'Quần bơi', 'Nữ'),
+  ('SP-0028', 'Quần Đi Biển Nữ Short 2 Layer Sea Naty', 'Quần đi biển', 'Nữ'),
+  ('SP-0029', 'Đồ bơi nữ SOBIE monokini cổ yếm quyến rũ Sea Saly', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0030', 'Đồ bơi nữ SOBIE monokini Sea Abyss', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0031', 'Áo bơi nữ SOBIE Croptop tay dài Sea Kailani', 'Áo bơi', 'Nữ'),
+  ('SP-0032', 'Đồ bơi nữ SOBIE monokini khoét lưng quyến rũ Sea Beryl', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0033', 'Đồ bơi nữ SOBIE monokini quyến rũ Sea Muriel', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0034', 'Đồ bơi nữ liền thân SOBIE monokini quyến rũ Sea Ice', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0035', 'Áo bơi nữ SOBIE khoá kéo tay dài kín đáo chống nắng Sea Dorian', 'Áo bơi', 'Nữ'),
+  ('SP-0036', 'Áo bơi nữ SOBIE khoá kéo tay dài xỏ ngón kín đáo chống nắng Sea Tide', 'Áo bơi', 'Nữ'),
+  ('SP-0037', 'Áo bơi nữ SOBIE tay dài kín Sea Bay', 'Áo bơi', 'Nữ'),
+  ('SP-0038', 'Đồ bơi nữ SOBIE liền thân tay dài chống nắng Sea Shell', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0039', 'Đồ bơi nữ SOBIE liền thân tay dài chống nắng Sea Horse', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0040', 'Đồ bơi nữ SOBIE liền thân quần tay dài chống nắng Sea Bless', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0041', 'Đồ bơi nữ SOBIE liền thân váy tay dài chống nắng Sea Shore', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0042', 'Đồ bơi nữ SOBIE liền thân váy tay ngắn kín đáo Sea Side', 'Đồ bơi liền thân', 'Nữ'),
+  ('SP-0043', 'Quần Boxer bơi Nam Sobie Aqua Daniel', 'Quần bơi', 'Nam'),
+  ('SP-0044', 'Quần bơi Nam Sobie Boxer Aqua William', 'Quần bơi', 'Nam'),
+  ('SP-0045', 'Quần bơi Nam Sobie Jammer Aqua Andrew', 'Quần bơi', 'Nam'),
+  ('SP-0046', 'Quần bơi Nam Sobie Jammer Aqua Chad', 'Quần bơi', 'Nam'),
+  ('SP-0047', 'Quần bơi Nam Sobie Jammer Aqua Max', 'Quần bơi', 'Nam'),
+  ('SP-0048', 'Wetsuit Nam SOBIE tay ngắn Half Body giữ nhiệt 1.5mm Ocean Tube', 'Wetsuit', 'Nam'),
+  ('SP-0049', 'Wetsuit Nam SOBIE tay dài Half Body giữ nhiệt 1.5mm Ocean Swell', 'Wetsuit', 'Nam'),
+  ('SP-0050', 'Wetsuit Nam SOBIE Full Body giữ nhiệt 2.5mm FrontZip Ocean Pulse', 'Wetsuit', 'Nam'),
+  ('SP-0051', 'Quần đi biển nam SOBIE Sea Morgan', 'Quần đi biển', 'Nam'),
+  ('SP-0052', 'Quần đi biển nam SOBIE Sea Shark', 'Quần đi biển', 'Nam'),
+  ('SP-0053', 'Quần đi biển nam SOBIE Sea Stripe', 'Quần đi biển', 'Nam'),
+  ('SP-0054', 'Quần đi biển nam SOBIE Sea Night', 'Quần đi biển', 'Nam'),
+  ('SP-0055', 'Áo bơi nam SOBIE tay dài kín đáo chống nắng Sea Star', 'Áo bơi', 'Nam'),
+  ('SP-0056', 'Áo bơi nam SOBIE tay ngắn kín đáo Sea Lion', 'Áo bơi', 'Nam'),
+  ('SP-0057', 'Áo bơi nam SOBIE tay dài khóa kéo kín đáo chống nắng Sea Halin', 'Áo bơi', 'Nam'),
+  ('SP-0058', 'Áo bơi nam SOBIE tay ngắn kín đáo Sea Crew', 'Áo bơi', 'Nam'),
+  ('SP-0059', 'Quần bơi Nam Boxer Aqua Canyon', 'Quần bơi', 'Nam'),
+  ('SP-0060', 'Quần bơi Nam Jammer Aqua Sunset', 'Quần bơi', 'Nam'),
+  ('SP-0061', 'Quần bơi Nam Jammer Aqua Glacier', 'Quần bơi', 'Nam'),
+  ('SP-0062', 'Quần bơi Nam Jammer Aqua Earth', 'Quần bơi', 'Nam'),
+  ('SP-0063', 'Quần bơi Nam Jammer Aqua Breeze', 'Quần bơi', 'Nam'),
+  ('SP-0064', 'Quần bơi nam Legging Soendu™ LEO Wildskin', 'Quần bơi', 'Nam'),
+  ('SP-0065', 'Quần bơi nam Boxer Soendu™ LEO Ferox', 'Quần bơi', 'Nam'),
+  ('SP-0066', 'Quần bơi nam Boxer Soendu™ LEO Cheetah', 'Quần bơi', 'Nam'),
+  ('SP-0067', 'Quần bơi nam Brief Soendu™ LEO Jungle', 'Quần bơi', 'Nam'),
+  ('SP-0068', 'Quần bơi nam Brief Soendu™ LEO Deep', 'Quần bơi', 'Nam'),
+  ('SP-0069', 'Quần bơi Nam Jammer Soendu™ LEO Navy', 'Quần bơi', 'Nam'),
+  ('SP-0070', 'Quần bơi nam Jammer Soendu™ LEO Savage', 'Quần bơi', 'Nam'),
+  ('SP-0071', 'Quần bơi nam Jammer Soendu™ LEO Night', 'Quần bơi', 'Nam'),
+  ('SP-0072', 'Quần bơi nam Jammer Soendu™ LEO Claw', 'Quần bơi', 'Nam'),
+  ('SP-0073', 'Quần bơi bé gái SOBIE kín đáo Sea Ariel', 'Quần bơi', 'Trẻ em'),
+  ('SP-0074', 'Áo bơi bé gái SOBIE tay dài kín đáo Sea Finn', 'Áo bơi', 'Trẻ em'),
+  ('SP-0075', 'Quần bơi trẻ em SOBIE dáng dài kín đáo Sea Wade', 'Quần bơi', 'Trẻ em'),
+  ('SP-0076', 'Áo bơi bé trai SOBIE tay dài năng động Sea Hurley', 'Áo bơi', 'Trẻ em'),
+  ('SP-0077', 'Áo bơi bé trai SOBIE tay ngắn năng động Sea Kai', 'Áo bơi', 'Trẻ em'),
+  ('SP-0078', 'Quần đi biển bé trai SOBIE kín đáo Sea Cove', 'Quần đi biển', 'Trẻ em'),
+  ('SP-0079', 'Quần đi biển bé trai SOBIE kín đáo Sea Ronan', 'Quần đi biển', 'Trẻ em'),
+  ('SP-0080', 'Áo bơi bé trai SOBIE tay dài kín đáo Sea Zale', 'Áo bơi', 'Trẻ em'),
+  ('SP-0081', 'Đồ bơi BABY SOBIE liền thân tay dài Sea Mako', 'Đồ bơi liền thân', 'Trẻ em'),
+  ('SP-0082', 'Quần váy bơi dài bé gái SOBIE kín đáo Sea Talia', 'Quần bơi', 'Trẻ em'),
+  ('SP-0083', 'Đồ bơi bé gái SOBIE liền thân tay dài Sea Perla', 'Đồ bơi liền thân', 'Trẻ em'),
+  ('SP-0084', 'Đồ bơi bé gái SOBIE liền thân váy tay dài Sea Dottie', 'Đồ bơi liền thân', 'Trẻ em'),
+  ('SP-0085', 'Áo bơi bé gái SOBIE tay dài dễ thương Sea Mimi', 'Áo bơi', 'Trẻ em'),
+  ('SP-0086', 'Áo bơi nữ SOBIE khoá kéo tay dài kín đáo chống nắng Sea Baby', 'Áo bơi', 'Trẻ em'),
+  ('SP-0087', 'Áo bơi Teen SOBIE Croptop tay dài Sibling Belle', 'Áo bơi', 'Trẻ em'),
+  ('SP-0088', 'Quần đi biển Teen bé trai SOBIE thoải mái vận động Sibling Ryan', 'Quần đi biển', 'Trẻ em'),
+  ('SP-0089', 'Quần đi biển Teen bé trai SOBIE thoải mái vận động Sibling Rowan', 'Quần đi biển', 'Trẻ em'),
+  ('SP-0090', 'Áo bơi Teen SOBIE tay ngắn kín đáo chống nắng Sibling Stone', 'Áo bơi', 'Trẻ em'),
+  ('SP-0091', 'Áo bơi Teen SOBIE tay dài kín đáo chống nắng Sibling Cyrus', 'Áo bơi', 'Trẻ em'),
+  ('SP-0092', 'Áo bơi Teen SOBIE tay ngắn kín đáo chống nắng Sibling Alan', 'Áo bơi', 'Trẻ em'),
+  ('SP-0093', 'Áo bơi Teen SOBIE tay dài kín đáo chống nắng Sibling Atticus', 'Áo bơi', 'Trẻ em'),
+  ('SP-0094', 'Quần bơi Teen bé gái SOBIE tôn dáng trẻ trung năng động Sibling Amber', 'Quần bơi', 'Trẻ em'),
+  ('SP-0095', 'Quần đi biển Teen bé gái SOBIE nhẹ nhàng thoải mái Sibling Rose', 'Quần đi biển', 'Trẻ em'),
+  ('SP-0096', 'Chân váy đi biển Teen bé gái Sibling Freya', 'Chân váy đi biển', 'Trẻ em'),
+  ('SP-0097', 'Đồ bơi Teen bé gái SOBIE liền thân tay dài kín đáo chống nắng Sibling Sunny', 'Đồ bơi liền thân', 'Trẻ em'),
+  ('SP-0098', 'Áo bơi Teen SOBIE tay dài kín đáo chống nắng Sibling Lillian', 'Áo bơi', 'Trẻ em'),
+  ('SP-0099', 'Áo bơi Teen SOBIE croptop tay ngắn Sibling Ruby', 'Áo bơi', 'Trẻ em'),
+  ('SP-0100', 'Wetsuit KID bé gái SOBIE liền thân tay dài giữ nhiệt màu hồng Warmy Pink', 'Wetsuit', 'Trẻ em'),
+  ('SP-0101', 'Wetsuit KID bé gái SOBIE liền thân tay ngắn giữ nhiệt màu xanh Warmy Ocean Blue', 'Wetsuit', 'Trẻ em'),
+  ('SP-0102', 'Wetsuit KID giữ nhiệt màu xanh Warmy Baby Blue', 'Wetsuit', 'Trẻ em');
 
 -- Phụ kiện Sobie cho môi trường dev/demo, theo danh sách công khai ngày 28/11/2026.
 -- Nguồn: https://sobie.vn/collections/tat-ca-phu-kien
@@ -322,119 +336,108 @@ ON CONFLICT (gender_name) DO NOTHING;
 
 INSERT INTO sobie_import_products (product_id, product_name, category_name, gender_name)
 VALUES
-  ('SP-0103', 'SET Mặt nạ lặn biển + Ống thở SOBIE White', 'Phụ kiện', 'Unisex'),
-  ('SP-0104', 'SET Mặt nạ lặn biển + Ống thở SOBIE Mint', 'Phụ kiện', 'Unisex'),
-  ('SP-0105', 'SET Mặt nạ lặn biển + Ống thở SOBIE Peach', 'Phụ kiện', 'Unisex'),
-  ('SP-0106', 'SET Mặt nạ lặn biển+Ống thở SOBIE Red', 'Phụ kiện', 'Unisex'),
-  ('SP-0107', 'SET Mặt nạ lặn biển + Ống thở SOBIE Navy', 'Phụ kiện', 'Unisex'),
-  ('SP-0108', 'Giày đi biển đa năng SOBIE Ocean Black', 'Phụ kiện', 'Unisex'),
-  ('SP-0109', 'Giày đi biển đa năng SOBIE Ocean White', 'Phụ kiện', 'Unisex'),
-  ('SP-0110', 'Nón chống nắng đi biển SOBIE Beach Hat Black', 'Phụ kiện', 'Unisex'),
-  ('SP-0111', 'Nón chống nắng đi biển SOBIE Beach Hat Navy', 'Phụ kiện', 'Unisex'),
-  ('SP-0112', 'Nón chống nắng đi biển SOBIE Beach Hat White', 'Phụ kiện', 'Unisex'),
-  ('SP-0113', 'Nón chống nắng đi biển SOBIE Beach Hat Peach', 'Phụ kiện', 'Unisex'),
-  ('SP-0114', 'Nón chống nắng SOBIE lướt sóng Surf Hat Black', 'Phụ kiện', 'Unisex'),
-  ('SP-0115', 'Nón chống nắng lướt sóng SOBIE Surf Hat Blue', 'Phụ kiện', 'Unisex'),
-  ('SP-0116', 'Poncho Trẻ em SOBIE 60x60 Dolphin', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0117', 'Poncho Trẻ em SOBIE 60x60 Lemon', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0118', 'Poncho Trẻ em SOBIE 60x60 Flamingo', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0119', 'Poncho Trẻ em SOBIE 60x60 Mocha', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0120', 'Poncho Người Lớn SOBIE 85x190 Yellow', 'Phụ kiện', 'Unisex'),
-  ('SP-0121', 'Poncho Người Lớn SOBIE 85x190 Tripple', 'Phụ kiện', 'Unisex'),
-  ('SP-0122', 'Nón bơi silicone cao cấp dành cho tóc dài SOBIE Black - Blue S25', 'Phụ kiện', 'Unisex'),
-  ('SP-0123', 'Nón bơi silicone cao cấp dành cho tóc dài SOBIE Black - White S26', 'Phụ kiện', 'Unisex'),
-  ('SP-0124', 'Nón bơi silicone cao cấp dành cho tóc dài SOBIE Blue - Wave S27', 'Phụ kiện', 'Unisex'),
-  ('SP-0125', 'Kính bơi Sobie Signature Sight Solar', 'Phụ kiện', 'Unisex'),
-  ('SP-0126', 'Kính bơi Sobie Signature Sight Vision', 'Phụ kiện', 'Unisex'),
-  ('SP-0127', 'Kính bơi Sobie Signature tráng gương Sight Lumina', 'Phụ kiện', 'Unisex'),
-  ('SP-0128', 'Kính bơi Sobie Signature Sight Navy', 'Phụ kiện', 'Unisex'),
-  ('SP-0129', 'Kính bơi Sobie Signature tráng gương Sight Arctic', 'Phụ kiện', 'Unisex'),
-  ('SP-0130', 'Kính bơi Sobie Signature Sight Edge', 'Phụ kiện', 'Unisex'),
-  ('SP-0131', 'Chân vịt tập bơi Sobie Silicone Blue CoreFins', 'Phụ kiện', 'Unisex'),
-  ('SP-0132', 'Chân vịt tập bơi Sobie Silicone Yellow CoreFins', 'Phụ kiện', 'Unisex'),
-  ('SP-0133', 'Chân vịt tập bơi Sobie Silicone Pink CoreFins', 'Phụ kiện', 'Unisex'),
-  ('SP-0134', 'Khăn bơi Microfiber Caro Blue 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0135', 'Khăn bơi Microfiber Floral 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0136', 'Khăn bơi Microfiber Red Dot 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0137', 'Khăn bơi Microfiber Sand 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0138', 'Khăn bơi Microfiber Yellow Stripe 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0139', 'Khăn bơi Microfiber Polka Dot 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0140', 'Khăn bơi Microfiber Pink Wave 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0141', 'Khăn bơi Microfiber Caro 70x140', 'Phụ kiện', 'Unisex'),
-  ('SP-0142', 'Nón bơi Sobie Silicone Fruit Party', 'Phụ kiện', 'Unisex'),
-  ('SP-0143', 'Nón bơi SOBIE Ngọn Hải Đăng', 'Phụ kiện', 'Unisex'),
-  ('SP-0144', 'Nón bơi SOBIE silicone Chợ Nổi', 'Phụ kiện', 'Unisex'),
-  ('SP-0145', 'Nón bơi SOBIE silicone Cầu Rồng', 'Phụ kiện', 'Unisex'),
-  ('SP-0146', 'Nón bơi SOBIE silicone Hồ Gươm', 'Phụ kiện', 'Unisex'),
-  ('SP-0147', 'Nón bơi SOBIE silicone Đá Vôi', 'Phụ kiện', 'Unisex'),
-  ('SP-0148', 'Túi khô chống nước trong suốt 5L Peach', 'Phụ kiện', 'Unisex'),
-  ('SP-0149', 'Túi khô chống nước trong suốt 5L Olive', 'Phụ kiện', 'Unisex'),
-  ('SP-0150', 'Túi khô chống nước trong suốt 5L Opaline', 'Phụ kiện', 'Unisex'),
-  ('SP-0151', 'Túi khô 5L chống nước trong suốt Lemon', 'Phụ kiện', 'Unisex'),
-  ('SP-0152', 'Túi khô chống nước cao cấp 5L Pink Cosmos', 'Phụ kiện', 'Unisex'),
-  ('SP-0153', 'Túi khô chống nước cao cấp 5L Vermilion', 'Phụ kiện', 'Unisex'),
-  ('SP-0154', 'Túi khô chống nước cao cấp 5L Lime', 'Phụ kiện', 'Unisex'),
-  ('SP-0155', 'Túi khô chống nước cao cấp 5L Blue', 'Phụ kiện', 'Unisex'),
-  ('SP-0156', 'Túi khô chống nước cao cấp 10L Night', 'Phụ kiện', 'Unisex'),
-  ('SP-0157', 'Túi khô chống nước cao cấp 10L Beach', 'Phụ kiện', 'Unisex'),
-  ('SP-0158', 'Túi khô chống nước cao cấp 10L Sunstruck', 'Phụ kiện', 'Unisex'),
-  ('SP-0159', 'Túi khô chống nước cao cấp 10L Sobie', 'Phụ kiện', 'Unisex'),
-  ('SP-0160', 'Nón bơi silicone cao cấp Sobie Be Free Swim Cap S304', 'Phụ kiện', 'Unisex'),
-  ('SP-0161', 'Áo choàng tắm Poncho trẻ em Whale', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0162', 'Áo choàng tắm Poncho trẻ em Dinosaur', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0163', 'Áo choàng tắm Poncho trẻ em Bunny', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0164', 'Túi đi biển dây rút White Navy SOBIE', 'Phụ kiện', 'Unisex'),
-  ('SP-0165', 'Balo Chống Nước T.O.U Orange', 'Phụ kiện', 'Unisex'),
-  ('SP-0166', 'Balo Chống Nước T.O.U Black', 'Phụ kiện', 'Unisex'),
-  ('SP-0167', 'Balo Chống Nước T.O.U Grey', 'Phụ kiện', 'Unisex'),
-  ('SP-0168', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Amber Mirror S06', 'Phụ kiện', 'Unisex'),
-  ('SP-0169', 'Kính bơi SOBIE cao cấp, chống sương, UV - Blue S04', 'Phụ kiện', 'Unisex'),
-  ('SP-0170', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Clear Mirror S05', 'Phụ kiện', 'Unisex'),
-  ('SP-0171', 'Kính bơi SOBIE cao cấp, chống sương, UV - Dark Grey S03', 'Phụ kiện', 'Unisex'),
-  ('SP-0172', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Amber Light Mirror S02', 'Phụ kiện', 'Unisex'),
-  ('SP-0173', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Blue Mirror S01', 'Phụ kiện', 'Unisex'),
-  ('SP-0174', 'Nón chống nắng trẻ em màu đỏ Baby Cute', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0175', 'Nón chống nắng trẻ em màu tím Baby Tee', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0176', 'Nón chống nắng trẻ em màu xanh Baby Boo', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0177', 'Nón chống nắng trẻ em màu vàng Baby Light', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0178', 'Nón chống nắng trẻ em màu xanh Baby Shark', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0179', 'Nón chống nắng trẻ em màu biển Baby Doll', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0180', 'Kính bơi SOBIE cao cấp, chống sương, UV - Blue S07', 'Phụ kiện', 'Unisex'),
-  ('SP-0181', 'Kính bơi trẻ em SOBIE cao cấp tráng gương, chống sương, UV - Blue Mirror S08', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0182', 'Kính bơi trẻ em SOBIE cao cấp chống sương, UV - Clear Yellow S09', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0183', 'Kính bơi trẻ em SOBIE cao cấp tráng gương, chống sương, UV - Pink Mirror S10', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0184', 'Kính bơi trẻ em SOBIE cao cấp tráng gương, chống sương, UV - Clear Mirror Blue S11', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0185', 'Nón bơi silicone cao cấp SOBIE Black - Blue S12', 'Phụ kiện', 'Unisex'),
-  ('SP-0186', 'Nón bơi silicone cao cấp SOBIE Blue - Wave S13', 'Phụ kiện', 'Unisex'),
-  ('SP-0187', 'Nón bơi silicone cao cấp SOBIE Neon - Black S14', 'Phụ kiện', 'Unisex'),
-  ('SP-0188', 'Nón bơi silicone cao cấp SOBIE Black - White S15', 'Phụ kiện', 'Unisex'),
-  ('SP-0189', 'Nón bơi silicone cao cấp SOBIE Good Life S16', 'Phụ kiện', 'Unisex'),
-  ('SP-0190', 'Nón bơi silicone cao cấp SOBIE SOBIE - Love S17', 'Phụ kiện', 'Unisex'),
-  ('SP-0191', 'Nón bơi nữ silicone cao cấp dành cho tóc dài SOBIE White S18', 'Phụ kiện', 'Nữ'),
-  ('SP-0192', 'Nón bơi nữ silicone cao cấp dành cho tóc dài SOBIE Pink S19', 'Phụ kiện', 'Nữ'),
-  ('SP-0193', 'Nón bơi nữ silicone cao cấp dành cho tóc dài KeepSwimming S20', 'Phụ kiện', 'Nữ'),
-  ('SP-0194', 'Nón bơi trẻ em sIlicone cao cấp SOBIE - Neon S21', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0195', 'Nón bơi trẻ em sIlicone cao cấp SOBIE - Black S22', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0196', 'Nón bơi trẻ em sIlicone cao cấp SOBIE Ribbon Pink S23', 'Phụ kiện', 'Trẻ em'),
-  ('SP-0197', 'Mút nâng ngực tam giác loại dày siêu đàn hồi cao cấp SOBIE ĐEN', 'Phụ kiện', 'Unisex'),
-  ('SP-0198', 'Mút nâng ngực tam giác loại dày siêu đàn hồi cao cấp SOBIE DA', 'Phụ kiện', 'Unisex'),
-  ('SP-0199', 'Mút ngực mềm siêu đàn hồi cao cấp SOBIE', 'Phụ kiện', 'Unisex');
-
-INSERT INTO catalog.category (category_name)
-SELECT DISTINCT category_name
-FROM sobie_import_products
-ON CONFLICT (category_name) DO NOTHING;
+  ('SP-0103', 'SET Mặt nạ lặn biển + Ống thở SOBIE White', 'Mặt nạ & ống thở', 'Unisex'),
+  ('SP-0104', 'SET Mặt nạ lặn biển + Ống thở SOBIE Mint', 'Mặt nạ & ống thở', 'Unisex'),
+  ('SP-0105', 'SET Mặt nạ lặn biển + Ống thở SOBIE Peach', 'Mặt nạ & ống thở', 'Unisex'),
+  ('SP-0106', 'SET Mặt nạ lặn biển+Ống thở SOBIE Red', 'Mặt nạ & ống thở', 'Unisex'),
+  ('SP-0107', 'SET Mặt nạ lặn biển + Ống thở SOBIE Navy', 'Mặt nạ & ống thở', 'Unisex'),
+  ('SP-0108', 'Giày đi biển đa năng SOBIE Ocean Black', 'Giày đi biển', 'Unisex'),
+  ('SP-0109', 'Giày đi biển đa năng SOBIE Ocean White', 'Giày đi biển', 'Unisex'),
+  ('SP-0110', 'Nón chống nắng đi biển SOBIE Beach Hat Black', 'Nón chống nắng', 'Unisex'),
+  ('SP-0111', 'Nón chống nắng đi biển SOBIE Beach Hat Navy', 'Nón chống nắng', 'Unisex'),
+  ('SP-0112', 'Nón chống nắng đi biển SOBIE Beach Hat White', 'Nón chống nắng', 'Unisex'),
+  ('SP-0113', 'Nón chống nắng đi biển SOBIE Beach Hat Peach', 'Nón chống nắng', 'Unisex'),
+  ('SP-0114', 'Nón chống nắng SOBIE lướt sóng Surf Hat Black', 'Nón chống nắng', 'Unisex'),
+  ('SP-0115', 'Nón chống nắng lướt sóng SOBIE Surf Hat Blue', 'Nón chống nắng', 'Unisex'),
+  ('SP-0116', 'Poncho Trẻ em SOBIE 60x60 Dolphin', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0117', 'Poncho Trẻ em SOBIE 60x60 Lemon', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0118', 'Poncho Trẻ em SOBIE 60x60 Flamingo', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0119', 'Poncho Trẻ em SOBIE 60x60 Mocha', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0120', 'Poncho Người Lớn SOBIE 85x190 Yellow', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0121', 'Poncho Người Lớn SOBIE 85x190 Tripple', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0122', 'Nón bơi silicone cao cấp dành cho tóc dài SOBIE Black - Blue S25', 'Nón bơi', 'Unisex'),
+  ('SP-0123', 'Nón bơi silicone cao cấp dành cho tóc dài SOBIE Black - White S26', 'Nón bơi', 'Unisex'),
+  ('SP-0124', 'Nón bơi silicone cao cấp dành cho tóc dài SOBIE Blue - Wave S27', 'Nón bơi', 'Unisex'),
+  ('SP-0125', 'Kính bơi Sobie Signature Sight Solar', 'Kính bơi', 'Unisex'),
+  ('SP-0126', 'Kính bơi Sobie Signature Sight Vision', 'Kính bơi', 'Unisex'),
+  ('SP-0127', 'Kính bơi Sobie Signature tráng gương Sight Lumina', 'Kính bơi', 'Unisex'),
+  ('SP-0128', 'Kính bơi Sobie Signature Sight Navy', 'Kính bơi', 'Unisex'),
+  ('SP-0129', 'Kính bơi Sobie Signature tráng gương Sight Arctic', 'Kính bơi', 'Unisex'),
+  ('SP-0130', 'Kính bơi Sobie Signature Sight Edge', 'Kính bơi', 'Unisex'),
+  ('SP-0131', 'Chân vịt tập bơi Sobie Silicone Blue CoreFins', 'Chân vịt', 'Unisex'),
+  ('SP-0132', 'Chân vịt tập bơi Sobie Silicone Yellow CoreFins', 'Chân vịt', 'Unisex'),
+  ('SP-0133', 'Chân vịt tập bơi Sobie Silicone Pink CoreFins', 'Chân vịt', 'Unisex'),
+  ('SP-0134', 'Khăn bơi Microfiber Caro Blue 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0135', 'Khăn bơi Microfiber Floral 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0136', 'Khăn bơi Microfiber Red Dot 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0137', 'Khăn bơi Microfiber Sand 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0138', 'Khăn bơi Microfiber Yellow Stripe 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0139', 'Khăn bơi Microfiber Polka Dot 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0140', 'Khăn bơi Microfiber Pink Wave 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0141', 'Khăn bơi Microfiber Caro 70x140', 'Khăn & áo choàng', 'Unisex'),
+  ('SP-0142', 'Nón bơi Sobie Silicone Fruit Party', 'Nón bơi', 'Unisex'),
+  ('SP-0143', 'Nón bơi SOBIE Ngọn Hải Đăng', 'Nón bơi', 'Unisex'),
+  ('SP-0144', 'Nón bơi SOBIE silicone Chợ Nổi', 'Nón bơi', 'Unisex'),
+  ('SP-0145', 'Nón bơi SOBIE silicone Cầu Rồng', 'Nón bơi', 'Unisex'),
+  ('SP-0146', 'Nón bơi SOBIE silicone Hồ Gươm', 'Nón bơi', 'Unisex'),
+  ('SP-0147', 'Nón bơi SOBIE silicone Đá Vôi', 'Nón bơi', 'Unisex'),
+  ('SP-0148', 'Túi khô chống nước trong suốt 5L Peach', 'Túi & balo', 'Unisex'),
+  ('SP-0149', 'Túi khô chống nước trong suốt 5L Olive', 'Túi & balo', 'Unisex'),
+  ('SP-0150', 'Túi khô chống nước trong suốt 5L Opaline', 'Túi & balo', 'Unisex'),
+  ('SP-0151', 'Túi khô 5L chống nước trong suốt Lemon', 'Túi & balo', 'Unisex'),
+  ('SP-0152', 'Túi khô chống nước cao cấp 5L Pink Cosmos', 'Túi & balo', 'Unisex'),
+  ('SP-0153', 'Túi khô chống nước cao cấp 5L Vermilion', 'Túi & balo', 'Unisex'),
+  ('SP-0154', 'Túi khô chống nước cao cấp 5L Lime', 'Túi & balo', 'Unisex'),
+  ('SP-0155', 'Túi khô chống nước cao cấp 5L Blue', 'Túi & balo', 'Unisex'),
+  ('SP-0156', 'Túi khô chống nước cao cấp 10L Night', 'Túi & balo', 'Unisex'),
+  ('SP-0157', 'Túi khô chống nước cao cấp 10L Beach', 'Túi & balo', 'Unisex'),
+  ('SP-0158', 'Túi khô chống nước cao cấp 10L Sunstruck', 'Túi & balo', 'Unisex'),
+  ('SP-0159', 'Túi khô chống nước cao cấp 10L Sobie', 'Túi & balo', 'Unisex'),
+  ('SP-0160', 'Nón bơi silicone cao cấp Sobie Be Free Swim Cap S304', 'Nón bơi', 'Unisex'),
+  ('SP-0161', 'Áo choàng tắm Poncho trẻ em Whale', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0162', 'Áo choàng tắm Poncho trẻ em Dinosaur', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0163', 'Áo choàng tắm Poncho trẻ em Bunny', 'Khăn & áo choàng', 'Trẻ em'),
+  ('SP-0164', 'Túi đi biển dây rút White Navy SOBIE', 'Túi & balo', 'Unisex'),
+  ('SP-0165', 'Balo Chống Nước T.O.U Orange', 'Túi & balo', 'Unisex'),
+  ('SP-0166', 'Balo Chống Nước T.O.U Black', 'Túi & balo', 'Unisex'),
+  ('SP-0167', 'Balo Chống Nước T.O.U Grey', 'Túi & balo', 'Unisex'),
+  ('SP-0168', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Amber Mirror S06', 'Kính bơi', 'Unisex'),
+  ('SP-0169', 'Kính bơi SOBIE cao cấp, chống sương, UV - Blue S04', 'Kính bơi', 'Unisex'),
+  ('SP-0170', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Clear Mirror S05', 'Kính bơi', 'Unisex'),
+  ('SP-0171', 'Kính bơi SOBIE cao cấp, chống sương, UV - Dark Grey S03', 'Kính bơi', 'Unisex'),
+  ('SP-0172', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Amber Light Mirror S02', 'Kính bơi', 'Unisex'),
+  ('SP-0173', 'Kính bơi SOBIE cao cấp tráng gương, chống sương, UV - Blue Mirror S01', 'Kính bơi', 'Unisex'),
+  ('SP-0174', 'Nón chống nắng trẻ em màu đỏ Baby Cute', 'Nón chống nắng', 'Trẻ em'),
+  ('SP-0175', 'Nón chống nắng trẻ em màu tím Baby Tee', 'Nón chống nắng', 'Trẻ em'),
+  ('SP-0176', 'Nón chống nắng trẻ em màu xanh Baby Boo', 'Nón chống nắng', 'Trẻ em'),
+  ('SP-0177', 'Nón chống nắng trẻ em màu vàng Baby Light', 'Nón chống nắng', 'Trẻ em'),
+  ('SP-0178', 'Nón chống nắng trẻ em màu xanh Baby Shark', 'Nón chống nắng', 'Trẻ em'),
+  ('SP-0179', 'Nón chống nắng trẻ em màu biển Baby Doll', 'Nón chống nắng', 'Trẻ em'),
+  ('SP-0180', 'Kính bơi SOBIE cao cấp, chống sương, UV - Blue S07', 'Kính bơi', 'Unisex'),
+  ('SP-0181', 'Kính bơi trẻ em SOBIE cao cấp tráng gương, chống sương, UV - Blue Mirror S08', 'Kính bơi', 'Trẻ em'),
+  ('SP-0182', 'Kính bơi trẻ em SOBIE cao cấp chống sương, UV - Clear Yellow S09', 'Kính bơi', 'Trẻ em'),
+  ('SP-0183', 'Kính bơi trẻ em SOBIE cao cấp tráng gương, chống sương, UV - Pink Mirror S10', 'Kính bơi', 'Trẻ em'),
+  ('SP-0184', 'Kính bơi trẻ em SOBIE cao cấp tráng gương, chống sương, UV - Clear Mirror Blue S11', 'Kính bơi', 'Trẻ em'),
+  ('SP-0185', 'Nón bơi silicone cao cấp SOBIE Black - Blue S12', 'Nón bơi', 'Unisex'),
+  ('SP-0186', 'Nón bơi silicone cao cấp SOBIE Blue - Wave S13', 'Nón bơi', 'Unisex'),
+  ('SP-0187', 'Nón bơi silicone cao cấp SOBIE Neon - Black S14', 'Nón bơi', 'Unisex'),
+  ('SP-0188', 'Nón bơi silicone cao cấp SOBIE Black - White S15', 'Nón bơi', 'Unisex'),
+  ('SP-0189', 'Nón bơi silicone cao cấp SOBIE Good Life S16', 'Nón bơi', 'Unisex'),
+  ('SP-0190', 'Nón bơi silicone cao cấp SOBIE SOBIE - Love S17', 'Nón bơi', 'Unisex'),
+  ('SP-0191', 'Nón bơi nữ silicone cao cấp dành cho tóc dài SOBIE White S18', 'Nón bơi', 'Nữ'),
+  ('SP-0192', 'Nón bơi nữ silicone cao cấp dành cho tóc dài SOBIE Pink S19', 'Nón bơi', 'Nữ'),
+  ('SP-0193', 'Nón bơi nữ silicone cao cấp dành cho tóc dài KeepSwimming S20', 'Nón bơi', 'Nữ'),
+  ('SP-0194', 'Nón bơi trẻ em sIlicone cao cấp SOBIE - Neon S21', 'Nón bơi', 'Trẻ em'),
+  ('SP-0195', 'Nón bơi trẻ em sIlicone cao cấp SOBIE - Black S22', 'Nón bơi', 'Trẻ em'),
+  ('SP-0196', 'Nón bơi trẻ em sIlicone cao cấp SOBIE Ribbon Pink S23', 'Nón bơi', 'Trẻ em'),
+  ('SP-0197', 'Mút nâng ngực tam giác loại dày siêu đàn hồi cao cấp SOBIE ĐEN', 'Mút ngực', 'Unisex'),
+  ('SP-0198', 'Mút nâng ngực tam giác loại dày siêu đàn hồi cao cấp SOBIE DA', 'Mút ngực', 'Unisex');
 
 INSERT INTO catalog.product
-  (product_id, product_name, product_status, product_gender_key)
-SELECT i.product_id, i.product_name, 'ACTIVE', g.gender_key
+  (product_id, product_name, product_status, product_gender_key, product_category_key)
+SELECT i.product_id, i.product_name, 'ACTIVE', g.gender_key, c.category_key
 FROM sobie_import_products i
-JOIN catalog.gender g ON g.gender_name = i.gender_name;
-
-INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-SELECT p.product_key, c.category_key
-FROM sobie_import_products i
-JOIN catalog.product p ON p.product_id = i.product_id
+JOIN catalog.gender g ON g.gender_name = i.gender_name
 JOIN catalog.category c ON c.category_name = i.category_name;
 
 UPDATE catalog.product AS p
@@ -547,12 +550,12 @@ FROM (VALUES
   ('SP-0107', 'Phiên bản Navy của bộ phụ kiện SOBIE gồm mặt nạ lặn biển và ống thở.'),
   ('SP-0108', 'Ocean Black là mẫu giày đi biển đa năng màu đen của SOBIE.'),
   ('SP-0109', 'Ocean White là mẫu giày đi biển đa năng màu trắng của SOBIE.'),
-  ('SP-0110', 'Beach Hat Black là nón chống nắng đi biển màu đen của SOBIE.'),
-  ('SP-0111', 'Beach Hat Navy là mẫu nón chống nắng đi biển của SOBIE phiên bản Navy.'),
-  ('SP-0112', 'Beach Hat White là nón chống nắng màu trắng của SOBIE dùng khi đi biển.'),
-  ('SP-0113', 'Beach Hat Peach là mẫu nón chống nắng đi biển phiên bản Peach.'),
-  ('SP-0114', 'Surf Hat Black là nón chống nắng màu đen của SOBIE dành cho lướt sóng.'),
-  ('SP-0115', 'Surf Hat Blue là nón chống nắng màu xanh của SOBIE dành cho lướt sóng.'),
+  ('SP-0110', 'Beach Hat Black là nón chống nắng đi biển màu đen của SOBIE. Vòng đầu phù hợp: 55–60 cm.'),
+  ('SP-0111', 'Beach Hat Navy là mẫu nón chống nắng đi biển của SOBIE phiên bản Navy. Vòng đầu phù hợp: 55–60 cm.'),
+  ('SP-0112', 'Beach Hat White là nón chống nắng màu trắng của SOBIE dùng khi đi biển. Vòng đầu phù hợp: 55–60 cm.'),
+  ('SP-0113', 'Beach Hat Peach là mẫu nón chống nắng đi biển phiên bản Peach. Vòng đầu phù hợp: 55–60 cm.'),
+  ('SP-0114', 'Surf Hat Black là nón chống nắng màu đen của SOBIE dành cho lướt sóng. Vòng đầu phù hợp: 55–60 cm.'),
+  ('SP-0115', 'Surf Hat Blue là nón chống nắng màu xanh của SOBIE dành cho lướt sóng. Vòng đầu phù hợp: 55–60 cm.'),
   ('SP-0116', 'Dolphin là áo choàng poncho của SOBIE dành cho trẻ em, kích thước 60 × 60.'),
   ('SP-0117', 'Phiên bản Lemon là áo choàng poncho trẻ em của SOBIE, kích thước 60 × 60.'),
   ('SP-0118', 'Flamingo là mẫu poncho dành cho trẻ em của SOBIE, kích thước 60 × 60.'),
@@ -635,8 +638,7 @@ FROM (VALUES
   ('SP-0195', 'Black S22 là nón bơi silicone màu đen dành cho trẻ em.'),
   ('SP-0196', 'Ribbon Pink S23 là mẫu nón bơi silicone dành cho trẻ em, phiên bản Ribbon Pink.'),
   ('SP-0197', 'Mút nâng ngực SOBIE màu đen có dạng tam giác, loại dày và có độ đàn hồi.'),
-  ('SP-0198', 'Mút nâng ngực SOBIE màu da có dạng tam giác, loại dày và có độ đàn hồi.'),
-  ('SP-0199', 'Mút ngực SOBIE là loại mềm và có độ đàn hồi.')
+  ('SP-0198', 'Mút nâng ngực SOBIE màu da có dạng tam giác, loại dày và có độ đàn hồi.')
 ) AS v(product_id, description)
 WHERE p.product_id = v.product_id;
 
@@ -1877,14 +1879,7 @@ FROM (VALUES
   ('SP-0198', 2, 'https://product.hstatic.net/1000040071/product/at1a9705_805ca555c86f45b6a7fbfc42e07b9849.jpg'),
   ('SP-0198', 3, 'https://product.hstatic.net/1000040071/product/at1a9706_c8b855bd2bb844afb62e8d348a816d61.jpg'),
   ('SP-0198', 4, 'https://product.hstatic.net/1000040071/product/at1a9704_5fa34426b16449bcbd53413c18098ceb.jpg'),
-  ('SP-0198', 5, 'https://product.hstatic.net/1000040071/product/at1a9709_462e51ad0cbb4eeaa6af5e5e1349cf6b.jpg'),
-  ('SP-0199', 1, 'https://product.hstatic.net/1000040071/product/1._fix_mut_tron_7550184410ca4725971fc033092d271d.png'),
-  ('SP-0199', 2, 'https://product.hstatic.net/1000040071/product/mut_nguc_sobie_7_e7ce472a3cea43739e99cf951fbe9167.jpg'),
-  ('SP-0199', 3, 'https://product.hstatic.net/1000040071/product/mut_nguc_sobie_5_36f121afb2e24345aa5a37ca8748abad.jpg'),
-  ('SP-0199', 4, 'https://product.hstatic.net/1000040071/product/mut_nguc_sobie_4_118fe451301348f3b8968fd9620cc443.jpg'),
-  ('SP-0199', 5, 'https://product.hstatic.net/1000040071/product/mut_nguc_sobie_3_7491216dd0a9425083c5c82284bd3591.jpg'),
-  ('SP-0199', 6, 'https://product.hstatic.net/1000040071/product/mut_nguc_sobie_2_8a4e2de4ef054935b7af64f194120124.jpg'),
-  ('SP-0199', 7, 'https://product.hstatic.net/1000040071/product/mut_nguc_sobie_1_1397e27289e24863b29f8e4159d0fa66.jpg')
+  ('SP-0198', 5, 'https://product.hstatic.net/1000040071/product/at1a9709_462e51ad0cbb4eeaa6af5e5e1349cf6b.jpg')
 ) AS g (product_id, order_no, url)
 JOIN catalog.product p ON p.product_id = g.product_id;
 
@@ -2055,7 +2050,7 @@ VALUES
   ('SP-0042', 'M', 'M', 590000),
   ('SP-0042', 'L', 'L', 590000),
   ('SP-0042', 'XL', 'XL', 590000),
-  ('SP-0042', 'XXL', 'XXL', 590000),
+  ('SP-0042', '2XL', '2XL', 590000),
   ('SP-0042', 'XS', 'XS', 590000),
   ('SP-0043', 'S', 'S', 360000),
   ('SP-0043', 'M', 'M', 360000),
@@ -2209,10 +2204,10 @@ VALUES
   ('SP-0080', 'M', 'M', 330000),
   ('SP-0080', 'L', 'L', 330000),
   ('SP-0080', 'XL', 'XL', 330000),
-  ('SP-0081', 'S (2Y)', 'S2Y', 480000),
-  ('SP-0081', 'M (3Y)', 'M3Y', 480000),
-  ('SP-0081', 'L (4Y)', 'L4Y', 480000),
-  ('SP-0081', 'XL (5Y)', 'XL5Y', 480000),
+  ('SP-0081', 'S', 'S', 480000),
+  ('SP-0081', 'M', 'M', 480000),
+  ('SP-0081', 'L', 'L', 480000),
+  ('SP-0081', 'XL', 'XL', 480000),
   ('SP-0082', 'S', 'S', 360000),
   ('SP-0082', 'M', 'M', 360000),
   ('SP-0082', 'L', 'L', 360000),
@@ -2285,15 +2280,14 @@ VALUES
   ('SP-0102', 'L', 'L', 690000),
   ('SP-0102', 'XL', 'XL', 690000);
 
--- Dùng OSFA cho phụ kiện không có cỡ. Sản phẩm mút ngực có hai màu
--- dùng nhãn OSFA theo màu để giữ cả hai biến thể trong schema theo size.
+-- Danh mục FREE dùng một biến thể Free size cho mỗi sản phẩm.
 INSERT INTO sobie_import_variants (product_id, size_name, size_code, sell_price)
 VALUES
-  ('SP-0103', 'OSFA', 'OSFA', 590000),
-  ('SP-0104', 'OSFA', 'OSFA', 590000),
-  ('SP-0105', 'OSFA', 'OSFA', 590000),
-  ('SP-0106', 'OSFA', 'OSFA', 590000),
-  ('SP-0107', 'OSFA', 'OSFA', 590000),
+  ('SP-0103', 'Free size', 'FREESIZE', 590000),
+  ('SP-0104', 'Free size', 'FREESIZE', 590000),
+  ('SP-0105', 'Free size', 'FREESIZE', 590000),
+  ('SP-0106', 'Free size', 'FREESIZE', 590000),
+  ('SP-0107', 'Free size', 'FREESIZE', 590000),
   ('SP-0108', '36', '36', 399000),
   ('SP-0108', '38', '38', 399000),
   ('SP-0108', '40', '40', 399000),
@@ -2304,27 +2298,27 @@ VALUES
   ('SP-0109', '40', '40', 399000),
   ('SP-0109', '42', '42', 399000),
   ('SP-0109', '44', '44', 399000),
-  ('SP-0110', '55-60CM', '5560CM', 250000),
-  ('SP-0111', '55-60CM', '5560CM', 250000),
-  ('SP-0112', '55-60CM', '5560CM', 250000),
-  ('SP-0113', '55-60CM', '5560CM', 250000),
-  ('SP-0114', '55-60CM', '5560CM', 250000),
-  ('SP-0115', '55-60CM', '5560CM', 250000),
-  ('SP-0116', 'S', 'S', 290000),
-  ('SP-0117', 'S', 'S', 290000),
-  ('SP-0118', 'S', 'S', 290000),
-  ('SP-0119', 'S', 'S', 290000),
-  ('SP-0120', 'S', 'S', 450000),
-  ('SP-0121', 'S', 'S', 450000),
-  ('SP-0122', 'OSFA', 'OSFA', 140000),
-  ('SP-0123', 'OSFA', 'OSFA', 140000),
-  ('SP-0124', 'OSFA', 'OSFA', 140000),
-  ('SP-0125', 'OSFA', 'OSFA', 250000),
-  ('SP-0126', 'OSFA', 'OSFA', 250000),
-  ('SP-0127', 'OSFA', 'OSFA', 250000),
-  ('SP-0128', 'OSFA', 'OSFA', 250000),
-  ('SP-0129', 'OSFA', 'OSFA', 250000),
-  ('SP-0130', 'OSFA', 'OSFA', 250000),
+  ('SP-0110', 'Free size', 'FREESIZE', 250000),
+  ('SP-0111', 'Free size', 'FREESIZE', 250000),
+  ('SP-0112', 'Free size', 'FREESIZE', 250000),
+  ('SP-0113', 'Free size', 'FREESIZE', 250000),
+  ('SP-0114', 'Free size', 'FREESIZE', 250000),
+  ('SP-0115', 'Free size', 'FREESIZE', 250000),
+  ('SP-0116', 'Free size', 'FREESIZE', 290000),
+  ('SP-0117', 'Free size', 'FREESIZE', 290000),
+  ('SP-0118', 'Free size', 'FREESIZE', 290000),
+  ('SP-0119', 'Free size', 'FREESIZE', 290000),
+  ('SP-0120', 'Free size', 'FREESIZE', 450000),
+  ('SP-0121', 'Free size', 'FREESIZE', 450000),
+  ('SP-0122', 'Free size', 'FREESIZE', 140000),
+  ('SP-0123', 'Free size', 'FREESIZE', 140000),
+  ('SP-0124', 'Free size', 'FREESIZE', 140000),
+  ('SP-0125', 'Free size', 'FREESIZE', 250000),
+  ('SP-0126', 'Free size', 'FREESIZE', 250000),
+  ('SP-0127', 'Free size', 'FREESIZE', 250000),
+  ('SP-0128', 'Free size', 'FREESIZE', 250000),
+  ('SP-0129', 'Free size', 'FREESIZE', 250000),
+  ('SP-0130', 'Free size', 'FREESIZE', 250000),
   ('SP-0131', 'XS', 'XS', 580000),
   ('SP-0131', 'S', 'S', 580000),
   ('SP-0131', 'M', 'M', 580000),
@@ -2337,78 +2331,71 @@ VALUES
   ('SP-0133', 'S', 'S', 580000),
   ('SP-0133', 'M', 'M', 580000),
   ('SP-0133', 'L', 'L', 580000),
-  ('SP-0134', '70X140', '70X140', 250000),
-  ('SP-0135', '70X140', '70X140', 250000),
-  ('SP-0136', '70X140', '70X140', 250000),
-  ('SP-0137', '70X140', '70X140', 250000),
-  ('SP-0138', '70X140', '70X140', 250000),
-  ('SP-0139', '70X140', '70X140', 250000),
-  ('SP-0140', '70X140', '70X140', 250000),
-  ('SP-0141', '70X140', '70X140', 250000),
-  ('SP-0142', 'OSFA', 'OSFA', 120000),
-  ('SP-0143', 'OSFA', 'OSFA', 105000),
-  ('SP-0144', 'OSFA', 'OSFA', 150000),
-  ('SP-0145', 'OSFA', 'OSFA', 105000),
-  ('SP-0146', 'OSFA', 'OSFA', 150000),
-  ('SP-0147', 'OSFA', 'OSFA', 105000),
-  ('SP-0148', 'OSFA', 'OSFA', 190000),
-  ('SP-0149', 'OSFA', 'OSFA', 190000),
-  ('SP-0150', 'OSFA', 'OSFA', 190000),
-  ('SP-0151', 'OSFA', 'OSFA', 190000),
-  ('SP-0152', 'OSFA', 'OSFA', 290000),
-  ('SP-0153', 'OSFA', 'OSFA', 290000),
-  ('SP-0154', 'OSFA', 'OSFA', 290000),
-  ('SP-0155', 'OSFA', 'OSFA', 290000),
-  ('SP-0156', 'OSFA', 'OSFA', 350000),
-  ('SP-0157', 'OSFA', 'OSFA', 350000),
-  ('SP-0158', 'OSFA', 'OSFA', 350000),
-  ('SP-0159', 'OSFA', 'OSFA', 350000),
-  ('SP-0160', 'OSFA', 'OSFA', 140000),
-  ('SP-0161', '80X60', '80X60', 390000),
-  ('SP-0162', '80X60', '80X60', 390000),
-  ('SP-0163', '80X60', '80X60', 390000),
-  ('SP-0164', 'OSFA', 'OSFA', 220000),
-  ('SP-0165', '35L', '35L', 1390000),
-  ('SP-0166', '35L', '35L', 1390000),
-  ('SP-0167', '35L', '35L', 1390000),
-  ('SP-0168', 'OSFA', 'OSFA', 250000),
-  ('SP-0169', 'OSFA', 'OSFA', 250000),
-  ('SP-0170', 'OSFA', 'OSFA', 250000),
-  ('SP-0171', 'OSFA', 'OSFA', 250000),
-  ('SP-0172', 'OSFA', 'OSFA', 250000),
-  ('SP-0173', 'OSFA', 'OSFA', 250000),
-  ('SP-0174', 'OSFA', 'OSFA', 240000),
-  ('SP-0175', 'OSFA', 'OSFA', 240000),
-  ('SP-0176', 'OSFA', 'OSFA', 240000),
-  ('SP-0177', 'OSFA', 'OSFA', 240000),
-  ('SP-0178', 'OSFA', 'OSFA', 240000),
-  ('SP-0179', 'OSFA', 'OSFA', 240000),
-  ('SP-0180', 'OSFA', 'OSFA', 250000),
-  ('SP-0181', 'OSFA', 'OSFA', 190000),
-  ('SP-0182', 'OSFA', 'OSFA', 190000),
-  ('SP-0183', 'OSFA', 'OSFA', 190000),
-  ('SP-0184', 'OSFA', 'OSFA', 190000),
-  ('SP-0185', 'OSFA', 'OSFA', 110000),
-  ('SP-0186', 'OSFA', 'OSFA', 110000),
-  ('SP-0187', 'OSFA', 'OSFA', 110000),
-  ('SP-0188', 'OSFA', 'OSFA', 110000),
-  ('SP-0189', 'OSFA', 'OSFA', 110000),
-  ('SP-0190', 'OSFA', 'OSFA', 110000),
-  ('SP-0191', 'OSFA', 'OSFA', 140000),
-  ('SP-0192', 'OSFA', 'OSFA', 140000),
-  ('SP-0193', 'OSFA', 'OSFA', 140000),
-  ('SP-0194', 'OSFA', 'OSFA', 90000),
-  ('SP-0195', 'OSFA', 'OSFA', 90000),
-  ('SP-0196', 'OSFA', 'OSFA', 90000),
-  ('SP-0197', 'OSFA', 'OSFA', 40000),
-  ('SP-0198', 'OSFA', 'OSFA', 40000),
-  ('SP-0199', 'OSFA / Black', 'OSFABLACK', 20000),
-  ('SP-0199', 'OSFA / Nude', 'OSFANUDE', 20000);
-
-INSERT INTO catalog.size (size_name)
-SELECT DISTINCT size_name
-FROM sobie_import_variants
-ON CONFLICT (size_name) DO NOTHING;
+  ('SP-0134', 'Free size', 'FREESIZE', 250000),
+  ('SP-0135', 'Free size', 'FREESIZE', 250000),
+  ('SP-0136', 'Free size', 'FREESIZE', 250000),
+  ('SP-0137', 'Free size', 'FREESIZE', 250000),
+  ('SP-0138', 'Free size', 'FREESIZE', 250000),
+  ('SP-0139', 'Free size', 'FREESIZE', 250000),
+  ('SP-0140', 'Free size', 'FREESIZE', 250000),
+  ('SP-0141', 'Free size', 'FREESIZE', 250000),
+  ('SP-0142', 'Free size', 'FREESIZE', 120000),
+  ('SP-0143', 'Free size', 'FREESIZE', 105000),
+  ('SP-0144', 'Free size', 'FREESIZE', 150000),
+  ('SP-0145', 'Free size', 'FREESIZE', 105000),
+  ('SP-0146', 'Free size', 'FREESIZE', 150000),
+  ('SP-0147', 'Free size', 'FREESIZE', 105000),
+  ('SP-0148', 'Free size', 'FREESIZE', 190000),
+  ('SP-0149', 'Free size', 'FREESIZE', 190000),
+  ('SP-0150', 'Free size', 'FREESIZE', 190000),
+  ('SP-0151', 'Free size', 'FREESIZE', 190000),
+  ('SP-0152', 'Free size', 'FREESIZE', 290000),
+  ('SP-0153', 'Free size', 'FREESIZE', 290000),
+  ('SP-0154', 'Free size', 'FREESIZE', 290000),
+  ('SP-0155', 'Free size', 'FREESIZE', 290000),
+  ('SP-0156', 'Free size', 'FREESIZE', 350000),
+  ('SP-0157', 'Free size', 'FREESIZE', 350000),
+  ('SP-0158', 'Free size', 'FREESIZE', 350000),
+  ('SP-0159', 'Free size', 'FREESIZE', 350000),
+  ('SP-0160', 'Free size', 'FREESIZE', 140000),
+  ('SP-0161', 'Free size', 'FREESIZE', 390000),
+  ('SP-0162', 'Free size', 'FREESIZE', 390000),
+  ('SP-0163', 'Free size', 'FREESIZE', 390000),
+  ('SP-0164', 'Free size', 'FREESIZE', 220000),
+  ('SP-0165', 'Free size', 'FREESIZE', 1390000),
+  ('SP-0166', 'Free size', 'FREESIZE', 1390000),
+  ('SP-0167', 'Free size', 'FREESIZE', 1390000),
+  ('SP-0168', 'Free size', 'FREESIZE', 250000),
+  ('SP-0169', 'Free size', 'FREESIZE', 250000),
+  ('SP-0170', 'Free size', 'FREESIZE', 250000),
+  ('SP-0171', 'Free size', 'FREESIZE', 250000),
+  ('SP-0172', 'Free size', 'FREESIZE', 250000),
+  ('SP-0173', 'Free size', 'FREESIZE', 250000),
+  ('SP-0174', 'Free size', 'FREESIZE', 240000),
+  ('SP-0175', 'Free size', 'FREESIZE', 240000),
+  ('SP-0176', 'Free size', 'FREESIZE', 240000),
+  ('SP-0177', 'Free size', 'FREESIZE', 240000),
+  ('SP-0178', 'Free size', 'FREESIZE', 240000),
+  ('SP-0179', 'Free size', 'FREESIZE', 240000),
+  ('SP-0180', 'Free size', 'FREESIZE', 250000),
+  ('SP-0181', 'Free size', 'FREESIZE', 190000),
+  ('SP-0182', 'Free size', 'FREESIZE', 190000),
+  ('SP-0183', 'Free size', 'FREESIZE', 190000),
+  ('SP-0184', 'Free size', 'FREESIZE', 190000),
+  ('SP-0185', 'Free size', 'FREESIZE', 110000),
+  ('SP-0186', 'Free size', 'FREESIZE', 110000),
+  ('SP-0187', 'Free size', 'FREESIZE', 110000),
+  ('SP-0188', 'Free size', 'FREESIZE', 110000),
+  ('SP-0189', 'Free size', 'FREESIZE', 110000),
+  ('SP-0190', 'Free size', 'FREESIZE', 110000),
+  ('SP-0191', 'Free size', 'FREESIZE', 140000),
+  ('SP-0192', 'Free size', 'FREESIZE', 140000),
+  ('SP-0193', 'Free size', 'FREESIZE', 140000),
+  ('SP-0194', 'Free size', 'FREESIZE', 90000),
+  ('SP-0195', 'Free size', 'FREESIZE', 90000),
+  ('SP-0196', 'Free size', 'FREESIZE', 90000),
+  ('SP-0197', 'Free size', 'FREESIZE', 40000),
+  ('SP-0198', 'Free size', 'FREESIZE', 40000);
 
 INSERT INTO catalog.variant (variant_id, variant_product_key, variant_size_key, variant_sell_price)
 SELECT p.product_id || '-' || i.size_code, p.product_key, s.size_key, i.sell_price
@@ -2544,16 +2531,11 @@ WHERE h.recorded;
 
 -- Sản phẩm ngừng bán để kiểm tra nhãn "Ngừng bán" trong danh sách yêu thích (UC-38 4b).
 INSERT INTO catalog.product
-  (product_id, product_name, product_description, product_status, product_gender_key)
+  (product_id, product_name, product_description, product_status, product_gender_key, product_category_key)
 VALUES
   ('SP-0200', 'Bikini demo đã ngừng bán', 'Sản phẩm test cho trạng thái Ngừng bán.', 'INACTIVE',
-   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'));
-
-INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-SELECT p.product_key, c.category_key
-FROM catalog.product p
-JOIN catalog.category c ON c.category_name = 'Bikini'
-WHERE p.product_id = 'SP-0200';
+   (SELECT gender_key FROM catalog.gender WHERE gender_name = 'Nữ'),
+   (SELECT category_key FROM catalog.category WHERE category_name = 'Set bikini'));
 
 INSERT INTO catalog.gallery (gallery_product_key, gallery_order_no, gallery_url)
 SELECT product_key, 1, '/static/images/products/sp-0002-2.jpg'
@@ -2680,10 +2662,11 @@ SELECT v.variant_key, p.product_id, v.variant_sell_price AS sell_price,
        right(p.product_id, 4)::int AS n,
        row_number() OVER (
          PARTITION BY p.product_key
-         ORDER BY CASE split_part(s.size_name, ' ', 1)
-                    WHEN 'XXS' THEN 1 WHEN 'XS' THEN 2 WHEN 'S' THEN 3 WHEN 'M' THEN 4 WHEN 'L' THEN 5
-                    WHEN 'XL' THEN 6 WHEN '2XL' THEN 7 WHEN 'XXL' THEN 7 WHEN '3XL' THEN 8 ELSE 9
-                  END, length(s.size_name), s.size_name, v.variant_id
+         ORDER BY array_position(
+                    ARRAY['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL',
+                          '36', '37', '38', '39', '40', '41', '42', '43', '44', 'Free size'],
+                    s.size_name::text
+                  ), v.variant_id
        ) AS size_order
 FROM catalog.product p
 JOIN catalog.variant v ON v.variant_product_key = p.product_key
@@ -3096,15 +3079,20 @@ INSERT INTO catalog.product_collection (product_collection_product_key, product_
 SELECT p.product_key, c.collection_key
 FROM catalog.product p
 JOIN catalog.gender g ON g.gender_key = p.product_gender_key
-JOIN catalog.product_category pc ON pc.product_category_product_key = p.product_key
-JOIN catalog.category cat ON cat.category_key = pc.product_category_category_key
+JOIN catalog.category cat ON cat.category_key = p.product_category_key
 JOIN catalog.collection c ON CASE c.collection_name
   WHEN 'Seaside Holidays' THEN g.gender_name IN ('Nữ', 'Nam') AND p.product_name ILIKE '% Sea %'
   WHEN 'So Hot' THEN p.product_name ILIKE '%Hot%'
   WHEN 'LANE' THEN p.product_name ILIKE '%LANE%'
-  WHEN 'Ocean' THEN cat.category_name IN ('Wetsuit Nữ', 'Wetsuit Nam') AND p.product_name ILIKE '%Ocean%'
-  WHEN 'Sibling' THEN cat.category_name IN ('Water sport Kids', 'Wetsuit kids')
-  WHEN 'Phụ kiện đi biển' THEN cat.category_name = 'Phụ kiện'
+  WHEN 'Ocean' THEN cat.category_name = 'Wetsuit' AND g.gender_name IN ('Nữ', 'Nam') AND p.product_name ILIKE '%Ocean%'
+  WHEN 'Sibling' THEN p.product_id IN (
+    'SP-0073', 'SP-0074', 'SP-0075', 'SP-0076', 'SP-0077', 'SP-0078', 'SP-0079',
+    'SP-0080', 'SP-0081', 'SP-0082', 'SP-0083', 'SP-0084', 'SP-0085', 'SP-0087',
+    'SP-0088', 'SP-0089', 'SP-0090', 'SP-0091', 'SP-0092', 'SP-0093', 'SP-0094',
+    'SP-0095', 'SP-0096', 'SP-0097', 'SP-0098', 'SP-0099', 'SP-0100', 'SP-0101',
+    'SP-0102'
+  )
+  WHEN 'Phụ kiện đi biển' THEN cat.category_name IN ('Nón bơi', 'Nón chống nắng', 'Kính bơi', 'Túi & balo')
     AND p.product_name ILIKE ANY (ARRAY['%nón%', '%kính%', '%túi%'])
   WHEN 'Hè 2026' THEN g.gender_name = 'Nữ'
     AND p.product_name ILIKE ANY (ARRAY['%bikini%', '%monokini%'])
@@ -3113,5 +3101,26 @@ JOIN catalog.collection c ON CASE c.collection_name
 END
 WHERE p.product_status = 'ACTIVE'
 ON CONFLICT DO NOTHING;
+
+-- Kiểm tra size seed theo cùng tập bất biến trong catalog/_hard_code_value.py.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM catalog.variant v
+    JOIN catalog.size s ON s.size_key = v.variant_size_key
+    JOIN catalog.product p ON p.product_key = v.variant_product_key
+    JOIN catalog.category c ON c.category_key = p.product_category_key
+    WHERE NOT CASE c.category_size_type
+      WHEN 'APPAREL' THEN s.size_name IN ('XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL')
+      WHEN 'SHOES' THEN s.size_name IN ('36', '37', '38', '39', '40', '41', '42', '43', '44')
+      WHEN 'FREE' THEN s.size_name = 'Free size'
+      ELSE false
+    END
+  ) THEN
+    RAISE EXCEPTION 'Seed có biến thể với size không thuộc loại size của danh mục';
+  END IF;
+END;
+$$;
 
 COMMIT;

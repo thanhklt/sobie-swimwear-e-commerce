@@ -53,19 +53,31 @@ def test_uc11_ac24_multi_collection_filter(pr25, catalog_product):
     assert {item.product_id for item in intersection.context["items"]} == {first.id, second.id, both.id}
 
 
-# UC-10 AC-34: Duyệt nhóm phụ kiện trên trang tìm kiếm
-def test_uc10_ac34_accessory_group_filter(pr25, catalog_product):
-    word = uuid4().hex
-    match = catalog_product(f"Chân vịt {word}", "Phụ kiện", "Nữ")
-    other_group = catalog_product(f"Kính bơi {word}", "Phụ kiện", "Nữ")
-    catalog_product(f"Chân vịt {word} ngoài danh mục", f"Đồ bơi {word}", "Nữ")
-    client = pr25.client()
+# UC-10 AC-34: Menu Danh mục
+def test_uc10_ac34_menu_lists_all_categories(pr25):
+    from urllib.parse import parse_qs, urlsplit
 
-    response = client.get(SEARCH, params={"q": word, "category": "Phụ kiện", "group": "chan-vit"})
-    assert response.status_code == 200
-    assert [item.product_id for item in response.context["items"]] == [match.id]
-    assert 'name="group" value="chan-vit" checked' in response.text
-
-    unknown = client.get(SEARCH, params={"q": word, "category": "Phụ kiện", "group": "khong-co"})
-    assert unknown.status_code == 200
-    assert {item.product_id for item in unknown.context["items"]} == {match.id, other_group.id}
+    empty = f"Danh mục trống {uuid4().hex}"
+    key = pr25.sql(
+        "INSERT INTO catalog.category (category_name, category_size_type) VALUES ($1, 'FREE') RETURNING category_key",
+        empty,
+    )[0][0]
+    try:
+        client = pr25.client()
+        home = client.get("/", headers={"Accept": "text/html"})
+        assert home.status_code == 200
+        assert 'aria-controls="category-menu">Danh mục</button>' in home.text
+        assert f'class="store-mega-menu__all" href="{SEARCH}">Tất cả' in home.text
+        assert 'aria-label="Xem chân vịt"' in home.text and 'category=Ch%C3%A2n+v%E1%BB%8Bt' in home.text
+        response = client.get("/api/v1/catalog/navigation")
+        assert response.status_code == 200
+        items = response.json()["danh-muc"]
+        expected = pr25.sql("SELECT category_name FROM catalog.category ORDER BY category_name, category_key")
+        assert [item["name"] for item in items] == [row[0] for row in expected]
+        assert empty in {item["name"] for item in items}
+        for item in items:
+            url = urlsplit(item["url"])
+            assert url.path == SEARCH
+            assert parse_qs(url.query) == {"category": [item["name"]]}
+    finally:
+        pr25.sql("DELETE FROM catalog.category WHERE category_key = $1", key)

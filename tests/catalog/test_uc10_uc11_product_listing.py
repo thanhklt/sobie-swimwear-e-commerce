@@ -237,28 +237,18 @@ def test_uc10_ac19_invalid_page_displays_first_page(monkeypatch, page):
     assert response.context["items"][0].product_id == "SP-0001"
 
 
-# UC-10 AC-36: Sản phẩm thuộc nhiều danh mục hoặc chưa thuộc danh mục nào
-def test_uc10_ac36_filters_multi_category_and_uncategorized_products(pr25, catalog_product):
+# UC-10 AC-36: Lọc sản phẩm theo danh mục duy nhất
+def test_uc10_ac36_filters_single_category_products(pr25, catalog_product):
     tag = uuid4().hex
     first = f"Bikini {tag}"
     second = f"Đồ bơi {tag}"
-    linked = catalog_product(f"Bikini đa danh mục {tag}", first, "Nữ")
-    unlinked = catalog_product(f"Bikini chưa phân loại {tag}", second, "Nữ")
-    pr25.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", unlinked.key)
-    pr25.sql("""
-        INSERT INTO catalog.product_category (product_category_product_key, product_category_category_key)
-        VALUES ($1, $2)
-    """, linked.key, unlinked.category_key)
-    try:
-        catalog = CatalogService(pr25.sessions)
-        for categories in ([first], [second], [first, second]):
-            listing = asyncio.run(catalog.search_products(SearchQuery(q=tag, category=categories)))
-            assert listing["total"] == 1
-            assert [item.product_id for item in listing["items"]] == [linked.id]
-        listing = asyncio.run(catalog.search_products(SearchQuery(q=tag)))
-        assert {item.product_id for item in listing["items"]} == {linked.id, unlinked.id}
-    finally:
-        pr25.sql("""
-            DELETE FROM catalog.product_category
-            WHERE product_category_product_key = $1 AND product_category_category_key = $2
-        """, linked.key, unlinked.category_key)
+    product_a = catalog_product(f"Bikini {tag}", first, "Nữ")
+    product_b = catalog_product(f"Đồ bơi {tag}", second, "Nữ")
+    catalog = CatalogService(pr25.sessions)
+    for categories, expected in (([first], {product_a.id}), ([second], {product_b.id}),
+                                 ([first, second], {product_a.id, product_b.id})):
+        listing = asyncio.run(catalog.search_products(SearchQuery(q=tag, category=categories)))
+        assert listing["total"] == len(expected)
+        assert {item.product_id for item in listing["items"]} == expected
+    listing = asyncio.run(catalog.search_products(SearchQuery(q=tag)))
+    assert {item.product_id for item in listing["items"]} == {product_a.id, product_b.id}

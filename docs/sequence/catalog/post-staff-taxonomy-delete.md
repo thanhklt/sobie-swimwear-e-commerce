@@ -1,6 +1,6 @@
 # C20 — POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/delete
 
-Nhận `confirm=yes`. Khóa ngoại CASCADE dọn liên kết khi xóa danh mục hoặc bộ sưu tập. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận `confirm=yes`. Danh mục phải có 0 sản phẩm. FK RESTRICT bảo vệ danh mục được sử dụng. Khóa ngoại CASCADE dọn liên kết khi xóa bộ sưu tập. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -12,7 +12,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Redis
     participant Files as Thư mục ảnh bộ sưu tập
-    Note over Client: Hộp xác nhận nêu tên mục và cho biết các sản phẩm vẫn tồn tại.
+    Note over Client: Hộp xác nhận nêu tên mục và điều kiện danh mục phải trống.
     Client->>Session: POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/delete
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
@@ -36,8 +36,8 @@ sequenceDiagram
     Repo->>DB: pg_advisory_xact_lock, SELECT FOR UPDATE
     Repo-->>Service: Mục hiện có hoặc lỗi 404
     Service->>Repo: delete_taxonomy
-    Repo->>DB: DELETE mục, CASCADE dọn liên kết trong product_category hoặc product_collection
-    Note over Service,DB: Nếu yêu cầu thêm commit trước, CASCADE dọn cả liên kết mới. Nếu xóa commit trước, yêu cầu thêm gặp lỗi mục không tồn tại.
+    Repo->>DB: Kiểm tra COUNT và DELETE danh mục trống, hoặc DELETE bộ sưu tập và CASCADE product_collection
+    Note over Service,DB: Nếu chuyển vào danh mục commit trước thì chặn xóa 409. Xóa bộ sưu tập dọn liên kết vừa thêm bằng CASCADE. Nếu xóa commit trước thì báo không tìm thấy mục.
     Note over Repo,DB: Xóa bộ đang lên Trang chủ giải phóng vị trí. Các bộ còn lại giữ số vị trí đã lưu.
     alt Thành công
         Service->>Service: Commit transaction

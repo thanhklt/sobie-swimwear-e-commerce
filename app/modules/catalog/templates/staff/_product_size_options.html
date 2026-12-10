@@ -1,0 +1,18 @@
+{% from "catalog/staff/components.html" import field_error, field_attributes %}
+{% set product_errors = product_errors|default({}) %}
+{% set selected_sizes = selected_sizes|default([]) %}
+<div id="product-size-options" aria-live="polite">
+  {% if size_type == 'FREE' %}
+    <p>Size: Free size</p>
+  {% elif size_type %}
+    <fieldset {{ field_attributes(product_errors, 'size_key', 'product-size-error') }}>
+      <legend>Size <span class="required" aria-hidden="true">*</span></legend>
+      {% for key, name in sizes.items() %}
+        <label><input type="checkbox" name="size_key" value="{{ key }}"{% if key|string in selected_sizes %} checked{% endif %}>{{ name }}</label>
+      {% endfor %}
+    </fieldset>
+  {% else %}
+    <p class="muted">Chọn danh mục để xem size.</p>
+  {% endif %}
+  {{ field_error(product_errors, 'size_key', 'product-size-error') }}
+</div>

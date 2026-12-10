@@ -9,8 +9,7 @@
     {{ product_image(row) }}
     <span><strong>{{ row.product_name }}</strong><small class="muted">{{ row.product_id }}</small></span>
     <small class="taxonomy-candidate-categories muted">
-      {% if row.categories %}Đang thuộc: {{ row.categories|map(attribute='name')|join(', ') }}
-      {% else %}Chưa thuộc danh mục nào{% endif %}
+      Danh mục hiện tại: {{ row.category_name }}
     </small>
   </label></li>
   {% else %}

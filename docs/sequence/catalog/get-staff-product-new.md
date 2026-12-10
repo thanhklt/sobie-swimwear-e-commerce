@@ -20,9 +20,33 @@ sequenceDiagram
     end
     Route->>Service: get_new_product_page()
     Service->>Repo: list_taxonomy
-    Repo->>DB: SELECT giới tính và size đã seed
+    Repo->>DB: SELECT giới tính và danh mục
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
-    Service-->>Route: Một giới tính bắt buộc và ít nhất một size
+    Service-->>Route: Giới tính và danh mục bắt buộc, khối size tải sau khi chọn danh mục
     Route-->>Client: HTML 200, staff/edit.html trong portal chung
+```
+
+## GET /api/v1/catalog/staff/products/new/sizes
+
+UC-14 bước 3. Form tạo gọi HTMX khi đổi `category_key` và thay toàn bộ khối size. Xóa lựa chọn danh mục đưa khối về trạng thái ban đầu.
+
+```mermaid
+sequenceDiagram
+    actor NV as Nhân viên
+    participant Route as catalog.staff_router
+    participant Service as CatalogService
+    participant Repo as CatalogRepository
+    participant DB as PostgreSQL
+    NV->>Route: GET /api/v1/catalog/staff/products/new/sizes?category_key=UUID
+    Route->>Route: Kiểm tra phiên Nhân viên và query
+    Route->>Service: get_product_size_options(category_key)
+    opt Đã chọn danh mục
+        Service->>Repo: Đọc danh mục và loại size
+        Repo->>DB: SELECT category theo khóa
+        Service->>Repo: Đọc các size có tên thuộc SIZES_BY_TYPE
+        Repo->>DB: SELECT size WHERE size_name IN tập size hợp lệ
+    end
+    Service-->>Route: Loại size và các lựa chọn theo thứ tự chuẩn
+    Route-->>NV: HTML fragment chọn size, Free size hoặc nhắc chọn danh mục
 ```

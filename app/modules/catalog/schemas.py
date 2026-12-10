@@ -90,12 +90,6 @@ class VariantSummary:
 
 
 @dataclass(frozen=True)
-class ProductLink:
-    product_id: str
-    name: str
-
-
-@dataclass(frozen=True)
 class CatalogGroup:
     key: UUID
     name: str
@@ -136,15 +130,14 @@ class ProductDetail:
     product_id: str
     name: str
     description: str | None
-    category_key: UUID | None
-    category: str | None
+    category_key: UUID
+    category: str
     gender: str
     traits: tuple[str, ...]
     images: tuple[str, ...]
     variants: tuple[ProductVariant, ...]
     minimum_price: int | None
     maximum_price: int | None
-    accessories: tuple[ProductLink, ...]
     related: tuple[HomeProductCard, ...]
     size_guide: SizeGuide | None
     accessory_editorial: AccessoryEditorial | None
@@ -155,6 +148,7 @@ class ProductDetail:
 
 TaxonomyKind = Literal["categories", "collections"]
 InfoPageSlug = Literal["about", "policy", "faq", "size-guide"]
+SizeType = Literal["APPAREL", "SHOES", "FREE"]
 ProductStatus = Literal["ACTIVE", "INACTIVE"]
 ProductSort = Literal["newest", "price_asc", "price_desc", "name_asc", "name_desc"]
 MAX_PRICE = 999_999_999_999
@@ -212,10 +206,8 @@ class SearchQuery(BaseModel):
     q: str = ""
     category: list[str] = Field(default_factory=list)
     collection: list[str] = Field(default_factory=list)
-    group: str = ""
     gender: str = ""
     size: str = ""
-    exclude_accessories: bool = False
     best_sellers: Literal["week"] | None = None
     sort: Annotated[ProductSort | None, BeforeValidator(_blank_to_none)] = None
     page: StorefrontPageNumber = 1
@@ -301,14 +293,23 @@ class TaxonomyItemParams(TaxonomyKindParams):
     key: UUID
 
 
+class CollectionKeyParams(BaseModel):
+    key: UUID
+
+
 class ProductBase(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
     description: str = ""
     gender_key: UUID
+    category_key: UUID
+
+
+class ProductSizeOptionsQuery(BaseModel):
+    category_key: Annotated[UUID | None, BeforeValidator(_blank_to_none)] = None
 
 
 class ProductCreate(ProductBase):
-    size_key: list[UUID] = Field(min_length=1)
+    size_key: list[UUID] = Field(default_factory=list)
     gallery_image: list[UploadFile] = Field(default_factory=list)
 
 
@@ -317,7 +318,7 @@ class ProductUpdate(ProductBase):
 
 
 class TaxonomyNameForm(BaseModel):
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=255)
 
     @field_validator("name", mode="before")
     @classmethod
@@ -325,7 +326,11 @@ class TaxonomyNameForm(BaseModel):
         return " ".join(value.split()) if isinstance(value, str) else value
 
 
-class CategoryCreateForm(TaxonomyNameForm):
+class CategoryEditForm(TaxonomyNameForm):
+    size_type: SizeType
+
+
+class CategoryCreateForm(CategoryEditForm):
     product_key: list[UUID] = Field(default_factory=list)
 
 
@@ -404,6 +409,8 @@ class SizePriceForm(BaseModel):
 _FIELD_MESSAGES = {
     "name": "Tên bắt buộc, tối đa 255 ký tự",
     "description": "Mô tả không hợp lệ",
+    "category_key": "Vui lòng chọn danh mục hợp lệ",
+    "size_type": "Vui lòng chọn loại size hợp lệ",
     "status": "Trạng thái không hợp lệ",
     "confirm": "Cần xác nhận xóa",
     "order_no": "Thứ tự ảnh phải là số nguyên dương",
@@ -412,7 +419,6 @@ _FIELD_MESSAGES = {
     "page": "Trang phải là số nguyên",
     "min_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
     "max_price": "Khoảng giá phải là số nguyên VND từ 0 đến 999999999999",
-    "group": "Nhóm phụ kiện không tồn tại",
     "kind": "Không tìm thấy loại phân loại",
     "slug": "Không tìm thấy trang",
 }

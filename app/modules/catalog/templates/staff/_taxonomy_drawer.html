@@ -2,7 +2,7 @@
   <dialog id="taxonomy-drawer" class="taxonomy-drawer" hx-boost="false" hx-target="unset" hx-select="unset" hx-swap="unset" aria-labelledby="taxonomy-drawer-title">
     <header>
       <p class="eyebrow">{{ kind_label|upper }} · {{ name|upper }}</p>
-      <h2 id="taxonomy-drawer-title">Thêm sản phẩm</h2>
+      <h2 id="taxonomy-drawer-title">{{ 'Thêm sản phẩm' if is_collection else 'Chuyển sản phẩm vào danh mục' }}</h2>
       <p class="muted">Chọn một hoặc nhiều sản phẩm chưa thuộc {{ label }}.</p>
     </header>
     <form id="taxonomy-candidate-search" class="taxonomy-drawer-search" method="get" action="{{ candidate_url }}"
@@ -14,7 +14,7 @@
       <label class="sr-only" for="candidate-category">Lọc theo danh mục</label>
       <select id="candidate-category" name="category_key">
         <option value="">Tất cả danh mục</option>
-        {% for category in categories %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}
+        {% for category in categories if is_collection or category.key != key %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}
       </select>
     </form>
     <div class="taxonomy-selection" id="taxonomy-selection" aria-label="Sản phẩm đã chọn"></div>
@@ -23,7 +23,7 @@
       <span class="muted" id="taxonomy-selection-count" aria-live="polite">Đã chọn 0 sản phẩm</span>
       <div class="taxonomy-row-actions">
         <button class="button button-secondary" type="button" data-taxonomy-drawer-close>Hủy</button>
-        <button class="button button-primary" type="submit" disabled>Thêm sản phẩm</button>
+        <button class="button button-primary" type="submit" data-selection-verb="{{ 'Thêm' if is_collection else 'Chuyển' }}" disabled>{{ 'Thêm sản phẩm' if is_collection else 'Chuyển sản phẩm' }}</button>
       </div>
     </form>
   </dialog>

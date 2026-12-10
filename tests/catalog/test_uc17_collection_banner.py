@@ -162,7 +162,7 @@ def test_uc17_ac54_collection_creation_popup(pr25):
     assert 'class="collection-banner-upload"' in response.text
     assert 'data-banner-upload' in response.text
     assert 'enctype="multipart/form-data"' in response.text
-    assert '<option value="none">Chưa thuộc danh mục nào</option>' in response.text
+    assert '<option value="none">Chưa thuộc danh mục nào</option>' not in response.text
     assert '<option value="none">Chưa thuộc bộ sưu tập nào</option>' in response.text
     assert all(f'aria-label="Chọn {product.id}"' in response.text for product in products)
 
@@ -175,7 +175,7 @@ def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path,
     name = f"Popup collection {uuid4().hex}"
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
-    previous = pr25.sql("SELECT product_category_product_key, product_category_category_key FROM catalog.product_category WHERE product_category_product_key = ANY($1::uuid[]) ORDER BY product_category_product_key", [first.key, second.key])
+    previous = pr25.sql("SELECT product_key, product_category_key FROM catalog.product WHERE product_key = ANY($1::uuid[]) ORDER BY product_key", [first.key, second.key])
     try:
         response = pr25.staff_client().post(
             COLLECTIONS, headers=pr25.origin,
@@ -190,7 +190,7 @@ def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path,
         assert members == ({first.key, second.key} if with_products else set())
         assert (tmp_path / Path(image).name).read_bytes() == PNG
         assert description == "Bộ sưu tập mới" and home_order is None
-        current = pr25.sql("SELECT product_category_product_key, product_category_category_key FROM catalog.product_category WHERE product_category_product_key = ANY($1::uuid[]) ORDER BY product_category_product_key", [first.key, second.key])
+        current = pr25.sql("SELECT product_key, product_category_key FROM catalog.product WHERE product_key = ANY($1::uuid[]) ORDER BY product_key", [first.key, second.key])
         assert current == previous
         delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)
     finally:
@@ -209,13 +209,13 @@ def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path,
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     if not missing_product:
-        original = CatalogRepository.add_taxonomy_products
+        original = CatalogRepository.add_collection_products
 
-        async def fail_after_insert(repo, db, kind, key, keys):
-            await original(repo, db, kind, key, keys)
+        async def fail_after_insert(repo, db, key, keys):
+            await original(repo, db, key, keys)
             raise SQLAlchemyError("Simulated membership write failure")
 
-        monkeypatch.setattr(CatalogRepository, "add_taxonomy_products", fail_after_insert)
+        monkeypatch.setattr(CatalogRepository, "add_collection_products", fail_after_insert)
     response = pr25.staff_client().post(
         COLLECTIONS, headers=pr25.origin,
         data={"name": name, "banner_description": "Mô tả giữ lại", "product_key": [str(product.key), str(uuid4())] if missing_product else [str(product.key)]},

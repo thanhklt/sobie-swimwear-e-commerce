@@ -16,9 +16,8 @@ sequenceDiagram
     P->>DB: SELECT mục
     alt Có mục
         S->>P: Tìm tối đa 50 sản phẩm Đang bán hoặc Ngừng bán
-        P->>DB: SELECT phần chưa thuộc mục, lọc bằng EXISTS trên product_category
-        P->>DB: SELECT các danh mục của sản phẩm trong kết quả
-        P-->>S: Danh sách ứng viên và các danh mục
+        P->>DB: SELECT ứng viên kèm danh mục hiện tại, lọc theo product_category_key
+        P-->>S: Danh sách ứng viên và danh mục hiện tại
         S-->>R: Context fragment
         R-->>NV: HTML _taxonomy_candidates.html
     else Mục không tồn tại

@@ -121,6 +121,7 @@ async def _submit(
     repeated: tuple[str, ...] = (),
     missing_destination: str | None = None,
     redirect_303: bool = False,
+    load_sizes: Callable[[UUID | None], Awaitable[dict[str, Any]]] | None = None,
 ) -> Response:
     form = FormData()
     values: dict[str, Any] = {}
@@ -156,10 +157,11 @@ async def _submit(
         return _redirect(request, target)
     except ValidationError as exc:
         errors = schemas.field_errors(exc)
-        if model in (schemas.VariantBatchForm, schemas.ProductCreate) and not values.get("size_key"):
+        if model is schemas.VariantBatchForm and not values.get("size_key"):
             errors["size_key"] = "Vui lòng chọn ít nhất một size"
         if issubclass(model, schemas.TaxonomyNameForm) and "name" in errors:
-            errors["name"] = "Tên không được để trống"
+            name = values.get("name", "")
+            errors["name"] = "Tên không được để trống" if not name.strip() else "Tên vượt quá độ dài cho phép"
         if model is schemas.ProductCreate and not values.get("gender_key"):
             errors["gender_key"] = "Vui lòng chọn giới tính"
     except HTTPException as exc:
@@ -200,6 +202,12 @@ async def _submit(
             context["submitted_gallery"] = [(existing[key], order) for key, order in zip(keys, orders, strict=True)]
     if section in ("product", "gallery") and values.get("gallery_image"):
         context["select_gallery_images_again"] = True
+    if load_sizes is not None and "category_key" in values:
+        try:
+            selected = schemas.ProductSizeOptionsQuery(category_key=values["category_key"])
+            context.update(await load_sizes(selected.category_key))
+        except (ValidationError, schemas.CatalogError):
+            pass
     if section == "size-prices":
         context["submitted_prices"] = {
             key.lower(): (index, price)
@@ -238,20 +246,28 @@ async def staff_products(
 
 
 @router.get("/products/new")
-# UC-14 Quản lý sản phẩm — Mở form thêm sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+# UC-14 Quản lý sản phẩm — Bước 2–3, mở form chọn danh mục và size (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_new(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _page(request, "edit", catalog.get_new_product_page())
 
 
 @router.post("/products/new")
-# UC-14 Quản lý sản phẩm — Thêm sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+# UC-14 Quản lý sản phẩm — Bước 4–6, tạo sản phẩm với danh mục và size tương thích (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_create(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _submit(
         request, schemas.ProductCreate, catalog.create_product,
         lambda key: _edit_url(request, key) + "?product_created=1",
         page="edit", load=catalog.get_new_product_page, section="product",
-        repeated=("size_key",),
+        repeated=("size_key",), load_sizes=catalog.get_product_size_options,
     )
+
+
+@router.get("/products/new/sizes")
+# UC-14 Quản lý sản phẩm — Bước 3, tải tùy chọn size theo danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
+async def staff_product_new_sizes(
+    request: Request, query: Annotated[schemas.ProductSizeOptionsQuery, Query()], catalog: CatalogServiceDep,
+) -> Response:
+    return await _page(request, "_product_size_options", catalog.get_product_size_options(query.category_key))
 
 
 @router.get("/products/{product_key}/edit")
@@ -263,7 +279,7 @@ async def staff_product_edit(
 
 
 @router.post("/products/{product_key}/edit")
-# UC-14 Quản lý sản phẩm — Lưu thông tin sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
+# UC-14 Quản lý sản phẩm — Luồng 2a, lưu thông tin và kiểm tra đổi danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_update(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
@@ -296,7 +312,7 @@ async def staff_product_gallery(
 
 
 @router.post("/products/{product_key}/variants")
-# UC-15 Quản lý biến thể theo size — Tạo biến thể theo size (specs/use-cases/catalog/UC-15-manage-variants.md)
+# UC-15 Quản lý biến thể theo size — Tạo biến thể theo loại size của danh mục (specs/use-cases/catalog/UC-15-manage-variants.md)
 async def staff_variants_create(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
@@ -369,7 +385,7 @@ async def staff_taxonomy(
 
 
 @router.post("/taxonomy/{kind}")
-# UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–6, tạo mục và mở mục vừa tạo (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–6, tạo danh mục có loại size hoặc tạo bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_create(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
@@ -419,7 +435,7 @@ async def staff_collection_home_order(
 
 
 @router.post("/taxonomy/{kind}/{key}/edit")
-# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3a, sửa mục và giữ bộ lọc khi quay lại (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 3a, lưu thay đổi và kiểm tra loại size khi sửa danh mục (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_edit(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyEditQuery, Query()], catalog: CatalogServiceDep,
@@ -428,7 +444,7 @@ async def staff_taxonomy_edit(
         current = catalog.get_taxonomy_detail(params.kind, params.key, query)
     else:
         current = query.model_copy(update={_taxonomy_selection_param(params.kind): params.key})
-    model = schemas.TaxonomyNameForm if params.kind == "categories" else schemas.CollectionForm
+    model = schemas.CategoryEditForm if params.kind == "categories" else schemas.CollectionForm
     return await _submit(
         request, model, partial(catalog.rename_taxonomy, params.kind, params.key),
         lambda _: _taxonomy_url(request, params.kind, current, saved=1),
@@ -465,6 +481,7 @@ async def staff_taxonomy_detail(
 
 
 @router.get("/taxonomy/{kind}/{key}/candidates")
+# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d, tải ứng viên chuyển danh mục hoặc thêm vào bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_candidates(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyCandidatesQuery, Query()], catalog: CatalogServiceDep,
@@ -479,14 +496,17 @@ async def _submit_membership(
     request: Request, params: schemas.TaxonomyItemParams, query: schemas.TaxonomyListQuery,
     catalog: CatalogService, *, remove: bool,
 ) -> Response:
-    save = catalog.remove_taxonomy_products if remove else catalog.add_taxonomy_products
+    save = (
+        partial(catalog.remove_taxonomy_products, params.key)
+        if remove else partial(catalog.add_taxonomy_products, params.kind, params.key)
+    )
     model = schemas.TaxonomyProductsRemoveForm if remove else schemas.TaxonomyProductsForm
     feedback = "removed" if remove else "added"
     selection = _taxonomy_selection_param(params.kind)
     current = query.model_copy(update={selection: params.key})
     required_key = params.key if params.kind == "categories" else None
     return await _submit(
-        request, model, partial(save, params.kind, params.key),
+        request, model, save,
         lambda count: _taxonomy_url(request, params.kind, current, **{feedback: count}),
         page="taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current, required_key=required_key),
         section="membership", repeated=("product_key",),
@@ -497,7 +517,7 @@ async def _submit_membership(
 
 
 @router.post("/taxonomy/{kind}/{key}/products")
-# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d, thêm sản phẩm và quay lại mục đang mở (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d, chuyển sản phẩm sang danh mục hoặc thêm vào bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_products_add(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
@@ -505,13 +525,14 @@ async def staff_taxonomy_products_add(
     return await _submit_membership(request, params, query, catalog, remove=False)
 
 
-@router.post("/taxonomy/{kind}/{key}/products/remove")
-# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2e, gỡ sản phẩm đã chọn và quay lại mục đang mở (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+@router.post("/taxonomy/collections/{key}/products/remove")
+# UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2e, gỡ sản phẩm đã chọn khỏi bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_products_remove(
-    request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
+    request: Request, params: Annotated[schemas.CollectionKeyParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
-    return await _submit_membership(request, params, query, catalog, remove=True)
+    item = schemas.TaxonomyItemParams(kind="collections", key=params.key)
+    return await _submit_membership(request, item, query, catalog, remove=True)
 
 
 for route_name in (

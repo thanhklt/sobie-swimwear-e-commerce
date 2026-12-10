@@ -1,6 +1,8 @@
 # C19 — POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/edit
 
-Bộ sưu tập dùng multipart với `name`, tệp `banner_image` tùy chọn và `banner_description`. Khi không chọn tệp mới, biểu mẫu giữ ảnh đã lưu. Danh mục nhận `name`. Nhân viên có thể sửa mục đang liên kết với sản phẩm đã nhập kho. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Bộ sưu tập dùng multipart với `name`, tệp `banner_image` tùy chọn và `banner_description`. Khi không chọn tệp mới, biểu mẫu giữ ảnh đã lưu. Danh mục nhận `name` và `size_type`. Nhân viên có thể sửa mục đang liên kết với sản phẩm đã nhập kho. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+
+Nếu đổi loại size, giao dịch kiểm tra size của mọi biến thể của danh mục trước khi cập nhật. Lỗi trả 409 và giữ dữ liệu cũ.
 
 ```mermaid
 sequenceDiagram
@@ -25,7 +27,7 @@ sequenceDiagram
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form
     Note over Route: Biểu mẫu sửa trong menu ⋯ gửi kèm các tham số của hai khung.
-    Route->>Route: CollectionForm cho Bộ sưu tập multipart, TaxonomyNameForm cho Danh mục
+    Route->>Route: CollectionForm cho Bộ sưu tập multipart, CategoryEditForm cho Danh mục
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
         Route-->>Client: HTML 400, giữ dữ liệu nhập và lỗi theo trường

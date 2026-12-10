@@ -1,6 +1,6 @@
 # C05 — GET /api/v1/about, /api/v1/policy, /api/v1/faq, /api/v1/size-guide
 
-Nội dung được render bằng template Jinja. [Trang Bảng size](get-size-guide.md) đọc bảng số đo dùng chung với trang chi tiết. Trang đầy đủ và mảnh HTML đều có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
+Nội dung được render bằng template Jinja. [Trang Bảng size](get-size-guide.md) đọc bảng số đo dùng chung với trang chi tiết, gồm tab Chân vịt và giày. Trang đầy đủ và mảnh HTML đều có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
 
 Chính sách và FAQ chỉ giới thiệu thanh toán QR khi `QR_PAYMENT_ENABLED` bật, ở cả trang đầy đủ và mảnh HTML. Footer của trang đầy đủ cũng dùng cờ này.
 

@@ -119,7 +119,7 @@
               <div>
                 <p class="order-line__name">{{ line.name }}</p>
                 <p class="muted">
-                  Size {{ "Một cỡ (OSFA)" if line.size == "OSFA" else line.size }}
+                  Size {{ line.size }}
                   · x{{ line.quantity }}
                   · {% if line.line_discount %}
                       <s>{{ line.original_unit_price | vnd }}</s>

@@ -2,9 +2,9 @@
 
 Trang chi tiết đọc tên, mô tả (`product_description`), ảnh và giá theo mã sản phẩm. Catalog đọc số lượng tồn từ `catalog.variant.variant_quantity`. Size chỉ được chọn sau khi người dùng bấm. Khi thêm vào giỏ, storefront gửi yêu cầu riêng để Shopping kiểm tra lại tồn kho.
 
-Breadcrumb dùng danh mục đầu tiên theo tên để mở [trang tìm kiếm](get-search.md) với `category` là tên danh mục đã mã hóa. Sản phẩm chưa có danh mục hiển thị “Trang chủ / Tên sản phẩm”.
+Breadcrumb liên kết [tìm kiếm](get-search.md) với tên danh mục duy nhất của sản phẩm.
 
-Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể có giá bán hợp lệ. Thứ tự ưu tiên là có chung ít nhất một bộ sưu tập với sản phẩm đang xem, cùng giới tính và chung ít nhất một danh mục, rồi các sản phẩm cùng giới tính còn lại. Mỗi mức chỉ bổ sung số lượng còn thiếu và sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
+Catalog chọn tối đa bốn sản phẩm ACTIVE có ít nhất một biến thể có giá bán hợp lệ. Thứ tự ưu tiên là có chung ít nhất một bộ sưu tập với sản phẩm đang xem, cùng giới tính và cùng danh mục, rồi các sản phẩm cùng giới tính còn lại. Mỗi mức chỉ bổ sung số lượng còn thiếu và sắp theo `product_id`. Sản phẩm đang xem bị loại và mỗi sản phẩm chỉ xuất hiện một lần. Thẻ dùng ảnh đầu tiên và giá thấp nhất của biến thể có giá. Khi không có ứng viên, trang ẩn khối đề xuất. Nút “Xem thêm” chờ UC-11.
 
 Trang đồ bơi chọn bảng size theo giới tính từ `app/modules/catalog/_hard_code_value.py`, cùng nguồn với [trang Bảng size](get-size-guide.md). Toàn bộ đồ bơi nữ dùng bảng số đo ba vòng, chiều cao và cân nặng. Nguồn tham khảo là [bảng SOBIE Sea Side](https://sobie.vn/products/do-boi-nu-sobie-lien-than-vay-tay-ngan-kin-dao-sea-side). Với wetsuit hoặc đồ chuyên tập, trang nhắc đối chiếu hướng dẫn riêng của mẫu.
 
@@ -14,7 +14,7 @@ Trang đồ bơi chọn bảng size theo giới tính từ `app/modules/catalog/
 
 Quy đổi nhãn XXL về 2XL khi tra bảng, vẫn hiển thị đúng nhãn biến thể. Size chưa có số đo công bố xuất hiện trong bảng với lời nhắc liên hệ tư vấn. Tình trạng hết hàng hoặc chưa có giá không làm mất hướng dẫn size.
 
-Phụ kiện chân vịt và giày giữ bảng riêng; các nhóm còn hiển thị bảng dùng kích thước đã có hoặc hướng dẫn cách chọn. Theo quyết định giao diện, kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo chống nước không hiển thị bảng size hoặc liên kết đến bảng.
+Mẫu tên sản phẩm xác định phần biên tập và hướng dẫn size riêng. Chân vịt và giày có bảng riêng. Kính bơi, nón chống nắng, mặt nạ và ống thở, túi khô và balo chống nước không có bảng size. Vòng đầu của nón nằm trong mô tả nếu có số đo. Sản phẩm không khớp mẫu dùng bảng theo giới tính.
 
 Catalog chuẩn bị bảng size và nội dung bảo quản từ các quy tắc sẵn có để Jinja render đủ nội dung. JavaScript điều khiển tab đang mở. Khi tắt JavaScript, khách vẫn đọc được mô tả, bảng size nếu áp dụng và thông tin giao hàng.
 
@@ -49,7 +49,7 @@ sequenceDiagram
         Error-->>Browser: 404 theo định dạng request
     end
     Route->>Service: get_product_detail(product_id)
-    Service->>Repo: find_product(product_id) và đọc danh mục qua product_category
+    Service->>Repo: find_product(product_id) và đọc tên danh mục qua product_category_key
     Repo->>DB: Đọc sản phẩm ACTIVE
     alt Sản phẩm không tồn tại hoặc INACTIVE
         Service-->>Route: Không có sản phẩm
@@ -65,7 +65,7 @@ sequenceDiagram
             Error-->>Browser: 404 JSON
         end
     else Sản phẩm ACTIVE
-        Service->>Repo: Đọc ảnh, biến thể và danh sách phụ kiện nếu cần
+        Service->>Repo: Đọc ảnh và biến thể
         Repo->>DB: Đọc bảng Catalog
         Service->>Repo: get_stock(variant_keys)
         Repo->>DB: SELECT variant_quantity FROM catalog.variant
@@ -83,7 +83,7 @@ sequenceDiagram
             Note over Service,Redis: Thiếu key, thiếu variants hoặc Redis lỗi thì dựng lại như GET tìm kiếm
             Service->>Service: Dựng thẻ đề xuất từ cùng dữ liệu giá, giảm giá, tồn và biến thể của danh sách
         end
-        Service->>SizeData: Đọc bảng size theo giới tính hoặc hướng dẫn phụ kiện
+        Service->>SizeData: Chọn hướng dẫn theo mẫu tên hoặc bảng theo giới tính
         SizeData-->>Service: Số đo và ghi chú
         Service->>Service: Ghép nhãn size biến thể và chuẩn bị nội dung bảo quản
         Service-->>Route: ProductDetail

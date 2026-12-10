@@ -31,9 +31,9 @@ sequenceDiagram
     Route->>Service: get_taxonomy_page với tham số đã xác thực
     alt Tab Danh mục
         Service->>Repo: list_taxonomy(db, categories, q)
-        Repo->>DB: SELECT danh mục phù hợp với tên
+        Repo->>DB: SELECT danh mục và loại size phù hợp với tên
         Service->>Repo: list_taxonomy_product_counts(db, categories)
-        Repo->>DB: COUNT liên kết theo danh mục trong product_category
+        Repo->>DB: COUNT theo product_category_key trên catalog.product
         Service->>Service: Gắn tổng thành viên, lọc theo số lượng và sắp xếp
         Note over Service: Mặc định giảm dần theo số lượng, tên A–Z gấp dấu rồi khóa tăng dần. Dùng danh mục đầu tiên khi chưa chọn hoặc lựa chọn nằm ngoài kết quả.
     else Tab Bộ sưu tập
@@ -58,7 +58,7 @@ sequenceDiagram
     Repo->>DB: SELECT sản phẩm mọi trạng thái, ảnh và danh mục đang liên kết
     Service->>Repo: Bộ sưu tập đầy đủ và product_taxa(db, collections, product_keys)
     Repo->>DB: SELECT bộ sưu tập và các liên kết product_collection
-    Note over Client: Hai tab dùng popup nhập tên và tick sản phẩm; Bộ sưu tập có thêm banner bắt buộc và mô tả. Tìm tên/mã và lọc danh mục/bộ sưu tập chỉ thay các dòng hiển thị, giữ checkbox kể cả dòng ẩn.
+    Note over Client: Popup Danh mục yêu cầu loại size và cho chọn sản phẩm để chuyển. Popup Bộ sưu tập yêu cầu banner và cho nhập mô tả. Tìm tên/mã và lọc danh mục/bộ sưu tập chỉ thay các dòng hiển thị, giữ checkbox kể cả dòng ẩn.
     Note over Client: Hai lựa chọn Chưa thuộc... kiểm tra danh sách liên kết rỗng của từng loại; chọn cả hai lấy giao các sản phẩm chưa được gắn. Gửi các product_key đang tick khi lưu.
     Service-->>Route: Dữ liệu của loại mục và popup tạo
     Route-->>Client: HTML 200, staff/taxonomy.html trong portal chung

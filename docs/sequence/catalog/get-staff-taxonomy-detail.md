@@ -1,6 +1,6 @@
 # GET /api/v1/catalog/staff/taxonomy/{kind}/{key}
 
-UC-17 luồng 2c. Liên kết chi tiết cũ của Danh mục và Bộ sưu tập chuyển về trang hai khung.
+UC-17 luồng 2c. Liên kết chi tiết cũ của Danh mục và Bộ sưu tập chuyển về trang hai khung. Khung Danh mục hiển thị loại size và thao tác chuyển sản phẩm.
 
 ```mermaid
 sequenceDiagram

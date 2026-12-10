@@ -26,7 +26,7 @@ def taxonomy(pr25):
     suffix = uuid4().hex
 
     with ExitStack() as cleanup:
-        def create(name, collection=False, *, home_order=None):
+        def create(name, collection=False, *, home_order=None, size_type="APPAREL"):
             if collection:
                 key = pr25.sql("""
                     INSERT INTO catalog.collection (
@@ -39,19 +39,29 @@ def taxonomy(pr25):
                 """, key)
             else:
                 key = pr25.sql("""
-                    INSERT INTO catalog.category (category_name) VALUES ($1) RETURNING category_key
-                """, name)[0][0]
+                    INSERT INTO catalog.category (category_name, category_size_type) VALUES ($1, $2)
+                    RETURNING category_key
+                """, name, size_type)[0][0]
                 cleanup.callback(pr25.sql, "DELETE FROM catalog.category WHERE category_key = $1", key)
-                cleanup.callback(pr25.sql, """
-                    DELETE FROM catalog.product_category WHERE product_category_category_key = $1
-                """, key)
             return key
 
         def post(path, **data):
+            if path.startswith(CATEGORIES) and "name" in data:
+                data.setdefault("size_type", "APPAREL")
             return client.post(path, headers=pr25.origin, data=data)
 
         def add(key, *products, collection=False):
             index = COLLECTIONS if collection else CATEGORIES
+            if not collection:
+                for product in products:
+                    original = pr25.sql("SELECT product_category_key FROM catalog.product WHERE product_key = $1", product.key)[0][0]
+                    cleanup.callback(
+                        pr25.sql, """
+                            UPDATE catalog.product SET product_category_key = $2
+                            WHERE product_key = $1 AND product_category_key = $3
+                              AND EXISTS (SELECT 1 FROM catalog.category WHERE category_key = $2)
+                        """, product.key, original, key,
+                    )
             return post(f"{index}/{key}/products", product_key=[str(product.key) for product in products])
 
         def remove(key, *products, collection=False):
@@ -63,7 +73,7 @@ def taxonomy(pr25):
 
 def category_members(pr25, key):
     return {row[0] for row in pr25.sql("""
-        SELECT product_category_product_key FROM catalog.product_category WHERE product_category_category_key = $1
+        SELECT product_key FROM catalog.product WHERE product_category_key = $1
     """, key)}
 
 
@@ -178,8 +188,8 @@ def test_uc17_ac4_rejects_blank_name(pr25, monkeypatch):
 def test_uc17_ac9_renames_category_with_received_product(pr25, taxonomy, received_product):
     product, _ = received_product
     others = [pr25.product() for _ in range(2)]
-    assert taxonomy.add(product.category_key, *others).status_code == 303
     try:
+        assert taxonomy.add(product.category_key, *others).status_code == 303
         name = f"Đồ bơi hai mảnh {taxonomy.suffix}"
         response = taxonomy.post(f"{CATEGORIES}/{product.category_key}/edit", name=name)
         assert response.status_code == 303
@@ -187,10 +197,10 @@ def test_uc17_ac9_renames_category_with_received_product(pr25, taxonomy, receive
         assert category_members(pr25, product.category_key) == {product.key, *(item.key for item in others)}
         assert name in taxonomy.client.get(product.url).text
     finally:
-        pr25.sql("""
-            DELETE FROM catalog.product_category
-            WHERE product_category_category_key = $1 AND product_category_product_key = ANY($2::uuid[])
-        """, product.category_key, [item.key for item in others])
+        # Trả SP về danh mục gốc để fixture xóa được danh mục tạm (FK RESTRICT).
+        for item in others:
+            pr25.sql("UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1",
+                     item.key, item.category_key)
 
 
 # UC-17 AC-10: Chặn sửa tên trùng với mục khác cùng loại
@@ -203,23 +213,12 @@ def test_uc17_ac10_rejects_duplicate_name(pr25, taxonomy):
     assert pr25.sql("SELECT category_name FROM catalog.category WHERE category_key = $1", key)[0][0] == original
 
 
-# UC-17 AC-12: Xóa danh mục đang có sản phẩm
-def test_uc17_ac12_deletes_only_category_and_its_links(
-    pr25, taxonomy, catalog_product, received_product, monkeypatch,
-):
-    shared, line_key = received_product
-    kept_name = f"Bikini {taxonomy.suffix}"
-    deleted_name = f"Phụ kiện {taxonomy.suffix}"
-    sole_name = f"Kính lặn {taxonomy.suffix}"
-    sole = catalog_product(sole_name, deleted_name, "Nữ")
-    key = sole.category_key
-    assert taxonomy.add(key, shared).status_code == 303
-    assert category_members(pr25, key) == {shared.key, sole.key}
-    page = taxonomy.client.get(CATEGORIES, params={"category_key": str(key)})
-    assert page.status_code == 200
-    dialog = re.search(r'<dialog\b[^>]*id="category-delete-confirm"[^>]*>(.*?)</dialog>', page.text, re.S)[1]
-    assert deleted_name in dialog and "Các sản phẩm trong danh mục này vẫn còn" in dialog
-
+# UC-17 AC-12: Chặn xóa danh mục đang có sản phẩm
+def test_uc17_ac12_blocks_deleting_category_with_products(pr25, taxonomy, received_product, monkeypatch):
+    product, line_key = received_product
+    key = product.category_key
+    collection = taxonomy.create(f"Bộ {taxonomy.suffix}", collection=True)
+    assert taxonomy.add(collection, product, collection=True).status_code == 303
     snapshot = """
         SELECT product.*, variant.*, receipt.*, line.*
         FROM inventory.goods_receipt_detail AS line
@@ -230,50 +229,15 @@ def test_uc17_ac12_deletes_only_category_and_its_links(
     """
     before = pr25.sql(snapshot, line_key)
     assert len(before) == 1
-    with monkeypatch.context() as patch:
-        async def observe_committed_delete(*keys):
-            assert keys == (cache.TAXA, cache.PRODUCTS)
-            async with pr25.sessions() as db:
-                assert await db.get(models.Category, key) is None
-                members = await db.exec(select(models.ProductCategory).where(
-                    models.ProductCategory.product_category_category_key == key,
-                ))
-                assert not members.all()
-
-        invalidate = AsyncMock(side_effect=observe_committed_delete)
-        patch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=invalidate))
-        response = taxonomy.post(
-            f"{CATEGORIES}/{key}/delete?q={taxonomy.suffix}&availability=with_products&sort=name_desc",
-            confirm="yes",
-        )
-        invalidate.assert_awaited_once()
-
-    assert response.status_code == 303
-    location = response.headers["location"]
-    assert urlsplit(location).path == CATEGORIES
-    query = _query(location)
-    assert query["q"] == [taxonomy.suffix] and query["availability"] == ["with_products"]
-    assert query["sort"] == ["name_desc"]
-    assert query.get("category_key") != [str(key)]
-    redirected = taxonomy.client.get(location)
-    assert _category_rows(redirected) == [kept_name]
-    assert re.search(rf'<a\b[^>]*aria-current="true"[^>]*>{kept_name}</a>', redirected.text)
-    assert not pr25.sql("SELECT category_key FROM catalog.category WHERE category_key = $1", key)
-    assert not category_members(pr25, key)
-    assert category_members(pr25, shared.category_key) == {shared.key}
+    invalidate = AsyncMock()
+    monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=invalidate))
+    response = taxonomy.post(f"{CATEGORIES}/{key}/delete?q={taxonomy.suffix}", confirm="yes")
+    assert response.status_code == 409
+    assert "Chỉ có thể xóa danh mục không có sản phẩm" in response.text
+    assert pr25.sql("SELECT 1 FROM catalog.category WHERE category_key = $1", key)
+    assert category_members(pr25, key) == collection_members(pr25, collection) == {product.key}
     assert pr25.sql(snapshot, line_key) == before
-    sole_stock = pr25.sql("""
-        SELECT product_status, variant_quantity FROM catalog.product
-        JOIN catalog.variant ON variant_product_key = product_key WHERE product_key = $1
-    """, sole.key)
-    assert [tuple(row) for row in sole_stock] == [("ACTIVE", 5)]
-
-    search = "/api/v1/catalog/search"
-    assert shared.url in taxonomy.client.get(search, params={"category": kept_name}).text
-    assert sole.url in taxonomy.client.get(search, params={"q": sole_name}).text
-    deleted = taxonomy.client.get(search, params={"category": deleted_name, "q": sole_name})
-    assert deleted.status_code == 200 and sole.url in deleted.text
-    assert "category" not in deleted.context["filters"]
+    invalidate.assert_not_awaited()
 
 
 # UC-17 AC-13: Xóa bộ sưu tập đang có sản phẩm
@@ -378,9 +342,10 @@ def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first,
         }
         written, release = asyncio.Event(), asyncio.Event()
         waiter_pid = asyncio.get_running_loop().create_future()
-        write_method = "add_taxonomy_products" if first == "add" else "delete_taxonomy"
+        write_method = ("add_collection_products" if is_collection else "move_category_products") if first == "add" else "delete_taxonomy"
         write = getattr(CatalogRepository, write_method)
         find = CatalogRepository.find_taxonomy_item
+        lock_scope = CatalogRepository.lock_scope
 
         async def hold_commit(repo, db, *args):
             result = await write(repo, db, *args)
@@ -394,7 +359,15 @@ def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first,
             return await find(repo, db, kind, item_key, **kwargs)
 
         monkeypatch.setattr(CatalogRepository, write_method, hold_commit)
-        monkeypatch.setattr(CatalogRepository, "find_taxonomy_item", record_waiter)
+        async def record_scope(repo, db, scope):
+            if asyncio.current_task() is waiting:
+                waiter_pid.set_result((await db.exec(select(func.pg_backend_pid()))).one())
+            return await lock_scope(repo, db, scope)
+
+        if is_collection:
+            monkeypatch.setattr(CatalogRepository, "find_taxonomy_item", record_waiter)
+        else:
+            monkeypatch.setattr(CatalogRepository, "lock_scope", record_scope)
         waiting = None
         leading = asyncio.create_task(operations.pop(first))
         try:
@@ -408,7 +381,12 @@ def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first,
             release.set()
             if first == "add":
                 assert await asyncio.wait_for(leading, timeout=5) == 1
-                await asyncio.wait_for(waiting, timeout=5)
+                if is_collection:
+                    await asyncio.wait_for(waiting, timeout=5)
+                else:
+                    with pytest.raises(CatalogError, match="Chỉ có thể xóa danh mục") as error:
+                        await asyncio.wait_for(waiting, timeout=5)
+                    assert error.value.status == 409
             else:
                 await asyncio.wait_for(leading, timeout=5)
                 with pytest.raises(CatalogError, match=f"Không tìm thấy {label}") as error:
@@ -420,11 +398,16 @@ def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first,
             for operation in operations.values():
                 operation.close()
 
-    asyncio.run(exercise())
-    assert not pr25.sql(f"SELECT {table}_key FROM catalog.{table} WHERE {table}_key = $1", key)
-    assert not members(pr25, key)
-    assert members(pr25, kept) == {product.key}
-    assert pr25.sql("SELECT product_key FROM catalog.product WHERE product_key = $1", product.key)
+    try:
+        asyncio.run(exercise())
+        added_first = not is_collection and first == "add"
+        assert bool(pr25.sql(f"SELECT {table}_key FROM catalog.{table} WHERE {table}_key = $1", key)) == added_first
+        assert members(pr25, key) == ({product.key} if added_first else set())
+        assert members(pr25, kept) == (set() if added_first else {product.key})
+        assert pr25.sql("SELECT product_key FROM catalog.product WHERE product_key = $1", product.key)
+    finally:
+        if not is_collection:
+            pr25.sql("UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1", product.key, kept)
 
 
 # UC-17 AC-35: Tìm danh mục theo tên
@@ -454,8 +437,8 @@ def test_uc17_ac36_search_keeps_home_collections(empty_home_collection_slots, ta
     assert hot in home and seaside in home
 
 
-# UC-17 AC-37: Thêm nhiều sản phẩm vào danh mục, sản phẩm giữ danh mục cũ
-def test_uc17_ac37_adds_many_and_keeps_old_category(pr25, taxonomy, catalog_product, monkeypatch):
+# UC-17 AC-37: Chuyển nhiều sản phẩm vào danh mục
+def test_uc17_ac37_moves_products_and_updates_both_categories(pr25, taxonomy, catalog_product, monkeypatch):
     old_name = f"Phụ kiện {taxonomy.suffix}"
     products = [catalog_product(f"Kính {i} {taxonomy.suffix}", old_name, "Nữ") for i in (1, 2)]
     key = taxonomy.create(f"Kính bơi {taxonomy.suffix}")
@@ -471,9 +454,9 @@ def test_uc17_ac37_adds_many_and_keeps_old_category(pr25, taxonomy, catalog_prod
     async def verify_after_commit(*keys):
         assert keys == (cache.TAXA, cache.PRODUCTS)
         async with pr25.sessions() as db:
-            membership = models.ProductCategory
-            rows = await db.exec(select(membership.product_category_product_key).where(
-                membership.product_category_category_key == key,
+            membership = models.Product
+            rows = await db.exec(select(membership.product_key).where(
+                membership.product_category_key == key,
             ))
             assert set(rows) == expected
 
@@ -481,7 +464,8 @@ def test_uc17_ac37_adds_many_and_keeps_old_category(pr25, taxonomy, catalog_prod
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     response = taxonomy.add(key, *products)
     assert response.status_code == 303 and "added=2" in response.headers["location"]
-    assert category_members(pr25, key) == category_members(pr25, products[0].category_key) == expected
+    assert category_members(pr25, key) == expected
+    assert not category_members(pr25, products[0].category_key)
     delete.assert_awaited_once()
 
 
@@ -496,22 +480,27 @@ def test_uc17_ac38_membership_changes_keep_confirmed_receipt(pr25, taxonomy, rec
     """
     before = pr25.sql(snapshot, line_key)
     assert taxonomy.add(key, product, collection=True).status_code == 303
-    assert taxonomy.remove(product.category_key, product).status_code == 303
+    destination = taxonomy.create(f"Đồ bơi {taxonomy.suffix}")
+    assert taxonomy.add(destination, product).status_code == 303
+    assert category_members(pr25, destination) == {product.key}
     assert collection_members(pr25, key) == {product.key}
     assert not category_members(pr25, product.category_key)
     assert pr25.sql(snapshot, line_key) == before
 
 
-# UC-17 AC-39: Gỡ sản phẩm khỏi danh mục cuối cùng
-def test_uc17_ac39_removes_last_category_keep_storefront_search(pr25, taxonomy, catalog_product):
-    category = f"Phụ kiện {taxonomy.suffix}"
+# UC-17 AC-39: Không thể gỡ sản phẩm khỏi danh mục
+def test_uc17_ac39_keeps_category_and_rejects_removal(pr25, taxonomy, catalog_product):
+    category = f"Kính bơi {taxonomy.suffix}"
     name = f"Kính {taxonomy.suffix}"
-    product = catalog_product(name, category, "Nữ")
-    assert taxonomy.remove(product.category_key, product).status_code == 303
-    assert not category_members(pr25, product.category_key)
+    product = catalog_product(name, category, "Nữ", size="Free size")
+    page = taxonomy.client.get(CATEGORIES, params={"category_key": str(product.category_key)})
+    assert page.status_code == 200
+    assert "Gỡ khỏi danh mục" not in page.text and "taxonomy-remove-selected" not in page.text
+    assert taxonomy.remove(product.category_key, product).status_code == 404
+    assert category_members(pr25, product.category_key) == {product.key}
     path = "/api/v1/catalog/search"
     assert name in taxonomy.client.get(path, params={"q": name}).text
-    assert name not in taxonomy.client.get(path, params={"category": category}).text
+    assert name in taxonomy.client.get(path, params={"category": category}).text
     assert pr25.sql("SELECT product_status FROM catalog.product WHERE product_key = $1", product.key)[0][0] == "ACTIVE"
 
 
@@ -610,10 +599,14 @@ def test_uc17_ac43_sorts_taxonomy_names(taxonomy, collection, sort):
 def test_uc17_ac44_sorts_membership_counts(pr25, taxonomy, collection, sort):
     names = [f"{letter} {taxonomy.suffix}" for letter in "ABCD"]
     keys = [taxonomy.create(name, collection=collection) for name in names]
-    products = [pr25.product(status="INACTIVE" if index == 0 else "ACTIVE") for index in range(5)]
+    products = [pr25.product(status="INACTIVE" if index == 0 else "ACTIVE") for index in range(9)]
+    start = 0
     for key, count in zip(keys, [0, 2, 2, 5]):
         if count:
-            assert taxonomy.add(key, *products[:count], collection=collection).status_code == 303
+            # Danh mục: mỗi SP chỉ thuộc 1 danh mục nên mỗi mục nhận nhóm SP riêng (10/12/2026).
+            members = products[start:start + count] if not collection else products[:count]
+            assert taxonomy.add(key, *members, collection=collection).status_code == 303
+            start += count
     index = COLLECTIONS if collection else CATEGORIES
     before = taxonomy.client.get(index).text
     response = taxonomy.client.get(index, params={"q": taxonomy.suffix, "sort": sort})
@@ -664,10 +657,12 @@ def test_uc17_ac46_sort_change_submits_current_search(
     search = f"Bikini {taxonomy.suffix}"
     first, second, excluded = f"{search} Áo", f"{search} Bơi", f"Phụ kiện {taxonomy.suffix}"
     first_key, second_key, excluded_key = [taxonomy.create(name, collection=collection) for name in (first, second, excluded)]
-    products = [pr25.product() for _ in range(11)]
-    assert taxonomy.add(first_key, *products, collection=collection).status_code == 303
-    assert taxonomy.add(second_key, products[0], collection=collection).status_code == 303
-    assert taxonomy.add(excluded_key, products[0], collection=collection).status_code == 303
+    products = [pr25.product() for _ in range(13)]
+    assert taxonomy.add(first_key, *products[:11], collection=collection).status_code == 303
+    # Danh mục: thêm = chuyển, nên dùng SP riêng để mục đầu giữ đủ 11 SP (10/12/2026).
+    other, excluded_product = (products[0], products[0]) if collection else (products[11], products[12])
+    assert taxonomy.add(second_key, other, collection=collection).status_code == 303
+    assert taxonomy.add(excluded_key, excluded_product, collection=collection).status_code == 303
     prefix = "collection" if collection else "category"
     index = COLLECTIONS if collection else CATEGORIES
     filters = {
@@ -747,7 +742,7 @@ def test_uc17_ac48_category_creation_popup(pr25, taxonomy):
 def test_uc17_ac49_creates_category_with_initial_products(pr25, taxonomy, received_product, monkeypatch, with_products):
     first, _ = received_product
     second = pr25.product(status="INACTIVE")
-    previous = {product.key: pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1", product.key) for product in (first, second)}
+    previous = {product.key: pr25.sql("SELECT product_category_key FROM catalog.product WHERE product_key = $1", product.key) for product in (first, second)}
     name = f"Popup {taxonomy.suffix}"
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
@@ -762,8 +757,8 @@ def test_uc17_ac49_creates_category_with_initial_products(pr25, taxonomy, receiv
         key = pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = $1", name)[0][0]
         assert category_members(pr25, key) == ({first.key, second.key} if with_products else set())
         for product in (first, second):
-            current = pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1 AND product_category_category_key != $2", product.key, key)
-            assert set(map(tuple, current)) == set(map(tuple, previous[product.key]))
+            current = pr25.sql("SELECT product_category_key FROM catalog.product WHERE product_key = $1", product.key)
+            assert current[0][0] == (key if with_products else previous[product.key][0][0])
         delete.assert_awaited_once_with(cache.TAXA, cache.PRODUCTS)
         location = response.headers["location"]
         assert urlsplit(location).path == CATEGORIES
@@ -773,7 +768,8 @@ def test_uc17_ac49_creates_category_with_initial_products(pr25, taxonomy, receiv
         for field, value in filters.items():
             assert query[field] == [value]
     finally:
-        pr25.sql("DELETE FROM catalog.product_category WHERE product_category_category_key IN (SELECT category_key FROM catalog.category WHERE category_name = $1)", name)
+        for product_key, rows in previous.items():
+            pr25.sql("UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1", product_key, rows[0][0])
         pr25.sql("DELETE FROM catalog.category WHERE category_name = $1", name)
 
 
@@ -787,19 +783,19 @@ def test_uc17_ac50_creation_rolls_back_all(pr25, taxonomy, monkeypatch, missing_
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     if not missing_product:
-        original = CatalogRepository.add_taxonomy_products
+        original = CatalogRepository.move_category_products
 
-        async def fail_after_insert(repo, db, kind, key, keys):
-            await original(repo, db, kind, key, keys)
+        async def fail_after_insert(repo, db, key, keys):
+            await original(repo, db, key, keys)
             raise SQLAlchemyError("Simulated membership write failure")
 
-        monkeypatch.setattr(CatalogRepository, "add_taxonomy_products", fail_after_insert)
+        monkeypatch.setattr(CatalogRepository, "move_category_products", fail_after_insert)
     keys = [str(product.key), str(uuid4())] if missing_product else [str(product.key)]
-    before = pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1", product.key)
+    before = pr25.sql("SELECT product_category_key FROM catalog.product WHERE product_key = $1", product.key)
     response = taxonomy.post(CATEGORIES, name=name, product_key=keys)
     assert response.status_code == (404 if missing_product else 503)
     assert not pr25.sql("SELECT category_key FROM catalog.category WHERE category_name = $1", name)
-    after = pr25.sql("SELECT product_category_category_key FROM catalog.product_category WHERE product_category_product_key = $1", product.key)
+    after = pr25.sql("SELECT product_category_key FROM catalog.product WHERE product_key = $1", product.key)
     assert after == before
     assert 'data-reopen="true"' in response.text
     delete.assert_not_awaited()
@@ -843,21 +839,19 @@ def test_uc17_ac52_popup_exposes_collection_memberships(pr25, taxonomy):
     assert memberships[str(outside.key)] == set()
 
 
-# UC-17 AC-53: Popup giữ đúng dữ liệu liên kết rỗng cho hai bộ lọc
-@pytest.mark.parametrize("has_category,has_collection", [(False, False), (True, False), (False, True), (True, True)])
-def test_uc17_ac53_unassigned_taxonomy_filters(pr25, taxonomy, has_category, has_collection):
+# UC-17 AC-53: Lọc sản phẩm chưa thuộc bộ sưu tập
+@pytest.mark.parametrize("has_collection", [False, True])
+def test_uc17_ac53_unassigned_collection_filter(pr25, taxonomy, has_collection):
     product = pr25.product()
-    if not has_category:
-        pr25.sql("DELETE FROM catalog.product_category WHERE product_category_product_key = $1", product.key)
     if has_collection:
         key = taxonomy.create(f"Bộ {taxonomy.suffix}", collection=True)
         assert taxonomy.add(key, product, collection=True).status_code == 303
     response = taxonomy.client.get(CATEGORIES)
     assert response.status_code == 200
-    assert '<option value="none">Chưa thuộc danh mục nào</option>' in response.text
+    assert '<option value="none">Chưa thuộc danh mục nào</option>' not in response.text
     assert '<option value="none">Chưa thuộc bộ sưu tập nào</option>' in response.text
     row = next(match for match in re.finditer(r'<li data-category-product\b([^>]*)>.*?<input[^>]*name="product_key"[^>]*value="([^"]+)"', response.text, re.S) if match.group(2) == str(product.key))
-    assert bool(re.search(r'data-categories="([^"]*)"', row.group(1)).group(1)) is has_category
+    assert re.search(r'data-categories="([^"]*)"', row.group(1)).group(1) == str(product.category_key)
     assert bool(re.search(r'data-collections="([^"]*)"', row.group(1)).group(1)) is has_collection
 
 
@@ -867,22 +861,22 @@ def test_uc17_ac58_categories_default_to_descending_counts(pr25, taxonomy):
     keys = [taxonomy.create(name) for name in names]
     counts = [97, 31, 26, 26, 26, 0]
     with ExitStack() as cleanup:
-        product_keys = [row[0] for row in pr25.sql("""
-            INSERT INTO catalog.product (product_id, product_name, product_status, product_gender_key)
-            SELECT 'SP-' || number, 'UC17 ' || number,
-                   CASE WHEN number % 2 = 0 THEN 'ACTIVE' ELSE 'INACTIVE' END, gender_key
-            FROM generate_series(9999, 9000, -1) AS number
-            CROSS JOIN (SELECT gender_key FROM catalog.gender LIMIT 1) AS gender
-            WHERE NOT EXISTS (SELECT 1 FROM catalog.product WHERE product_id = 'SP-' || number)
-            LIMIT 97 RETURNING product_key
-        """)]
-        cleanup.callback(pr25.sql, "DELETE FROM catalog.product WHERE product_key = ANY($1::uuid[])", product_keys)
-        assert len(product_keys) == 97
+        product_keys = []
         for key, count in zip(keys, counts):
-            pr25.sql("""
-                INSERT INTO catalog.product_category (product_category_category_key, product_category_product_key)
-                SELECT $1, product_key FROM unnest($2::uuid[]) AS product_key
-            """, key, product_keys[:count])
+            added = [row[0] for row in pr25.sql("""
+                INSERT INTO catalog.product
+                    (product_id, product_name, product_status, product_gender_key, product_category_key)
+                SELECT 'SP-' || number, 'UC17 ' || number,
+                       CASE WHEN number % 2 = 0 THEN 'ACTIVE' ELSE 'INACTIVE' END, gender_key, $1
+                FROM generate_series(9999, 9000, -1) AS number
+                CROSS JOIN (SELECT gender_key FROM catalog.gender LIMIT 1) AS gender
+                WHERE NOT EXISTS (SELECT 1 FROM catalog.product WHERE product_id = 'SP-' || number)
+                LIMIT $2 RETURNING product_key
+            """, key, count)]
+            cleanup.callback(pr25.sql, "DELETE FROM catalog.product WHERE product_key = ANY($1::uuid[])", added)
+            assert len(added) == count
+            product_keys.extend(added)
+        assert len(set(product_keys)) == sum(counts)
 
         category_keys = dict(zip(names, keys))
         expected = [*names[:2], *sorted(names[3:5], key=category_keys.__getitem__), names[2], names[5]]
@@ -968,81 +962,13 @@ def test_uc17_ac60_lists_ten_products_and_clamps_after_removal(pr25, taxonomy):
     assert re.search(r"11\s*–\s*12\s+trong 12 sản phẩm", second.text)
     assert re.search(r'aria-current="page"[^>]*>\s*2\s*<', second.text)
 
-    remove = taxonomy.post(
-        f"{CATEGORIES}/{key}/products/remove?{urlencode({**filters, 'page': 2})}",
-        product_key=[str(item.key) for item in products if item.id in page_two_ids], confirm="yes",
-    )
-    assert remove.status_code == 303
-    location = remove.headers["location"]
-    query = _query(location)
-    for name, value in filters.items():
-        assert query[name] == [value]
-    assert query["removed"] == ["2"]
-    clamped = taxonomy.client.get(location)
+    destination = taxonomy.create(f"Danh mục đích {taxonomy.suffix}")
+    moved = taxonomy.add(destination, *(item for item in products if item.id in page_two_ids))
+    assert moved.status_code == 303 and _query(moved.headers["location"])["added"] == ["2"]
+    clamped = taxonomy.client.get(CATEGORIES, params={**filters, "page": 2})
     assert set(re.findall(r"\bSP-\d{4}\b", _product_table(clamped))) == page_one_ids
     assert re.search(r"1\s*–\s*10\s+trong 10 sản phẩm", clamped.text)
     assert not re.search(r'aria-current="page"[^>]*>\s*2\s*<', clamped.text)
-
-
-# UC-17 AC-61: Chọn và gỡ nhiều sản phẩm trong danh mục
-def test_uc17_ac61_selects_page_and_removes_only_checked_products(
-    pr25, taxonomy, live_server, browser_type_launch_args,
-):
-    from playwright.sync_api import expect
-
-    name = f"Áo {taxonomy.suffix}"
-    key = taxonomy.create(name)
-    products = [pr25.product() for _ in range(11)]
-    assert taxonomy.add(key, *products).status_code == 303
-    filters = urlencode({
-        "q": taxonomy.suffix, "availability": "with_products", "sort": "name_desc",
-        "category_key": key, "product_q": "Sobie Test", "product_status": "active",
-    })
-    with _staff_browser(browser_type_launch_args, live_server, taxonomy.client.cookies["portal_session"]) as page:
-        assert page.goto(f"{live_server}{CATEGORIES}?{filters}", wait_until="domcontentloaded").status == 200
-        table = page.locator("#category-products-table")
-        select_all = table.get_by_role("checkbox", name="Chọn tất cả sản phẩm trên trang này")
-        rows = table.locator('input[name="product_key"]')
-        bar = page.locator(".category-selection-bar")
-        pagination = page.locator(".category-pagination")
-        expect(rows).to_have_count(10)
-        select_all.press("Space")
-        expect(table.locator('input[name="product_key"]:checked')).to_have_count(10)
-        expect(bar).to_contain_text("Đã chọn 10 sản phẩm")
-        rows.first.uncheck()
-        expect(select_all).to_have_js_property("indeterminate", True)
-        bar.get_by_role("button", name="Bỏ chọn").click()
-        expect(bar).to_be_hidden()
-        expect(table.locator('input[name="product_key"]:checked')).to_have_count(0)
-
-        rows.first.check()
-        pagination.get_by_role("link", name="Trang 2", exact=True).click()
-        expect(rows).to_have_count(1)
-        expect(bar).to_be_hidden()
-        rows.first.check()
-        status = page.locator("#category-product-status")
-        status.get_by_role("link", name="Tất cả").click()
-        expect(rows).to_have_count(10)
-        expect(table.locator('input[name="product_key"]:checked')).to_have_count(0)
-        expect(pagination.locator('[aria-current="page"]')).to_have_text("1")
-        status.get_by_role("link", name="Đang bán").click()
-        checked = [rows.nth(i).get_attribute("value") for i in (1, 3)]
-        rows.nth(1).check()
-        rows.nth(3).check()
-        expect(bar).to_contain_text("Đã chọn 2 sản phẩm")
-        bar.get_by_role("button", name="Gỡ khỏi danh mục").click()
-        dialog = page.locator("#category-remove-confirm")
-        expect(dialog).to_be_visible()
-        dialog.get_by_role("button", name="Gỡ khỏi danh mục").click()
-        expect(page.locator("#category-products")).to_contain_text("9 sản phẩm trong danh mục")
-        expect(bar).to_be_hidden()
-        assert _query(page.url)["category_key"] == [str(key)]
-        assert _query(page.url)["product_status"] == ["active"]
-
-    assert {str(item) for item in category_members(pr25, key)} == {str(item.key) for item in products} - set(checked)
-    assert {str(row[0]) for row in pr25.sql("""
-        SELECT product_key FROM catalog.product WHERE product_key::text = ANY($1::text[])
-    """, checked)} == set(checked)
 
 
 # UC-17 AC-62: Danh sách Bộ sưu tập mặc định theo số sản phẩm và lọc vị trí Trang chủ
@@ -1316,3 +1242,49 @@ def test_uc17_ac67_preserves_panel_state_after_home_order_and_frees_deleted_slot
         WHERE collection_home_order_no IS NOT NULL ORDER BY collection_home_order_no
     """)
     assert [tuple(item) for item in home] == [(selected, 1), (third, 3)]
+
+
+# UC-17 AC-1: Tạo danh mục với loại size
+@pytest.mark.parametrize("size_type", ["", "OTHER", "SHOES"])
+def test_uc17_ac1_requires_and_persists_size_type(pr25, taxonomy, size_type):
+    name = f"Danh mục {taxonomy.suffix}"
+    response = taxonomy.client.post(CATEGORIES, headers=pr25.origin, data={"name": name, "size_type": size_type})
+    try:
+        rows = pr25.sql("SELECT category_size_type FROM catalog.category WHERE category_name = $1", name)
+        if size_type == "SHOES":
+            assert response.status_code == 303
+            assert [row[0] for row in rows] == ["SHOES"]
+        else:
+            assert response.status_code == 400
+            assert "Vui lòng chọn loại size hợp lệ" in response.text
+            assert not rows
+    finally:
+        pr25.sql("DELETE FROM catalog.category WHERE category_name = $1", name)
+
+
+# UC-17 AC-68: Chặn đổi loại size không tương thích
+def test_uc17_ac68_rejects_incompatible_size_type(pr25, taxonomy, catalog_product):
+    original = f"Áo {taxonomy.suffix}"
+    product = catalog_product(f"Mẫu {taxonomy.suffix}", original, "Nữ")
+    response = taxonomy.post(f"{CATEGORIES}/{product.category_key}/edit", name="Tên mới", size_type="SHOES")
+    assert response.status_code == 409
+    assert "Size của biến thể không thuộc loại size của danh mục" in response.text
+    rows = pr25.sql("SELECT category_name, category_size_type FROM catalog.category WHERE category_key = $1", product.category_key)
+    assert list(map(tuple, rows)) == [(original, "APPAREL")]
+    assert pr25.sql("SELECT 1 FROM catalog.variant WHERE variant_key = $1", product.sizes["S"])
+
+
+# UC-17 AC-69: Từ chối chuyển lô có size ngoài loại danh mục đích
+def test_uc17_ac69_incompatible_move_rolls_back_batch(pr25, taxonomy, catalog_product, monkeypatch):
+    apparel = catalog_product(f"Áo {taxonomy.suffix}", f"Áo {taxonomy.suffix}", "Nữ")
+    shoes = catalog_product(f"Giày {taxonomy.suffix}", f"Giày {taxonomy.suffix}", "Nữ", size="36")
+    destination = taxonomy.create(f"Giày mới {taxonomy.suffix}", size_type="SHOES")
+    invalidate = AsyncMock()
+    monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=invalidate))
+    response = taxonomy.add(destination, shoes, apparel)
+    assert response.status_code == 409
+    assert "Size của biến thể không thuộc loại size của danh mục" in response.text
+    assert category_members(pr25, apparel.category_key) == {apparel.key}
+    assert category_members(pr25, shoes.category_key) == {shoes.key}
+    assert not category_members(pr25, destination)
+    invalidate.assert_not_awaited()

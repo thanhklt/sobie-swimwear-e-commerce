@@ -15,10 +15,10 @@ Nhân viên mở mục Giá bán của một sản phẩm trong portal quản tr
 ## Preconditions
 - Nhân viên đã đăng nhập vào portal quản trị (UC-02).
 - Sản phẩm đã tồn tại (UC-14).
-- Sản phẩm đã có ít nhất một biến thể (UC-15).
+- Sản phẩm đã có ít nhất một biến thể. Biến thể ban đầu có giá bán nhập khi tạo sản phẩm (UC-14 bước 3). Biến thể thêm qua UC-15 có thể chưa có giá.
 
 ## Main Flow
-Nhân viên có thể đặt hoặc đổi giá bán khi sản phẩm Đang bán hoặc Ngừng bán, kể cả sau xác nhận nhập kho. Giá bán được quản lý độc lập với đơn giá trên phiếu nhập và giá vốn bình quân.
+Nhân viên có thể sửa giá đã nhập ở UC-14 và đặt giá lần đầu cho biến thể thêm qua UC-15. Cả hai thao tác áp dụng khi sản phẩm Đang bán hoặc Ngừng bán, kể cả sau xác nhận nhập kho. Giá bán được quản lý độc lập với đơn giá trên phiếu nhập và giá vốn bình quân.
 
 1. Hệ thống hiển thị danh sách tất cả các size hiện có của sản phẩm và giá bán hiện tại tương ứng của từng size (dưới dạng số nguyên VND).
 2. Nhân viên nhập hoặc chỉnh sửa giá bán cho các size trên form, sau đó bấm "Lưu bảng giá".
@@ -27,13 +27,13 @@ Nhân viên có thể đặt hoặc đổi giá bán khi sản phẩm Đang bán
 5. Sau khi commit Database Transaction thành công, hệ thống gửi `DEL catalog:products` tới Redis (theo quy tắc cache BR-002 / Constraints chung). Nếu làm mới Redis thành công, giá mới hiển thị ngay lập tức trên storefront và giỏ hàng; nếu Redis gặp lỗi kết nối hoặc timeout thì chuyển sang nhánh E5. Hệ thống thông báo cập nhật giá thành công.
 
 ## Alternative Flows
-- **1a. Size chưa có giá:** Hiển thị "Chưa có giá" khi variant_sell_price là NULL. Nhân viên có thể đặt giá hoặc để trống để giữ NULL. Size chưa có giá chưa thể mua, kể cả khi sản phẩm đã Đang bán (UC-14, UC-12).
+- **1a. Size chưa có giá:** Với biến thể thêm sau qua UC-15, hiển thị "Chưa có giá" khi variant_sell_price là NULL. Nhân viên có thể đặt giá hoặc để trống để giữ NULL. Size chưa có giá chưa thể mua, kể cả khi sản phẩm đã Đang bán (UC-14, UC-12).
 - **2a. Đổi giá sản phẩm đang bán:** Sản phẩm giữ trạng thái Đang bán sau khi lưu. Nếu Redis hoạt động bình thường, storefront hiển thị giá mới. Nếu Redis lỗi (E5), danh sách có thể hiển thị giá cũ trong tối đa 1 giờ (TTL). Giỏ hàng và đặt hàng đọc giá trực tiếp từ DB.
 - **2b. Nhân viên hủy thao tác:** Tại bước 2, Nhân viên không bấm lưu mà chuyển sang trang khác hoặc tải lại trang; hệ thống không bắt đầu ghi dữ liệu và giữ nguyên giá cũ.
 
 ## Exceptions
 - **E1. Dữ liệu bảng giá không hợp lệ:** Từ chối cả lô nếu giá không phải số nguyên dương, vượt giới hạn, xóa trắng giá đã lưu, có size trùng hoặc có size không thuộc sản phẩm. Hiển thị lỗi tại ô giá tương ứng khi giá sai và giữ các nội dung đã nhập của các size thuộc sản phẩm.
-- **E2. Sản phẩm chưa có biến thể:** Tại bước 1, nếu sản phẩm chưa có bất kỳ biến thể nào (chưa tạo ở UC-15): hệ thống hiển thị thông báo "Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá" và không hiển thị bảng nhập giá.
+- **E2. Sản phẩm chưa có biến thể:** Tại bước 1, nếu sản phẩm chưa có bất kỳ biến thể nào, hệ thống hiển thị thông báo "Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá" và không hiển thị bảng nhập giá.
 - **E3. Sai phân quyền (RBAC):** Người dùng không có vai trò Nhân viên (Khách hàng hoặc Admin) cố gắng truy cập màn hình hoặc API đặt giá: hệ thống từ chối truy cập và trả về mã lỗi 403 Forbidden.
 - **E4. Lỗi hệ thống khi ghi database:** Tại bước 4, nếu xảy ra lỗi ghi database giữa chừng đối với bất kỳ biến thể nào: hệ thống rollback toàn bộ Database Transaction, không có giá nào được cập nhật dở dang (all-or-nothing), và hiển thị thông báo lỗi hệ thống.
 - **E5. Lỗi làm mới cache Redis sau commit DB:** Tại bước 5, nếu Redis bị lỗi kết nối hoặc timeout khi gửi `DEL catalog:products`: hệ thống ghi log cảnh báo, không rollback Database Transaction đã commit, và vẫn thông báo cập nhật giá thành công cho Nhân viên. Storefront có thể hiển thị giá cũ trong tối đa 1 giờ (hết TTL dự phòng của cache) hoặc cho đến lần `DEL` thành công tiếp theo. Các thao tác giỏ hàng (UC-18) và đặt hàng (UC-19) luôn đọc giá hiện hành trực tiếp từ Database (source of truth), bảo đảm không phát sinh đơn hàng theo giá cache cũ.
@@ -46,8 +46,8 @@ Nhân viên có thể đặt hoặc đổi giá bán khi sản phẩm Đang bán
 
 ## Acceptance Criteria
 
-### AC-1: Đặt giá theo size cho sản phẩm mới
-Given: sản phẩm A đang ở trạng thái Ngừng bán (mới tạo từ UC-14), có size S và M chưa có giá bán (hiển thị "Chưa có giá")
+### AC-1: Đặt giá cho các size thêm qua UC-15
+Given: sản phẩm A đang Ngừng bán, có size S và M thêm qua UC-15, cả hai chưa có giá bán (hiển thị "Chưa có giá")
 When: Nhân viên nhập giá S = 300.000đ, M = 320.000đ và bấm "Lưu bảng giá"
 Then: hệ thống lưu thành công trong database
 And: màn hình quản lý giá hiển thị size S giá 300.000đ và size M giá 320.000đ
@@ -97,12 +97,12 @@ When: người dùng cố gắng truy cập màn hình hoặc API đặt giá c�
 Then: hệ thống từ chối truy cập và trả về mã lỗi 403 Forbidden
 
 ### AC-10: Sản phẩm chưa có biến thể không thể đặt giá
-Given: sản phẩm B vừa tạo (UC-14) và chưa có bất kỳ biến thể nào ở UC-15
+Given: hệ thống có sản phẩm B chưa có bất kỳ biến thể nào
 When: Nhân viên mở mục Giá bán của sản phẩm B
 Then: hệ thống hiển thị thông báo "Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá" và không cho phép nhập giá
 
 ### AC-11: Lưu một size có giá và giữ nguyên size chưa định giá
-Given: sản phẩm A mới tạo có size S và size M, cả 2 size đều chưa có giá ("Chưa có giá")
+Given: sản phẩm A có size S và size M thêm qua UC-15, cả 2 size đều chưa có giá ("Chưa có giá")
 When: Nhân viên chỉ nhập giá cho size S = 300.000đ và để trống ô giá size M, rồi bấm "Lưu bảng giá"
 Then: hệ thống lưu thành công
 And: biến thể size S của sản phẩm A có `variant_sell_price` = 300.000đ
@@ -202,3 +202,4 @@ Then: cả hai giá bán được lưu. Chi tiết phiếu nhập, tồn kho, gi
 - v10 (2026-11-30): bỏ thuộc tính màu, biến thể theo size.
 - v11 (2026-12-03): đổi làm mới giá trên danh sách bằng DEL catalog:products sau commit. Cập nhật điều kiện TTL và AC.
 - v12 (2026-12-09): cho phép đặt/sửa giá bán độc lập với xác nhận phiếu nhập và giá vốn. Cập nhật AC-7, AC-8, AC-11 và AC-17.
+- v13 (2026-12-10): Giá ban đầu của biến thể được nhập khi tạo sản phẩm (UC-14). Dùng UC-16 để sửa giá và đặt giá cho biến thể thêm qua UC-15.

@@ -1000,7 +1000,7 @@ class CatalogService:
             }
             return {"taxa": taxa, "product": None, "locked": False, "sizes": (), "size_type": None}
 
-    # UC-14 Quản lý sản phẩm — Bước 3, tải khối size theo danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
+    # UC-14 Quản lý sản phẩm — Bước 3, tải khối size và giá theo danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
     async def get_product_size_options(self, category_key: UUID | None) -> dict:
         if category_key is None:
             return {"sizes": (), "size_type": None}
@@ -1035,9 +1035,10 @@ class CatalogService:
     ) -> None:
         await self._repository.lock_scope(db, "catalog.name.product")
         if await self._repository.find_product_by_name(db, name, exclude_key=exclude_key) is not None:
-            raise schemas.CatalogError("Tên sản phẩm đã tồn tại", 409)
+            message = "Tên sản phẩm đã tồn tại"
+            raise schemas.CatalogError(message, 409, errors={"name": message})
 
-    # UC-14 Quản lý sản phẩm — Bước 4–6, tạo sản phẩm, biến thể theo size và gallery (specs/use-cases/catalog/UC-14-manage-products.md)
+    # UC-14 Quản lý sản phẩm — Bước 4–6, tạo sản phẩm, biến thể có giá theo size và bộ ảnh (specs/use-cases/catalog/UC-14-manage-products.md)
     async def create_product(self, body: schemas.ProductCreate) -> UUID:
         images = await gallery_storage.validate_images(body.gallery_image)
         async with self._gallery_transaction() as (db, attempted):
@@ -1050,6 +1051,14 @@ class CatalogService:
                     raise schemas.CatalogError("Thiếu size của danh mục", 409)
                 selected = set(sizes)
             await self._validate_selected_sizes(db, sizes, selected)
+            prices = {
+                key: price for key, price in body.sell_prices.items() if key in selected and price is not None
+            }
+            if missing_prices := selected - prices.keys():
+                raise schemas.CatalogError(
+                    "Vui lòng nhập giá bán cho các size đã chọn",
+                    errors={f"sell_price_{key}": "Giá bán là bắt buộc" for key in missing_prices},
+                )
             await self._lock_unique_product_name(db, body.name)
             code = await self._repository.next_product_code(db)
             if code > 9999:
@@ -1065,7 +1074,7 @@ class CatalogService:
                     product_category_key=body.category_key,
                 ),
             )
-            await self._insert_variants(db, product_key, product_id, sizes, selected)
+            await self._insert_variants(db, product_key, product_id, sizes, selected, prices)
             urls = await gallery_storage.upload_images(product_id, images, attempted)
             if urls:
                 await self._repository.replace_gallery(
@@ -1130,7 +1139,7 @@ class CatalogService:
         for url in managed.keys() - referenced:
             await gallery_storage.delete_owned_image(url, managed[url])
 
-    # UC-14 Quản lý sản phẩm — Cập nhật bộ ảnh (specs/use-cases/catalog/UC-14-manage-products.md)
+    # UC-14 Quản lý sản phẩm — Luồng 2d, cập nhật bộ ảnh và xếp chung ảnh đã lưu với ảnh mới (specs/use-cases/catalog/UC-14-manage-products.md)
     async def replace_gallery(self, product_key: UUID, body: schemas.GalleryForm) -> None:
         uploads = await gallery_storage.validate_images(body.gallery_image)
         async with self._gallery_transaction() as (db, attempted):
@@ -1145,14 +1154,19 @@ class CatalogService:
             if product.product_status == "ACTIVE" and current and not (body.gallery_key or uploads):
                 raise schemas.CatalogError("Không thể xóa ảnh cuối cùng khi đang bán", 409)
 
-            existing = [(key, current[key]) for _, key in sorted(zip(body.order_no, body.gallery_key, strict=True))]
             uploaded = await gallery_storage.upload_images(product.product_id, uploads, attempted)
-            images = existing + [(None, url) for url in uploaded]
+            ordered_images: list[tuple[int, UUID | None, str]] = [
+                (order, key, current[key]) for order, key in zip(body.order_no, body.gallery_key, strict=True)
+            ]
+            next_order = max(body.order_no, default=0) + 1
+            upload_orders = body.upload_order_no or range(next_order, next_order + len(uploaded))
+            ordered_images.extend((order, None, url) for order, url in zip(upload_orders, uploaded, strict=True))
+            ordered_images.sort(key=lambda image: image[0])
             await self._repository.replace_gallery(
-                db, product_key, [(key, order, url) for order, (key, url) in enumerate(images, 1)],
+                db, product_key, [(key, order, url) for order, (_, key, url) in enumerate(ordered_images, 1)],
             )
         await cache.invalidate(cache.PRODUCTS)
-        removed = set(current.values()) - {url for _, url in images}
+        removed = set(current.values()) - {url for _, _, url in ordered_images}
         await self._remove_unused_gallery_images(dict.fromkeys(removed))
 
     # UC-15 Quản lý biến thể theo size — Tạo biến thể theo loại size của danh mục (specs/use-cases/catalog/UC-15-manage-variants.md)
@@ -1218,6 +1232,7 @@ class CatalogService:
 
     async def _insert_variants(
         self, db: AsyncSession, product_key: UUID, product_id: str, sizes: dict[UUID, str], selected: set[UUID],
+        prices: Mapping[UUID, int] | None = None,
     ) -> None:
         variants = []
         for size_key in sorted(selected):
@@ -1226,6 +1241,7 @@ class CatalogService:
             sku = f"{product_id}-{size_code}"
             variants.append(models.Variant(
                 variant_id=sku, variant_product_key=product_key, variant_size_key=size_key,
+                variant_sell_price=prices[size_key] if prices is not None else None,
             ))
         variant_ids = [variant.variant_id for variant in variants]
         seen = await self._repository.existing_variant_ids(db, variant_ids)

@@ -1,6 +1,6 @@
 # C08 — POST /api/v1/catalog/staff/products/new
 
-Tạo sản phẩm INACTIVE và một biến thể cho mỗi size trong cùng transaction. Giá bán để NULL, tồn kho và giá vốn mặc định 0. Form nhận `name`, `description`, `gender_key`, `category_key` bắt buộc và `size_key` theo loại và các tệp gallery_image tùy chọn qua multipart/form-data. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Tạo sản phẩm INACTIVE và một biến thể có giá bán cho mỗi size trong cùng transaction. Tồn kho và giá vốn mặc định 0. Form multipart/form-data nhận `name`, `description`, `gender_key`, `category_key`, `size_key` theo loại, các ô `sell_price_<size_key>` và các tệp `gallery_image` tùy chọn. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -23,7 +23,12 @@ sequenceDiagram
     break Sai vai trò
         Route-->>Client: HTML 403
     end
-    Route->>Route: Kiểm tra khóa trên path và đọc form multipart
+    Route->>Route: Đọc form multipart và gom các ô sell_price theo khóa size
+    opt Có giá gửi kèm và không gửi size_key
+        Route->>Service: get_product_size_options(category_key) để xác định Free size
+        Service-->>Route: Loại size và các size của danh mục
+    end
+    Route->>Route: Chỉ giữ giá của size đã chọn hoặc Free size do hệ thống chọn
     Route->>Route: ProductCreate.model_validate
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
@@ -32,17 +37,21 @@ sequenceDiagram
     Route->>Service: create_product(body)
     Service->>Service: Kiểm tra các tệp JPEG, PNG hoặc WebP tối đa 5 MB
     Service->>Service: Mở transaction
+    Service->>Repo: Khóa giao dịch danh mục, đọc loại size và tập size
+    Service->>Service: Kiểm tra size hoặc tự chọn Free size, yêu cầu đủ giá
+    break Thiếu giá của size đã chọn
+        Service-->>Route: CatalogError 400 với lỗi của từng ô giá thiếu
+        Route-->>Client: Hiển thị lại form và dữ liệu đã nhập
+    end
     Service->>Repo: Khóa tên, kiểm tra trùng và cấp mã sản phẩm
     Repo->>DB: pg_advisory_xact_lock và SELECT
-    Service->>Repo: Khóa giao dịch danh mục, đọc loại size và tập size
-    Service->>Service: Kiểm tra size hoặc tự chọn Free size
     Service->>Repo: insert_product với category_key và kiểm tra SKU
     Repo->>DB: INSERT sản phẩm và SELECT SKU đang tồn tại
     Service->>Repo: insert_variants
-    Repo->>DB: INSERT một variant cho mỗi size, SKU mã SP-size
+    Repo->>DB: INSERT một variant cho mỗi size với SKU mã SP-size và variant_sell_price
     opt Có ảnh tải lên
         Service->>R2: PUT dưới product-image/{product_id}/{uuid_hex}.{đuôi}
-        Service->>Repo: Lưu các URL công khai theo thứ tự tệp
+        Service->>Repo: Lưu URL công khai theo thứ tự tệp trong danh sách xem trước, ảnh đầu là ảnh đại diện
         Repo->>DB: INSERT gallery
     end
     DB-->>Repo: Kết quả hoặc lỗi ràng buộc

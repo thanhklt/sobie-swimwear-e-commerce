@@ -70,6 +70,7 @@ def new_product_form(pr25):
     return {
         "name": f"Ảnh sản phẩm {uuid4().hex}", "gender_key": str(gender),
         "size_key": str(size), "category_key": str(category),
+        f"sell_price_{size}": "125000",
     }
 
 
@@ -149,6 +150,50 @@ def test_uc14_ac34_appends_uploads_and_normalizes_order(pr25, r2):
     assert response.status_code == 303, response.text
     assert r2.deleted == [apps[1]]
     assert apps[0] in r2.objects
+
+
+# UC-14 AC-34: Trộn ảnh mới với ảnh đã lưu, đổi ảnh đại diện và giữ URL ảnh cũ.
+def test_uc14_ac34_moves_upload_to_cover(pr25, r2):
+    product = pr25.product(images=((1, "https://legacy.test/1.jpg"), (2, "https://legacy.test/2.jpg")))
+    before = gallery_rows(pr25, product.key)
+    path = f"{PRODUCTS}/{product.key}"
+    staff = pr25.staff_client()
+    response = staff.post(path + "/gallery", headers=pr25.origin, data={
+        "gallery_key": [str(row["gallery_key"]) for row in before],
+        "order_no": ["9", "4"],
+        "upload_order_no": ["1", "7"],
+    }, files=[file("PNG"), file("JPEG")])
+
+    assert response.status_code == 303, response.text
+    first_upload, second_upload = (f"{R2_URL}/{key}" for key in r2.objects)
+    rows = gallery_rows(pr25, product.key)
+    assert [(row["gallery_order_no"], row["gallery_url"]) for row in rows] == [
+        (1, first_upload), (2, before[1]["gallery_url"]), (3, second_upload), (4, before[0]["gallery_url"]),
+    ]
+    assert [rows[1]["gallery_key"], rows[3]["gallery_key"]] == [before[1]["gallery_key"], before[0]["gallery_key"]]
+    preview = staff.get(path + "/edit")
+    assert preview.status_code == 200
+    first_row = preview.text.split("data-gallery-list>", 1)[1].split("</li>", 1)[0]
+    assert first_upload in first_row and ">Ảnh đại diện</small>" in first_row
+
+
+@pytest.mark.parametrize("orders", [["3", "3"], ["1", "3"], ["3"], ["0", "3"]])
+# UC-14 AC-34: Từ chối thứ tự ảnh sai và giữ nguyên bộ ảnh.
+def test_uc14_ac34_rejects_invalid_upload_orders(pr25, r2, orders):
+    product = pr25.product(images=((1, "https://legacy.test/1.jpg"), (2, "https://legacy.test/2.jpg")))
+    before = gallery_rows(pr25, product.key)
+    response = pr25.staff_client().post(f"{PRODUCTS}/{product.key}/gallery", headers=pr25.origin, data={
+        "gallery_key": [str(row["gallery_key"]) for row in before],
+        "order_no": ["2", "1"],
+        "upload_order_no": orders,
+    }, files=[file("PNG"), file("JPEG")])
+
+    assert response.status_code == 400
+    assert "Mỗi ảnh cần một thứ tự dương và không trùng" in response.text
+    assert 'class="notice">Chọn lại các tệp ảnh trước khi lưu.' in response.text
+    assert response.text.index(before[1]["gallery_url"]) < response.text.index(before[0]["gallery_url"])
+    assert gallery_rows(pr25, product.key) == before
+    assert r2.attempts == []
 
 
 @pytest.mark.parametrize("bad_data", [b"\x89PNG\r\n\x1a\ninvalid", b"x" * (5 * 1024 * 1024 + 1)])

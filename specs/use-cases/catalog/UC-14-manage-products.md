@@ -28,20 +28,22 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
    - Mô tả (tùy chọn).
    - Giới tính (bắt buộc, chọn đúng 1 giới tính từ danh sách giới tính cố định).
    - Danh mục (bắt buộc, chọn đúng một mục, đặt trước khối size).
-   - Khi chọn hoặc đổi danh mục, HTMX gọi `GET /api/v1/catalog/staff/products/new/sizes?category_key=<uuid>`, thay khối size và bỏ lựa chọn cũ. APPAREL cho chọn một hoặc nhiều size XS–4XL. SHOES cho chọn một hoặc nhiều size 36–44. FREE hiển thị Free size và tự tạo đúng một biến thể, không yêu cầu chọn.
+   - Khi chọn hoặc đổi danh mục, HTMX gọi `GET /api/v1/catalog/staff/products/new/sizes?category_key=<uuid>`, thay khối size và giá, bỏ lựa chọn và giá cũ. APPAREL cho chọn một hoặc nhiều size XS–4XL. SHOES cho chọn một hoặc nhiều size 36–44. FREE hiển thị Free size và tự tạo đúng một biến thể, không yêu cầu chọn.
+   - Giá bán cho từng size đã chọn (bắt buộc, số nguyên VND > 0, < 10^12). Free size cũng bắt buộc nhập giá.
    - Bộ sưu tập quản lý tại UC-17.
-   - Bộ ảnh (gallery): có thể tải lên một hoặc nhiều tệp JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh. Có thể để trống và thêm sau.
+   - Bộ ảnh (gallery): có thể chọn một hoặc nhiều tệp JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh. Trước khi lưu, Nhân viên có thể xem trước, kéo thả hoặc bấm Lên/Xuống để đổi thứ tự và gỡ từng ảnh. Ảnh đầu là ảnh đại diện. Có thể để trống và thêm sau.
    - Không nhập bảng size: cửa hàng dùng một bảng size chung cố định (BR-002).
 4. Nhân viên bấm "Lưu sản phẩm".
 5. Trong CÙNG MỘT Database Transaction duy nhất (bảo đảm tính nguyên tử từ bước kiểm tra đến ghi):
    - Không khóa dòng Giới tính và Size: hai danh sách cố định theo seed, không có màn hình sửa hoặc xóa trên portal. Khóa ngoại của CSDL bảo đảm giá trị được chọn còn tồn tại; nếu không tồn tại (form cũ) thì rollback và yêu cầu tải lại form (dev chốt 06/12/2026).
    - Hệ thống chuẩn hóa cắt bỏ khoảng trắng thừa ở đầu và cuối tên sản phẩm (`trim()`).
    - Kiểm tra các trường bắt buộc (Tên sản phẩm, Giới tính, Danh mục và ít nhất một Size nếu loại size là APPAREL hoặc SHOES) -> nếu thiếu hoặc để trống sau khi trim thì rollback và chuyển sang Exception E1.
+   - Kiểm tra mỗi size đã chọn hoặc Free size do hệ thống tự chọn có giá bán hợp lệ. Nếu thiếu hoặc sai thì từ chối cả lần lưu theo E1. Bỏ qua giá kèm theo size không được chọn.
    - Kiểm tra độ dài tên sản phẩm không vượt quá 255 ký tự -> nếu vượt quá rollback và chuyển sang Exception E1.
    - Kiểm tra tính duy nhất của tên sản phẩm nguyên tử (yêu cầu cơ chế bảo đảm duy nhất toàn cục như unique index ở database hoặc advisory lock, phân biệt với khóa dòng sản phẩm đơn lẻ): so sánh chuỗi sau khi trim, không phân biệt hoa/thường, không cho phép trùng với bất kỳ sản phẩm nào khác trong hệ thống (kể cả khi có 2 request gửi đồng thời) -> nếu trùng rollback và chuyển sang Exception E1.
    - Tự động cấp mã sản phẩm duy nhất `product_id` theo định dạng `SP-<4 số tăng dần>` (ví dụ SP-0001, không cho sửa).
    - Tạo bản ghi sản phẩm trong bảng `catalog.product` với tên sản phẩm đã trim (giữ nguyên định dạng chữ hoa/thường nhân viên nhập), trạng thái mặc định `INACTIVE` (Ngừng bán), `product_total_score_review = 0`.
-   - Với mỗi size đã chọn, tạo một bản ghi `catalog.variant`: SKU `variant_id` sinh theo quy tắc `<mã SP>-<SIZE>` của UC-15, `variant_sell_price = NULL`. Biến thể mới có tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026). SKU trùng hoặc vượt 60 ký tự thì rollback toàn bộ, không tạo sản phẩm, báo lỗi như UC-15 E4 [GD].
+   - Với mỗi size đã chọn, tạo một bản ghi `catalog.variant`: SKU `variant_id` sinh theo quy tắc `<mã SP>-<SIZE>` của UC-15, `variant_sell_price` là giá đã nhập cho size đó. Biến thể mới có tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026). SKU trùng hoặc vượt 60 ký tự thì rollback toàn bộ, không tạo sản phẩm, báo lỗi như UC-15 E4 [GD].
    - Lỗi kỹ thuật khi tạo biến thể: rollback toàn bộ, không lưu sản phẩm hay biến thể nào (AC-32).
    - Ghi `product_category_key` bắt buộc và kiểm tra size thuộc loại của danh mục trong cùng transaction với tạo sản phẩm và biến thể. Sản phẩm mới chưa thuộc bộ sưu tập.
    - Sau khi có mã sản phẩm, tải các ảnh hợp lệ lên Cloudflare R2. Lưu URL công khai vào `catalog.gallery.gallery_url` với `gallery_order_no` đánh số liên tục từ 1 theo thứ tự gửi tệp.
@@ -50,7 +52,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
    - Bổ sung ảnh gallery nếu chưa có (Alternative Flow 2d).
    - Thêm biến thể qua UC-15 nếu cần (các biến thể ban đầu đã được tạo ở bước 5).
    - Có thể chuyển danh mục hoặc gắn bộ sưu tập tại UC-17.
-   - Thiết lập giá bán theo size qua UC-16.
+   - Sửa giá theo size qua UC-16 khi cần.
 8. Nhân viên chọn "Đang bán" và lưu. Nhân viên có thể đổi sang Đang bán hoặc Ngừng bán bất cứ lúc nào, kể cả sau phiếu nhập `CONFIRMED`. Thao tác đổi trạng thái không phụ thuộc vào biến thể, ảnh, giá hay tồn kho.
 9. Trong một transaction, hệ thống khóa dòng sản phẩm cha `FOR UPDATE`, cập nhật `product_status` và `product_updated_at`, rồi commit. Sau commit gửi `DEL catalog:products catalog:taxa`. Nếu Redis lỗi, áp dụng E9.
 10. Storefront chỉ đưa sản phẩm Đang bán có ít nhất một biến thể giá hợp lệ vào danh sách công khai. Khi chưa có giá hợp lệ, trang chi tiết vẫn hiển thị thông tin và vô hiệu hóa thao tác mua theo UC-12. Khách chỉ mua được size có giá hợp lệ và đủ tồn. Nếu mọi size có giá đã hết tồn, thẻ sản phẩm hiển thị "Hết hàng".
@@ -103,8 +105,8 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Điều kiện vào: Nhân viên mở mục Quản lý ảnh của sản phẩm.
   - Xử lý:
     1. Nhân viên có thể thực hiện:
-       - Thêm ảnh mới: tải một hoặc nhiều tệp JPEG, PNG hoặc WebP hợp lệ lên R2. Ảnh mới được nối sau các ảnh đã lưu còn giữ lại.
-       - Đổi thứ tự hiển thị: kéo thả hoặc thay đổi vị trí các ảnh.
+       - Thêm ảnh mới: chọn một hoặc nhiều tệp JPEG, PNG hoặc WebP hợp lệ để tải lên R2. Có thể đặt ảnh mới vào vị trí bất kỳ cùng các ảnh đã lưu. Nếu yêu cầu không gửi vị trí ảnh mới thì nối sau các ảnh đã lưu còn giữ lại.
+       - Đổi thứ tự hiển thị: xem trước rồi kéo thả hoặc bấm Lên/Xuống để thay đổi vị trí các ảnh.
        - Xóa ảnh: chọn xóa một hoặc nhiều ảnh khỏi gallery.
     2. Trong Database Transaction: khóa dòng sản phẩm cha (`SELECT ... FOR UPDATE` trên bảng `catalog.product`), kiểm tra phiếu `CONFIRMED` qua Service công khai `inventory`; nếu có thì chặn toàn bộ thao tác thêm/xóa/đổi thứ tự ảnh theo E10.
     3. Kiểm tra điều kiện ràng buộc: Nếu sản phẩm đang ở trạng thái `ACTIVE` (Đang bán) mà thao tác xóa ảnh làm bộ ảnh rỗng (0 ảnh) -> hệ thống từ chối xóa và chuyển sang Exception E7.
@@ -130,6 +132,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Chưa chọn giới tính: hệ thống từ chối lưu và báo "Vui lòng chọn giới tính cho sản phẩm".
   - Chưa chọn danh mục: từ chối lưu và yêu cầu chọn danh mục hợp lệ.
   - Với APPAREL hoặc SHOES, chưa chọn size báo "Vui lòng chọn ít nhất một size". Gửi size ngoài loại của danh mục bị từ chối. Với FREE, server tự chọn Free size nếu biểu mẫu không gửi size.
+  - Chưa nhập giá cho size đã chọn: báo "Giá bán là bắt buộc" tại ô tương ứng. Giá sai định dạng báo lỗi tại ô giá theo UC-16 E1. Hệ thống giữ dữ liệu đã nhập và không tạo sản phẩm hay biến thể.
   - Trùng tên sản phẩm đã có trong hệ thống (so sánh chuỗi sau khi trim, không phân biệt hoa/thường, bao gồm cả trường hợp 2 request cạnh tranh gửi cùng tên đồng thời thì đúng một request thành công và một request bị chặn bởi lỗi này): hệ thống từ chối lưu và báo "Tên sản phẩm đã tồn tại".
 
 - **E7. Chặn xóa ảnh cuối cùng của sản phẩm đang Đang bán:**
@@ -151,7 +154,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 ## Postconditions
 - Sản phẩm được tạo, cập nhật hoặc đổi trạng thái đúng theo thao tác. Ngừng bán và Mở bán giữ nguyên các bản ghi sản phẩm và biến thể.
 - Mã sản phẩm tự nhiên `SP-xxxx` được cấp duy nhất, không thể sửa đổi trong suốt vòng đời sản phẩm.
-- Sản phẩm mới tạo có đúng 1 giới tính, một biến thể cho mỗi size đã chọn thuộc đúng một danh mục và chưa thuộc bộ sưu tập nào.
+- Sản phẩm mới tạo có đúng 1 giới tính, một biến thể có giá bán cho mỗi size đã chọn thuộc đúng một danh mục và chưa thuộc bộ sưu tập nào.
 - Sau khi DB commit thay đổi sản phẩm hoặc gallery, hệ thống gửi `DEL catalog:products`. Nếu thay đổi ảnh hưởng nhóm điều hướng (đổi trạng thái), hệ thống xóa thêm `catalog:taxa`.
 - Nếu Redis bị lỗi khi gửi `DEL catalog:products` sau khi DB đã commit: hệ thống ghi log cảnh báo mức warning, không rollback DB; độ trễ tối đa TTL 1 giờ chỉ áp dụng cho dữ liệu đọc từ cache công khai, các truy vấn trực tiếp Database luôn thấy trạng thái mới nhất ngay sau khi commit.
 - Nếu Database Transaction bị rollback: hệ thống tuyệt đối không gửi `DEL catalog:products`.
@@ -161,12 +164,12 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
 
 ### AC-1: Thêm sản phẩm hợp lệ
 Given: Nhân viên đã đăng nhập và danh sách cố định có giới tính "Nữ", size "S", "M"
-When: Nhân viên nhập tên "  Bikini Liền Thân Classic  ", chọn giới tính "Nữ", danh mục APPAREL, size "S", "M" và lưu
+When: Nhân viên nhập tên "  Bikini Liền Thân Classic  ", chọn giới tính "Nữ", danh mục APPAREL, size "S", "M", nhập giá bán lần lượt 300.000đ và 320.000đ rồi lưu
 Then: hệ thống tự động cắt khoảng trắng thừa thành "Bikini Liền Thân Classic" và lưu vào DB với đúng định dạng chữ hoa/thường nhập trong cùng một transaction
 And: sản phẩm được tạo thành công ở trạng thái Ngừng bán (`INACTIVE`)
 And: hệ thống tự cấp mã sản phẩm duy nhất theo định dạng `SP-<4 số>` (ví dụ `SP-0001`)
 And: sản phẩm xuất hiện trong danh sách quản trị sản phẩm
-And: trong cùng transaction, hệ thống tạo 2 biến thể `<mã SP>-S`, `<mã SP>-M` chưa có giá
+And: trong cùng transaction, hệ thống tạo 2 biến thể `<mã SP>-S`, `<mã SP>-M` với giá đã nhập tương ứng
 
 ### AC-2: Thiếu trường bắt buộc
 Given: Nhân viên đang thêm sản phẩm
@@ -177,7 +180,7 @@ And: không có sản phẩm hay biến thể nào được tạo
 ### AC-3: Trùng tên sản phẩm
 Given: hệ thống đã tồn tại sản phẩm có tên "Bikini Liền Thân Classic"
 When: Nhân viên tạo một sản phẩm mới với tên "   bikini liền thân classic   "
-Then: hệ thống từ chối lưu và báo lỗi "Tên sản phẩm đã tồn tại"
+Then: hệ thống từ chối lưu và chỉ báo lỗi "Tên sản phẩm đã tồn tại" tại ô Tên sản phẩm
 
 ### AC-3b: Đảm bảo tính duy nhất nguyên tử khi cạnh tranh tạo tên sản phẩm trùng lặp
 Given: hai nhân viên đồng thời gửi yêu cầu tạo sản phẩm với tên "Bikini Hè" và "  bikini hè  " (sau khi trim và chuyển chữ thường là trùng nhau)
@@ -262,9 +265,9 @@ Then: hệ thống từ chối truy cập và chuyển hướng hoặc báo lỗ
 
 ### AC-21: Tạo sản phẩm với một danh mục và nhiều size
 Given: danh mục APPAREL có size S và M
-When: Nhân viên mở form, chọn giới tính Nữ, danh mục và hai size S, M rồi lưu
-Then: form có ô Danh mục và không có ô Bộ sưu tập
-And: sản phẩm Ngừng bán có đúng danh mục đã chọn và hai biến thể SKU S, M với giá NULL, tồn kho và giá vốn bằng 0 trong cùng transaction
+When: Nhân viên mở form, chọn giới tính Nữ, danh mục và hai size S, M, nhập giá bán cho từng size rồi lưu
+Then: form có ô Danh mục và ô giá tương ứng với từng size, không có ô Bộ sưu tập
+And: sản phẩm Ngừng bán có đúng danh mục đã chọn và hai biến thể SKU S, M với giá đã nhập tương ứng, tồn kho và giá vốn bằng 0 trong cùng transaction
 And: sản phẩm chưa thuộc bộ sưu tập nào
 
 ### AC-22: Ngừng bán sản phẩm giữ lại các biến thể
@@ -342,13 +345,14 @@ And: hệ thống báo lỗi và yêu cầu thử lại
 
 ### AC-33: Tải nhiều ảnh khi tạo sản phẩm
 Given: Nhân viên tạo sản phẩm với tệp JPEG, PNG hoặc WebP hợp lệ
-When: gửi nhiều tệp cùng biểu mẫu tạo sản phẩm
-Then: URL ảnh có mẫu `/product-image/{product_id}/{uuid.uuid4().hex}.{định_dạng}` trên R2. Ảnh đầu là ảnh đại diện và có thể đọc từ storefront. Tạo sản phẩm với bộ ảnh trống cũng thành công.
+When: Nhân viên sắp xếp bộ ảnh trong danh sách xem trước rồi gửi biểu mẫu tạo sản phẩm
+Then: URL ảnh có mẫu `/product-image/{product_id}/{uuid.uuid4().hex}.{định_dạng}` trên R2. Ảnh được lưu đúng thứ tự trong danh sách xem trước. Ảnh đầu là ảnh đại diện và có thể đọc từ storefront. Tạo sản phẩm với bộ ảnh trống cũng thành công.
 
 ### AC-34: Thêm ảnh vào bộ ảnh đã có
 Given: sản phẩm có ảnh cũ kèm URL đã lưu
-When: Nhân viên sửa thứ tự hoặc bỏ một ảnh và tải thêm ảnh
-Then: ảnh mới được nối sau các ảnh cũ còn giữ lại. Hệ thống đánh lại thứ tự từ 1 tới N. Đổi vị trí giữ nguyên URL ảnh cũ. Object ảnh bị bỏ chỉ được dọn nếu thuộc Gallery và đã hết tham chiếu.
+When: Nhân viên sửa thứ tự hoặc bỏ một ảnh, tải thêm ảnh và kéo một ảnh mới lên vị trí 1
+Then: ảnh mới ở vị trí 1 là ảnh đại diện. Nếu yêu cầu không gửi vị trí ảnh mới thì các ảnh mới nối sau ảnh cũ còn giữ lại. Hệ thống đánh lại thứ tự từ 1 tới N và giữ nguyên URL ảnh cũ. Object ảnh bị bỏ chỉ được dọn nếu thuộc Gallery và đã hết tham chiếu.
+And: nếu vị trí ảnh mới được gửi nhưng có số thứ tự không hợp lệ, bị trùng với ảnh khác hoặc sai số lượng tệp, hệ thống trả 400 và giữ nguyên bộ ảnh.
 
 ### AC-35: Từ chối cả lần lưu khi ảnh hoặc giao dịch bị lỗi
 Given: biểu mẫu có một hoặc nhiều ảnh
@@ -363,9 +367,16 @@ And: thiếu danh mục hoặc gửi size ngoài loại bị từ chối, không
 
 ### AC-37: Tạo sản phẩm Free size
 Given: danh mục thuộc loại FREE
-When: Nhân viên mở khối size và lưu sản phẩm không gửi size_key
-Then: biểu mẫu hiển thị Free size, không có ô chọn size
-And: DB lưu đúng một biến thể có tên size Free size và hậu tố SKU FREESIZE
+When: Nhân viên mở khối size, nhập giá và lưu sản phẩm không gửi `size_key`
+Then: biểu mẫu hiển thị Free size và ô giá bắt buộc, không có ô chọn size
+And: DB lưu đúng một biến thể có tên size Free size, hậu tố SKU FREESIZE và giá đã nhập
+And: nếu thiếu giá, hệ thống trả 400 và báo lỗi tại ô giá Free size
+
+### AC-38: Tạo sản phẩm bắt buộc giá theo size
+Given: danh mục APPAREL có size S, M và L
+When: Nhân viên chọn S, M và nhập giá hợp lệ cho cả hai size
+Then: sản phẩm và hai biến thể được lưu với đúng giá đã nhập. Giá gửi kèm size L không được chọn bị bỏ qua, kể cả khi giá đó không hợp lệ.
+And: nếu thiếu giá M hoặc giá M không hợp lệ, hệ thống trả 400, không tạo sản phẩm hay biến thể, giữ dữ liệu đã nhập và báo lỗi tại ô giá M.
 
 ## Dependencies
 - **Upstream UC:**
@@ -378,7 +389,7 @@ And: DB lưu đúng một biến thể có tên size Free size và hậu tố SK
   - UC-12 Xem chi tiết sản phẩm (hiển thị thông tin chi tiết, gallery, giá và chọn biến thể).
   - UC-15 Quản lý biến thể theo size (thêm size khi được phép và giữ các biến thể đã tạo).
   - UC-17 Quản lý danh mục và bộ sưu tập (chuyển danh mục, thêm/gỡ sản phẩm trong bộ sưu tập).
-  - UC-16 Quản lý giá bán theo size (định giá từng size để khách có thể chọn mua).
+  - UC-16 Quản lý giá bán theo size (sửa giá hoặc đặt giá cho size thêm sau qua UC-15).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (áp dụng mức giảm giá cho sản phẩm).
   - UC-33 Lập phiếu nhập (nhập hàng theo biến thể của sản phẩm).
   - UC-38 Quản lý danh sách yêu thích (khách hàng thả tim sản phẩm).
@@ -422,7 +433,7 @@ And: DB lưu đúng một biến thể có tên size Free size và hậu tố SK
 
 ### Giả định [GD]
 - [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
-- [GD] Biến thể tạo cùng sản phẩm dùng mặc định UC-15: giá NULL; tồn kho và giá vốn = 0 theo DEFAULT cột `catalog.variant` (phần tồn kho đã chốt 06/12/2026).
+- Biến thể tạo cùng sản phẩm có giá bán đã nhập (dev chốt 10/12/2026); tồn kho và giá vốn = 0 theo DEFAULT cột `catalog.variant` (phần tồn kho đã chốt 06/12/2026).
 - [GD] SKU trùng hoặc vượt 60 ký tự khi tạo sản phẩm thì rollback cả sản phẩm, dùng thông báo của UC-15 E4.
 - [GD] Thiếu size khi tạo mới dùng thông báo "Vui lòng chọn ít nhất một size" như UC-15 E1.
 
@@ -451,3 +462,4 @@ And: DB lưu đúng một biến thể có tên size Free size và hậu tố SK
 
 - v22 (2026-12-09): ảnh sản phẩm tải lên Cloudflare R2 với tên UUID hex theo mã sản phẩm. Bổ sung AC-33 đến AC-35.
 - v23 (2026-12-10): Bắt buộc danh mục, tải size theo loại, tạo biến thể Free size tự động và kiểm tra khi đổi danh mục. Thay thế quyết định 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+- v24 (2026-12-10): Bắt buộc giá ban đầu theo size và cho sắp xếp bộ ảnh trước khi lưu. Cập nhật AC-1, AC-3, AC-21, AC-33, AC-34, AC-37 và thêm AC-38.

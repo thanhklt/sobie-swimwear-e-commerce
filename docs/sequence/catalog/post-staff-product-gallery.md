@@ -1,6 +1,6 @@
 # C13 — POST /api/v1/catalog/staff/products/{product_key}/gallery
 
-Nhận các cặp gallery_key và order_no cho ảnh đã lưu và các tệp gallery_image qua multipart/form-data. Ảnh mới nằm sau ảnh đã lưu còn giữ lại. Nội dung ảnh nằm trên Cloudflare R2, PostgreSQL lưu URL công khai. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
+Nhận các cặp `gallery_key` và `order_no` cho ảnh đã lưu, các tệp `gallery_image` và vị trí `upload_order_no` tùy chọn cho từng tệp qua multipart/form-data. Nếu không gửi `upload_order_no`, ảnh mới nối sau ảnh đã lưu còn giữ lại. Nội dung ảnh nằm trên Cloudflare R2, PostgreSQL lưu URL công khai. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
 ```mermaid
 sequenceDiagram
@@ -24,10 +24,10 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Route: Kiểm tra khóa trên path và đọc form multipart
-    Route->>Route: GalleryForm.model_validate
+    Route->>Route: GalleryForm.model_validate, kiểm tra số vị trí khớp số ảnh và thứ tự dương, không trùng
     break ValidationError
         Route->>Service: Nạp lại context của form khi có thể
-        Route-->>Client: HTML 400, giữ dữ liệu nhập và lỗi theo trường
+        Route-->>Client: HTML 400, hiện lại thứ tự ảnh đã lưu được gửi và báo chọn lại tệp
     end
     Route->>Service: replace_gallery(product_key, body)
     Service->>Service: Kiểm tra các tệp JPEG, PNG hoặc WebP tối đa 5 MB
@@ -44,7 +44,12 @@ sequenceDiagram
     opt Có ảnh mới
         Service->>R2: PUT dưới product-image/{product_id}/{uuid_hex}.{đuôi}
     end
-    Service->>Service: Ghép ảnh giữ lại và ảnh mới, đánh lại thứ tự
+    alt Có upload_order_no
+        Service->>Service: Xếp chung ảnh đã lưu và ảnh mới theo vị trí được gửi
+    else Không gửi upload_order_no
+        Service->>Service: Nối ảnh mới sau các ảnh đã lưu còn giữ lại
+    end
+    Service->>Service: Đánh lại thứ tự từ 1 đến N, ảnh đầu là ảnh đại diện
     Service->>Repo: replace_gallery với các khóa ảnh được giữ
     Repo->>DB: DELETE bộ cũ và INSERT bộ mới theo thứ tự
     alt Thành công

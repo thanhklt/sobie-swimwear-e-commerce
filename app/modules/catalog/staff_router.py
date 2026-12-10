@@ -148,6 +148,18 @@ async def _submit(
                 if any(form.getlist("image_url")):
                     raise schemas.CatalogError("Vui lòng chọn tệp ảnh sản phẩm để tải lên.")
                 values["gallery_image"] = [upload for _, upload in uploads if upload.filename]
+                if model is schemas.ProductCreate:
+                    prices = {
+                        key.removeprefix("sell_price_").lower(): value
+                        for key, value in form.items() if key.startswith("sell_price_")
+                    }
+                    selected = {key.lower() for key in values["size_key"]}
+                    if prices and not selected and load_sizes is not None:
+                        category = schemas.ProductSizeOptionsQuery(category_key=values.get("category_key"))
+                        options = await load_sizes(category.category_key)
+                        if options["size_type"] == "FREE":
+                            selected = {str(key) for key in options["sizes"]}
+                    values["sell_prices"] = {key: prices[key] for key in selected & prices.keys()}
             elif uploads:
                 raise schemas.CatalogError("Chỉ nhận trường văn bản.")
             result = await save(model.model_validate(values))
@@ -174,6 +186,8 @@ async def _submit(
             "Tên đã tồn tại", "Tên vượt quá độ dài cho phép",
         }:
             errors["name"], message = message, None
+        if model in (schemas.ProductCreate, schemas.ProductUpdate) and message in errors.values():
+            message = None
     except SQLAlchemyError:
         logger.exception("Catalog database write failed")
         message, status = "Không thể lưu dữ liệu, vui lòng thử lại.", 503
@@ -199,7 +213,12 @@ async def _submit(
         keys = values["gallery_key"]
         orders = values["order_no"]
         if len(keys) == len(orders) and len(set(keys)) == len(keys) and set(keys).issubset(existing):
-            context["submitted_gallery"] = [(existing[key], order) for key, order in zip(keys, orders, strict=True)]
+            rows = list(zip(orders, keys, strict=True))
+            try:
+                rows.sort(key=lambda row: int(row[0]))
+            except ValueError:
+                pass
+            context["submitted_gallery"] = [existing[key] for _, key in rows]
     if section in ("product", "gallery") and values.get("gallery_image"):
         context["select_gallery_images_again"] = True
     if load_sizes is not None and "category_key" in values:
@@ -252,7 +271,7 @@ async def staff_product_new(request: Request, catalog: CatalogServiceDep) -> Res
 
 
 @router.post("/products/new")
-# UC-14 Quản lý sản phẩm — Bước 4–6, tạo sản phẩm với danh mục và size tương thích (specs/use-cases/catalog/UC-14-manage-products.md)
+# UC-14 Quản lý sản phẩm — Bước 4–6, tạo sản phẩm với size và giá bán tương ứng (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_create(request: Request, catalog: CatalogServiceDep) -> Response:
     return await _submit(
         request, schemas.ProductCreate, catalog.create_product,
@@ -263,7 +282,7 @@ async def staff_product_create(request: Request, catalog: CatalogServiceDep) -> 
 
 
 @router.get("/products/new/sizes")
-# UC-14 Quản lý sản phẩm — Bước 3, tải tùy chọn size theo danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
+# UC-14 Quản lý sản phẩm — Bước 3, tải tùy chọn size và ô giá theo danh mục (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_new_sizes(
     request: Request, query: Annotated[schemas.ProductSizeOptionsQuery, Query()], catalog: CatalogServiceDep,
 ) -> Response:
@@ -301,13 +320,14 @@ async def staff_product_status(
 
 
 @router.post("/products/{product_key}/gallery")
-# UC-14 Quản lý sản phẩm — Quản lý gallery và ảnh đại diện (specs/use-cases/catalog/UC-14-manage-products.md)
+# UC-14 Quản lý sản phẩm — Luồng 2d, lưu thứ tự bộ ảnh và ảnh đại diện (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_gallery(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
     return await _submit_editor(
         request, catalog, params.product_key, schemas.GalleryForm,
-        partial(catalog.replace_gallery, params.product_key), "gallery", repeated=("gallery_key", "order_no"),
+        partial(catalog.replace_gallery, params.product_key), "gallery",
+        repeated=("gallery_key", "order_no", "upload_order_no"),
     )
 
 

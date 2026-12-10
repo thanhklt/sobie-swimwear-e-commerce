@@ -4,7 +4,7 @@
 
 Tổng quan và Thống kê dùng chung [template sidebar Nhân viên](../../shared/web/templates/_employee/sidebar.html) và [CSS sidebar](../../shared/static/css/_employee/sidebar.css).
 
-Layout báo cáo nạp CSS [Tổng quan](../../static/css/reporting-dashboard.css) rồi [Thống kê](../../static/css/reporting-statistics.css). Cuối trang, layout nạp [script báo cáo](../../static/js/reporting-dashboard.js) rồi [script biểu đồ trạng thái](../../static/js/reporting-status-chart.js).
+Layout báo cáo nạp CSS [Tổng quan](../../static/css/reporting-dashboard.css) rồi [Thống kê](../../static/css/reporting-statistics.css). Cuối trang, layout nạp lần lượt các script [báo cáo](../../static/js/reporting-dashboard.js), [biểu đồ trạng thái](../../static/js/reporting-status-chart.js), [tooltip biểu đồ cột](../../static/js/reporting-bar-tooltip.js) và [xuất Excel](../../static/js/reporting-export.js).
 
 ## Phối màu
 
@@ -83,12 +83,14 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 ## Tab Thống kê (Sidebar dưới Tổng quan)
 
 - **Đường dẫn:** `GET /api/v1/reporting/staff/statistics` (phiên Nhân viên). [Sơ đồ R02](../../../docs/sequence/reporting/uc-37-get-statistics.md)
-- **Điều hướng & Đầu trang:** Dùng chung sidebar trái với màn hình Tổng quan (`SOBIE`, `Tổng quan`, **Thống kê** nằm ngay dưới `Tổng quan`, cùng các nhóm quản trị), tiêu đề `THỐNG KÊ`, nút lime **In báo cáo** (`window.print()`) và hai tab chuyển đổi `Tổng quan` / `Thống kê`.
+- **Điều hướng & Đầu trang:** Dùng chung sidebar trái với màn hình Tổng quan (`SOBIE`, `Tổng quan`, **Thống kê** nằm ngay dưới `Tổng quan`, cùng các nhóm quản trị), tiêu đề `THỐNG KÊ`, nút lime **In báo cáo** (`window.print()`), nút viền **Xuất Excel** và hai tab chuyển đổi `Tổng quan` / `Thống kê`.
 - **Lưới 4 khối (2×2):**
   1. **Thu, chi và lợi nhuận (3 năm gần nhất):** Bảng `Tổng thu`, `Tổng chi`, `Lợi nhuận ròng` cho 3 năm gần nhất theo số nguyên VNĐ kèm cột `Đơn vị` (`VNĐ`) (`[GD]` Tổng chi đang tính theo giá vốn hàng bán của đơn giao thành công).
   2. **So sánh theo năm:** Biểu đồ cột nhóm 3 năm gần nhất (triệu đồng) với 3 chuỗi màu (`#007683` Tổng thu, `#8E9FA8` Tổng chi, `#B5DF3B` Lợi nhuận ròng). Khi lỗ, cột lợi nhuận nằm dưới mốc 0.
-  3. **Top 10 sản phẩm theo doanh thu:** 10 sản phẩm có tổng doanh thu năm cao nhất, xếp giảm dần. Tiêu đề hai tầng: `Top 10 sản phẩm` | `Năm YYYY` trải trên `Quý 1`, `Quý 2`, `Quý 3`, `Quý 4`, `Tổng cộng`. Ô quý ghi số nguyên VNĐ (`1.900.000`); cột `Tổng cộng` in đậm kèm `₫`. Dòng cuối `Tổng doanh thu trong quý` là tổng doanh thu **mọi sản phẩm** trong quý và cả năm, nên có thể lớn hơn tổng 10 dòng. Dưới bảng có ghi chú điều này và ô `Năm` để đổi năm (issue #59).
-  4. **Top 5 sản phẩm theo quý:** Biểu đồ cột nhóm, mỗi quý tối đa 5 cột là 5 sản phẩm có doanh thu cao nhất **trong quý đó** (xếp riêng từng quý, cột cao nhất bên trái), trục y theo triệu đồng. Màu theo hạng, giống nhau ở mọi quý: `#3B608C`, `#007F7B`, `#7657AD`, `#A85F2D`, `#A23D69` (hạng 1→5). Chú giải chia 4 cột theo quý, liệt kê tên sản phẩm theo hạng; quý chưa có doanh thu ghi `Chưa có doanh thu`. Mỗi cột có tooltip `Quý n · Hạng r · Tên: số tiền ₫` (issue #59).
+  3. **Top 10 sản phẩm theo doanh thu:** Xếp hạng 1–10 theo tổng doanh thu năm giảm dần; bảng gồm `Hạng`, `Sản phẩm`, `Q1`, `Q2`, `Q3`, `Q4` (doanh thu từng quý theo số nguyên VNĐ, tô màu heatmap 5 mức từ thấp tới cao), `Tổng cộng` và cột `Đơn vị` (`VNĐ`), theo năm chọn từ ô `Năm` ở góc dưới trái. Dòng cuối `Tổng doanh thu trong kỳ` (nền `--teal-soft`, chữ đậm) cộng doanh thu từng quý và cả năm của 10 sản phẩm trong bảng (`quarter_totals`).
+  4. **Top 5 sản phẩm theo quý:** Biểu đồ cột nhóm, mỗi quý tối đa 5 cột là 5 sản phẩm có doanh thu cao nhất **trong quý đó** (xếp riêng từng quý, cột cao nhất bên trái), trục y theo triệu đồng. Màu theo hạng, giống nhau ở mọi quý: `#3B608C`, `#007F7B`, `#7657AD`, `#A85F2D`, `#A23D69` (hạng 1→5). Chú giải chia 4 cột theo quý, liệt kê tên sản phẩm theo hạng; quý chưa có doanh thu ghi `Chưa có doanh thu` (issue #59).
+- **Tooltip:** Rê chuột hoặc dùng Tab trên toàn bộ chiều cao cột để xem số tiền chính xác. Biểu đồ năm hiện năm và chỉ số, kể cả lợi nhuận âm hoặc bằng 0. Biểu đồ quý hiện quý, hạng và tên sản phẩm. Chạm để bật hoặc tắt, nhấn Escape để ẩn.
+- **Xuất Excel:** Nút dùng năm đang hiển thị và được cập nhật qua OOB khi đổi năm. File `thong-ke-YYYY.xlsx` gồm một sheet có bảng thu–chi 3 năm, bảng Top 10 kèm mã sản phẩm, dòng tổng theo quý và giờ xuất theo giờ Việt Nam. Tiền được ghi dưới dạng số nguyên VND. Trình duyệt hỗ trợ mở hộp thoại lưu file, các trình duyệt khác dùng cài đặt tải xuống. Nút xuất và tooltip được ẩn khi in. [Sơ đồ R03](../../../docs/sequence/reporting/uc-37-export-statistics.md)
 - **Xử lý lỗi năm:** Khi `year` không hợp lệ (`< 1900`, `> 9999` hoặc sai định dạng), trả HTTP `400`, hiển thị thông báo lỗi và giữ kết quả năm hợp lệ trước đó.
 
 Nhãn chữ, số lượng hoặc dấu trừ đi cùng màu trạng thái. Vòng focus bàn phím dùng lime trên nền tối và xanh nước trên nền sáng. Dữ liệu tiền hiển thị đầy đủ dạng `1.900.000 ₫` để tiện đối chiếu.

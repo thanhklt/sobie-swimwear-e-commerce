@@ -40,7 +40,7 @@ sequenceDiagram
             DB-->>Catalog: Thông tin biến thể
             Catalog-->>Report: Map biến thể → sản phẩm
             Report->>Report: Cộng dồn doanh thu Q1–Q4 theo sản phẩm
-            Report->>Report: Lấy Top 5 theo doanh thu từng quý; tổng doanh thu mọi sản phẩm theo quý
+            Report->>Report: Lấy Top 5 theo doanh thu từng quý
             Report->>Report: Lấy Top 10 theo tổng doanh thu năm giảm dần
             Report->>Catalog: get_product_thumbnails(top10_codes)
             Catalog->>DB: Đọc ảnh thứ tự 1 theo mã sản phẩm
@@ -48,10 +48,14 @@ sequenceDiagram
             Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
         end
         Report-->>Route: QuarterlyStatistics(year, annual_summaries, top_products, quarter_top_products, quarter_totals)
-        alt Tham số year hợp lệ hoặc dùng mặc định
-            Route-->>Employee: HTTP 200, mảnh HTMX (#statistics-results), mảnh trang (#main-content + OOB sidebar), hoặc HTML đầy đủ, no-store
+        alt Request HTMX đổi năm qua #statistics-results
+            Route-->>Employee: HTTP 200, mảnh #statistics-results và link #statistics-export OOB theo năm mới, no-store
+        else Tham số year hợp lệ hoặc dùng mặc định
+            Route-->>Employee: HTTP 200, mảnh trang (#main-content + OOB sidebar) hoặc HTML đầy đủ kèm nút Xuất Excel, no-store
         else Tham số year không hợp lệ trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, HTML trang kèm thông báo lỗi, no-store
         end
     end
 ```
+
+Nút **Xuất Excel** dùng năm đang hiển thị và gọi endpoint [R03](uc-37-export-statistics.md). Phản hồi đổi năm thay `href`, `download` và `data-filename` của nút qua OOB. Khi điều hướng qua `#main-content`, nút đi cùng mảnh trang.

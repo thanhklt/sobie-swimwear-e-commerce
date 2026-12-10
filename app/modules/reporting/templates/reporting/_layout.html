@@ -7,4 +7,6 @@
 {% block portal_scripts %}
   <script src="{{ request.url_for('static_js', path='/reporting-dashboard.js').path }}"></script>
   <script src="{{ request.url_for('static_js', path='/reporting-status-chart.js').path }}"></script>
+  <script src="{{ request.url_for('static_js', path='/reporting-bar-tooltip.js').path }}"></script>
+  <script src="{{ request.url_for('static_js', path='/reporting-export.js').path }}"></script>
 {% endblock %}

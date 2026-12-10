@@ -59,7 +59,7 @@
           <span class="legend-item"><span class="legend-swatch" style="background: #b5df3b"></span>Lợi nhuận ròng</span>
           <span class="chart-unit">Đơn vị: triệu đồng</span>
         </div>
-        <div class="bar-chart annual-bars" style="--zero-percent: {{ annual_zero_pct }}%" role="img" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
+        <div class="bar-chart annual-bars" style="--zero-percent: {{ annual_zero_pct }}%" role="group" aria-label="Biểu đồ cột so sánh tổng thu, tổng chi và lợi nhuận ròng 3 năm gần nhất">
           <div class="y-axis" aria-hidden="true">
             {% for tick in annual_ticks %}<span>{{ tick }}</span>{% endfor %}
           </div>
@@ -72,8 +72,9 @@
                 {% for bar in annual_bars %}
                 <div class="bar-group bar-group--grouped">
                   {% for point in bar.series %}
-                  <div class="bar-col">
-                    <div class="bar-fill{% if point.pct == '0' %} bar-fill--zero{% endif %}{% if point.negative %} bar-fill--negative{% endif %}" style="height: {{ point.pct }}%; background: {{ point.color }}" title="{{ bar.year }} · {{ point.label }}: {{ point.vnd }}"></div>
+                  {% set tip_title = bar.year ~ ' · ' ~ point.label %}
+                  <div class="bar-col" role="img" tabindex="0" data-tip-title="{{ tip_title }}" data-tip-value="{{ point.vnd }}" aria-label="{{ tip_title }}: {{ point.vnd }}">
+                    <div class="bar-fill{% if point.pct == '0' %} bar-fill--zero{% endif %}{% if point.negative %} bar-fill--negative{% endif %}" style="height: {{ point.pct }}%; background: {{ point.color }}"></div>
                   </div>
                   {% endfor %}
                 </div>
@@ -84,6 +85,7 @@
               {% for bar in annual_bars %}<span>{{ bar.year }}</span>{% endfor %}
             </div>
           </div>
+          <div class="chart-tooltip" role="tooltip" hidden></div>
         </div>
       </div>
     </section>
@@ -95,43 +97,44 @@
       <div class="stat-card__body">
         {% if product_rows %}
         <div class="table-wrap">
-          <table class="product-table" aria-labelledby="top10-title">
-            <colgroup><col></colgroup>
-            <colgroup span="5"></colgroup>
+          <table class="heat-table" aria-labelledby="top10-title">
             <thead>
               <tr>
-                <th scope="col" rowspan="2">Top 10 sản phẩm</th>
-                <th scope="colgroup" colspan="5">Năm {{ stats.year }}</th>
-              </tr>
-              <tr>
-                <th scope="col">Quý 1</th>
-                <th scope="col">Quý 2</th>
-                <th scope="col">Quý 3</th>
-                <th scope="col">Quý 4</th>
+                <th scope="col">Hạng</th>
+                <th scope="col">Sản phẩm</th>
+                <th scope="col">Q1</th>
+                <th scope="col">Q2</th>
+                <th scope="col">Q3</th>
+                <th scope="col">Q4</th>
                 <th scope="col">Tổng cộng</th>
+                <th scope="col" class="unit-col">Đơn vị</th>
               </tr>
             </thead>
             <tbody>
               {% for row in product_rows %}
               <tr>
-                <th scope="row" title="{{ row.code }}">{{ row.name }}</th>
+                <td class="rank-col">{{ row.rank }}</td>
+                <td class="prod-col" title="{{ row.code }}">{{ row.name }}</td>
                 {% for cell in row.quarters %}
-                  <td title="{{ cell.title }}">{{ cell.text }}</td>
+                  <td class="heat-cell"><span class="heat-box" data-heat="{{ cell.heat }}" title="{{ cell.title }}">{{ cell.text }}</span></td>
                 {% endfor %}
-                <td class="total-col">{{ row.total_text }}</td>
+                <td class="total-col" title="{{ row.total_title }}">{{ row.total_text }}</td>
+                <td class="unit-col">VNĐ</td>
               </tr>
               {% endfor %}
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row">Tổng doanh thu trong quý</th>
-                {% for total in quarter_total_texts %}<td>{{ total }}</td>{% endfor %}
-                <td class="total-col">{{ grand_total_text }}</td>
+                <th scope="row" colspan="2">Tổng doanh thu trong kỳ</th>
+                {% for amount in stats.quarter_totals %}
+                  <td title="{{ format_vnd(amount) }}">{{ format_amount(amount) }}</td>
+                {% endfor %}
+                <td class="total-col" title="{{ format_vnd(stats.quarter_totals | sum) }}">{{ format_amount(stats.quarter_totals | sum) }}</td>
+                <td class="unit-col">VNĐ</td>
               </tr>
             </tfoot>
           </table>
         </div>
-        <p class="product-table-note">Đang hiển thị 10 sản phẩm dẫn đầu năm {{ stats.year }}. Dòng tổng gồm doanh thu của mọi sản phẩm.</p>
         {% else %}
         <p class="empty-state">Chưa có sản phẩm giao thành công trong năm {{ stats.year }}.</p>
         {% endif %}
@@ -147,6 +150,14 @@
             <input type="hidden" name="previous_year" value="{{ stats.year }}">
             <noscript><button class="year-submit" type="submit">Xem</button></noscript>
           </form>
+          <div class="heat-scale" aria-label="Thang mức doanh thu từ thấp đến cao">
+            <span>Thấp</span>
+            <span class="heat-scale__box" style="background: #dff1eb"></span>
+            <span class="heat-scale__box" style="background: #c1e4d9"></span>
+            <span class="heat-scale__box" style="background: #a0d5c5"></span>
+            <span class="heat-scale__box" style="background: #7cc3b0"></span>
+            <span>Cao</span>
+          </div>
         </div>
       </div>
     </section>
@@ -170,9 +181,9 @@
                 {% for group in quarter_groups %}
                 <div class="bar-group bar-group--grouped bar-group--top5">
                   {% for bar in group.bars %}
-                  {% set bar_label = group.label ~ ' · Hạng ' ~ bar.rank ~ ' · ' ~ bar.name ~ ': ' ~ bar.vnd %}
-                  <div class="bar-col">
-                    <div class="bar-fill" style="height: {{ bar.pct }}%; background: {{ bar.color }}" title="{{ bar_label }}" role="img" aria-label="{{ bar_label }}"></div>
+                  {% set tip_title = group.label ~ ' · Hạng ' ~ bar.rank %}
+                  <div class="bar-col" role="img" tabindex="0" data-tip-title="{{ tip_title }}" data-tip-name="{{ bar.name }}" data-tip-value="{{ bar.vnd }}" aria-label="{{ tip_title }} · {{ bar.name }}: {{ bar.vnd }}">
+                    <div class="bar-fill" style="height: {{ bar.pct }}%; background: {{ bar.color }}"></div>
                   </div>
                   {% endfor %}
                 </div>
@@ -183,6 +194,7 @@
               {% for group in quarter_groups %}<span>{{ group.label }}</span>{% endfor %}
             </div>
           </div>
+          <div class="chart-tooltip" role="tooltip" hidden></div>
         </div>
         <div class="chart-legend quarter-legend" role="group" aria-label="Chú giải biểu đồ theo quý">
           {% for group in quarter_groups %}
@@ -202,3 +214,12 @@
     </section>
   </div>
 </div>
+
+{% if oob_statistics_export %}
+<a id="statistics-export" class="export-btn" hx-swap-oob="true" href="{{ export_url }}" download="thong-ke-{{ stats.year }}.xlsx" data-filename="thong-ke-{{ stats.year }}.xlsx">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>
+  </svg>
+  Xuất Excel
+</a>
+{% endif %}

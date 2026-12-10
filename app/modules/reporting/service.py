@@ -177,7 +177,6 @@ async def get_quarterly_statistics(
                 QuarterTopEntry(code, product_names[code], amount)
                 for code, amount in quarter_ranked
             ])
-        q1, q2, q3, q4 = (sum(quarter) for quarter in zip(*by_product.values()))
 
         ranked = sorted(
             by_product.items(),
@@ -197,12 +196,18 @@ async def get_quarterly_statistics(
         )
         for code, totals in ranked
     ]
+    quarter_totals = (
+        sum(item.quarters[0] for item in top_products),
+        sum(item.quarters[1] for item in top_products),
+        sum(item.quarters[2] for item in top_products),
+        sum(item.quarters[3] for item in top_products),
+    )
     return QuarterlyStatistics(
         year=year,
         annual_summaries=annual_summaries,
         top_products=top_products,
         quarter_top_products=tuple(quarter_top_products),
-        quarter_totals=(q1, q2, q3, q4),
+        quarter_totals=quarter_totals,
     )
 
 

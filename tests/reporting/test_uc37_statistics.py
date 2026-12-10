@@ -1,6 +1,9 @@
+import re
 from datetime import UTC, datetime
+from io import BytesIO
 
 import pytest
+from openpyxl import load_workbook
 
 from app.modules.ordering import service as ordering
 from app.modules.reporting.schemas import QuarterTopEntry, ReportPeriod
@@ -117,11 +120,7 @@ def test_uc37_ac13_annual_chart_places_losses_below_zero(reporting_db, monkeypat
     monkeypatch.setattr(routes, "datetime", FixedClock)
     client, data = reporting_db
     data.sign_in(client, "employee")
-    variant, _ = data.product("Sản phẩm thử")
-    for year, revenue in ((2024, 80_000), (2025, 100_000), (2026, 120_000)):
-        delivered = DELIVERED_AT.replace(year=year)
-        data.order("DELIVERED", delivered, delivered_at=delivered,
-                   lines=[(variant, 1, 100_000)], subtotal=revenue)
+    _add_annual_profit_examples(data)
 
     response = client.get(STATISTICS_PATH)
     assert response.status_code == 200
@@ -197,9 +196,6 @@ def test_uc37_ac15_statistics_ranks_each_quarter_and_totals_all_products(reporti
     expected_quarters = (q1_entries[:5], q2_entries, [], q4_entries)
     assert stats.quarter_top_products == expected_quarters
     assert q2_entries[0].code not in {row.code for row in stats.top_products}
-    assert stats.quarter_totals == (2_100_000, 130_000, 0, 5_000_000)
-    assert response.context["quarter_total_texts"] == ("2.100.000", "130.000", "0", "5.000.000")
-    assert response.context["grand_total_text"] == "7.230.000 ₫"
     assert response.context["quarter_ticks"] == ("4", "3", "2", "1", "0")
 
     groups = response.context["quarter_groups"]
@@ -213,6 +209,141 @@ def test_uc37_ac15_statistics_ranks_each_quarter_and_totals_all_products(reporti
     assert len(set(q1_colors)) == 5
     assert [bar["color"] for bar in groups[1]["bars"]] == q1_colors[:2]
     assert groups[1]["bars"][0]["vnd"] == "90.000 ₫"
-    assert 'title="Quý 2 · Hạng 1 · Mẫu đầu năm 6: 90.000 ₫"' in response.text
+    assert (
+        'data-tip-title="Quý 2 · Hạng 1" data-tip-name="Mẫu đầu năm 6" '
+        'data-tip-value="90.000 ₫" aria-label="Quý 2 · Hạng 1 · Mẫu đầu năm 6: 90.000 ₫"'
+    ) in response.text
     assert "Chưa có doanh thu" in response.text
-    assert "Tổng doanh thu trong quý" in response.text
+
+
+def _add_annual_profit_examples(data):
+    variant, _ = data.product("Sản phẩm thử")
+    for year, revenue in ((2024, 80_000), (2025, 100_000), (2026, 120_000)):
+        delivered = DELIVERED_AT.replace(year=year)
+        data.order("DELIVERED", delivered, delivered_at=delivered,
+                   lines=[(variant, 1, 100_000)], subtotal=revenue)
+
+
+# UC-37 AC-16: Xuất Excel bảng Thống kê
+def test_uc37_ac16_exports_left_tables_to_excel(reporting_db, monkeypatch):
+    from app.modules.reporting import router as routes
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return DELIVERED_AT.astimezone(tz)
+
+    monkeypatch.setattr(routes, "datetime", FixedClock)
+    client, data = reporting_db
+    data.sign_in(client, "employee")
+    _add_annual_profit_examples(data)
+    q2_date = DELIVERED_AT.replace(month=5)
+    variant, _ = data.product("=Mẫu quý 2")
+    data.order("DELIVERED", q2_date, delivered_at=q2_date,
+               lines=[(variant, 1, 50_000)], subtotal=90_000)
+
+    export_path = f"{STATISTICS_PATH}/export"
+    page = client.get(STATISTICS_PATH, params={"year": 2026})
+    assert page.status_code == 200
+    stats = page.context["stats"]
+    [link] = re.findall(r'<a id="statistics-export"[^>]*>', page.text)
+    assert f'href="{export_path}?year=2026"' in link
+    assert 'download="thong-ke-2026.xlsx"' in link
+    assert 'data-filename="thong-ke-2026.xlsx"' in link
+    assert "hx-swap-oob" not in link
+
+    response = client.get(export_path, params={"year": 2026})
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert response.headers["Content-Disposition"] == 'attachment; filename="thong-ke-2026.xlsx"'
+    assert response.headers["Cache-Control"] == "no-store"
+
+    workbook = load_workbook(BytesIO(response.content))
+    assert workbook.sheetnames == ["Thống kê 2026"]
+    sheet = workbook.active
+    assert sheet["A1"].value == "Thống kê năm 2026 · Sobie Swimwear"
+    assert sheet["A2"].value == "Xuất lúc 20/11/2026 17:00 (giờ Việt Nam)"
+    assert sheet["A3"].value == "Thu, chi và lợi nhuận (3 năm gần nhất)"
+    assert tuple(cell.value for cell in sheet[4][:5]) == ("Chỉ tiêu", 2024, 2025, 2026, "Đơn vị")
+    for row, (label, attribute) in zip(sheet[5:7], (
+        ("Tổng thu", "revenue"), ("Tổng chi", "expense"), ("Lợi nhuận ròng", "net_profit"),
+    ), strict=True):
+        assert (row[0].value, row[4].value) == (label, "VNĐ")
+        assert tuple(cell.value for cell in row[1:4]) == tuple(
+            getattr(summary, attribute) for summary in stats.annual_summaries
+        )
+        assert all(type(cell.value) is int and cell.number_format == "#,##0" for cell in row[1:4])
+
+    assert all(cell.value is None for cell in sheet[8])
+    assert sheet["A9"].value == "Top 10 sản phẩm theo doanh thu · Năm 2026"
+    assert tuple(cell.value for cell in sheet[10]) == (
+        "Hạng", "Mã SP", "Sản phẩm", "Q1", "Q2", "Q3", "Q4", "Tổng cộng", "Đơn vị",
+    )
+    total_row = 11 + len(stats.top_products)
+    for rank, product in enumerate(stats.top_products, start=1):
+        row = sheet[10 + rank]
+        assert tuple(cell.value for cell in row) == (
+            rank, product.code, product.name, *product.quarters, product.total, "VNĐ",
+        )
+        assert row[1].data_type == row[2].data_type == "s"
+        assert all(type(cell.value) is int and cell.number_format == "#,##0" for cell in row[3:8])
+    row = sheet[total_row]
+    assert tuple(cell.value for cell in row) == (
+        "Tổng doanh thu trong kỳ", None, None, *stats.quarter_totals, sum(stats.quarter_totals), "VNĐ",
+    )
+    assert row[0].font.bold
+    assert all(type(cell.value) is int and cell.number_format == "#,##0" for cell in row[3:8])
+    assert (sheet.max_row, sheet.max_column) == (total_row, 9)
+    assert "Top 5 sản phẩm theo quý" not in str(tuple(sheet.values))
+
+    for target in ("statistics-results", "main-content"):
+        fragment = client.get(
+            STATISTICS_PATH, params={"year": 2023},
+            headers={"HX-Request": "true", "HX-Target": target},
+        )
+        assert fragment.status_code == 200
+        [link] = re.findall(r'<a id="statistics-export"[^>]*>', fragment.text)
+        assert f'href="{export_path}?year=2023"' in link
+        assert 'download="thong-ke-2023.xlsx"' in link
+        assert 'data-filename="thong-ke-2023.xlsx"' in link
+        assert ('hx-swap-oob="true"' in link) == (target == "statistics-results")
+
+    empty_export = client.get(export_path, params={"year": 2023})
+    assert empty_export.status_code == 200
+    empty_sheet = load_workbook(BytesIO(empty_export.content)).active
+    assert empty_sheet["A9"].value == "Top 10 sản phẩm theo doanh thu · Năm 2023"
+    assert empty_sheet["A10"].value == "Chưa có sản phẩm giao thành công trong năm 2023."
+    assert empty_sheet.max_row == 10
+
+
+# UC-37 AC-17: Tooltip số tiền chính xác
+def test_uc37_ac17_chart_bars_carry_exact_tooltip_values(reporting_db, monkeypatch):
+    from app.modules.reporting import router as routes
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return DELIVERED_AT.astimezone(tz)
+
+    monkeypatch.setattr(routes, "datetime", FixedClock)
+    client, data = reporting_db
+    data.sign_in(client, "employee")
+    _add_annual_profit_examples(data)
+
+    response = client.get(STATISTICS_PATH, params={"year": 2026})
+    assert response.status_code == 200
+    bars = re.findall(r'<div class="bar-col"[^>]*>', response.text)
+    assert len(bars) == 10
+    assert all('tabindex="0"' in bar for bar in bars)
+    for year, value in ((2024, "-20.000 ₫"), (2025, "0 ₫"), (2026, "20.000 ₫")):
+        assert any(
+            f'data-tip-title="{year} · Lợi nhuận ròng" data-tip-value="{value}" '
+            f'aria-label="{year} · Lợi nhuận ròng: {value}"' in bar
+            for bar in bars
+        )
+    assert (
+        'data-tip-title="Quý 4 · Hạng 1" data-tip-name="Sản phẩm thử" '
+        'data-tip-value="120.000 ₫" aria-label="Quý 4 · Hạng 1 · Sản phẩm thử: 120.000 ₫"'
+    ) in bars[-1]
+    assert not any(" title=" in bar for bar in re.findall(r'<div class="bar-fill[^>]*>', response.text))
+    assert response.text.count('class="chart-tooltip" role="tooltip" hidden') == 2

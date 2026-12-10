@@ -1,6 +1,6 @@
 # R02 · UC-37 — GET /api/v1/reporting/staff/statistics
 
-Route dùng phiên của portal quản trị (`portal_session`) và chỉ cho Nhân viên truy cập. Tham số `year` nhận số năm dương lịch (`1900–9999`), mặc định là năm hiện tại theo `Asia/Ho_Chi_Minh`. Trang tổng hợp thu–chi 3 năm gần nhất và Top 10 sản phẩm theo doanh thu 4 quý (`Q1–Q4`) theo thời điểm đơn chuyển sang `DELIVERED` trong `Asia/Ho_Chi_Minh`.
+Route dùng phiên của portal quản trị (`portal_session`) và chỉ cho Nhân viên truy cập. Tham số `year` nhận số năm dương lịch (`1900–9999`), mặc định là năm hiện tại theo `Asia/Ho_Chi_Minh`. Trang tổng hợp thu–chi 3 năm gần nhất, Top 10 sản phẩm theo doanh thu cả năm và Top 5 sản phẩm theo doanh thu trong từng quý. Doanh thu được ghi nhận theo thời điểm đơn chuyển sang `DELIVERED` trong `Asia/Ho_Chi_Minh`.
 
 ```mermaid
 sequenceDiagram
@@ -39,13 +39,15 @@ sequenceDiagram
             Catalog->>DB: Đọc tên và mã sản phẩm
             DB-->>Catalog: Thông tin biến thể
             Catalog-->>Report: Map biến thể → sản phẩm
-            Report->>Report: Cộng dồn doanh thu Q1–Q4 theo sản phẩm, lấy Top 10 theo tổng doanh thu giảm dần
+            Report->>Report: Cộng dồn doanh thu Q1–Q4 theo sản phẩm
+            Report->>Report: Lấy Top 5 theo doanh thu từng quý; tổng doanh thu mọi sản phẩm theo quý
+            Report->>Report: Lấy Top 10 theo tổng doanh thu năm giảm dần
             Report->>Catalog: get_product_thumbnails(top10_codes)
             Catalog->>DB: Đọc ảnh thứ tự 1 theo mã sản phẩm
             DB-->>Catalog: URL ảnh đại diện
             Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
         end
-        Report-->>Route: QuarterlyStatistics(year, annual_summaries, top_products, quarter_totals)
+        Report-->>Route: QuarterlyStatistics(year, annual_summaries, top_products, quarter_top_products, quarter_totals)
         alt Tham số year hợp lệ hoặc dùng mặc định
             Route-->>Employee: HTTP 200, mảnh HTMX (#statistics-results), mảnh trang (#main-content + OOB sidebar), hoặc HTML đầy đủ, no-store
         else Tham số year không hợp lệ trên trang đầy đủ hoặc đổi trang HTMX

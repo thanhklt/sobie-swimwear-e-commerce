@@ -145,6 +145,12 @@ When: Nhân viên chọn năm 9999.
 Then: báo cáo hiển thị kết quả hoặc trạng thái trống.
 And: khi nhập năm ngoài phạm vi 1900–9999 hoặc sai định dạng, bộ lọc trả HTTP 400 và giữ báo cáo hợp lệ đang hiển thị.
 
+### AC-15: Top 5 sản phẩm theo từng quý
+
+Given: trong năm đã chọn, Q1 có 6 sản phẩm phát sinh doanh thu, Q2 có 2 sản phẩm, Q3 không có đơn giao thành công, và sản phẩm đứng đầu Q2 không thuộc Top 5 của Q1.
+When: Nhân viên xem Thống kê.
+Then: Q1 hiển thị 5 cột theo doanh thu Q1 giảm dần (sản phẩm thứ 6 không hiện); Q2 hiển thị 2 cột theo xếp hạng riêng của Q2; Q3 không có cột. Dòng tổng mỗi quý bằng doanh thu ròng của mọi sản phẩm trong quý.
+
 ## Dependencies
 - **Upstream UC:** UC-19, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36; UC-20 (giai đoạn 2)
 - **Downstream UC:** không có
@@ -182,3 +188,4 @@ And: khi nhập năm ngoài phạm vi 1900–9999 hoặc sai định dạng, b�
 - v10 (2026-11-28): thêm lựa chọn nhanh Hôm nay và Hôm qua để xem báo cáo từng ngày theo giờ Việt Nam.
 - v11 (2026-11-28): hiển thị ba tab chi tiết dạng bảng và bỏ bộ lọc ngày ở tab Tồn kho thấp.
 - v12 (2026-12-02): chốt Top 3 Tổng quan, Top 10 tab chi tiết và các tiêu chí nghiệm thu Thống kê.
+- v13 (2026-12-10): thêm biểu đồ Top 5 sản phẩm theo từng quý và dòng tổng doanh thu mọi sản phẩm trên Thống kê (issue #59).

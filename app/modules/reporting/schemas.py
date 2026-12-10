@@ -112,10 +112,18 @@ class QuarterlyTopProduct:
 
 
 @dataclass(frozen=True, slots=True)
+class QuarterTopEntry:
+    code: str
+    name: str
+    amount: int
+
+
+@dataclass(frozen=True, slots=True)
 class QuarterlyStatistics:
     year: int
     annual_summaries: list[AnnualFinancialSummary]
     top_products: list[QuarterlyTopProduct]
+    quarter_top_products: tuple[list[QuarterTopEntry], ...]
     quarter_totals: tuple[int, int, int, int]
 
 

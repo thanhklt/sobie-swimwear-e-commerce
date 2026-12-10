@@ -95,34 +95,43 @@
       <div class="stat-card__body">
         {% if product_rows %}
         <div class="table-wrap">
-          <table class="heat-table" aria-labelledby="top10-title">
+          <table class="product-table" aria-labelledby="top10-title">
+            <colgroup><col></colgroup>
+            <colgroup span="5"></colgroup>
             <thead>
               <tr>
-                <th scope="col">Hạng</th>
-                <th scope="col">Sản phẩm</th>
-                <th scope="col">Q1</th>
-                <th scope="col">Q2</th>
-                <th scope="col">Q3</th>
-                <th scope="col">Q4</th>
+                <th scope="col" rowspan="2">Top 10 sản phẩm</th>
+                <th scope="colgroup" colspan="5">Năm {{ stats.year }}</th>
+              </tr>
+              <tr>
+                <th scope="col">Quý 1</th>
+                <th scope="col">Quý 2</th>
+                <th scope="col">Quý 3</th>
+                <th scope="col">Quý 4</th>
                 <th scope="col">Tổng cộng</th>
-                <th scope="col" class="unit-col">Đơn vị</th>
               </tr>
             </thead>
             <tbody>
               {% for row in product_rows %}
               <tr>
-                <td class="rank-col">{{ row.rank }}</td>
-                <td class="prod-col" title="{{ row.code }}">{{ row.name }}</td>
+                <th scope="row" title="{{ row.code }}">{{ row.name }}</th>
                 {% for cell in row.quarters %}
-                  <td class="heat-cell"><span class="heat-box" data-heat="{{ cell.heat }}" title="{{ cell.title }}">{{ cell.text }}</span></td>
+                  <td title="{{ cell.title }}">{{ cell.text }}</td>
                 {% endfor %}
-                <td class="total-col" title="{{ row.total_title }}">{{ row.total_text }}</td>
-                <td class="unit-col">VNĐ</td>
+                <td class="total-col">{{ row.total_text }}</td>
               </tr>
               {% endfor %}
             </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Tổng doanh thu trong quý</th>
+                {% for total in quarter_total_texts %}<td>{{ total }}</td>{% endfor %}
+                <td class="total-col">{{ grand_total_text }}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
+        <p class="product-table-note">Đang hiển thị 10 sản phẩm dẫn đầu năm {{ stats.year }}. Dòng tổng gồm doanh thu của mọi sản phẩm.</p>
         {% else %}
         <p class="empty-state">Chưa có sản phẩm giao thành công trong năm {{ stats.year }}.</p>
         {% endif %}
@@ -138,28 +147,17 @@
             <input type="hidden" name="previous_year" value="{{ stats.year }}">
             <noscript><button class="year-submit" type="submit">Xem</button></noscript>
           </form>
-          <div class="heat-scale" aria-label="Thang mức doanh thu từ thấp đến cao">
-            <span>Thấp</span>
-            <span class="heat-scale__box" style="background: #dff1eb"></span>
-            <span class="heat-scale__box" style="background: #c1e4d9"></span>
-            <span class="heat-scale__box" style="background: #a0d5c5"></span>
-            <span class="heat-scale__box" style="background: #7cc3b0"></span>
-            <span>Cao</span>
-          </div>
         </div>
       </div>
     </section>
 
     <section class="stat-card" aria-labelledby="quarter-chart-title">
       <header class="stat-card__head">
-        <h2 id="quarter-chart-title">Tổng doanh thu theo quý</h2>
-        <p class="stat-card__sub">10 sản phẩm đứng đầu</p>
+        <h2 id="quarter-chart-title">Top 5 sản phẩm theo quý</h2>
+        <p class="stat-card__sub">Xếp theo doanh thu trong từng quý · Đơn vị: triệu đồng</p>
       </header>
       <div class="stat-card__body">
-        <div class="chart-legend">
-          <span class="chart-unit">Đơn vị: triệu đồng</span>
-        </div>
-        <div class="bar-chart" role="img" aria-label="Biểu đồ tổng doanh thu theo quý của 10 sản phẩm đứng đầu năm {{ stats.year }}">
+        <div class="bar-chart quarter-bars" role="group" aria-label="Biểu đồ cột Top 5 sản phẩm theo doanh thu trong từng quý năm {{ stats.year }}">
           <div class="y-axis" aria-hidden="true">
             {% for tick in quarter_ticks %}<span>{{ tick }}</span>{% endfor %}
           </div>
@@ -169,20 +167,36 @@
                 {% for _ in quarter_ticks %}<span></span>{% endfor %}
               </div>
               <div class="bars-groups">
-                {% for bar in quarter_bars %}
-                <div class="bar-group">
+                {% for group in quarter_groups %}
+                <div class="bar-group bar-group--grouped bar-group--top5">
+                  {% for bar in group.bars %}
+                  {% set bar_label = group.label ~ ' · Hạng ' ~ bar.rank ~ ' · ' ~ bar.name ~ ': ' ~ bar.vnd %}
                   <div class="bar-col">
-                    <span class="bar-val">{{ bar.value_text }}</span>
-                    <div class="bar-fill{% if bar.pct == '0' %} bar-fill--zero{% endif %}" style="height: {{ bar.pct }}%; background: {{ bar.color }}" title="{{ bar.label }}: {{ bar.vnd }}"></div>
+                    <div class="bar-fill" style="height: {{ bar.pct }}%; background: {{ bar.color }}" title="{{ bar_label }}" role="img" aria-label="{{ bar_label }}"></div>
                   </div>
+                  {% endfor %}
                 </div>
                 {% endfor %}
               </div>
             </div>
             <div class="x-axis">
-              {% for bar in quarter_bars %}<span>{{ bar.label }}</span>{% endfor %}
+              {% for group in quarter_groups %}<span>{{ group.label }}</span>{% endfor %}
             </div>
           </div>
+        </div>
+        <div class="chart-legend quarter-legend" role="group" aria-label="Chú giải biểu đồ theo quý">
+          {% for group in quarter_groups %}
+          <div>
+            <p class="quarter-legend__heading">{{ group.label }}</p>
+            {% if group.empty %}
+            <p>Chưa có doanh thu</p>
+            {% else %}
+              {% for bar in group.bars %}
+              <p class="legend-item"><span class="legend-swatch" style="background: {{ bar.color }}" aria-hidden="true"></span>{{ bar.name }}</p>
+              {% endfor %}
+            {% endif %}
+          </div>
+          {% endfor %}
         </div>
       </div>
     </section>

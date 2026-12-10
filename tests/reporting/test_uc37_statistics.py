@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.modules.ordering import service as ordering
-from app.modules.reporting.schemas import ReportPeriod
+from app.modules.reporting.schemas import QuarterTopEntry, ReportPeriod
 
 STATISTICS_PATH = "/api/v1/reporting/staff/statistics"
 DELIVERED_AT = datetime(2026, 11, 20, 10, tzinfo=UTC)
@@ -93,6 +93,13 @@ def test_uc37_ac12_statistics_uses_net_checkout_revenue(reporting_db, place_orde
     assert stats.top_products[0].quarters == (0, 0, 0, 135_006)
     assert sorted(row.total for row in stats.top_products[1:]) == [45_000, 45_000]
     assert stats.quarter_totals == (0, 0, 0, 225_006)
+    q4 = stats.quarter_top_products[3]
+    assert [(entry.name, entry.amount) for entry in q4] == [
+        ("Doanh thu cao hơn", 135_006),
+        ("Giá gốc cao hơn", 45_000),
+        ("Dòng cần làm tròn", 45_000),
+    ]
+    assert q4[1].code < q4[2].code
     assert sum(row.total for row in stats.top_products) == data._value(
         'SELECT order_total_price - order_shipping_fee FROM ordering."order" WHERE order_key = $1',
         order_key,
@@ -144,3 +151,68 @@ def test_uc37_ac14_statistics_accepts_last_year_and_retargets_invalid_filter(rep
         assert response.status_code == 400
         assert response.headers["HX-Retarget"] == "#statistics-errors"
         assert "stats" not in response.context
+
+
+# UC-37 AC-15: Top 5 sản phẩm theo từng quý
+def test_uc37_ac15_statistics_ranks_each_quarter_and_totals_all_products(reporting_db):
+    client, data = reporting_db
+    data.sign_in(client, "employee")
+    q1_date = DELIVERED_AT.replace(month=2)
+    q2_date = DELIVERED_AT.replace(month=5)
+    q1_variants = []
+    q1_entries = []
+    for rank, amount in enumerate(range(600_000, 0, -100_000), start=1):
+        name = f"Mẫu đầu năm {rank}"
+        variant, sku = data.product(name)
+        data.order(
+            "DELIVERED", q1_date, delivered_at=q1_date,
+            lines=[(variant, 1, 90_000)], subtotal=amount, unit_price=amount,
+        )
+        q1_variants.append(variant)
+        q1_entries.append(QuarterTopEntry(sku.removesuffix("-M"), name, amount))
+
+    q2_entries = []
+    for index, amount in ((5, 90_000), (4, 40_000)):
+        data.order(
+            "DELIVERED", q2_date, delivered_at=q2_date,
+            lines=[(q1_variants[index], 1, 90_000)], subtotal=amount,
+        )
+        source = q1_entries[index]
+        q2_entries.append(QuarterTopEntry(source.code, source.name, amount))
+
+    q4_entries = []
+    for rank in range(1, 6):
+        name = f"Mẫu cuối năm {rank}"
+        variant, sku = data.product(name)
+        data.order(
+            "DELIVERED", DELIVERED_AT, delivered_at=DELIVERED_AT,
+            lines=[(variant, 1, 90_000)], subtotal=1_000_000, unit_price=1_000_000,
+        )
+        q4_entries.append(QuarterTopEntry(sku.removesuffix("-M"), name, 1_000_000))
+
+    response = client.get(STATISTICS_PATH, params={"year": 2026})
+
+    assert response.status_code == 200
+    stats = response.context["stats"]
+    expected_quarters = (q1_entries[:5], q2_entries, [], q4_entries)
+    assert stats.quarter_top_products == expected_quarters
+    assert q2_entries[0].code not in {row.code for row in stats.top_products}
+    assert stats.quarter_totals == (2_100_000, 130_000, 0, 5_000_000)
+    assert response.context["quarter_total_texts"] == ("2.100.000", "130.000", "0", "5.000.000")
+    assert response.context["grand_total_text"] == "7.230.000 ₫"
+    assert response.context["quarter_ticks"] == ("4", "3", "2", "1", "0")
+
+    groups = response.context["quarter_groups"]
+    assert [group["label"] for group in groups] == ["Quý 1", "Quý 2", "Quý 3", "Quý 4"]
+    assert [group["empty"] for group in groups] == [False, False, True, False]
+    for group, entries in zip(groups, expected_quarters, strict=True):
+        assert [(bar["rank"], bar["code"], bar["name"]) for bar in group["bars"]] == [
+            (rank, entry.code, entry.name) for rank, entry in enumerate(entries, start=1)
+        ]
+    q1_colors = [bar["color"] for bar in groups[0]["bars"]]
+    assert len(set(q1_colors)) == 5
+    assert [bar["color"] for bar in groups[1]["bars"]] == q1_colors[:2]
+    assert groups[1]["bars"][0]["vnd"] == "90.000 ₫"
+    assert 'title="Quý 2 · Hạng 1 · Mẫu đầu năm 6: 90.000 ₫"' in response.text
+    assert "Chưa có doanh thu" in response.text
+    assert "Tổng doanh thu trong quý" in response.text

@@ -19,6 +19,7 @@ _DATE_ERROR = (
     "Ngày bắt đầu phải nhỏ hơn ngày kết thúc. Nhập ngày theo định dạng dd/mm/yyyy."
 )
 _SINGLE_DATE_ERROR = "Ngày báo cáo không hợp lệ. Hãy chọn một ngày hoặc một khoảng ngày."
+QUARTER_RANK_COLORS = ("#3B608C", "#007F7B", "#7657AD", "#A85F2D", "#A23D69")
 
 
 def _parse_date(value: str) -> date:
@@ -177,13 +178,6 @@ def _bar_height_percent(amount: int, axis_max: int) -> str:
     return str(min(Decimal("100"), pct))
 
 
-def _heatmap_level(amount: int, max_amount: int) -> int:
-    if amount <= 0 or max_amount <= 0:
-        return 0
-    level = int((Decimal(amount) * Decimal("4") / Decimal(max_amount)).to_integral_value(rounding=ROUND_CEILING))
-    return min(4, max(1, level))
-
-
 def _parse_year(value: str | None) -> int:
     if value is None or not value.strip():
         raise ValueError("Thiếu năm báo cáo.")
@@ -207,6 +201,7 @@ def _parse_year(value: str | None) -> int:
         )
     ],
 )
+# UC-37 Xem dashboard — Thống kê: AC-12–AC-15; lọc năm AC-14 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def statistics(
     request: Request,
     year: str | None = None,
@@ -274,43 +269,47 @@ async def statistics(
         for row in stats.annual_summaries
     ]
 
-    max_cell = max(
-        (q for item in stats.top_products for q in item.quarters),
-        default=0,
-    )
     product_rows = [
         {
-            "rank": index,
             "code": item.code,
             "name": item.name,
             "quarters": [
                 {
                     "text": _format_amount(q),
                     "title": _format_vnd(q),
-                    "heat": _heatmap_level(q, max_cell),
                 }
                 for q in item.quarters
             ],
-            "total_text": _format_amount(item.total),
-            "total_title": _format_vnd(item.total),
+            "total_text": _format_vnd(item.total),
         }
-        for index, item in enumerate(stats.top_products, start=1)
+        for item in stats.top_products
     ]
 
-    quarter_axis_max = _nice_axis_max(max(stats.quarter_totals, default=0), steps=4)
+    largest_quarter_entry = max(
+        (entry.amount for entries in stats.quarter_top_products for entry in entries),
+        default=0,
+    )
+    quarter_axis_max = _nice_axis_max(largest_quarter_entry, steps=4)
     quarter_ticks = tuple(
         _format_millions((quarter_axis_max * step) // 4) for step in range(4, -1, -1)
     )
-    quarter_colors = ("#3B608C", "#007683", "#84C8BE", "#F3B76B")
-    quarter_bars = [
+    quarter_groups = [
         {
-            "label": f"Q{index}",
-            "value_text": _format_millions(amount),
-            "vnd": _format_vnd(amount),
-            "pct": _bar_height_percent(amount, quarter_axis_max),
-            "color": quarter_colors[index - 1],
+            "label": f"Quý {index}",
+            "bars": [
+                {
+                    "rank": rank,
+                    "name": entry.name,
+                    "code": entry.code,
+                    "pct": _bar_height_percent(entry.amount, quarter_axis_max),
+                    "vnd": _format_vnd(entry.amount),
+                    "color": QUARTER_RANK_COLORS[rank - 1],
+                }
+                for rank, entry in enumerate(entries, start=1)
+            ],
+            "empty": not entries,
         }
-        for index, amount in enumerate(stats.quarter_totals, start=1)
+        for index, entries in enumerate(stats.quarter_top_products, start=1)
     ]
 
     if is_page_swap:
@@ -331,8 +330,10 @@ async def statistics(
             "annual_zero_pct": annual_zero_pct,
             "annual_bars": annual_bars,
             "product_rows": product_rows,
+            "quarter_total_texts": tuple(_format_amount(amount) for amount in stats.quarter_totals),
+            "grand_total_text": _format_vnd(sum(stats.quarter_totals)),
             "quarter_ticks": quarter_ticks,
-            "quarter_bars": quarter_bars,
+            "quarter_groups": quarter_groups,
             "format_millions": _format_millions,
             "format_vnd": _format_vnd,
             "format_amount": _format_amount,

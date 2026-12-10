@@ -126,7 +126,7 @@ Request đi theo luồng `Route → Service → Repository → Database`. Module
 ## Chạy Shipping Simulator (UC-36)
 
 1. Đặt `SHIPPING_MOCK_TOKEN` trong `.env` của Sobie. Từ gốc repo, chạy `python -m uvicorn app.main:app --port 8000` trong môi trường Python của Sobie.
-2. Trong thư mục `shipping_mock/`, sao chép `.env.example` thành `.env`. Đặt `SOBIE_SHIPPING_TOKEN` cùng giá trị với `SHIPPING_MOCK_TOKEN`. Nếu đổi địa chỉ Sobie, cập nhật `SOBIE_BASE_URL`.
-3. Tạo môi trường Python riêng trong `shipping_mock/`, chạy `python -m pip install .`, rồi chạy `python -m uvicorn shipping_mock.main:app --port 8001`. Mở [Shipping Simulator](http://127.0.0.1:8001).
+2. Simulator đọc chung file `.env` ở gốc repo và dùng chung biến `SHIPPING_MOCK_TOKEN`. Nếu đổi địa chỉ Sobie, cập nhật `SOBIE_BASE_URL` trong file đó.
+3. Tạo môi trường Python riêng trong `shipping_mock/`, chạy `python -m pip install .`, rồi chạy `python -m shipping_mock` từ thư mục `shipping_mock/`. Simulator chạy ở cổng `SHIPPING_MOCK_PORT` trong `.env` gốc repo (mặc định 8001, khác cổng 8000 của Sobie). Mở [Shipping Simulator](http://127.0.0.1:8001).
 
 Nhân viên bàn giao đơn trên Sobie tại `/admin/shipping`. Đơn sẽ xuất hiện trên simulator với mã và trạng thái. Simulator giao tiếp qua HTTP với Sobie và chỉ cần URL cùng token.

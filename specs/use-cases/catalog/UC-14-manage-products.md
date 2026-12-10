@@ -139,7 +139,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Điều kiện: Sản phẩm đang ở trạng thái `ACTIVE` (Đang bán), nhân viên thực hiện xóa ảnh khiến số lượng ảnh trong gallery trở về 0.
   - Xử lý: Hệ thống từ chối xóa ảnh và thông báo: "Không thể xóa ảnh cuối cùng khi đang bán".
 
-- **E8. Chặn thêm size chưa có giá vào sản phẩm đang bán:** Áp dụng khi tạo biến thể theo UC-15. Thao tác đổi trạng thái sản phẩm vẫn theo bước 8–9.
+- **E8.** (bỏ: biến thể mới luôn có giá, xem UC-15)
 
 - **E9. Lỗi xóa key Redis sau khi Database Transaction đã commit:**
   - Điều kiện: Thao tác cập nhật sản phẩm (đổi thông tin, đổi trạng thái Đang bán/Ngừng bán, sửa gallery) đã commit Database Transaction thành công nhưng lệnh `DEL catalog:products` ở Redis bị lỗi kết nối hoặc timeout.
@@ -280,11 +280,7 @@ Given: sản phẩm A đang được xử lý chuyển sang Đang bán trong Tra
 When: một thao tác sửa ảnh hoặc biến thể của A được gửi tới trong Transaction T2
 Then: T2 phải chờ T1 hoàn tất rồi kiểm tra quy tắc chỉnh gallery hoặc thêm size theo dữ liệu đã commit. Việc đổi trạng thái không phụ thuộc vào các điều kiện của thao tác chỉnh sửa này.
 
-### AC-24: Chặn thêm size mới chưa có giá bán khi sản phẩm cha đang Đang bán
-Given: sản phẩm A đang ở trạng thái `ACTIVE` (Đang bán) với các biến thể size S và M đã có giá bán
-When: Nhân viên thực hiện thêm biến thể mới có size XL chưa được thiết lập giá bán (tại UC-15)
-Then: hệ thống từ chối thêm biến thể và hiển thị thông báo "Sản phẩm đang Đang bán, không thể thêm size mới chưa có giá bán. Vui lòng thiết lập giá cho size XL trước hoặc chuyển sản phẩm sang Ngừng bán"
-And: sản phẩm A và danh sách biến thể giữ nguyên không đổi
+### AC-24: (bỏ: biến thể mới luôn có giá, xem UC-15)
 
 ### AC-25: Sửa sản phẩm giữ nguyên tên chính nó và cạnh tranh đổi tên sang cùng tên
 Given: sản phẩm A có tên "Bikini Classic" và sản phẩm B có tên "Bikini Summer"
@@ -387,9 +383,9 @@ And: nếu thiếu giá M hoặc giá M không hợp lệ, hệ thống trả 40
   - UC-10 Xem sản phẩm theo danh mục (lọc và duyệt sản phẩm công khai).
   - UC-11 Tìm kiếm sản phẩm (tìm kiếm sản phẩm công khai).
   - UC-12 Xem chi tiết sản phẩm (hiển thị thông tin chi tiết, gallery, giá và chọn biến thể).
-  - UC-15 Quản lý biến thể theo size (thêm size khi được phép và giữ các biến thể đã tạo).
+  - UC-15 Quản lý biến thể theo size (thêm size và giữ các biến thể đã tạo).
   - UC-17 Quản lý danh mục và bộ sưu tập (chuyển danh mục, thêm/gỡ sản phẩm trong bộ sưu tập).
-  - UC-16 Quản lý giá bán theo size (sửa giá hoặc đặt giá cho size thêm sau qua UC-15).
+  - UC-16 Quản lý giá bán theo size (sửa giá theo size).
   - UC-28 Quản lý khuyến mãi theo sản phẩm (áp dụng mức giảm giá cho sản phẩm).
   - UC-33 Lập phiếu nhập (nhập hàng theo biến thể của sản phẩm).
   - UC-38 Quản lý danh sách yêu thích (khách hàng thả tim sản phẩm).
@@ -427,7 +423,7 @@ And: nếu thiếu giá M hoặc giá M không hợp lệ, hệ thống trả 40
 - Danh sách quản trị phân trang cố định 20 sản phẩm/trang, sắp xếp mới nhất lên đầu (`product_created_at` DESC), hỗ trợ tìm theo tên hoặc mã SP, lọc kết hợp theo trạng thái, danh mục, giới tính (đã chốt 22/11/2026, UC-14-Q5, UC-14-Q5a).
 - Nhân viên không xóa sản phẩm hoặc biến thể đã tạo. Ngừng bán dùng trạng thái sản phẩm `INACTIVE` và giữ dữ liệu đã lưu.
 - Chặn xóa ảnh cuối cùng trong bộ ảnh (gallery) nếu sản phẩm đang ở trạng thái `ACTIVE` (Đang bán); không tự động chuyển trạng thái ngầm (đã chốt 22/11/2026, UC-14-Q7).
-- Quy tắc chỉnh gallery và thêm size khi sản phẩm đang bán áp dụng cho từng thao tác đó. Đổi trạng thái không yêu cầu đáp ứng các quy tắc chỉnh sửa. UC-14, UC-15 và UC-16 dùng chung khóa dòng sản phẩm cha khi ghi.
+- Quy tắc chỉnh gallery khi sản phẩm đang bán áp dụng cho thao tác chỉnh gallery. Đổi trạng thái không yêu cầu đáp ứng quy tắc này. UC-14, UC-15 và UC-16 dùng chung khóa dòng sản phẩm cha khi ghi.
 - Bảo đảm tính duy nhất nguyên tử của tên sản phẩm lúc ghi trong cùng một Database Transaction (phân biệt tạo mới và sửa giữ nguyên tên chính nó; 2 request gửi đồng thời thì đúng một request thành công và một request báo lỗi E1) (đã chốt 23/11/2026, UC-14-Q9).
 - Sau khi DB commit, gửi `DEL` key theo quy tắc cache. Redis lỗi thì ghi log cảnh báo và báo thành công. Dữ liệu cũ tồn tại tối đa đến hết TTL 1 giờ hoặc lần xóa thành công tiếp theo. Khi DB rollback, bỏ qua `DEL` (dev đổi 03/12/2026).
 
@@ -435,7 +431,7 @@ And: nếu thiếu giá M hoặc giá M không hợp lệ, hệ thống trả 40
 - [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
 - Biến thể tạo cùng sản phẩm có giá bán đã nhập (dev chốt 10/12/2026); tồn kho và giá vốn = 0 theo DEFAULT cột `catalog.variant` (phần tồn kho đã chốt 06/12/2026).
 - [GD] SKU trùng hoặc vượt 60 ký tự khi tạo sản phẩm thì rollback cả sản phẩm, dùng thông báo của UC-15 E4.
-- [GD] Thiếu size khi tạo mới dùng thông báo "Vui lòng chọn ít nhất một size" như UC-15 E1.
+- [GD] Thiếu size khi tạo mới dùng thông báo "Vui lòng chọn ít nhất một size".
 
 ## History
 - v1 (2026-11-15): initial
@@ -463,3 +459,4 @@ And: nếu thiếu giá M hoặc giá M không hợp lệ, hệ thống trả 40
 - v22 (2026-12-09): ảnh sản phẩm tải lên Cloudflare R2 với tên UUID hex theo mã sản phẩm. Bổ sung AC-33 đến AC-35.
 - v23 (2026-12-10): Bắt buộc danh mục, tải size theo loại, tạo biến thể Free size tự động và kiểm tra khi đổi danh mục. Thay thế quyết định 06/12/2026 về sản phẩm thuộc 0..N danh mục.
 - v24 (2026-12-10): Bắt buộc giá ban đầu theo size và cho sắp xếp bộ ảnh trước khi lưu. Cập nhật AC-1, AC-3, AC-21, AC-33, AC-34, AC-37 và thêm AC-38.
+- v25 (2026-12-10): Bỏ E8 và AC-24 vì UC-15 yêu cầu giá cho biến thể mới. Sửa giá theo size trong khung biến thể.

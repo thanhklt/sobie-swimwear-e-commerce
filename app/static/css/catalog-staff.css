@@ -134,6 +134,7 @@ nav[aria-label="Phân trang"] a:hover{border-color:var(--brand-ink)}
 .product-size-row>.product-size-required-error{display:none}
 .product-size-row>[data-size-price]:user-invalid{border-color:var(--danger)}
 .product-size-row>[data-size-price]:user-invalid+.product-size-required-error{display:block}
+.variant-size-existing{font-weight:400;white-space:nowrap}
 #product-status .panel-heading{justify-content:flex-start;flex-wrap:wrap}
 .product-status-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 #product-status .actions>label{width:200px;max-width:100%}

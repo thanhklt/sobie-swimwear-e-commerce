@@ -396,21 +396,14 @@ class GalleryForm(BaseModel):
         return self
 
 
-class VariantBatchForm(BaseModel):
-    size_key: list[UUID] = Field(min_length=1)
-
-
-class SizePriceForm(BaseModel):
+class VariantBatchSubmission(BaseModel):
     size_key: list[UUID] = Field(default_factory=list)
-    sell_price: list[_sell_price_value] = Field(default_factory=list)
+    sell_prices: dict[UUID, str] = Field(default_factory=dict)
 
-    @model_validator(mode="after")
-    def validate_sizes(self) -> Self:
-        if not self.size_key or len(self.size_key) != len(self.sell_price) or len(set(self.size_key)) != len(self.size_key):
-            raise PydanticCustomError(
-                "catalog_size_prices", "Danh sách size/giá không hợp lệ", {"field": "size_key"},
-            )
-        return self
+
+class VariantBatchForm(BaseModel):
+    size_key: list[UUID] = Field(default_factory=list)
+    sell_prices: dict[UUID, _sell_price_value] = Field(default_factory=dict)
 
 
 _FIELD_MESSAGES = {

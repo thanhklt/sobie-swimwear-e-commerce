@@ -105,7 +105,7 @@ def test_uc14_ac33_uploads_product_images_on_create(pr25, r2):
 
         variant = pr25.sql("SELECT variant_size_key FROM catalog.variant WHERE variant_product_key = $1", key)[0][0]
         assert staff.post(
-            f"{PRODUCTS}/{key}/size-prices", headers=pr25.origin, data={"size_key": str(variant), "sell_price": "125000"},
+            f"{PRODUCTS}/{key}/variants", headers=pr25.origin, data={f"sell_price_{variant}": "130000"},
         ).status_code == 303
         assert staff.post(f"{PRODUCTS}/{key}/status", headers=pr25.origin, data={"status": "ACTIVE"}).status_code == 303
         detail = pr25.client().get(f"/products/{product_id}")

@@ -969,11 +969,13 @@ class CatalogService:
             raise schemas.CatalogError("Không tìm thấy sản phẩm", 404)
         return product
 
-    async def _require_editable(self, db: AsyncSession, product_key: UUID) -> list[dict]:
-        variants = await self._repository.list_variants_by_product_key(db, product_key)
+    async def _require_editable(
+        self, db: AsyncSession, product_key: UUID, *, variants: list[dict] | None = None,
+    ) -> None:
+        if variants is None:
+            variants = await self._repository.list_variants_by_product_key(db, product_key)
         if await inventory.has_confirmed_receipt(db, [row["variant_key"] for row in variants]):
             raise schemas.CatalogError("Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, danh mục, giá bán và trạng thái bán.", 409)
-        return variants
 
     async def get_inventory_variants(
         self, db: AsyncSession, variant_keys: list[UUID], *, lock: bool = False,
@@ -1019,7 +1021,11 @@ class CatalogService:
             category = await self._require_taxonomy_item(db, "categories", product.product_category_key)
             taxa = await self._taxonomies(db)
             sizes = await self.allowed_sizes(db, category.category_size_type)
-            taxa["sizes"] = [{"key": key, "name": name} for key, name in sizes.items()]
+            prices = {variant["variant_size_key"]: variant["variant_sell_price"] for variant in variants}
+            taxa["sizes"] = [
+                {"key": key, "name": name, "existing": key in prices, "price": prices.get(key)}
+                for key, name in sizes.items()
+            ]
             collections = await self._repository.product_taxa(db, "collections", [product_key])
             return {
                 "product": product,
@@ -1169,29 +1175,54 @@ class CatalogService:
         removed = set(current.values()) - {url for _, _, url in ordered_images}
         await self._remove_unused_gallery_images(dict.fromkeys(removed))
 
-    # UC-15 Quản lý biến thể theo size — Tạo biến thể theo loại size của danh mục (specs/use-cases/catalog/UC-15-manage-variants.md)
-    async def create_variants(self, product_key: UUID, body: schemas.VariantBatchForm) -> tuple[int, int]:
+    # UC-15 Quản lý biến thể theo size — Main Flow, 5a, 5b, E1, E7; giá theo UC-16 E1 (specs/use-cases/catalog/UC-15-manage-variants.md)
+    async def create_variants(self, product_key: UUID, submission: schemas.VariantBatchSubmission) -> tuple[int, int, int]:
+        selected = set(submission.size_key)
         async with self._write_transaction() as db:
-            await self._lock_category_sizes(db)
+            if selected:
+                await self._lock_category_sizes(db)
             product = await self._require_product(db, product_key, lock=True)
-            current = await self._require_editable(db, product_key)
-            category = await self._require_taxonomy_item(db, "categories", product.product_category_key)
-            selected = set(body.size_key)
-            sizes = await self.allowed_sizes(db, category.category_size_type)
-            await self._validate_selected_sizes(db, sizes, selected)
-            new_sizes = selected - {variant["variant_size_key"] for variant in current}
+            variants = await self._repository.list_variants_by_product_key(db, product_key)
+            current = {variant["variant_size_key"]: variant for variant in variants}
+            sizes = {}
+            if selected:
+                category = await self._require_taxonomy_item(db, "categories", product.product_category_key)
+                sizes = await self.allowed_sizes(db, category.category_size_type)
+                await self._validate_selected_sizes(db, sizes, selected)
+            new_sizes = selected - current.keys()
             skipped = len(selected) - len(new_sizes)
-            if not new_sizes:
-                return 0, skipped
-            if product.product_status == "ACTIVE":
-                raise schemas.CatalogError(
-                    "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. "
-                    "Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới.",
-                    409,
-                )
-            await self._insert_variants(db, product_key, product.product_id, sizes, new_sizes)
+            body = schemas.VariantBatchForm.model_validate({
+                "size_key": submission.size_key,
+                "sell_prices": {
+                    str(key): price for key, price in submission.sell_prices.items() if key in selected or key in current
+                },
+            })
+            new_prices = {key: price for key, price in body.sell_prices.items() if key in new_sizes and price is not None}
+            errors = {f"sell_price_{key}": "Giá bán là bắt buộc" for key in new_sizes - new_prices.keys()}
+            changed: dict[UUID, int] = {}
+            for key, price in body.sell_prices.items():
+                if key not in current:
+                    continue
+                variant = current[key]
+                current_price = variant["variant_sell_price"]
+                if price is None and current_price is not None:
+                    errors[f"sell_price_{key}"] = "Giá bán không được để trống"
+                elif price is not None and price != current_price:
+                    changed[variant["variant_key"]] = price
+            if errors:
+                raise schemas.CatalogError("Vui lòng kiểm tra lại giá bán", errors=errors)
+            if not new_sizes and not changed:
+                if not selected:
+                    message = "Vui lòng chọn ít nhất một size hoặc sửa giá"
+                    raise schemas.CatalogError(message, errors={"size_key": message})
+                return 0, skipped, 0
+            if new_sizes:
+                await self._require_editable(db, product_key, variants=variants)
+                await self._insert_variants(db, product_key, product.product_id, sizes, new_sizes, new_prices)
+            if changed:
+                await self._repository.update_variant_prices(db, changed)
         await cache.invalidate(cache.PRODUCTS)
-        return len(new_sizes), skipped
+        return len(new_sizes), skipped, len(changed)
 
     async def _lock_category_sizes(self, db: AsyncSession) -> None:
         # Dùng cùng khóa với tạo/sửa/xóa danh mục để kiểm tra C4 và ghi trong một giao dịch.
@@ -1232,7 +1263,7 @@ class CatalogService:
 
     async def _insert_variants(
         self, db: AsyncSession, product_key: UUID, product_id: str, sizes: dict[UUID, str], selected: set[UUID],
-        prices: Mapping[UUID, int] | None = None,
+        prices: Mapping[UUID, int],
     ) -> None:
         variants = []
         for size_key in sorted(selected):
@@ -1241,7 +1272,7 @@ class CatalogService:
             sku = f"{product_id}-{size_code}"
             variants.append(models.Variant(
                 variant_id=sku, variant_product_key=product_key, variant_size_key=size_key,
-                variant_sell_price=prices[size_key] if prices is not None else None,
+                variant_sell_price=prices[size_key],
             ))
         variant_ids = [variant.variant_id for variant in variants]
         seen = await self._repository.existing_variant_ids(db, variant_ids)
@@ -1254,34 +1285,6 @@ class CatalogService:
                 )
             seen.add(sku)
         await self._repository.insert_variants(db, variants)
-
-    # UC-16 Quản lý giá bán theo size — Lưu bảng giá (specs/use-cases/catalog/UC-16-manage-size-prices.md)
-    async def set_size_prices(self, product_key: UUID, body: schemas.SizePriceForm) -> None:
-        async with self._write_transaction() as db:
-            await self._require_product(db, product_key, lock=True)
-            variants = await self._repository.list_variants_by_product_key(db, product_key)
-            if not variants:
-                raise schemas.CatalogError("Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá.")
-            variants_by_size = {variant["variant_size_key"]: variant for variant in variants}
-            if not set(body.size_key).issubset(variants_by_size):
-                raise schemas.CatalogError("Bảng giá có size không thuộc sản phẩm.")
-
-            prices: dict[UUID, int] = {}
-            errors: dict[str, str] = {}
-            for index, (size_key, price) in enumerate(zip(body.size_key, body.sell_price, strict=True)):
-                variant = variants_by_size[size_key]
-                current_price = variant["variant_sell_price"]
-                if price is None and current_price is not None:
-                    errors[f"sell_price.{index}"] = "Giá bán không được để trống"
-                elif price is not None and price != current_price:
-                    prices[variant["variant_key"]] = price
-            if errors:
-                raise schemas.CatalogError("Vui lòng kiểm tra lại bảng giá.", errors=errors)
-            if not prices:
-                return
-            await self._repository.update_variant_prices(db, prices)
-        await cache.invalidate(cache.PRODUCTS)
-
 
 def _home_card(product_id, name, image, price, max_price, percent, out_of_stock, quick_add) -> schemas.HomeProductCard:
     return schemas.HomeProductCard(

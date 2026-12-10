@@ -11,6 +11,7 @@
 Không truy vấn bảng của module khác.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
@@ -261,17 +262,27 @@ class CatalogRepository:
 
     async def list_inventory_variants(
         self, db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
-        offset: int = 0, limit: int | None = 20,
+        offset: int = 0, limit: int | None = 20, sort: str = "name_asc",
     ) -> tuple[list[dict], int]:
         product = models.Product
         variant = models.Variant
         conditions = []
         if term := q.strip():
-            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            conditions.append(product.product_name.ilike(f"%{escaped}%", escape="\\"))
+            pattern = f"%{_escape_like(term)}%"
+            name_pattern = rf"(^|[^[:alnum:]_]){re.escape(term)}($|[^[:alnum:]_])"
+            conditions.append(or_(
+                func.unaccent(product.product_name).op("~*")(func.unaccent(name_pattern)),
+                product.product_id.ilike(pattern, escape="\\"),
+            ))
         if category_key is not None:
             conditions.append(models.Product.product_category_key == category_key)
 
+        ordering = {
+            "name_asc": (product.product_name, variant.variant_id),
+            "name_desc": (product.product_name.desc(), variant.variant_id),
+            "quantity_desc": (variant.variant_quantity.desc(), product.product_name, variant.variant_id),
+            "quantity_asc": (variant.variant_quantity, product.product_name, variant.variant_id),
+        }[sort]
         count = (
             select(func.count()).select_from(variant)
             .join(product, product.product_key == variant.variant_product_key)
@@ -279,7 +290,7 @@ class CatalogRepository:
         )
         page = (
             _inventory_variants_query().where(*conditions)
-            .order_by(product.product_name, variant.variant_id).offset(offset).limit(limit)
+            .order_by(*ordering).offset(offset).limit(limit)
         )
         total = (await db.exec(count)).one()
         rows = await db.exec(page)

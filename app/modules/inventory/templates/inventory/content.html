@@ -100,12 +100,21 @@
   <a class="back-link" href="{{ prefix }}/goods-receipts">{{ icon('back') }} Quay lại danh sách phiếu nhập</a>
 
   {% elif view == 'stock' %}
-  <div class="page-heading"><div><h1 id="inventory-heading">Tồn kho</h1><p class="page-description">Theo dõi số lượng hiện tại theo sản phẩm và size.</p></div></div>
-  <form class="toolbar" method="get"><div class="form-field search-field"><label for="stock-search">Tên sản phẩm</label><div class="search-input">{{ icon('search') }}<input id="stock-search" name="q" value="{{ q or '' }}" placeholder="Tìm theo tên sản phẩm"></div></div><div class="form-field"><label for="stock-category">Danh mục</label><select id="stock-category" name="category_key"><option value="">Tất cả danh mục</option>{% for category in categories %}<option value="{{ category.category_key }}" {{ 'selected' if category_key|string == category.category_key|string else '' }}>{{ category.category_name }}</option>{% endfor %}</select></div><button class="button button-secondary" type="submit">Tìm kiếm / lọc</button>{% if q or category_key %}<a class="button button-plain" href="{{ prefix }}/stock">Xóa bộ lọc</a>{% endif %}</form>
+  <div class="page-heading"><div><h1 id="inventory-heading">Tồn kho</h1><p class="page-description">Theo dõi số lượng hiện tại theo sản phẩm và size. Danh sách tự cập nhật khi chọn danh mục hoặc sắp xếp.</p></div></div>
+  <form class="toolbar" method="get" action="{{ prefix }}/stock">
+    <div class="form-field search-field"><label for="stock-search">Tên hoặc mã sản phẩm</label><div class="search-input">{{ icon('search') }}<input id="stock-search" name="q" value="{{ q or '' }}" placeholder="Tìm theo tên hoặc mã sản phẩm"></div></div>
+    <div class="form-field"><label for="stock-category">Danh mục</label><select id="stock-category" name="category_key"><option value="">Tất cả danh mục</option>{% for category in categories %}<option value="{{ category.category_key }}" {{ 'selected' if category_key|string == category.category_key|string else '' }}>{{ category.category_name }}</option>{% endfor %}</select></div>
+    <div class="form-field"><label for="stock-sort">Sắp xếp</label><select id="stock-sort" name="sort">
+      {% for value, label in [('name_asc', 'Tên sản phẩm A–Z'), ('name_desc', 'Tên sản phẩm Z–A'), ('quantity_desc', 'Tồn kho cao–thấp'), ('quantity_asc', 'Tồn kho thấp–cao')] %}
+      <option value="{{ value }}" {{ 'selected' if sort == value else '' }}>{{ label }}</option>
+      {% endfor %}
+    </select></div>
+    <button class="button button-secondary" type="submit">Tìm kiếm / lọc</button>{% if q or category_key or sort != 'name_asc' %}<a class="button button-plain" href="{{ prefix }}/stock">Xóa bộ lọc</a>{% endif %}
+  </form>
   <p class="result-count"><strong>{{ total }}</strong> biến thể <span aria-hidden="true">·</span> Cảnh báo khi tồn kho ≤ 5</p>
   <div class="table-region" role="region" aria-label="Tồn kho theo biến thể" tabindex="0"><table><caption class="visually-hidden">Tồn kho theo biến thể</caption><thead><tr><th scope="col">Sản phẩm</th><th scope="col">Size</th><th scope="col" class="numeric">Số lượng tồn</th><th scope="col">Cảnh báo</th></tr></thead><tbody>
   {% for stock in stocks %}<tr><td class="table-product">{{ stock.product_name }}</td><td>{{ stock.size_name }}</td><td class="numeric quantity {{ 'quantity-low' if stock.is_low_stock else '' }}">{{ stock.quantity }}</td><td>{% if stock.is_low_stock %}<span class="status-badge status-warning">{{ icon('warning') }} Tồn kho thấp</span>{% else %}<span class="visually-hidden">Không có cảnh báo</span>—{% endif %}</td></tr>
-  {% else %}<tr><td colspan="4" class="empty-state">{{ icon('stock') }}<strong>Không tìm thấy biến thể</strong><p>{{ 'Thử thay đổi tên sản phẩm hoặc danh mục.' if q or category_key else 'Dữ liệu tồn kho sẽ hiển thị khi có biến thể sản phẩm.' }}</p></td></tr>{% endfor %}
+  {% else %}<tr><td colspan="4" class="empty-state">{{ icon('stock') }}<strong>Không tìm thấy biến thể</strong><p>{{ 'Thử thay đổi tên, mã sản phẩm hoặc danh mục.' if q or category_key else 'Dữ liệu tồn kho sẽ hiển thị khi có biến thể sản phẩm.' }}</p></td></tr>{% endfor %}
   </tbody></table></div>
   {% elif view == 'error' %}<div class="page-heading"><div><h1 id="inventory-heading">Không thể thực hiện</h1><p class="page-description">Kiểm tra thông báo và tải lại danh sách để xem trạng thái mới nhất.</p></div></div><a class="button button-secondary" href="{{ prefix }}/stock">{{ icon('back') }} Về tồn kho</a>{% endif %}
 

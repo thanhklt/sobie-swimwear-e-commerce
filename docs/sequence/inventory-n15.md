@@ -1,6 +1,6 @@
 # N15 — GET /api/v1/inventory/staff/stock
 
-Coverage: UC-39 AC-1–20. Authority: Inventory Todoist endpoint N15 and specs/use-cases/inventory/.
+Coverage: UC-39 AC-1–23. Authority: Inventory Todoist endpoint N15 and specs/use-cases/inventory/.
 
 Full pages render `inventory/page.html` in the shared employee portal (`active_nav=stock`). HTMX responses render `inventory/content.html`.
 
@@ -11,17 +11,18 @@ sequenceDiagram
     participant Identity as Identity public service
     participant Service as Inventory service
     participant DB as PostgreSQL
-    Staff->>Web: GET /api/v1/inventory/staff/stock
+    Staff->>Web: GET /api/v1/inventory/staff/stock (including automatic form submit on category/sort change)
     Web->>Identity: authenticate portal_session and renew valid session
     Identity-->>Web: current account and role
     Web->>Web: require EMPLOYEE (Admin/Customer denied)
-    Web->>Service: list_stock(q,category_key,page)
+    Web->>Web: Validate StockQuery(q,category_key,sort,page)
+    Web->>Service: list_stock(q,category_key,sort,page)
     Service->>DB: BEGIN (shared transaction)
     participant Catalog as catalog.facade
     participant CatalogRepo as Catalog repository
     Service->>Catalog: inventory_categories and list_inventory_variants (same session)
     Catalog->>CatalogRepo: read Catalog-owned tables
-    CatalogRepo->>DB: SELECT product name, size, SKU and variant_quantity, using EXISTS on product_category when filtered
+    CatalogRepo->>DB: SELECT product name, size, SKU and variant_quantity; filter by unaccented whole-word name OR partial product_id, AND category; ORDER BY selected sort then stable tie-breakers; LIMIT/OFFSET
     Catalog-->>Service: Page of variants with current quantities
     Service->>Service: Flag quantities at or below 5
     Service->>DB: COMMIT
@@ -31,6 +32,6 @@ sequenceDiagram
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```
 
-Invalid filters/page/UUID: 400 where applicable; missing entity: 404; data-access failure: 503. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
+Malformed page/UUID or unsupported sort: 422 (StockQuery validation); unknown category: 400; missing entity: 404; data-access failure: 503. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
-Catalog filters variants of any status by literal name or membership in a category and returns 20 per page, sorted by product name then SKU.
+Catalog filters variants of any status by whole word/contiguous phrase in the product name, ignoring accents and case, or by case-insensitive partial product code (product_id), combined with category when selected. Name matching uses PostgreSQL unaccent and escaped regular expressions with word boundaries; special characters are literal. It returns 20 per page, sorted by name A–Z (default), name Z–A, quantity descending or quantity ascending. Name ties use SKU ascending; quantity ties use name then SKU ascending. Pagination preserves q, category_key and sort. Changing either category or sort submits the existing filter form automatically, preserving the other inputs and resetting to page 1.

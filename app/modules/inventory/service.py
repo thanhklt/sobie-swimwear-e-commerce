@@ -223,20 +223,20 @@ async def confirm_receipt(receipt_key: UUID) -> None:
 
 
 # UC-39 Xem tồn kho — Đọc số lượng hiện tại và đánh dấu tồn kho thấp (specs/use-cases/inventory/UC-39-view-stock.md)
-async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int = 1) -> dict:
+async def list_stock(*, q: str = "", category_key: UUID | None = None, page: int = 1, sort: str = "name_asc") -> dict:
     offset = _page(page)
     async with _database() as db:
         categories = await catalog.inventory_categories(db)
         if category_key is not None and category_key not in {row["category_key"] for row in categories}:
             raise InventoryError("Danh mục không hợp lệ")
         variants, total = await catalog.list_inventory_variants(db, q=q, category_key=category_key,
-                                                               offset=offset, limit=PAGE_SIZE)
+                                                               offset=offset, limit=PAGE_SIZE, sort=sort)
         rows = [
             variant | {"is_low_stock": variant["quantity"] <= LOW_STOCK_THRESHOLD}
             for variant in variants
         ]
         return dict(stocks=rows, total=total, page=page, page_size=PAGE_SIZE, q=q.strip(),
-                    category_key=category_key, categories=categories)
+                    category_key=category_key, categories=categories, sort=sort)
 
 
 async def has_confirmed_receipt(db, variant_keys: list[UUID]) -> bool:

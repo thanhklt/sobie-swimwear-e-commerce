@@ -99,10 +99,11 @@ async def get_inventory_variants(db: AsyncSession, variant_keys: list[UUID], *, 
 
 async def list_inventory_variants(
     db: AsyncSession, *, q: str = "", category_key: UUID | None = None, offset: int = 0, limit: int | None = 20,
+    sort: str = "name_asc",
 ) -> tuple[list[dict], int]:
     """Liệt kê biến thể tồn kho, lọc sản phẩm theo liên kết danh mục nếu có."""
     return await _get_catalog_service().list_inventory_variants(
-        db, q=q, category_key=category_key, offset=offset, limit=limit,
+        db, q=q, category_key=category_key, offset=offset, limit=limit, sort=sort,
     )
 
 

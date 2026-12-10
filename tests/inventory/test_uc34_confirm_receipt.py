@@ -136,7 +136,7 @@ def test_uc34_ac16_confirm_and_catalog_edit_share_product_lock(inventory, monkey
         SELECT product_gender_key FROM catalog.product WHERE product_key = $1
     """, product.key)[0][0]
     data = {"name": "Inventory concurrency edit", "description": "Mô tả mới",
-            "gender_key": str(gender)}
+            "gender_key": str(gender), "category_key": str(product.category_key)}
     barrier = Barrier(2, timeout=10)
 
     async def bump():

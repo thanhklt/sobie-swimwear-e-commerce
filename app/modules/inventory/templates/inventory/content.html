@@ -2,7 +2,7 @@
 {% set prefix = '/api/v1/inventory/staff' %}
 {% set area = 'suppliers' if view in ['suppliers','supplier_form'] else 'goods-receipts' if view in ['receipts','receipt_form','receipt_detail'] else 'stock' %}
 {% set area_title = 'Nhà cung cấp' if area == 'suppliers' else 'Phiếu nhập hàng' if area == 'goods-receipts' else 'Tồn kho' %}
-<section id="inventory-content" class="inventory-content" hx-history="false" tabindex="-1">
+<section id="inventory-content" class="inventory-content{% if area == 'goods-receipts' %} receipt-content{% endif %}" hx-history="false" tabindex="-1">
   <nav class="breadcrumb" aria-label="Đường dẫn"><a href="{{ prefix }}/stock">Quản lý kho</a><span aria-hidden="true">/</span><a href="{{ prefix }}/{{ area }}" {% if view in ['stock','suppliers','receipts'] %}aria-current="page"{% endif %}>{{ area_title }}</a>{% if view not in ['stock','suppliers','receipts'] %}<span aria-hidden="true">/</span><span aria-current="page">{{ 'Thông tin nhà cung cấp' if view == 'supplier_form' else 'Chi tiết phiếu' if view == 'receipt_detail' else 'Lập phiếu nhập' if view == 'receipt_form' else 'Thông báo' }}</span>{% endif %}</nav>
   {% if message %}<div class="feedback {{ 'feedback-error' if errors or view == 'error' else '' }}" role="{{ 'alert' if errors or view == 'error' else 'status' }}">{{ icon('warning') }}<p>{{ message }}</p></div>{% endif %}
   {% if errors %}
@@ -41,63 +41,8 @@
     <div class="form-actions"><button class="button button-primary" type="submit">Lưu thông tin</button><a class="button button-secondary" href="{{ prefix }}/suppliers">Quay lại</a></div>
   </form>
 
-  {% elif view == 'receipts' %}
-  <div class="page-heading"><div><h1 id="inventory-heading">Phiếu nhập hàng</h1><p class="page-description">Theo dõi hàng nhập từ lúc lập nháp đến khi xác nhận.</p></div><a class="button button-primary" href="{{ prefix }}/goods-receipts/new">{{ icon('plus') }} Lập phiếu nhập</a></div>
-  <form class="toolbar" method="get">
-    <div class="form-field"><label for="receipt-status">Trạng thái</label><select id="receipt-status" name="status"><option value="">Tất cả trạng thái</option>{% for code, label in [('DRAFT','Nháp'),('CONFIRMED','Đã xác nhận'),('CANCELLED','Đã hủy')] %}<option value="{{ code }}" {{ 'selected' if status == code else '' }}>{{ label }}</option>{% endfor %}</select></div>
-    <div class="form-field"><label for="receipt-supplier">Nhà cung cấp</label><select id="receipt-supplier" name="supplier_key"><option value="">Tất cả nhà cung cấp</option>{% for supplier in suppliers %}<option value="{{ supplier.supplier_key }}" {{ 'selected' if supplier_key|string == supplier.supplier_key|string else '' }}>{{ supplier.supplier_name }}</option>{% endfor %}</select></div>
-    <button class="button button-secondary" type="submit">Áp dụng</button>{% if status or supplier_key %}<a class="button button-plain" href="{{ prefix }}/goods-receipts">Xóa bộ lọc</a>{% endif %}
-  </form>
-  <p class="result-count"><strong>{{ total }}</strong> phiếu nhập</p>
-  <div class="table-region" role="region" aria-label="Danh sách phiếu nhập" tabindex="0"><table><caption class="visually-hidden">Danh sách phiếu nhập</caption><thead><tr><th scope="col">Mã phiếu</th><th scope="col">Nhà cung cấp</th><th scope="col">Ngày tạo</th><th scope="col" class="numeric">Tổng tiền</th><th scope="col">Trạng thái</th></tr></thead><tbody>
-  {% for receipt in receipts %}<tr><td class="id-cell"><a class="id-link" href="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}">{{ receipt.goods_receipt_id }}</a></td><td class="table-product">{{ receipt.supplier_name }}</td><td>{{ receipt.goods_receipt_created_date | vntime }}</td><td class="numeric">{{ money(receipt.goods_receipt_final_price) }}</td><td>{{ badge(receipt.goods_receipt_status) }}</td></tr>
-  {% else %}<tr><td colspan="5" class="empty-state">{{ icon('receipts') }}<strong>Không tìm thấy phiếu nhập</strong><p>{{ 'Thử thay đổi hoặc xóa bộ lọc.' if status or supplier_key else 'Lập phiếu nhập để lưu thông tin hàng nhận từ nhà cung cấp.' }}</p></td></tr>{% endfor %}
-  </tbody></table></div>
-
-  {% elif view in ['receipt_form','receipt_detail'] %}
-  {% set receipt = receipt or {} %}{% set form = form or {} %}
-  {% set editable = not receipt.get('goods_receipt_key') or receipt.get('goods_receipt_status') == 'DRAFT' %}
-  <div class="page-heading"><div><h1 id="inventory-heading">{{ receipt.get('goods_receipt_id', 'Lập phiếu nhập') }}</h1><p class="page-description">{{ 'Kiểm tra thông tin hàng nhập trước khi xác nhận.' if editable else 'Thông tin phiếu nhập đã lưu.' }}</p></div>{% if receipt.get('goods_receipt_key') %}{{ badge(receipt.goods_receipt_status) }}{% endif %}</div>
-  {% if receipt.goods_receipt_key %}
-  <dl class="receipt-summary"><div><dt>Nhà cung cấp</dt><dd>{{ receipt.supplier_name }}</dd></div><div><dt>Ngày tạo</dt><dd>{{ receipt.goods_receipt_created_date | vntime }}</dd></div><div><dt>Nhân viên lập</dt><dd>{{ receipt.goods_receipt_account_key }}</dd></div><div><dt>Tổng tiền</dt><dd class="receipt-total">{{ money(receipt.goods_receipt_final_price) }}</dd></div></dl>
-  {% endif %}
-  {% if editable %}
-    {% if not suppliers %}<div class="feedback" role="status">{{ icon('warning') }}<p>Chưa có nhà cung cấp đang hợp tác để lưu phiếu. Bạn vẫn có thể xem hoặc xử lý phiếu nháp đã lưu theo trạng thái hiện tại.</p></div>{% endif %}
-    <form class="form-panel" id="receipt-form" method="post" action="{{ prefix }}/goods-receipts/{{ (receipt.goods_receipt_key|string + '/edit') if receipt.goods_receipt_key else 'new' }}">
-      <div class="panel-heading"><h2>Nhà cung cấp</h2><p>Các trường có dấu <span class="required">*</span> là bắt buộc. Lưu nháp chưa làm thay đổi tồn kho.</p></div>
-      <div class="form-field"><label for="supplier_key">Nhà cung cấp đang hợp tác <span class="required" aria-hidden="true">*</span></label><select id="supplier_key" name="supplier_key" required {% if errors and errors.get('supplier_key') %}aria-invalid="true" aria-describedby="error-supplier_key"{% endif %}><option value="">Chọn nhà cung cấp</option>{% for supplier in suppliers %}<option value="{{ supplier.supplier_key }}" {{ 'selected' if form.get('supplier_key', receipt.get('goods_receipt_supplier_key', ''))|string == supplier.supplier_key|string else '' }}>{{ supplier.supplier_name }}</option>{% endfor %}</select>{{ feedback('supplier_key',errors) }}</div>
-      <div class="receipt-lines"><h2>Chi tiết hàng nhập</h2><p class="field-hint">Mỗi biến thể xuất hiện một lần trong phiếu.</p>{{ feedback('lines',errors) }}<div id="receipt-lines">{% for line in lines|default([{}],true) %}{{ receipt_line(line,variants,loop.index0,errors) }}{% endfor %}</div><button class="button button-secondary" type="button" id="add-receipt-line">{{ icon('plus') }} Thêm dòng</button></div>
-      <div class="receipt-final"><p>Tổng tiền phiếu nhập<output id="receipt-total">{{ money(receipt.get('goods_receipt_final_price',0)) }}</output></p><button class="button button-primary" type="submit">Lưu phiếu nháp {{ icon('arrow') }}</button></div>
-    </form>
-    <template id="receipt-line-template">{{ receipt_line({},variants,'new',{}) }}</template>
-    <script>
-    (() => {
-      const form = document.getElementById('receipt-form');
-      const lines = document.getElementById('receipt-lines');
-      const currency = value => value.toLocaleString('vi-VN') + ' ₫';
-      function totals() {
-        let sum = 0n;
-        for (const row of lines.querySelectorAll('[data-line]')) {
-          const quantity = row.querySelector('[name=quantity]').value;
-          const price = row.querySelector('[name=unit_price]').value;
-          const amount = /^\d+$/.test(quantity) && /^\d+$/.test(price) ? BigInt(quantity) * BigInt(price) : 0n;
-          row.querySelector('[data-line-total]').textContent = currency(amount); sum += amount;
-        }
-        document.getElementById('receipt-total').textContent = currency(sum);
-      }
-      document.getElementById('add-receipt-line').onclick = () => { lines.append(document.getElementById('receipt-line-template').content.cloneNode(true)); totals(); };
-      form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); totals(); } });
-      form.addEventListener('input', totals); totals();
-    })();
-    </script>
-  {% else %}
-    {% if receipt.get('goods_receipt_status') == 'CONFIRMED' %}<p class="receipt-lock">{{ icon('lock') }} Phiếu đã xác nhận. Nội dung phiếu chỉ để xem; tồn kho đã được cập nhật.</p>{% else %}<p class="receipt-lock">{{ icon('lock') }} Phiếu đã hủy. Nội dung phiếu chỉ để xem.</p>{% endif %}
-    <div class="table-region" role="region" aria-label="Chi tiết phiếu nhập" tabindex="0"><table><caption class="visually-hidden">Chi tiết phiếu nhập</caption><thead><tr><th scope="col">Biến thể</th><th scope="col" class="numeric">Số lượng</th><th scope="col" class="numeric">Giá nhập</th><th scope="col" class="numeric">Thành tiền</th></tr></thead><tbody>{% for line in lines %}<tr><td class="table-product">{{ line.product_name }} – {{ line.size_name }}</td><td class="numeric">{{ line.goods_receipt_detail_quantity }}</td><td class="numeric">{{ money(line.goods_receipt_detail_unit_price) }}</td><td class="numeric">{{ money(line.goods_receipt_detail_total_price) }}</td></tr>{% endfor %}</tbody></table></div>
-  {% endif %}
-  {% if receipt.get('goods_receipt_status') == 'DRAFT' %}
-  <div class="receipt-state-actions"><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/confirm" data-confirm-title="Xác nhận {{ receipt.goods_receipt_id }}?" data-confirm-message="Hệ thống sẽ nhập hàng theo nội dung phiếu đã lưu, cộng tồn kho và khóa cấu hình các sản phẩm liên quan. Các chỉnh sửa chưa lưu trên form không được áp dụng." data-confirm-label="Xác nhận phiếu nhập"><button class="button button-primary" type="submit" name="confirm" value="yes">{{ icon('check') }} Xác nhận phiếu nhập</button></form><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/cancel" data-confirm-title="Hủy {{ receipt.goods_receipt_id }}?" data-confirm-message="Phiếu nháp sẽ chuyển sang Đã hủy và không thể chỉnh sửa tiếp. Thao tác này không làm thay đổi tồn kho." data-confirm-label="Hủy phiếu nháp" data-confirm-danger><button class="button button-danger" type="submit" name="confirm" value="yes">Hủy phiếu nháp</button></form></div>
-  {% endif %}
-  <a class="back-link" href="{{ prefix }}/goods-receipts">{{ icon('back') }} Quay lại danh sách phiếu nhập</a>
+  {% elif view in ['receipts','receipt_form','receipt_detail'] %}
+  {% include 'inventory/_receipts.html' %}
 
   {% elif view == 'stock' %}
   <div class="page-heading"><div><h1 id="inventory-heading">Tồn kho</h1><p class="page-description">Theo dõi số lượng hiện tại theo sản phẩm và size.</p></div></div>
@@ -109,7 +54,7 @@
   </tbody></table></div>
   {% elif view == 'error' %}<div class="page-heading"><div><h1 id="inventory-heading">Không thể thực hiện</h1><p class="page-description">Kiểm tra thông báo và tải lại danh sách để xem trạng thái mới nhất.</p></div></div><a class="button button-secondary" href="{{ prefix }}/stock">{{ icon('back') }} Về tồn kho</a>{% endif %}
 
-  {% if view in ['suppliers','receipts','stock'] and page is defined %}{{ pagination(request,page,total,page_size) }}{% endif %}
+  {% if view in ['suppliers','stock'] and page is defined %}{{ pagination(request,page,total,page_size) }}{% endif %}
   <footer class="portal-footer">SOBIE · Quản lý kho</footer>
   <dialog id="inventory-confirmation" class="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message"><h2 id="confirmation-title">Xác nhận thao tác</h2><p id="confirmation-message"></p><div class="dialog-actions"><button class="button button-secondary" type="button" data-confirm-cancel autofocus>Quay lại</button><button class="button button-primary" type="button" data-confirm-accept>Xác nhận</button></div></dialog>
   <script src="{{ request.url_for('static_js', path='/inventory-staff.js').path }}"></script>

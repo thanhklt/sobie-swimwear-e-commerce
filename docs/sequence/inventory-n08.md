@@ -2,7 +2,7 @@
 
 Coverage: UC-33 AC-14. Authority: Inventory Todoist endpoint N08 and specs/use-cases/inventory/.
 
-Full pages render `inventory/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/content.html`.
+Full pages render `inventory/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/content.html`. Both show the filtered, paginated receipt list on the left and a detail/form subform on the right. The list endpoint shows a selection prompt until a receipt is opened. List links, form actions and redirects retain the current filter/page query string.
 
 ```mermaid
 sequenceDiagram
@@ -24,7 +24,7 @@ sequenceDiagram
     Repo-->>Service: result
     Service->>DB: COMMIT
     Service-->>Web: result
-    Web-->>Staff: 200 full HTML or HTMX fragment
+    Web-->>Staff: 200 main/subform HTML with list and detail selection prompt
     Note over Service,DB: Database write/commit failure rolls back entire transaction; no success or cache increment.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```

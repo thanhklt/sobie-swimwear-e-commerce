@@ -55,6 +55,28 @@ def _format_vnd_plain(amount: int) -> str:
     return f"{amount:,}".replace(",", ".") + "đ"
 
 
+def _format_percent_vi(value: Decimal) -> str:
+    fixed = f"{Decimal(value):.2f}".rstrip("0").rstrip(".")
+    return fixed.replace(".", ",") + "%"
+
+
+def _build_selected_promotion_label(
+    selected: dict[str, Any] | None,
+    source: str,
+    amount: int,
+    fallback_code: str,
+) -> str:
+    if not selected or source == "NONE":
+        return "Không có ưu đãi đơn hàng"
+    pct_text = _format_percent_vi(Decimal(selected["discount_percentage"]))
+    amount_text = _format_vnd_plain(amount)
+    threshold = int(selected.get("threshold_price") or 0)
+    threshold_clause = f" cho đơn từ {_format_vnd_plain(threshold)}" if threshold > 0 else ""
+    if source == "CODE":
+        code = selected.get("code") or fallback_code
+        return f"Đã áp dụng mã {code}: Giảm {pct_text} (-{amount_text}){threshold_clause}"
+    return f"Đang áp dụng ưu đãi đơn hàng: Giảm {pct_text} (-{amount_text}){threshold_clause}"
+
 
 def _build_product_price_details(
     raw_sizes: Iterable[dict[str, Any]], discount_percentage: Decimal,
@@ -742,12 +764,8 @@ async def quote_order_discount(
         selected_discount=int(amount),
         selected_source=source,
         selected_promotion_id=selected["promotion_id"] if selected else None,
-        selected_promotion_label=(
-            f"Voucher {selected.get('code') or normalized_voucher}"
-            if selected and source == "CODE"
-            else f"Khuyến mãi hóa đơn {selected['promotion_id']}"
-            if selected
-            else "Không có ưu đãi đơn hàng"
+        selected_promotion_label=_build_selected_promotion_label(
+            selected, source, int(amount), normalized_voucher
         ),
         selected_promotion_key=selected["promotion_key"] if selected else None,
         notice=notice,

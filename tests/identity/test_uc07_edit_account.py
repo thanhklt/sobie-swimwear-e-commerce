@@ -1,4 +1,5 @@
 from datetime import date
+from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -40,7 +41,9 @@ def test_uc07_ac2_ac3_list_search(world, search):
     index = admin.get(path, params={"group": "customers"})
     assert index.headers["cache-control"] == "no-store"
     assert all(text in index.text for text in ("contact@example.com", "0981234567", "Khách hàng", "Hoạt động"))
-    assert "staff@example.com" not in index.text and email not in index.text and other_admin_email not in index.text
+    table = index.text.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    assert "contact@example.com" in table
+    assert "staff@example.com" not in table and email not in table and other_admin_email not in table
     all_accounts = admin.get(path)
     assert all(email in all_accounts.text for email in ("contact@example.com", "staff@example.com", other_admin_email))
     assert "contact@example.com" in admin.get(path, params={"q": search}).text
@@ -297,6 +300,12 @@ def test_uc07_ac15_ac16_ac20_employee_directory_shows_complete_read_only_profile
     prefix = "/api/v1/identity/portal"
     directory = staff.get(f"{prefix}/employees")
     assert directory.status_code == 200
+    customers = staff.get(f"{prefix}/customers")
+    assert customers.status_code == 200
+    for page in (directory, customers):
+        assert f'href="{prefix}/customers"' in page.text
+        assert f'href="{prefix}/employees"' in page.text
+        assert f'href="{prefix}/accounts/new"' not in page.text
     assert all(email in directory.text for email in ("staff@example.com", "colleague@example.com"))
     assert all(email not in directory.text for email in (admin_email, "customer@example.com"))
     assert "1995-01-01" in directory.text
@@ -314,6 +323,8 @@ def test_uc07_ac15_ac16_ac20_employee_directory_shows_complete_read_only_profile
     assert staff.get(f"{prefix}/customers/{key}/edit").status_code == 404
     admin = signed_in(world, admin_email, portal=True)
     assert admin.get(f"{prefix}/employees").status_code == 403
+    assert admin.get(f"{prefix}/customers").status_code == 403
+    assert admin.get(f"{prefix}/accounts").status_code == 200
 
 
 def test_uc07_ac4_admin_can_still_change_customer_email(world):
@@ -324,3 +335,135 @@ def test_uc07_ac4_admin_can_still_change_customer_email(world):
     response = submit(admin, path, email="updated-customer@example.com")
     assert response.status_code == 303
     assert world.sql("SELECT account_email FROM identity.account WHERE account_key=$1", key)[0][0] == "updated-customer@example.com"
+
+
+class _Inputs(HTMLParser):
+    def __init__(self, markup):
+        super().__init__()
+        self.by_id = {}
+        self.all = []
+        self.feed(markup)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "input":
+            self.all.append(attrs)
+            if "id" in attrs:
+                self.by_id[attrs["id"]] = attrs
+
+
+def _portal_profile(world, key):
+    return dict(world.sql("""SELECT account_name, account_date_of_birth, account_phone_number,
+        account_house_number, account_ward, account_city, account_email, account_id,
+        account_role_key, account_hash_password, account_status
+        FROM identity.account WHERE account_key=$1""", key)[0])
+
+
+def _assert_own_profile_saved(world, role):
+    key = world.seed_member("self@example.com", role=role, phone="0901000001")
+    client = signed_in(world, "self@example.com", portal=True)
+    path = "/api/v1/identity/portal/account"
+    before = _portal_profile(world, key)
+    token = client.cookies["portal_session"]
+    sessions = world.sql("SELECT * FROM identity.session WHERE session_account_key=$1", key)
+    data = profile(date_of_birth="1996-02-03")
+    del data["email"]
+    response = submit(client, path, **data)
+    assert response.status_code == 303
+    assert response.headers["location"] == path + "?saved=1"
+    page = client.get(response.headers["location"])
+    assert page.status_code == 200
+    assert '<p class="notice success" role="status">Đã lưu thông tin tài khoản.</p>' in page.text
+    expected = before | {f"account_{field}": value for field, value in data.items()}
+    expected["account_date_of_birth"] = date(1996, 2, 3)
+    assert _portal_profile(world, key) == expected
+    assert client.cookies["portal_session"] == token
+    assert world.sql("SELECT * FROM identity.session WHERE session_account_key=$1", key) == sessions
+    assert client.get(path).status_code == 200
+
+
+# UC-07 AC-21: Nhân viên tự sửa hồ sơ của mình
+def test_uc07_ac21_employee_updates_own_profile(world):
+    _assert_own_profile_saved(world, "employee")
+
+
+# UC-07 AC-22: Admin tự sửa hồ sơ của mình
+def test_uc07_ac22_admin_updates_own_profile(world):
+    _assert_own_profile_saved(world, "admin")
+
+
+@pytest.mark.parametrize("role", ["employee", "admin"])
+# UC-07 AC-23: Email chỉ xem khi tự sửa hồ sơ
+def test_uc07_ac23_own_profile_email_readonly(world, role):
+    key = world.seed_member("self@example.com", role=role, phone="0901000001")
+    client = signed_in(world, "self@example.com", portal=True)
+    path = "/api/v1/identity/portal/account"
+    page = client.get(path)
+    assert page.status_code == 200
+    inputs = _Inputs(page.text)
+    assert not [attrs for attrs in inputs.all if attrs.get("name") == "email" or attrs.get("type") == "email"]
+    assert "email" not in inputs.by_id
+    assert '<dd id="account-email">self@example.com</dd>' in page.text
+    response = post_from_page(client, page, path, **profile(email="different@example.com"))
+    assert response.status_code == 303
+    assert world.sql("SELECT account_email FROM identity.account WHERE account_key=$1", key)[0][0] == "self@example.com"
+
+
+@pytest.mark.parametrize("role", ["employee", "admin"])
+# UC-07 AC-24: Kiểm tra dữ liệu khi tự sửa hồ sơ
+def test_uc07_ac24_own_profile_validation_and_duplicate_phone(world, role):
+    key = world.seed_member("self@example.com", role=role, phone="0901000001")
+    world.seed_member("other@example.com", phone="0901000002")
+    client = signed_in(world, "self@example.com", portal=True)
+    path = "/api/v1/identity/portal/account"
+    before = _portal_profile(world, key)
+    for field, value, message in (
+        ("name", "", "Vui lòng nhập họ tên"),
+        ("date_of_birth", "", "Vui lòng nhập ngày sinh"),
+        ("date_of_birth", "1995-02-30", "Ngày sinh không hợp lệ"),
+        ("phone_number", "invalid", "Số điện thoại không hợp lệ"),
+        ("phone_number", "0901000002", "Số điện thoại đã được sử dụng"),
+    ):
+        data = profile(**{field: value})
+        del data["email"]
+        response = submit(client, path, **data)
+        assert response.status_code == 400
+        inputs = _Inputs(response.text).by_id
+        assert inputs[field]["aria-invalid"] == "true"
+        assert inputs[field]["aria-describedby"] == f"{field}-error"
+        assert f'<p id="{field}-error" role="alert">{message}</p>' in response.text
+        assert {name: inputs[name]["value"] for name in data} == data
+        assert _portal_profile(world, key) == before
+
+
+# UC-07 AC-25: Chỉ sửa được hồ sơ của chính mình
+def test_uc07_ac25_own_profile_only_self(world):
+    key = world.seed_member("self@example.com", role="employee", phone="0901000001")
+    other = world.seed_member("other@example.com", role="admin", phone="0901000002")
+    world.seed_member("customer@example.com", phone="0901000003")
+    staff = signed_in(world, "self@example.com", portal=True)
+    customer = signed_in(world, "customer@example.com")
+    path = "/api/v1/identity/portal/account"
+    own_before = _portal_profile(world, key)
+    other_before = _portal_profile(world, other)
+    data = profile()
+    del data["email"]
+    response = submit(staff, path, **data, account_key=str(other), role="admin")
+    assert response.status_code == 303
+    expected = own_before | {f"account_{field}": value for field, value in data.items()}
+    expected["account_date_of_birth"] = date(1995, 1, 1)
+    assert _portal_profile(world, key) == expected
+    assert _portal_profile(world, other) == other_before
+    for client in (customer, world.new_client()):
+        for response in (
+            client.get(path, headers={"HX-Request": "true"}, follow_redirects=False),
+            client.post(path, data=data, headers={"Origin": "https://testserver", "HX-Request": "true"},
+                        follow_redirects=False),
+        ):
+            assert response.status_code == 401
+            assert response.headers["HX-Redirect"] == "/api/v1/identity/portal/login"
+        browser_response = client.get(path, headers={"Accept": "text/html"}, follow_redirects=False)
+        assert browser_response.status_code == 303
+        assert browser_response.headers["location"] == "/api/v1/identity/portal/login"
+    assert _portal_profile(world, key) == expected
+    assert _portal_profile(world, other) == other_before

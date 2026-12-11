@@ -1,0 +1,35 @@
+{% set portal_role = request.state.auth_session.role.value %}
+{% extends 'identity/_layouts/admin.html' if portal_role == 'admin' else 'identity/_layouts/portal.html' %}
+{% block title %}Tài khoản của tôi · Sobie{% endblock %}
+{% block account_content %}
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">TÀI KHOẢN</p>
+      <h1 id="identity-title">Tài khoản của tôi</h1>
+    </div>
+  </div>
+  {% if saved %}<p class="notice success" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}
+  <section class="account-panel" aria-label="Thông tin tài khoản">
+    <dl class="profile-details">
+      <dt>Mã tài khoản</dt><dd>{{ account.code }}</dd>
+      <dt>Vai trò</dt><dd>{{ labels[account.role] }}</dd>
+      <dt>Trạng thái</dt><dd>{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Đã khóa' }}</dd>
+      <dt>Email</dt><dd id="account-email">{{ account.email }}</dd>
+    </dl>
+  </section>
+  <form method="post" action="{{ request.url_for('portal_account_save').path }}" class="identity-form">
+    {% for field, (label, limit) in fields.items() %}
+      {% set field_error = error and error.field == field %}
+      <label for="{{ field }}">{{ label }}</label>
+      <input id="{{ field }}" name="{{ field }}" maxlength="{{ limit }}"
+        type="{{ 'date' if field == 'date_of_birth' else 'tel' if field == 'phone_number' else 'text' }}"
+        value="{{ values.get(field, '') }}"{% if field in ('name', 'date_of_birth') %} required{% endif %}
+        {% if field_error %}aria-invalid="true" aria-describedby="{{ field }}-error"{% endif %}>
+      {% if field_error %}<p id="{{ field }}-error" role="alert">{{ error }}</p>{% endif %}
+    {% endfor %}
+    <div class="actions">
+      <button class="button button-primary" type="submit">Lưu</button>
+      <a class="button button-secondary" href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
+    </div>
+  </form>
+{% endblock %}

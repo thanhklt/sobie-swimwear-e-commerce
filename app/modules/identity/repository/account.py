@@ -14,6 +14,9 @@ from ..schemas import Account, AccountStatus, Role
 
 
 class AccountRepository:
+    async def list_roles(self, db: AsyncSession):
+        return (await db.exec(select(models.IdentityRole).order_by(models.IdentityRole.role_code))).all()
+
     async def find_account(self, db: AsyncSession, *, email: str | None = None,
                            google_sub: str | None = None, account_key: UUID | None = None,
                            phone: str | None = None,

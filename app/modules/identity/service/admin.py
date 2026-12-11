@@ -22,6 +22,11 @@ class AdminAccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
+    async def list_roles(self) -> list[dict[str, str]]:
+        async with self.session_factory() as db:
+            roles = await self.accounts.list_roles(db)
+            return [{"code": role.role_code, "name": role.role_name} for role in roles]
+
     async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int,
                               status: AccountStatus | None = None):
         size = 20

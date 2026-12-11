@@ -1,6 +1,7 @@
 .admin-shell .store-icon { width: 18px; height: 18px; flex: none; vertical-align: middle; }
 .admin-shell ::selection { background: var(--lime); color: var(--ink); }
 .admin-shell input { caret-color: var(--ink); }
+.admin-shell .md-btn:disabled { background: #edf0eb; border-color: var(--line); color: var(--muted); cursor: not-allowed; filter: none; }
 .admin-shell .md-toolbar__left { flex: 1; }
 .admin-shell .md-toolbar__heading { flex-wrap: wrap; }
 .admin-shell .md-search-form { max-width: none; }
@@ -21,10 +22,35 @@
 .admin-shell .account-panel nav { display: flex; flex-wrap: wrap; gap: 12px; }
 .admin-shell .account-table-hint { display: none; margin: 0; font-size: 12px; }
 .admin-shell .md-table-footer { flex-wrap: wrap; }
+.roles-page .portal-accounts__head { margin-bottom: 4px; }
+.roles-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 22px; }
+.roles-search { position: relative; flex: 0 1 500px; min-width: 0; }
+.roles-search > .store-icon { position: absolute; left: 16px; top: 14px; color: var(--muted); pointer-events: none; }
+.roles-search input { min-height: 46px; padding-left: 44px; border-color: #c9d3d6; border-radius: 9px; }
+.roles-sort { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.roles-sort-control { position: relative; display: block; }
+.roles-sort-control > .store-icon { position: absolute; left: 14px; top: 14px; pointer-events: none; color: var(--ink); }
+.roles-sort select { appearance: none; min-height: 46px; width: 230px; padding: 9px 40px 9px 44px; border-color: #c9d3d6; border-radius: 9px; color: var(--ink); font-weight: 600; }
+.roles-sort-chevron { position: absolute; right: 12px; top: 14px; transform: rotate(90deg); color: var(--ink); pointer-events: none; }
+.roles-page .table-scroll { position: relative; }
+.roles-page .roles-table { min-width: 540px; table-layout: fixed; }
+.roles-table thead th:first-child { width: 42%; }
+.roles-table thead th:nth-child(2) { width: 33%; }
+.roles-table thead th:last-child { width: 25%; text-align: center; }
+.roles-table tbody th, .roles-table tbody td { padding: 8px 14px; }
+.role-actions { display: flex; justify-content: center; gap: 10px; }
+.role-actions .md-btn { min-width: 88px; min-height: 32px; border-radius: 6px; padding: 4px 12px; }
+.roles-empty { margin: 0; }
+@media (max-width: 1000px) {
+  .roles-table thead th:first-child, .roles-table thead th:nth-child(2) { width: 30%; }
+  .roles-table thead th:last-child { width: 40%; }
+}
 @media (max-width: 1150px) {
   .admin-shell .account-table-hint { display: block; }
 }
 @media (max-width: 635px) {
+  .roles-search { flex-basis: 100%; }
+  .roles-sort, .roles-sort select { width: 100%; }
   .admin-shell .identity-form { padding: 16px; }
   .admin-shell .md-toolbar__left { flex-basis: 100%; }
   .admin-shell .md-search-form { flex-basis: 100%; flex-wrap: wrap; }

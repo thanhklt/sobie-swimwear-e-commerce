@@ -75,6 +75,13 @@ async def admin_accounts(request: Request, admin_service: AdminServiceDep, actor
                                page=max(1, min(query.page, 1000000)), group=query.group)
 
 
+@router.get("/portal/roles", response_class=HTMLResponse)
+async def admin_roles(request: Request, admin_service: AdminServiceDep, actor: Admin) -> Response:
+    return _protected_page(request, "identity/admin/roles.html", {
+        "roles": await admin_service.list_roles(),
+    })
+
+
 @router.get("/portal/accounts/new", response_class=HTMLResponse)
 async def new_account_form(request: Request, actor: Admin) -> Response:
     return _account_form(request, title="Tạo tài khoản", account={}, values={}, roles=list(Role), creating=True)

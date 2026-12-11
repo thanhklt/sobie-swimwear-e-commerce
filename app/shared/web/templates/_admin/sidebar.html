@@ -9,6 +9,7 @@
       <h2 id="admin-accounts">Quản trị tài khoản</h2>
       <ul>
         <li><a class="portal-item" href="{{ request.url_for('admin_accounts').path }}" {% if '/accounts' in request.url.path %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('user') }}</span>Tài khoản</a></li>
+        <li><a class="portal-item" href="{{ request.url_for('admin_roles').path }}" {% if request.url.path.endswith('/roles') %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('shield') }}</span>Vai trò</a></li>
       </ul>
     </section>
   </nav>

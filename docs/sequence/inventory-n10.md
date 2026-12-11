@@ -28,7 +28,7 @@ sequenceDiagram
     Repo-->>Service: result
     Service->>DB: COMMIT
     Service-->>Web: result
-    Web-->>Staff: 303 supplier list or receipt detail
+    Web-->>Staff: 303 receipt detail with current filter/page query string
     Note over Service,DB: Database write/commit failure rolls back entire transaction; no success or cache increment.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```
@@ -36,3 +36,5 @@ sequenceDiagram
 Input errors: 400; missing entity: 404; business conflict: 409; persistence failure: 503. Destructive/status actions require `confirm=yes`. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
 lock supplier and require ACTIVE; validate variants via Catalog; allocate PN sequence; insert DRAFT header and all details.
+
+Validation failure: reload form choices and `list_receipts(status,supplier_key,page)`, then render the submitted values and field errors in the right subform with the receipt list on the left. Invalid list filters or a list loading failure use the existing inventory error response.

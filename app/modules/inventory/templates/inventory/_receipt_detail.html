@@ -1,0 +1,87 @@
+  {% set receipt = receipt or {} %}{% set form = form or {} %}
+  {% set editable = not receipt.get('goods_receipt_key') or receipt.get('goods_receipt_status') == 'DRAFT' %}
+  <div class="page-heading receipt-pane-heading"><h2 id="receipt-detail-heading">{% if receipt.goods_receipt_key %}Chi tiết phiếu nhập <span class="receipt-code">#{{ receipt.goods_receipt_id }}</span>{% else %}Lập phiếu nhập{% endif %}</h2>{% if receipt.get('goods_receipt_key') %}{{ badge(receipt.goods_receipt_status) }}{% endif %}</div>
+  {% if receipt.goods_receipt_key %}
+  <dl class="receipt-summary"><div><dt>Nhà cung cấp</dt><dd>{{ receipt.supplier_name }}</dd></div><div><dt>Ngày tạo</dt><dd>{{ receipt.goods_receipt_created_date | vntime }}</dd></div><div><dt>Nhân viên lập</dt><dd>{{ receipt.goods_receipt_account_key }}</dd></div></dl>
+  {% endif %}
+  <dl class="receipt-saved-total"><dt>Tổng tiền phiếu nhập</dt><dd>{% if editable %}<output id="receipt-total" form="receipt-form">{{ money(receipt.get('goods_receipt_final_price',0)) }}</output>{% else %}{{ money(receipt.goods_receipt_final_price) }}{% endif %}</dd></dl>
+  {% if receipt.get('goods_receipt_status') == 'DRAFT' %}
+  <div class="receipt-state-actions"><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/confirm{{ receipt_query }}" data-confirm-title="Xác nhận {{ receipt.goods_receipt_id }}?" data-confirm-message="Hệ thống sẽ nhập hàng theo nội dung phiếu đã lưu, cộng tồn kho và khóa cấu hình các sản phẩm liên quan. Các chỉnh sửa chưa lưu trên form không được áp dụng." data-confirm-label="Xác nhận phiếu nhập"><button class="button button-primary" type="submit" name="confirm" value="yes">{{ icon('check') }} Xác nhận phiếu nhập</button></form><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/cancel{{ receipt_query }}" data-confirm-title="Hủy {{ receipt.goods_receipt_id }}?" data-confirm-message="Phiếu nháp sẽ chuyển sang Đã hủy và không thể chỉnh sửa tiếp. Thao tác này không làm thay đổi tồn kho." data-confirm-label="Hủy phiếu nháp" data-confirm-danger><button class="button button-danger" type="submit" name="confirm" value="yes">Hủy phiếu nháp</button></form></div>
+  {% endif %}
+  {% if editable %}
+    {% if not suppliers %}<div class="feedback" role="status">{{ icon('warning') }}<p>Chưa có nhà cung cấp đang hợp tác để lưu phiếu. Bạn vẫn có thể xem hoặc xử lý phiếu nháp đã lưu theo trạng thái hiện tại.</p></div>{% endif %}
+    <form class="form-panel" id="receipt-form" method="post" action="{{ prefix }}/goods-receipts/{{ (receipt.goods_receipt_key|string + '/edit') if receipt.goods_receipt_key else 'new' }}{{ receipt_query }}">
+      <div class="panel-heading"><h2>Nhà cung cấp</h2><p>Các trường có dấu <span class="required">*</span> là bắt buộc. Lưu nháp chưa làm thay đổi tồn kho.</p></div>
+      <div class="form-field"><label for="supplier_key">Nhà cung cấp đang hợp tác <span class="required" aria-hidden="true">*</span></label><select id="supplier_key" name="supplier_key" required {% if errors and errors.get('supplier_key') %}aria-invalid="true" aria-describedby="error-supplier_key"{% endif %}><option value="">Chọn nhà cung cấp</option>{% for supplier in suppliers %}<option value="{{ supplier.supplier_key }}" {{ 'selected' if form.get('supplier_key', receipt.get('goods_receipt_supplier_key', ''))|string == supplier.supplier_key|string else '' }}>{{ supplier.supplier_name }}</option>{% endfor %}</select>{{ feedback('supplier_key',errors) }}</div>
+      <div class="receipt-lines"><h2>Chi tiết hàng nhập</h2><p class="field-hint">Mỗi biến thể xuất hiện một lần trong phiếu.</p>{{ feedback('lines',errors) }}<div id="receipt-lines">{% for line in lines|default([{}],true) %}{{ receipt_line(line,variants,loop.index0,errors) }}{% endfor %}</div><button class="button button-secondary" type="button" id="add-receipt-line">{{ icon('plus') }} Thêm dòng</button></div>
+      <div class="receipt-final"><button class="button button-primary" type="submit">Lưu phiếu nháp {{ icon('arrow') }}</button></div>
+    </form>
+    <template id="receipt-line-template">{{ receipt_line({},variants,'new',{}) }}</template>
+    <template id="receipt-variant-options"><select>{% for variant in variants %}<option value="{{ variant.variant_key }}" data-product="{{ variant.variant_product_key }}">{{ variant.size_name }}</option>{% endfor %}</select></template>
+    <script>
+    (() => {
+      const form = document.getElementById('receipt-form');
+      const lines = document.getElementById('receipt-lines');
+      const variants = Array.from(document.getElementById('receipt-variant-options').content.querySelectorAll('option'));
+      let nextLine = 0;
+      function showVariants(row) {
+        const product = row.querySelector('[data-receipt-product]').value;
+        const selected = row.querySelector('[name=variant_key]');
+        const options = row.querySelector('[data-variant-options]');
+        const available = variants.filter(option => option.dataset.product === product);
+        if (!available.some(option => option.value === selected.value)) selected.value = '';
+        options.replaceChildren();
+        row.querySelector('[data-variant-picker]').hidden = !product;
+        for (const option of available) {
+          const label = document.createElement('label');
+          label.className = 'receipt-variant-option';
+          const radio = document.createElement('input');
+          radio.type = 'radio'; radio.name = row.dataset.variantGroup;
+          radio.value = option.value; radio.required = true;
+          radio.checked = option.value === selected.value;
+          radio.dataset.receiptVariant = '';
+          const text = document.createElement('span');
+          text.textContent = option.textContent;
+          label.append(radio, text); options.append(label);
+        }
+      }
+      function prepareLine(row) {
+        row.dataset.variantGroup = 'receipt-variant-' + nextLine++;
+        showVariants(row);
+      }
+      lines.querySelectorAll('[data-line]').forEach(prepareLine);
+      form.addEventListener('change', event => {
+        const row = event.target.closest('[data-line]');
+        if (event.target.matches('[data-receipt-product]')) {
+          row.querySelector('[name=variant_key]').value = '';
+          showVariants(row);
+        } else if (event.target.matches('[data-receipt-variant]')) {
+          row.querySelector('[name=variant_key]').value = event.target.value;
+        }
+      });
+      const currency = value => value.toLocaleString('vi-VN') + ' ₫';
+      function totals() {
+        let sum = 0n;
+        for (const row of lines.querySelectorAll('[data-line]')) {
+          const quantity = row.querySelector('[name=quantity]').value;
+          const price = row.querySelector('[name=unit_price]').value;
+          const amount = /^\d+$/.test(quantity) && /^\d+$/.test(price) ? BigInt(quantity) * BigInt(price) : 0n;
+          row.querySelector('[data-line-total]').textContent = currency(amount); sum += amount;
+        }
+        document.getElementById('receipt-total').textContent = currency(sum);
+      }
+      document.getElementById('add-receipt-line').onclick = () => {
+        lines.append(document.getElementById('receipt-line-template').content.cloneNode(true));
+        prepareLine(lines.lastElementChild); totals();
+        lines.lastElementChild.querySelector('[data-receipt-product]').focus();
+      };
+      form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); totals(); } });
+      form.addEventListener('input', totals); totals();
+    })();
+    </script>
+  {% else %}
+    {% if receipt.get('goods_receipt_status') == 'CANCELLED' %}<p class="receipt-lock">{{ icon('lock') }} Phiếu đã hủy. Nội dung phiếu chỉ để xem.</p>{% endif %}
+    <h3 class="receipt-lines-heading">Sản phẩm ({{ lines|length }})</h3>
+    <div class="table-region receipt-detail-region" role="region" aria-label="Chi tiết phiếu nhập" tabindex="0"><table><caption class="visually-hidden">Chi tiết phiếu nhập</caption><thead><tr><th scope="col">Sản phẩm</th><th scope="col" class="numeric receipt-quantity-column">SL</th><th scope="col" class="numeric receipt-price-column">Đơn giá nhập</th><th scope="col" class="numeric receipt-price-column">Thành tiền</th></tr></thead><tbody>{% for line in lines %}<tr><td class="table-product">{{ line.product_name }}<span class="receipt-line-meta">{% if line.variant_id %}SKU: {{ line.variant_id }} · {% endif %}{{ line.size_name }}</span></td><td class="numeric">{{ line.goods_receipt_detail_quantity }}</td><td class="numeric">{{ money(line.goods_receipt_detail_unit_price) }}</td><td class="numeric">{{ money(line.goods_receipt_detail_total_price) }}</td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+  <a class="back-link" href="{{ prefix }}/goods-receipts{{ receipt_query }}">{{ icon('back') }} Quay lại danh sách phiếu nhập</a>

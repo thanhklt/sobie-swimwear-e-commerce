@@ -2,7 +2,7 @@
 
 `POST /admin/orders/{order_code}/handoff` (`employee_handoff_order`)
 
-Nút "Bàn giao vận chuyển" nằm ở đầu khung chi tiết của danh sách đơn (main–sub), form gửi `next` = URL danh sách đang xem. Trang `/admin/shipping` giữ nguyên và vẫn gọi `shipping_handoff_order` → cùng `ordering.service.handoff_order`.
+Nút "Bàn giao vận chuyển" nằm ở đầu khung chi tiết của danh sách đơn (main–sub), form gửi `next` = URL danh sách đang xem.
 
 ```mermaid
 sequenceDiagram

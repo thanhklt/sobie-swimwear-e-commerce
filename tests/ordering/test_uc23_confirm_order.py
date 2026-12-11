@@ -427,6 +427,52 @@ def test_uc23_ac8_history_failure_rolls_back_and_shows_error(monkeypatch):
     assert outcomes == ["rollback"]
 
 
+# UC-40 AC-1: Bàn giao từ khung chi tiết đơn
+def test_uc40_ac1_handoff_from_selected_order(monkeypatch):
+    from app.main import app
+
+    db = object()
+    calls = []
+
+    @asynccontextmanager
+    async def transaction(session):
+        yield session
+
+    async def handoff(session, code, employee_key):
+        calls.append((session, code, employee_key))
+        return "order-key"
+
+    async def detail(_session_factory, _code):
+        status = "AWAITING_PICKUP" if calls else "CONFIRMED"
+        return _view(
+            order_status=status,
+            status_label=portal_service.STAFF_ORDER_STATUS_LABELS[status],
+            **portal_service._staff_actions(status),
+        )
+
+    monkeypatch.setitem(app.state._state, "shopping_session_factory", _sf(db))
+    monkeypatch.setattr(ordering_service, "transaction", transaction)
+    monkeypatch.setattr(ordering_repository, "handoff_order", handoff)
+
+    selection = "/admin/orders?status=CONFIRMED&page=2&selected=7K3M9Q2X"
+    handoff_url = "/admin/orders/7K3M9Q2X/handoff"
+    with _client(monkeypatch, list_staff_orders=_empty_listing(), get_staff_order=detail) as client:
+        before = client.get(selection)
+        assert before.status_code == 200
+        assert f'action="{handoff_url}"' in before.text
+
+        response = client.post(
+            handoff_url, headers={"Origin": "http://testserver"}, data={"next": selection},
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == f"{selection}&notice=handed_off"
+
+        after = client.get(response.headers["location"])
+        assert "Đã bàn giao vận chuyển." in after.text
+        assert f'action="{handoff_url}"' not in after.text
+    assert calls == [(db, "7K3M9Q2X", "employee-key")]
+
+
 # UC-23 AC-9: Partial match mã đơn, không phân biệt hoa thường, hỗ trợ #
 def test_uc23_ac9_search_strips_hash_and_uses_ilike(monkeypatch):
     _patch_tx(monkeypatch)

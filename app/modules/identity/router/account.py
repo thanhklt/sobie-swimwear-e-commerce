@@ -117,6 +117,35 @@ async def save_customer_profile(
     return _redirect(request.url_for("customer_profile").path + "?saved=1")
 
 
+def _portal_account_page(
+    request: Request, *, account: dict, values: dict, error: AccountFormError | None = None,
+) -> Response:
+    return _protected_page(request, "identity/account/portal_account.html", {
+        "account": account, "values": values, "fields": _CUSTOMER_PROFILE_FIELDS,
+        "labels": _ROLE_LABELS, "active_nav": "account", "error": error,
+        "saved": request.method == "GET" and error is None and request.query_params.get("saved") == "1",
+    }, 400 if error else 200)
+
+
+@router.get("/portal/account", name="portal_account", response_class=HTMLResponse)
+# UC-07 Sửa tài khoản — 1c (specs/use-cases/identity/UC-07-edit-account.md)
+async def portal_account(request: Request, account_service: AccountServiceDep, actor: Internal) -> Response:
+    account = await _get_account(account_service, actor.account_key)
+    return _portal_account_page(request, account=account, values=account)
+
+
+@router.post("/portal/account", name="portal_account_save", response_class=HTMLResponse)
+# UC-07 Sửa tài khoản — 1c, E1, E2 (specs/use-cases/identity/UC-07-edit-account.md)
+async def save_portal_account(request: Request, account_service: AccountServiceDep, actor: Internal) -> Response:
+    fields, _ = await _profile_submission(request)
+    try:
+        await account_service.update_own_portal_profile(actor, fields)
+    except AccountFormError as error:
+        account = await _get_account(account_service, actor.account_key)
+        return _portal_account_page(request, account=account, values=fields, error=error)
+    return _redirect(request.url_for("portal_account").path + "?saved=1")
+
+
 def _password_page(request: Request, error: AccountFormError | None = None) -> Response:
     return _protected_page(request, "identity/account/password.html", {"error": error}, 400 if error else 200)
 

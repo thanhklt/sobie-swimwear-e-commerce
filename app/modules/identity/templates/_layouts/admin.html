@@ -1,23 +1,21 @@
 {% extends "base.html" %}
 {% from "_storefront/icons.html" import icon %}
 {% block head %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_admin/sidebar.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_portal/header.css').path }}">
+  <script defer src="{{ request.url_for('static_js', path='/portal-header.js').path }}"></script>
 {% endblock %}
 {% block content %}
 <a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
 <div class="portal-shell admin-shell" hx-history="false">
   {% include "_admin/sidebar.html" %}
   <div class="portal-main">
-    <header class="portal-topbar">
-      <nav class="breadcrumbs" aria-label="Đường dẫn">
-        <a href="{{ request.url_for('portal_home').path }}">Quản trị</a><span aria-hidden="true">/</span><span>{{ title | default('Đổi mật khẩu' if request.url.path.endswith('/password') else 'Tổng quan Admin' if request.url.path.endswith('/portal') else 'Quản lý tài khoản') }}</span>
-      </nav>
-      <div class="admin-header-actions">
-        {% with logout_button_class='button-secondary' %}{% include "identity/_partials/logout.html" %}{% endwith %}
-      </div>
-    </header>
+    {% include "_portal/header.html" %}
     <div class="portal-workspace" id="page-content">
       {% block account_content %}{% endblock %}
     </div>

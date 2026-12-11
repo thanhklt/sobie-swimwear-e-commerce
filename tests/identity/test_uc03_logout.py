@@ -160,7 +160,8 @@ async def post(client, site, *, headers=None):
 
 
 def assert_logout(response, site):
-    assert response.status_code == 303 and response.headers["location"] == "/"
+    expected = "/" if site == STOREFRONT else f"{PORTAL}/login"
+    assert response.status_code == 303 and response.headers["location"] == expected
     assert response.headers["cache-control"] == "no-store"
     cookies = SimpleCookie()
     for header in response.headers.get_list("set-cookie"):

@@ -1,6 +1,6 @@
 """Kiểu dữ liệu và lỗi dùng chung của module identity."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID
@@ -45,6 +45,8 @@ class AuthenticatedSession:
     session_key: UUID
     account_key: UUID
     role: Role
+    display_name: str = field(default="", compare=False)
+    email: str = field(default="", compare=False)
 
 
 class AccountStatus(StrEnum):

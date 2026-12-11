@@ -22,7 +22,7 @@ Khách hàng mở bước đặt hàng, nhập hoặc bỏ mã voucher, hoặc x
 3. Hệ thống tìm các khuyến mãi theo hóa đơn (UC-29) đang hiệu lực, còn lượt, và tạm tính ≥ giá trị đơn tối thiểu; mức giảm = tạm tính × phần trăm giảm, làm tròn `ROUND_HALF_UP`; lấy mức giảm lớn nhất `[GD]`.
 4. Nếu khách đã nhập mã voucher, hệ thống kiểm tra voucher (UC-30): tồn tại, đang hiệu lực, còn lượt, tạm tính ≥ giá trị đơn tối thiểu; mức giảm = tạm tính × phần trăm giảm, làm tròn `ROUND_HALF_UP`.
 5. Hệ thống chọn **một** trong hai: khuyến mãi theo hóa đơn hoặc voucher, cái nào giảm nhiều hơn cho khách. Mỗi đơn áp tối đa một khuyến mãi loại này.
-6. Hệ thống hiển thị: tạm tính (đã gồm khuyến mãi theo sản phẩm), mức giảm được chọn và nguồn của nó, phí vận chuyển cố định, tổng thanh toán.
+6. Hệ thống hiển thị: tạm tính (đã gồm khuyến mãi theo sản phẩm), mức giảm được chọn và nguồn của nó, phí vận chuyển cố định, tổng thanh toán. Thông báo dưới ô voucher dùng mẫu câu ở mục **Mẫu câu thông báo ưu đãi**.
 7. Khi khách xác nhận đặt hàng, hệ thống tính lại toàn bộ bước 1–5; khuyến mãi được chọn (khuyến mãi theo hóa đơn hoặc voucher) tăng số lượng đã dùng thêm 1, trong cùng transaction với việc tạo đơn.
 
 ## Alternative Flows
@@ -137,6 +137,17 @@ And: nguồn mức giảm không phải X
 - Khuyến mãi theo hóa đơn và voucher chỉ hợp lệ khi tạm tính ≥ giá trị đơn tối thiểu và còn lượt (số lượng đã dùng < số lượng được áp dụng); voucher không giới hạn số lần mỗi khách (đã chốt 15/11/2026, theo ERD).
 - Khuyến mãi đã tạo không được sửa, chỉ có thể ngừng (đã chốt 15/11/2026). Vì vậy mỗi dòng đơn chỉ lưu đơn giá gốc theo size (`order_detail_unit_price`) và khuyến mãi theo sản phẩm đã áp (`order_detail_product_promotion_id`); đơn giá sau giảm = đơn giá gốc × (100% − phần trăm của khuyến mãi đó), làm tròn `ROUND_HALF_UP`, luôn ổn định sau khi đặt (theo data model v1).
 - Giai đoạn 1 chỉ tính mức giảm cho Khách hàng ở ngăn giỏ và checkout. Công cụ tính thử cho Nhân viên làm ở giai đoạn 2 (đã chốt 05/12/2026)
+- Mẫu câu thông báo ưu đãi ở ngăn giỏ và checkout theo mục **Mẫu câu thông báo ưu đãi** (đã chốt 11/12/2026, issue #73).
+
+**Mẫu câu thông báo ưu đãi**
+- Nguồn là voucher: `Đã áp dụng mã {mã}: Giảm {phần trăm} (-{số tiền giảm}) cho đơn từ {giá trị đơn tối thiểu}`.
+- Nguồn là khuyến mãi theo hóa đơn: `Đang áp dụng ưu đãi đơn hàng: Giảm {phần trăm} (-{số tiền giảm}) cho đơn từ {giá trị đơn tối thiểu}`.
+- Giá trị đơn tối thiểu bằng 0 thì bỏ cụm `cho đơn từ …`.
+- Không có ưu đãi (mức giảm = 0) thì không hiện thông báo ưu đãi.
+- Phần trăm bỏ số 0 thừa, dùng dấu phẩy thập phân: `10%`, `12,5%`, `3,33%`.
+- Số tiền dùng dấu chấm ngăn nghìn, liền ký hiệu `đ`, không có khoảng trắng: `78.000đ`.
+- Có lỗi voucher (E1–E4, 5a) mà vẫn có mức giảm từ khuyến mãi theo hóa đơn: hiện hai dòng, dòng trên là lỗi voucher, dòng dưới là câu ưu đãi đang áp.
+- Ví dụ: `Đã áp dụng mã TESTMA: Giảm 20% (-78.000đ) cho đơn từ 300.000đ`.
 
 **Giả định [GD]**
 - Có nhiều khuyến mãi theo hóa đơn đủ điều kiện thì lấy mức giảm lớn nhất.
@@ -151,3 +162,4 @@ And: nguồn mức giảm không phải X
 - v6 (2026-11-23): xác nhận hoàn lượt khuyến mãi theo hóa đơn khi hủy đơn theo data model v2; bỏ quy tắc này khỏi mục giả định
 - v7 (2026-11-24): làm rõ E5/AC-10 khi chỉ đổi nguồn giảm (số tiền không đổi); bổ sung ca ORDER vào AC-11; chốt yêu cầu xác nhận lại khi đổi nguồn
 - v8 (2026-12-05): chốt phạm vi tính mức giảm giai đoạn 1 và chuyển công cụ tính thử cho Nhân viên sang giai đoạn 2.
+- v9 (2026-12-11): chốt mẫu câu thông báo ưu đãi ở ngăn giỏ và checkout (issue #73).

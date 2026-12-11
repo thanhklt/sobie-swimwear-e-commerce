@@ -1,6 +1,6 @@
 {% from "catalog/staff/_taxonomy_components.html" import product_image, banner_fields %}
 {% from "catalog/staff/components.html" import field_error, field_attributes, status_badge %}
-{% set selected_keys = create_form.getlist('product_key') if form_section == 'create' else [] %}
+{% set selected_keys = create_form.getlist('product_key') if is_collection and form_section == 'create' else [] %}
 <dialog id="category-create-dialog" class="category-create-dialog{% if is_collection %} collection-create-dialog{% endif %}" aria-labelledby="category-create-title" data-reopen="{{ 'true' if form_section == 'create' else 'false' }}">
   <form method="post" action="{{ create_url|default(index_url) }}" id="category-create-form" novalidate{% if is_collection %} enctype="multipart/form-data"{% endif %}>
     <header class="category-create-header">
@@ -21,27 +21,30 @@
         {% if is_collection %}
           {{ banner_fields(create_form.get('banner_description'), create_errors, 'taxonomy-create', required=true, multiline=true, preview=true) }}
         {% else %}
-          <label for="taxonomy-create-size-type">Loại size <span class="required" aria-hidden="true">*</span></label>
-          <select id="taxonomy-create-size-type" name="size_type" required {{ field_attributes(create_errors, 'size_type', 'taxonomy-create-size-type-error') }}>
-            <option value="">Chọn loại size</option>
-            {% for size_type in size_types %}
-              <option value="{{ size_type }}"{% if create_form.get('size_type') == size_type %} selected{% endif %}>{{ size_type_labels[size_type] }}</option>
-            {% endfor %}
-          </select>
-          {{ field_error(create_errors, 'size_type', 'taxonomy-create-size-type-error') }}
+          <div>
+            <label for="taxonomy-create-size-type">Loại size <span class="required" aria-hidden="true">*</span></label>
+            <select id="taxonomy-create-size-type" name="size_type" required {{ field_attributes(create_errors, 'size_type', 'taxonomy-create-size-type-error') }}>
+              <option value="">Chọn loại size</option>
+              {% for size_type in size_types %}
+                <option value="{{ size_type }}"{% if create_form.get('size_type') == size_type %} selected{% endif %}>{{ size_type_labels[size_type] }}</option>
+              {% endfor %}
+            </select>
+            {{ field_error(create_errors, 'size_type', 'taxonomy-create-size-type-error') }}
+          </div>
         {% endif %}
       </div>
-      {{ field_error(create_errors, 'product_key', 'taxonomy-create-products-error') }}
       {% if is_collection %}
+      {{ field_error(create_errors, 'product_key', 'taxonomy-create-products-error') }}
       {% if form_section == 'create' and 'banner_image' not in create_errors %}<p class="muted collection-create-upload-notice">Vui lòng chọn lại ảnh banner trước khi gửi lại biểu mẫu.</p>{% endif %}
-      {% endif %}
-      <div class="category-create-product-heading"><h3>{{ 'Chọn sản phẩm' if is_collection else 'Chọn sản phẩm để chuyển vào danh mục' }}</h3><span class="muted" id="category-product-matches">{{ creation_products|default([])|length }} sản phẩm</span></div>
+      <div class="category-create-product-heading"><h3>Chọn sản phẩm</h3><span class="muted" id="category-product-matches">{{ creation_products|default([])|length }} sản phẩm</span></div>
       <div class="category-create-filters">
         <div><label for="category-product-search">Tìm sản phẩm</label><input id="category-product-search" type="search" placeholder="Tên hoặc mã SP-xxxx" aria-controls="category-create-products"></div>
         <div><label for="category-product-filter">Danh mục hiện tại</label><select id="category-product-filter" aria-controls="category-create-products"><option value="">Tất cả danh mục</option>{% for category in creation_categories|default([]) %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}</select></div>
         <div><label for="category-collection-filter">Bộ sưu tập</label><select id="category-collection-filter" aria-controls="category-create-products"><option value="">Tất cả bộ sưu tập</option><option value="none">Chưa thuộc bộ sưu tập nào</option>{% for collection in creation_collections|default([]) %}<option value="{{ collection.key }}">{{ collection.name }}</option>{% endfor %}</select></div>
       </div>
+      {% endif %}
     </div>
+    {% if is_collection %}
     <div class="category-create-products" id="category-create-products">
       <ul class="taxonomy-candidate-list">
         {% for product in creation_products|default([]) %}
@@ -57,9 +60,10 @@
       </ul>
       <p class="empty-state" id="category-products-empty"{% if creation_products|default([]) %} hidden{% endif %}>Không tìm thấy sản phẩm phù hợp.</p>
     </div>
-    {% if is_collection %}</div>{% endif %}
+    </div>
+    {% endif %}
     <footer class="taxonomy-footer">
-      <span class="muted" id="category-selection-count" role="status">Đã chọn {{ selected_keys|length }} sản phẩm</span>
+      {% if is_collection %}<span class="muted" id="category-selection-count" role="status">Đã chọn {{ selected_keys|length }} sản phẩm</span>{% endif %}
       <div class="taxonomy-row-actions"><button class="button button-secondary" type="button" data-category-create-close>Hủy</button><button class="button button-primary" type="submit">Tạo {{ label }}</button></div>
     </footer>
   </form>

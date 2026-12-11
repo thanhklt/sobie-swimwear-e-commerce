@@ -7,18 +7,15 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/portal.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_employee/sidebar.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_portal/header.css').path }}">
+  <script defer src="{{ request.url_for('static_js', path='/portal-header.js').path }}"></script>
 {% endblock %}
 {% block content %}
   <a class="skip-link" href="{{ '#main-content' if report_navigation else '#portal-content' }}">Chuyển đến nội dung</a>
   <div class="workspace" hx-history="false">
     {% include "_employee/sidebar.html" %}
     <div class="main">
-      <header class="portal-topbar portal-topbar--employee">
-        <nav aria-label="Tài khoản đang đăng nhập">
-          <a class="topbar-icon-btn" href="{{ request.url_for('portal_password_form').path }}" aria-label="Đổi mật khẩu" data-tooltip="Đổi mật khẩu">{{ lock_icon() }}</a>
-          {% with logout_icon=true, logout_button_class='topbar-icon-btn topbar-icon-btn--danger' %}{% include "identity/_partials/logout.html" %}{% endwith %}
-        </nav>
-      </header>
+      {% include "_portal/header.html" %}
       {% block portal_content %}
       <section class="content" id="portal-content" aria-labelledby="{{ portal_heading_id | default('identity-title') }}" tabindex="-1">
         {% block account_content %}{% endblock %}

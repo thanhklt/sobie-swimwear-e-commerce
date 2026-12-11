@@ -49,6 +49,12 @@ class SessionRepository:
         role_query = select(IdentityRole.role_code).join(
             IdentityAccount, IdentityAccount.account_role_key == IdentityRole.role_key
         ).where(IdentityAccount.account_key == IdentitySession.session_account_key).scalar_subquery()
+        name_query = select(IdentityAccount.account_name).where(
+            IdentityAccount.account_key == IdentitySession.session_account_key
+        ).scalar_subquery()
+        email_query = select(IdentityAccount.account_email).where(
+            IdentityAccount.account_key == IdentitySession.session_account_key
+        ).scalar_subquery()
         statement = update(IdentitySession).where(
             IdentitySession.session_token_hash == token_hash,
             IdentitySession.session_expires_at > seen_at,
@@ -58,6 +64,6 @@ class SessionRepository:
                                       else_=IdentitySession.session_last_seen_at),
             session_expires_at=case((IdentitySession.session_last_seen_at < seen_at, expires_at),
                                     else_=IdentitySession.session_expires_at),
-        ).returning(IdentitySession.session_key, IdentitySession.session_account_key, role_query)
+        ).returning(IdentitySession.session_key, IdentitySession.session_account_key, role_query, name_query, email_query)
         row = (await db.exec(statement)).one_or_none()
-        return AuthenticatedSession(row[0], row[1], Role(row[2])) if row else None
+        return AuthenticatedSession(row[0], row[1], Role(row[2]), row[3] or "", row[4] or "") if row else None

@@ -19,6 +19,13 @@ sequenceDiagram
     P->>DB: Khóa giao dịch cho Danh mục hoặc FOR KEY SHARE cho Bộ sưu tập, SELECT các sản phẩm
     alt Mục và sản phẩm còn tồn tại
         alt Danh mục
+            S->>P: product_category_size_types(db, keys)
+            P->>DB: JOIN sản phẩm và danh mục hiện tại để đọc loại size
+            break Có danh mục nguồn khác loại size đích
+                S->>DB: ROLLBACK
+                S-->>R: CatalogError 409
+                R-->>NV: HTML 409, báo chỉ chuyển được sản phẩm thuộc danh mục cùng loại size
+            end
             S->>P: Đọc size của tất cả biến thể trong lô
             P->>DB: SELECT DISTINCT size_name
             S->>S: Kiểm tra size theo loại đích, rollback và trả 409 khi không tương thích

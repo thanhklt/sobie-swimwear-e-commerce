@@ -35,6 +35,7 @@ sequenceDiagram
         DB-->>Route: Hồ sơ công khai hoặc không tìm thấy
     end
     Route-->>Browser: 200 danh sách bên trái, hồ sơ/form sửa bên phải; Cache-Control no-store
+    Note over Browser: Không có selected thì không tự chọn dòng đầu và không hiển thị form sửa.<br/>Hiển thị lời nhắc chọn tài khoản; form chỉ hiện sau khi chọn dòng hoặc mở từ Tổng quan.
     Browser->>Browser: Đánh dấu và cuộn danh sách tới dòng được chọn
     Browser->>Route: Chọn tài khoản qua fetch GET giữ bộ lọc và phân trang
     Route-->>Browser: HTML trang theo cùng endpoint và kiểm tra quyền

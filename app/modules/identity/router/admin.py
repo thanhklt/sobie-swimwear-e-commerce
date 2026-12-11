@@ -84,8 +84,6 @@ async def _account_list(
     selected = next((account for account in accounts if account["key"] == query.selected), None)
     if query.selected is not None and selected is None:
         selected = await account_service.get_account_details(query.selected)
-    if selected is None:
-        selected = accounts[0] if accounts else None
     selected_url = list_url + "?" + urlencode(params | {"selected": str(selected["key"])}) if selected else list_url
     pages = (total + 19) // 20
     return _protected_page(request, "identity/admin/accounts.html", {

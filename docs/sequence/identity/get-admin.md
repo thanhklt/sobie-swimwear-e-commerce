@@ -21,7 +21,7 @@ sequenceDiagram
         Data-->>AdminService: Thống kê toàn hệ thống và danh sách mới tạo
         AdminService-->>Route: Chỉ số, phân bố vai trò, trạng thái và hồ sơ công khai
         Route-->>Browser: 200 Tổng quan Admin, Cache-Control no-store; ngày hiển thị Asia/Ho_Chi_Minh
-        Note over Browser: Tab Tất cả / Khách hàng / Nhân viên / Admin tải lại GET ?role=...<br/>Chỉ lọc bảng mới tạo; các thống kê giữ phạm vi toàn hệ thống<br/>Tạo tài khoản, Xem tất cả và từng tài khoản liên kết tới endpoint sẵn có
+        Note over Browser: Tab Tất cả / Khách hàng / Nhân viên / Admin tải lại GET ?role=...<br/>Chỉ lọc bảng mới tạo; các thống kê giữ phạm vi toàn hệ thống<br/>Mã, tên và mũi tên tài khoản mở GET /portal/accounts?selected=account_key<br/>Danh sách và subform hiển thị tài khoản được chọn
     else Phiên Nhân viên hợp lệ
         Route-->>Browser: 200 Khung trang Tổng quan Nhân viên với sidebar và liên kết khách hàng
         Browser->>Route: GET /api/v1/reporting/staff/dashboard (HTMX, HX-Target: main-content)

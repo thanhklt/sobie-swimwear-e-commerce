@@ -36,6 +36,14 @@ class AdminAccountService:
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
 
+    async def account_page(self, *, key: UUID, roles: tuple[Role, ...], search: str,
+                           status: AccountStatus | None, sort: str) -> int | None:
+        async with self.session_factory() as db:
+            position = await self.accounts.account_position(
+                db, key=key, roles=roles, search=search, status=status, sort=sort,
+            )
+            return (position - 1) // 20 + 1 if position is not None else None
+
     async def count_accounts(self, *, roles: tuple[Role, ...], search: str,
                              status: AccountStatus | None = None) -> int:
         async with self.session_factory() as db:

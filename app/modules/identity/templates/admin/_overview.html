@@ -70,7 +70,7 @@
           <thead><tr><th scope="col">Mã tài khoản</th><th scope="col">Họ tên</th><th scope="col">Email</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Ngày tạo</th><th scope="col"><span class="sr-only">Chi tiết</span></th></tr></thead>
           <tbody>
             {% for account in overview.accounts %}
-              {% set edit_url = request.url_for('edit_account_form', account_key=account.key).path %}
+              {% set edit_url = request.url_for('admin_accounts').path ~ '?selected=' ~ account.key %}
               <tr data-recent-role="{{ account.role }}">
                 <th scope="row"><a class="overview-code" href="{{ edit_url }}">{{ account.code }}</a></th>
                 <td><a class="overview-name" href="{{ edit_url }}"><span class="overview-avatar overview-avatar--{{ account.role }}" aria-hidden="true">{% for part in (account.name or account.email).split()[-2:] %}{{ part[0] | upper }}{% endfor %}</span><span>{{ account.name or 'Chưa cập nhật' }}</span></a></td>

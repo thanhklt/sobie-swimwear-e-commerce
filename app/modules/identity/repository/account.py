@@ -80,14 +80,27 @@ class AccountRepository:
             ))
         return conditions
 
+    def _accounts_ordering(self, sort: str):
+        name = func.lower(func.coalesce(IdentityAccount.account_name, IdentityAccount.account_email)).collate("vi-x-icu")
+        ordering = name.desc() if sort == "name_desc" else name.asc() if sort == "name_asc" else IdentityAccount.account_id
+        return ordering, IdentityAccount.account_id
+
+    async def account_position(self, db: AsyncSession, *, key: UUID, roles: tuple[Role, ...], search: str,
+                               status: AccountStatus | None, sort: str) -> int | None:
+        ranked = select(
+            IdentityAccount.account_key,
+            func.row_number().over(order_by=self._accounts_ordering(sort)).label("position"),
+        ).join(IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key).where(
+            *self._accounts_filter(roles, search, status)
+        ).subquery()
+        return (await db.exec(select(ranked.c.position).where(ranked.c.account_key == key))).one_or_none()
+
     async def list_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str, offset: int, limit: int,
                             status: AccountStatus | None = None, sort: str = "code"):
         query = select(IdentityAccount, IdentityRole.role_code).join(
             IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
         ).where(*self._accounts_filter(roles, search, status))
-        name = func.lower(func.coalesce(IdentityAccount.account_name, IdentityAccount.account_email)).collate("vi-x-icu")
-        ordering = name.desc() if sort == "name_desc" else name.asc() if sort == "name_asc" else IdentityAccount.account_id
-        return (await db.exec(query.order_by(ordering, IdentityAccount.account_id).offset(offset).limit(limit))).all()
+        return (await db.exec(query.order_by(*self._accounts_ordering(sort)).offset(offset).limit(limit))).all()
 
     async def count_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str,
                              status: AccountStatus | None = None) -> int:

@@ -65,6 +65,10 @@ async def _account_list(
         selected_roles = _ACCOUNT_GROUP_ROLES["employees"] if query.role_filter == "internal" else (Role(query.role_filter),)
         roles = tuple(role for role in roles if role in selected_roles)
     status = None if query.status == "all" else AccountStatus(query.status.upper())
+    if query.selected is not None and "page" not in request.query_params:
+        page = await admin_service.account_page(
+            key=query.selected, roles=roles, search=q, status=status, sort=query.sort,
+        ) or page
     accounts, has_next = await admin_service.search_accounts(
         roles=roles, search=q, page=page, status=status, sort=query.sort,
     )

@@ -11,6 +11,13 @@ sequenceDiagram
     participant DB as PostgreSQL
     Browser->>Route: Mở danh sách với q, role_filter, status, sort, page và selected (UUID tùy chọn)
     Route->>Route: Xác thực phiên Admin, kiểm tra AccountListQuery
+    opt Có selected nhưng chưa chỉ định page (mở từ Tổng quan)
+        Route->>Service: account_page(selected, roles, search, status, sort)
+        Service->>Repository: account_position(selected, roles, search, status, sort)
+        Repository->>DB: ROW_NUMBER theo cùng bộ lọc và thứ tự danh sách
+        DB-->>Service: Vị trí tài khoản hoặc không thuộc kết quả lọc
+        Service-->>Route: Trang chứa tài khoản (20 dòng/trang) nếu có
+    end
     Route->>Service: search_accounts(roles, search, page, status, sort)
     Service->>Repository: list_accounts(roles, search, offset, limit, status, sort)
     Repository->>DB: Lọc vai trò/trạng thái, tìm theo họ tên/email/số điện thoại, sắp tên A–Z hoặc Z–A theo vi-x-icu, phân trang 20 dòng
@@ -28,6 +35,7 @@ sequenceDiagram
         DB-->>Route: Hồ sơ công khai hoặc không tìm thấy
     end
     Route-->>Browser: 200 danh sách bên trái, hồ sơ/form sửa bên phải; Cache-Control no-store
+    Browser->>Browser: Đánh dấu và cuộn danh sách tới dòng được chọn
     Browser->>Route: Chọn tài khoản qua fetch GET giữ bộ lọc và phân trang
     Route-->>Browser: HTML trang theo cùng endpoint và kiểm tra quyền
     Browser->>Browser: Chỉ thay nội dung khung chi tiết, đổi dòng chọn và URL bằng replaceState

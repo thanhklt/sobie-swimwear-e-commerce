@@ -102,13 +102,23 @@
     });
   }
 
+  function resetFooter() {
+    foot.hidden = true;
+    renderSubtotal({ original_subtotal: 0, subtotal: 0, product_discount: 0 });
+    if (discountRow) discountRow.hidden = true;
+    if (discountEl) discountEl.textContent = formatPrice(0);
+    if (voucherMsg) {
+      voucherMsg.textContent = "";
+      voucherMsg.hidden = true;
+    }
+    syncCheckoutLink(readVoucher());
+  }
+
   async function loadCart() {
     const request = ++cartRequest;
     ++voucherRequest;
     body.innerHTML = "<p class='cart-drawer__empty'>Đang tải…</p>";
-    foot.hidden = true;
-    if (discountRow) discountRow.hidden = true;
-    if (voucherMsg) voucherMsg.hidden = true;
+    resetFooter();
     const items = isCustomer ? null : readGuestCart();
     if (items && !items.length) {
       renderCart({ items, subtotal: 0, cart_count: 0 });
@@ -146,7 +156,7 @@
     setBadge(data.cart_count || 0);
     if (!data.items?.length) {
       body.innerHTML = "<p class='cart-drawer__empty'>Giỏ hàng trống.</p>";
-      foot.hidden = true;
+      resetFooter();
       return;
     }
     const list = document.createElement("ul");

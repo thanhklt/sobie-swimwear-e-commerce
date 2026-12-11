@@ -1,350 +1,473 @@
 {% extends "identity/_layouts/portal.html" %}
-{% block title %}Quản lý khuyến mãi | Sobie{% endblock %}
+{% set portal_heading_id = "promo-heading" %}
+{% block title %}Quản lý khuyến mãi · Sobie{% endblock %}
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;display=swap">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/promotion-admin.css').path }}">
 {% endblock %}
-{% block portal_content %}
+{% block account_content %}
   {% set active_count = promotions | selectattr('status', 'equalto', 'Đang hiệu lực') | list | length %}
   {% set upcoming_count = promotions | selectattr('status', 'equalto', 'Sắp diễn ra') | list | length %}
-  {% set code_count = promotions | selectattr('promotion_type', 'equalto', 'CODE') | list | length %}
-  {% set ns = namespace(pnames={}) %}
+  {% set ns = namespace(pnames={}, home_count=0) %}
   {% for prod in products %}
     {% set _ = ns.pnames.update({prod.product_id: prod.product_name}) %}
   {% endfor %}
+  {% for item in promotions %}
+    {% if item.get('promotion_type') == 'CODE' and item.get('home_order_no') is not none %}
+      {% set ns.home_count = ns.home_count + 1 %}
+    {% endif %}
+  {% endfor %}
 
-  <div class="promo-page" id="portal-content" tabindex="-1">
-    <!-- HERO -->
-    <section class="promo-hero">
-      <img class="promo-hero__bg" src="/static/images/home/collection-resort.jpg" alt="">
-      <div class="promo-hero__scrim"></div>
-      <div class="wrap promo-hero__grid">
-        <div class="gsap-hero">
-          <h1 class="hero-title">Quản lý<br>Khuyến mãi.</h1>
-          <p class="hero-desc">Chọn một chương trình để xem điều kiện áp dụng.</p>
-        </div>
-        <div class="hero-kpis gsap-hero">
-          <div class="hero-kpi hero-kpi--lime">
+  <div class="promo-page">
+    <!-- HEADER CHUẨN PORTAL NHÂN VIÊN -->
+    <header class="promo-head">
+      <div class="promo-head__title">
+        <p class="eyebrow">QUẢN LÝ CỬA HÀNG</p>
+        <h1 id="promo-heading">Khuyến mãi &amp; Voucher</h1>
+        <p class="muted">Quản lý chương trình ưu đãi sản phẩm, hóa đơn, mã giảm giá và thứ tự hiển thị trên trang chủ.</p>
+      </div>
+      <div class="promo-head__right">
+        <div class="promo-kpis" aria-label="Tổng quan danh sách đang hiển thị">
+          <div class="promo-kpi promo-kpi--lime">
             <span>Đang hiệu lực</span>
             <strong>{{ active_count }}</strong>
           </div>
-          <div class="hero-kpi">
+          <div class="promo-kpi">
             <span>Sắp diễn ra</span>
             <strong>{{ upcoming_count }}</strong>
           </div>
-          <div class="hero-kpi">
-            <span>Voucher</span>
-            <strong>{{ code_count }}</strong>
+          <div class="promo-kpi">
+            <span>Ghim trang chủ</span>
+            <strong>{{ ns.home_count }}</strong>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- LIME STRIP -->
-    <div class="lime-strip">
-      <div class="wrap lime-strip__grid">
-        <div class="lime-strip__item">Làm tròn số tiền giảm đến đồng</div>
-        <div class="lime-strip__item">Kết thúc chương trình cần xác nhận</div>
-        <div class="lime-strip__item">Giờ Việt Nam · Hết hạn 00:00 ngày kế tiếp</div>
-      </div>
-    </div>
-
-    <!-- MAIN WORKSPACE -->
-    <div class="wrap main-body">
-      {% if error %}
-        <p class="alert-banner" role="alert">{{ error }}</p>
-      {% endif %}
-
-      <!-- THANH LỌC & NÚT TẠO CHƯƠNG TRÌNH -->
-      <section class="toolbar-card gsap-card">
-        <div class="toolbar-card__top">
-          <div class="toolbar-heading">
-            <h2 class="section-heading">Danh sách chương trình</h2>
-            <span class="hint">Hiển thị {{ promotions | length }} chương trình</span>
-          </div>
+        <div class="promo-head__actions">
+          <button type="button" id="open-home-order-modal" class="btn btn--outline">
+            <span aria-hidden="true">⌂</span> Thứ tự trang chủ
+          </button>
           <button type="button" id="open-create-modal" class="btn btn--lime">+ Tạo chương trình</button>
         </div>
+      </div>
+    </header>
 
-        <div class="toolbar-card__bottom">
-          <div class="filter-pills" role="navigation" aria-label="Lọc theo loại khuyến mãi">
-            <a class="filter-pill {{ 'is-active' if not kind }}" href="/admin/promotions">Tất cả</a>
-            <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="/admin/promotions?kind=PRODUCT">Theo sản phẩm</a>
-            <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="/admin/promotions?kind=ORDER">Theo hóa đơn</a>
-            <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="/admin/promotions?kind=CODE">Voucher</a>
-          </div>
+    {% if error %}
+      <p class="alert-banner" role="alert">{{ error }}</p>
+    {% endif %}
+    {% if notice and not error %}
+      <div class="notice-banner" role="status" data-flash-notice>
+        <span>{{ notice }}</span>
+        <button type="button" class="notice-banner__close" aria-label="Đóng thông báo" data-dismiss-notice>×</button>
+      </div>
+    {% endif %}
 
-          <form method="get" action="/admin/promotions" class="date-filter-form" id="filter-form">
-            <input type="hidden" name="kind" id="filter-kind" value="{{ kind }}">
-            <label data-date-filter>Từ ngày
-              <input type="date" name="date_from" value="{{ date_from }}">
-            </label>
-            <label data-date-filter>Đến ngày
-              <input type="date" name="date_to" value="{{ date_to }}">
-            </label>
-            <button type="submit" class="btn btn--navy" data-date-filter>Lọc danh sách</button>
-          </form>
+    <!-- THANH BỘ LỌC & SẮP XẾP -->
+    <section class="toolbar-card" aria-label="Bộ lọc và tìm kiếm khuyến mãi">
+      <div class="toolbar-card__top">
+        <div class="filter-pills" role="navigation" aria-label="Lọc theo loại khuyến mãi">
+          <a class="filter-pill {{ 'is-active' if not kind }}" href="/admin/promotions">Tất cả</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="/admin/promotions?kind=PRODUCT">Theo sản phẩm</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="/admin/promotions?kind=ORDER">Theo hóa đơn</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="/admin/promotions?kind=CODE">Voucher</a>
         </div>
-      </section>
+        <span class="hint">
+          Hiển thị <strong>{{ promotions | length }}</strong> chương trình{% if q is defined and q %} · Từ khóa “{{ q }}”{% endif %}
+        </span>
+      </div>
 
-      <!-- MASTER – DETAIL: BẢNG BÊN TRÁI + CHI TIẾT BÊN PHẢI -->
-      <div class="master-detail gsap-card">
-        <div class="table-card">
-          <table class="promo-table">
-            <thead>
-              <tr>
-                <th>Mã</th>
-                <th>Loại</th>
-                <th>Đối tượng</th>
-                <th>Giảm</th>
-                <th>Trạng thái</th>
-                <th class="col-chevron" aria-hidden="true"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for p in promotions %}
-                {% set pct_raw = p.discount_percentage | string %}
-                {% set pct_clean = pct_raw.rstrip('0').rstrip('.') if '.' in pct_raw else pct_raw %}
-                {% set prod_name = p.get('product_name') or ns.pnames.get(p.product_id) %}
-                <tr
-                  class="promo-row {{ 'is-selected' if loop.first }}"
-                  data-promo-target="{{ p.promotion_id }}"
-                  tabindex="0"
-                  aria-selected="{{ 'true' if loop.first else 'false' }}"
-                >
-                  <td><span class="promo-id">{{ p.promotion_id }}</span></td>
-                  <td class="promo-type-cell">{{ {'PRODUCT':'Sản phẩm','ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</td>
-                  <td>
-                    {% if p.code %}
-                      <span class="voucher-pill">{{ p.code }}</span>
-                    {% elif p.product_id %}
-                      <div class="target-product">
-                        <span class="target-name">{{ prod_name or p.product_id }}</span>
-                        {% if p.original_min_price is defined and p.original_min_price is not none and p.discounted_min_price is not none %}
-                          <span class="target-price">
-                            <del>{{ p.original_min_price | vnd }}{% if p.original_max_price is not none and p.original_max_price != p.original_min_price %} – {{ p.original_max_price | vnd }}{% endif %}</del>
-                            <span aria-hidden="true">→</span>
-                            <strong>{{ p.discounted_min_price | vnd }}{% if p.discounted_max_price is not none and p.discounted_max_price != p.discounted_min_price %} – {{ p.discounted_max_price | vnd }}{% endif %}</strong>
-                          </span>
-                        {% endif %}
-                      </div>
-                    {% else %}
-                      <span class="target-muted">Toàn hóa đơn</span>
-                    {% endif %}
-                  </td>
-                  <td><span class="pct-badge">-{{ pct_clean }}%</span></td>
-                  <td>
-                    <span class="status-chip {{ 'status-chip--active' if p.status == 'Đang hiệu lực' else 'status-chip--upcoming' if p.status == 'Sắp diễn ra' else 'status-chip--ended' }}">
-                      {{ p.status }}
-                    </span>
-                  </td>
-                  <td class="col-chevron" aria-hidden="true">
-                    <span class="row-arrow">›</span>
-                  </td>
-                </tr>
-              {% else %}
-                <tr>
-                  <td colspan="6" class="empty-table-cell">Chưa có chương trình khuyến mãi phù hợp.</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+      <form method="get" action="/admin/promotions" class="filter-bar" id="filter-form">
+        <input type="hidden" name="kind" id="filter-kind" value="{{ kind }}">
+
+        <label>Tìm kiếm
+          <input
+            type="search"
+            name="q"
+            value="{{ q if q is defined else '' }}"
+            maxlength="100"
+            placeholder="Mã KM, mã voucher, mã hoặc tên sản phẩm…"
+            autocomplete="off"
+          >
+        </label>
+
+        <label>Trạng thái
+          <select name="status" id="filter-status">
+            {% set st = status_filter if status_filter is defined else '' %}
+            <option value="" {{ 'selected' if not st }}>Tất cả trạng thái</option>
+            <option value="ACTIVE" {{ 'selected' if st == 'ACTIVE' }}>Đang hiệu lực</option>
+            <option value="UPCOMING" data-non-product {{ 'selected' if st == 'UPCOMING' }}>Sắp diễn ra</option>
+            <option value="ENDED" {{ 'selected' if st == 'ENDED' }}>Đã kết thúc</option>
+            <option value="EXHAUSTED" data-non-product {{ 'selected' if st == 'EXHAUSTED' }}>Hết lượt sử dụng</option>
+          </select>
+        </label>
+
+        <label data-home-filter>Trang chủ
+          {% set hf = home_filter if home_filter is defined else '' %}
+          <select name="home">
+            <option value="" {{ 'selected' if not hf }}>Mọi vị trí</option>
+            <option value="SHOWN" {{ 'selected' if hf == 'SHOWN' }}>Đang hiển thị</option>
+            <option value="HIDDEN" {{ 'selected' if hf == 'HIDDEN' }}>Chưa hiển thị</option>
+          </select>
+        </label>
+
+        <label data-date-filter>Từ ngày
+          <input type="date" name="date_from" value="{{ date_from }}">
+        </label>
+
+        <label data-date-filter>Đến ngày
+          <input type="date" name="date_to" value="{{ date_to }}">
+        </label>
+
+        <label>Sắp xếp
+          {% set srt = sort if sort is defined else '' %}
+          <select name="sort" id="filter-sort">
+            <option value="" {{ 'selected' if not srt }}>Mặc định (Thời gian)</option>
+            <option value="id_desc" {{ 'selected' if srt == 'id_desc' }}>Mã mới nhất</option>
+            <option value="id_asc" {{ 'selected' if srt == 'id_asc' }}>Mã cũ nhất</option>
+            <option value="discount_desc" {{ 'selected' if srt == 'discount_desc' }}>% giảm cao → thấp</option>
+            <option value="discount_asc" {{ 'selected' if srt == 'discount_asc' }}>% giảm thấp → cao</option>
+            <option value="home_asc" data-home-sort {{ 'selected' if srt == 'home_asc' }}>Thứ tự trang chủ</option>
+          </select>
+        </label>
+
+        <div class="filter-bar__actions">
+          <button type="submit" class="btn btn--navy">Lọc danh sách</button>
+          {% if has_active_filters is defined and has_active_filters %}
+            <a class="btn btn--outline" href="{{ '/admin/promotions?kind=' ~ kind if kind else '/admin/promotions' }}">Đặt lại</a>
+          {% endif %}
         </div>
+      </form>
+    </section>
 
-        <div class="detail-column" aria-live="polite">
-          {% for p in promotions %}
-            {% set pct_raw = p.discount_percentage | string %}
-            {% set pct_clean = pct_raw.rstrip('0').rstrip('.') if '.' in pct_raw else pct_raw %}
-            {% set prod_name = p.get('product_name') or ns.pnames.get(p.product_id) %}
-            <article class="detail-card" data-detail-for="{{ p.promotion_id }}" {% if not loop.first %}hidden{% endif %}>
-              <div class="detail-card__head">
-                <div>
-                  <p class="detail-eyebrow">Chi tiết chương trình</p>
-                  <h3 class="detail-id">{{ p.promotion_id }}</h3>
-                </div>
-                <span class="status-chip {{ 'status-chip--active' if p.status == 'Đang hiệu lực' else 'status-chip--upcoming' if p.status == 'Sắp diễn ra' else 'status-chip--ended' }}">
-                  {{ p.status }}
-                </span>
-              </div>
-
-              <div class="detail-highlight">
-                {% if p.promotion_type == 'PRODUCT' %}
-                  <div>
-                    <span class="detail-label">Giá gốc</span>
-                    {% if p.original_min_price is defined and p.original_min_price is not none %}
-                      <del class="detail-big detail-big--original">
-                        {{ p.original_min_price | vnd }}{% if p.original_max_price is not none and p.original_max_price != p.original_min_price %} – {{ p.original_max_price | vnd }}{% endif %}
-                      </del>
-                    {% else %}
-                      <strong class="detail-big">Chưa có giá bán</strong>
-                    {% endif %}
-                  </div>
-                  <div>
-                    <span class="detail-label">Giá sau giảm (-{{ pct_clean }}%)</span>
-                    {% if p.discounted_min_price is defined and p.discounted_min_price is not none %}
-                      <strong class="detail-big detail-big--sale">
-                        {{ p.discounted_min_price | vnd }}{% if p.discounted_max_price is not none and p.discounted_max_price != p.discounted_min_price %} – {{ p.discounted_max_price | vnd }}{% endif %}
-                      </strong>
-                    {% else %}
-                      <strong class="detail-big">—</strong>
-                    {% endif %}
-                  </div>
-                {% else %}
-                  <div>
-                    <span class="detail-label">Phần trăm giảm</span>
-                    <strong class="detail-big">{{ pct_clean }}%</strong>
-                  </div>
-                  <div>
-                    <span class="detail-label">Giá trị đơn tối thiểu</span>
-                    <strong class="detail-big">{{ p.threshold_price | vnd if p.threshold_price is not none else 'Không áp dụng' }}</strong>
-                  </div>
-                {% endif %}
-              </div>
-
-              {% if p.promotion_type == 'PRODUCT' %}
-                <div class="detail-meta-row">
-                  <div>
-                    <span class="detail-label">Loại khuyến mãi</span>
-                    <strong class="detail-val">Sản phẩm</strong>
-                  </div>
-                  <div>
-                    <span class="detail-label">Phần trăm giảm</span>
-                    <strong class="detail-val">-{{ pct_clean }}%</strong>
-                  </div>
-                </div>
-                <div class="detail-meta-row detail-meta-row--single">
-                  <div>
-                    <span class="detail-label">Sản phẩm áp dụng</span>
-                    <strong class="detail-val">{{ prod_name ~ ' (' ~ p.product_id ~ ')' if prod_name else p.product_id }}</strong>
-                  </div>
-                </div>
-                {% if p.size_prices is defined and p.size_prices %}
-                  <div class="detail-meta-row detail-meta-row--single">
-                    <span class="detail-label" style="margin:0">Giá gốc → Giá sau giảm theo size</span>
-                    <div class="size-price-grid">
-                      {% for sp in p.size_prices %}
-                        <div class="size-price-chip">
-                          <span class="size-price-chip__size">Size {{ sp.size }}</span>
-                          <del class="size-price-chip__orig">{{ sp.original_price | vnd }}</del>
-                          <strong class="size-price-chip__sale">{{ sp.discounted_price | vnd }}</strong>
-                        </div>
-                      {% endfor %}
+    <!-- MASTER – DETAIL: BẢNG BÊN TRÁI + CHI TIẾT BÊN PHẢI -->
+    <div class="master-detail">
+      <div class="table-card" role="region" aria-label="Bảng chương trình khuyến mãi" tabindex="0">
+        <table class="promo-table">
+          <thead>
+            <tr>
+              <th scope="col">Mã</th>
+              <th scope="col">Loại</th>
+              <th scope="col">Đối tượng</th>
+              <th scope="col">Giảm</th>
+              <th scope="col">Trang chủ</th>
+              <th scope="col">Trạng thái</th>
+              <th scope="col" class="col-chevron" aria-hidden="true"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in promotions %}
+              {% set pct_raw = p.discount_percentage | string %}
+              {% set pct_clean = pct_raw.rstrip('0').rstrip('.') if '.' in pct_raw else pct_raw %}
+              {% set prod_name = p.get('product_name') or ns.pnames.get(p.product_id) %}
+              {% set home_no = p.get('home_order_no') %}
+              <tr
+                class="promo-row {{ 'is-selected' if loop.first }}"
+                data-promo-target="{{ p.promotion_id }}"
+                tabindex="0"
+                aria-selected="{{ 'true' if loop.first else 'false' }}"
+              >
+                <td><span class="promo-id">{{ p.promotion_id }}</span></td>
+                <td class="promo-type-cell">{{ {'PRODUCT':'Sản phẩm','ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</td>
+                <td>
+                  {% if p.code %}
+                    <span class="voucher-pill">{{ p.code }}</span>
+                  {% elif p.product_id %}
+                    <div class="target-product">
+                      <span class="target-name">{{ prod_name or p.product_id }}</span>
+                      {% if p.original_min_price is defined and p.original_min_price is not none and p.discounted_min_price is not none %}
+                        <span class="target-price">
+                          <del>{{ p.original_min_price | vnd }}{% if p.original_max_price is not none and p.original_max_price != p.original_min_price %} – {{ p.original_max_price | vnd }}{% endif %}</del>
+                          <span aria-hidden="true">→</span>
+                          <strong>{{ p.discounted_min_price | vnd }}{% if p.discounted_max_price is not none and p.discounted_max_price != p.discounted_min_price %} – {{ p.discounted_max_price | vnd }}{% endif %}</strong>
+                        </span>
+                      {% endif %}
                     </div>
-                  </div>
-                {% endif %}
+                  {% else %}
+                    <span class="target-muted">Toàn hóa đơn</span>
+                  {% endif %}
+                </td>
+                <td><span class="pct-badge">-{{ pct_clean }}%</span></td>
+                <td>
+                  {% if p.promotion_type == 'CODE' and home_no is not none %}
+                    <span class="home-pos-badge" title="Thứ tự hiển thị trên trang chủ">⌂ #{{ home_no }}</span>
+                  {% else %}
+                    <span class="target-muted">—</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <span class="status-chip {{ 'status-chip--active' if p.status == 'Đang hiệu lực' else 'status-chip--upcoming' if p.status == 'Sắp diễn ra' else 'status-chip--ended' }}">
+                    {{ p.status }}
+                  </span>
+                </td>
+                <td class="col-chevron" aria-hidden="true">
+                  <span class="row-arrow">›</span>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="7" class="empty-table-cell">Chưa có chương trình khuyến mãi phù hợp với bộ lọc hiện tại.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="detail-column" aria-live="polite">
+        {% for p in promotions %}
+          {% set pct_raw = p.discount_percentage | string %}
+          {% set pct_clean = pct_raw.rstrip('0').rstrip('.') if '.' in pct_raw else pct_raw %}
+          {% set prod_name = p.get('product_name') or ns.pnames.get(p.product_id) %}
+          {% set home_no = p.get('home_order_no') %}
+          <article class="detail-card" data-detail-for="{{ p.promotion_id }}" {% if not loop.first %}hidden{% endif %}>
+            <div class="detail-card__head">
+              <div>
+                <p class="detail-eyebrow">Chi tiết chương trình</p>
+                <h3 class="detail-id">{{ p.promotion_id }}</h3>
+              </div>
+              <span class="status-chip {{ 'status-chip--active' if p.status == 'Đang hiệu lực' else 'status-chip--upcoming' if p.status == 'Sắp diễn ra' else 'status-chip--ended' }}">
+                {{ p.status }}
+              </span>
+            </div>
+
+            <div class="detail-highlight">
+              {% if p.promotion_type == 'PRODUCT' %}
+                <div>
+                  <span class="detail-label">Giá gốc</span>
+                  {% if p.original_min_price is defined and p.original_min_price is not none %}
+                    <del class="detail-big detail-big--original">
+                      {{ p.original_min_price | vnd }}{% if p.original_max_price is not none and p.original_max_price != p.original_min_price %} – {{ p.original_max_price | vnd }}{% endif %}
+                    </del>
+                  {% else %}
+                    <strong class="detail-big">Chưa có giá bán</strong>
+                  {% endif %}
+                </div>
+                <div>
+                  <span class="detail-label">Giá sau giảm (-{{ pct_clean }}%)</span>
+                  {% if p.discounted_min_price is defined and p.discounted_min_price is not none %}
+                    <strong class="detail-big detail-big--sale">
+                      {{ p.discounted_min_price | vnd }}{% if p.discounted_max_price is not none and p.discounted_max_price != p.discounted_min_price %} – {{ p.discounted_max_price | vnd }}{% endif %}
+                    </strong>
+                  {% else %}
+                    <strong class="detail-big">—</strong>
+                  {% endif %}
+                </div>
               {% else %}
-                <div class="detail-meta-row">
-                  <div>
-                    <span class="detail-label">Loại khuyến mãi</span>
-                    <strong class="detail-val">{{ {'ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</strong>
-                  </div>
-                  <div>
-                    {% if p.promotion_type == 'CODE' %}
-                      <span class="detail-label">Mã voucher</span>
-                      <div class="detail-badge-wrap"><span class="voucher-pill">{{ p.code }}</span></div>
-                    {% else %}
-                      <span class="detail-label">Đối tượng áp dụng</span>
-                      <strong class="detail-val">Toàn hóa đơn</strong>
-                    {% endif %}
+                <div>
+                  <span class="detail-label">Phần trăm giảm</span>
+                  <strong class="detail-big">{{ pct_clean }}%</strong>
+                </div>
+                <div>
+                  <span class="detail-label">Giá trị đơn tối thiểu</span>
+                  <strong class="detail-big">{{ p.threshold_price | vnd if p.threshold_price is not none else 'Không áp dụng' }}</strong>
+                </div>
+              {% endif %}
+            </div>
+
+            {% if p.promotion_type == 'PRODUCT' %}
+              <div class="detail-meta-row">
+                <div>
+                  <span class="detail-label">Loại khuyến mãi</span>
+                  <strong class="detail-val">Sản phẩm</strong>
+                </div>
+                <div>
+                  <span class="detail-label">Phần trăm giảm</span>
+                  <strong class="detail-val">-{{ pct_clean }}%</strong>
+                </div>
+              </div>
+              <div class="detail-meta-row detail-meta-row--single">
+                <div>
+                  <span class="detail-label">Sản phẩm áp dụng</span>
+                  <strong class="detail-val">{{ prod_name ~ ' (' ~ p.product_id ~ ')' if prod_name else p.product_id }}</strong>
+                </div>
+              </div>
+              {% if p.size_prices is defined and p.size_prices %}
+                <div class="detail-meta-row detail-meta-row--single">
+                  <span class="detail-label" style="margin:0">Giá gốc → Giá sau giảm theo size</span>
+                  <div class="size-price-grid">
+                    {% for sp in p.size_prices %}
+                      <div class="size-price-chip">
+                        <span class="size-price-chip__size">Size {{ sp.size }}</span>
+                        <del class="size-price-chip__orig">{{ sp.original_price | vnd }}</del>
+                        <strong class="size-price-chip__sale">{{ sp.discounted_price | vnd }}</strong>
+                      </div>
+                    {% endfor %}
                   </div>
                 </div>
               {% endif %}
-
+            {% else %}
               <div class="detail-meta-row">
                 <div>
-                  <span class="detail-label">Ngày bắt đầu</span>
-                  <strong class="detail-val">{{ p.start_date.strftime('%d/%m/%Y') if p.start_date else 'Ngay lập tức' }}</strong>
+                  <span class="detail-label">Loại khuyến mãi</span>
+                  <strong class="detail-val">{{ {'ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</strong>
                 </div>
                 <div>
-                  <span class="detail-label">Ngày kết thúc</span>
-                  <strong class="detail-val">{{ p.end_date.strftime('%d/%m/%Y') if p.end_date else 'Khi kết thúc' }}</strong>
+                  {% if p.promotion_type == 'CODE' %}
+                    <span class="detail-label">Mã voucher</span>
+                    <div class="detail-badge-wrap"><span class="voucher-pill">{{ p.code }}</span></div>
+                  {% else %}
+                    <span class="detail-label">Đối tượng áp dụng</span>
+                    <strong class="detail-val">Toàn hóa đơn</strong>
+                  {% endif %}
                 </div>
               </div>
+            {% endif %}
 
-              {% if p.promotion_type == 'CODE' %}
-                <div class="detail-meta-row detail-meta-row--single">
-                  <div class="home-order-head">
-                    <span class="detail-label" style="margin:0">Thứ tự trên trang chủ</span>
-                    <span class="hint">Trang chủ: <strong>{{ p.home_order_no if p.home_order_no is defined and p.home_order_no is not none else '—' }}</strong></span>
-                  </div>
+            <div class="detail-meta-row">
+              <div>
+                <span class="detail-label">Ngày bắt đầu</span>
+                <strong class="detail-val">{{ p.start_date.strftime('%d/%m/%Y') if p.start_date else 'Ngay lập tức' }}</strong>
+              </div>
+              <div>
+                <span class="detail-label">Ngày kết thúc</span>
+                <strong class="detail-val">{{ p.end_date.strftime('%d/%m/%Y') if p.end_date else 'Khi kết thúc' }}</strong>
+              </div>
+            </div>
+
+            {% if p.promotion_type == 'CODE' %}
+              <div class="detail-meta-row detail-meta-row--single">
+                <div class="home-order-head">
+                  <span class="detail-label" style="margin:0">Thứ tự trên trang chủ</span>
+                  <span class="hint">
+                    Trang chủ: <strong>{{ '#' ~ home_no if home_no is not none else '—' }}</strong>
+                    · <button type="button" class="text-action-btn" data-open-home-organizer>Sắp xếp danh sách</button>
+                  </span>
+                </div>
+                <div class="home-order-controls">
                   <form method="post" action="{{ request.url_for('promotion_home_order', promotion_id=p.promotion_id).path }}" class="home-order-form">
+                    {% if current_filter_url is defined %}
+                      <input type="hidden" name="return_to" value="{{ current_filter_url }}">
+                    {% endif %}
                     <input
                       type="number"
                       name="home_order_no"
                       min="1"
                       max="2147483647"
                       step="1"
-                      value="{{ p.home_order_no if p.home_order_no is defined and p.home_order_no is not none else '' }}"
+                      value="{{ home_no if home_no is not none else '' }}"
                       placeholder="Để trống để ẩn"
                       aria-label="Thứ tự trang chủ của {{ p.code }}"
                     >
                     <button type="submit" class="btn btn--outline btn--sm">Lưu thứ tự</button>
                   </form>
+                  {% if home_no is not none %}
+                    <form method="post" action="{{ request.url_for('promotion_home_order', promotion_id=p.promotion_id).path }}" class="home-order-form">
+                      {% if current_filter_url is defined %}
+                        <input type="hidden" name="return_to" value="{{ current_filter_url }}">
+                      {% endif %}
+                      <input type="hidden" name="home_order_no" value="">
+                      <button type="submit" class="btn btn--outline btn--sm">Gỡ khỏi trang chủ</button>
+                    </form>
+                  {% endif %}
+                </div>
+              </div>
+            {% endif %}
+
+            <div class="detail-usage">
+              {% if p.quantity is not none %}
+                {% set used = p.used_amount or 0 %}
+                {% set total = p.quantity %}
+                {% set remaining = [total - used, 0] | max %}
+                {% set pct_used = ([((used * 100) // total), 100] | min) if total > 0 else 0 %}
+                <div class="detail-usage__head">
+                  <span class="detail-usage__title">Lượt sử dụng</span>
+                  <strong class="detail-usage__ratio">{{ used }} / {{ total }} lượt</strong>
+                </div>
+                <div class="usage-track" role="progressbar" aria-valuenow="{{ used }}" aria-valuemin="0" aria-valuemax="{{ total }}">
+                  <div class="usage-fill" style="width: {{ pct_used }}%"></div>
+                </div>
+                <div class="detail-usage__foot">
+                  <span>Đã dùng {{ used }} lượt{% if remaining == 0 and p.status != 'Đã kết thúc' %} · <strong class="used-exhausted">Hết lượt</strong>{% endif %}</span>
+                  <span>Còn {{ remaining }} lượt</span>
+                </div>
+              {% else %}
+                <div class="detail-usage__head">
+                  <span class="detail-usage__title">Lượt sử dụng</span>
+                  <strong class="detail-usage__ratio">Không giới hạn lượt</strong>
+                </div>
+                <div class="usage-track">
+                  <div class="usage-fill" style="width: {{ '100%' if p.status == 'Đang hiệu lực' else '0%' }}"></div>
+                </div>
+                <div class="detail-usage__foot">
+                  <span>Giảm trực tiếp trên giá bán sản phẩm</span>
+                  <span>{{ 'Đang áp dụng' if p.status == 'Đang hiệu lực' else 'Đã ngưng áp dụng' }}</span>
                 </div>
               {% endif %}
-
-              <div class="detail-usage">
-                {% if p.quantity is not none %}
-                  {% set used = p.used_amount or 0 %}
-                  {% set total = p.quantity %}
-                  {% set remaining = [total - used, 0] | max %}
-                  {% set pct_used = ([((used * 100) // total), 100] | min) if total > 0 else 0 %}
-                  <div class="detail-usage__head">
-                    <span class="detail-usage__title">Lượt sử dụng</span>
-                    <strong class="detail-usage__ratio">{{ used }} / {{ total }} lượt</strong>
-                  </div>
-                  <div class="usage-track" role="progressbar" aria-valuenow="{{ used }}" aria-valuemin="0" aria-valuemax="{{ total }}">
-                    <div class="usage-fill" style="width: {{ pct_used }}%"></div>
-                  </div>
-                  <div class="detail-usage__foot">
-                    <span>Đã dùng {{ used }} lượt{% if remaining == 0 and p.status != 'Đã kết thúc' %} · <strong class="used-exhausted">Hết lượt</strong>{% endif %}</span>
-                    <span>Còn {{ remaining }} lượt</span>
-                  </div>
-                {% else %}
-                  <div class="detail-usage__head">
-                    <span class="detail-usage__title">Lượt sử dụng</span>
-                    <strong class="detail-usage__ratio">Không giới hạn lượt</strong>
-                  </div>
-                  <div class="usage-track">
-                    <div class="usage-fill" style="width: {{ '100%' if p.status == 'Đang hiệu lực' else '0%' }}"></div>
-                  </div>
-                  <div class="detail-usage__foot">
-                    <span>Giảm trực tiếp trên giá bán sản phẩm</span>
-                    <span>{{ 'Đang áp dụng' if p.status == 'Đang hiệu lực' else 'Đã ngưng áp dụng' }}</span>
-                  </div>
-                {% endif %}
-              </div>
-
-              <div class="detail-actions">
-                {% if p.status != 'Đã kết thúc' %}
-                  <form
-                    method="post"
-                    action="/admin/promotions/{{ p.promotion_id }}/end"
-                    class="end-promo-form"
-                    data-promo-id="{{ p.promotion_id }}"
-                    data-promo-type="{{ p.promotion_type }}"
-                    data-end-label="{{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}"
-                  >
-                    {% if current_filter_url is defined %}
-                      <input type="hidden" name="return_to" value="{{ current_filter_url }}">
-                    {% endif %}
-                    <button type="submit" class="btn btn--end">
-                      <span class="btn-stop-glyph" aria-hidden="true">▣</span>
-                      {{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Kết thúc' }}
-                    </button>
-                  </form>
-                {% else %}
-                  <span class="hint">Không thể bật lại</span>
-                {% endif %}
-              </div>
-            </article>
-          {% else %}
-            <div class="detail-card detail-card--empty">
-              <p class="detail-eyebrow">Chi tiết chương trình</p>
-              <p class="hint">Chưa có chương trình nào trong danh sách hiện tại. Bấm <strong>+ Tạo chương trình</strong> ở góc phải để thêm mới.</p>
             </div>
-          {% endfor %}
+
+            <div class="detail-actions">
+              {% if p.status != 'Đã kết thúc' %}
+                <form
+                  method="post"
+                  action="/admin/promotions/{{ p.promotion_id }}/end"
+                  class="end-promo-form"
+                  data-promo-id="{{ p.promotion_id }}"
+                  data-promo-type="{{ p.promotion_type }}"
+                  data-end-label="{{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}"
+                >
+                  {% if current_filter_url is defined %}
+                    <input type="hidden" name="return_to" value="{{ current_filter_url }}">
+                  {% endif %}
+                  <button type="submit" class="btn btn--end">
+                    <span class="btn-stop-glyph" aria-hidden="true">▣</span>
+                    {{ 'Kết thúc chương trình' if p.promotion_type == 'PRODUCT' else 'Ngừng' }}
+                  </button>
+                </form>
+              {% else %}
+                <span class="hint">Không thể bật lại</span>
+              {% endif %}
+            </div>
+          </article>
+        {% else %}
+          <div class="detail-card detail-card--empty">
+            <p class="detail-eyebrow">Chi tiết chương trình</p>
+            <p class="hint">Chưa có chương trình nào khớp danh sách hiện tại. Đổi bộ lọc hoặc bấm <strong>+ Tạo chương trình</strong> để thêm mới.</p>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- MODAL SẮP XẾP THỨ TỰ VOUCHER TRÊN TRANG CHỦ -->
+    <div id="home-order-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="home-order-modal-title">
+      <div class="modal-box modal-box--xl">
+        <div class="modal-box__head modal-box__head--split">
+          <h3 id="home-order-modal-title">Quản lý thứ tự Voucher trên trang chủ</h3>
+          <button type="button" id="home-order-close" class="modal-close" aria-label="Đóng hộp thoại">×</button>
+        </div>
+        <div class="modal-box__body">
+          <p class="hint">
+            Kéo thả hoặc bấm <strong>Lên / Xuống / Gỡ / Ghim</strong> để sắp xếp thứ tự hiển thị ở khối Mã giảm giá trên trang chủ. Trang chủ chỉ hiển thị các voucher đang hiệu lực và còn lượt.
+          </p>
+          <form method="post" action="{{ request.url_for('promotion_home_order_batch').path }}" id="home-order-batch-form">
+            <input type="hidden" name="home_order_version">
+            {% if current_filter_url is defined %}
+              <input type="hidden" name="return_to" value="{{ current_filter_url }}">
+            {% endif %}
+            <div class="home-manager-grid">
+              <div class="home-manager-col">
+                <div class="home-manager-col__head">
+                  <h4>Đang ghim trên trang chủ (<span id="home-pinned-count">0</span>)</h4>
+                </div>
+                <ol id="home-pinned-list" class="home-voucher-list" aria-label="Danh sách voucher hiển thị trên trang chủ"></ol>
+              </div>
+              <div class="home-manager-col">
+                <div class="home-manager-col__head">
+                  <h4>Voucher khác (<span id="home-available-count">0</span>)</h4>
+                </div>
+                <input
+                  type="search"
+                  id="home-available-search"
+                  class="home-manager-search"
+                  placeholder="Tìm nhanh mã voucher hoặc mã KM…"
+                  autocomplete="off"
+                >
+                <ul id="home-available-list" class="home-voucher-list" aria-label="Danh sách voucher chưa hiển thị trên trang chủ"></ul>
+              </div>
+            </div>
+            <p id="home-order-dirty" class="home-dirty-note" role="status" hidden>Thứ tự hiển thị trang chủ có thay đổi chưa lưu.</p>
+            <div class="modal-actions">
+              <button type="button" id="home-order-cancel" class="btn btn--outline">Đóng</button>
+              <button type="submit" id="home-order-save" class="btn btn--lime" disabled>Lưu thứ tự trang chủ</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
@@ -353,7 +476,7 @@
     <div id="create-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="create-modal-title">
       <div class="modal-box modal-box--wide">
         <div class="modal-box__head modal-box__head--split">
-          <h3 id="create-modal-title" style="margin:0">Tạo chương trình khuyến mãi</h3>
+          <h3 id="create-modal-title">Tạo chương trình khuyến mãi</h3>
           <button type="button" id="create-close" class="modal-close" aria-label="Đóng hộp thoại">×</button>
         </div>
         <div class="modal-box__body">
@@ -422,7 +545,7 @@
     <div id="confirm-modal" class="modal-backdrop modal-backdrop--top" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal-box">
         <div class="modal-box__head">
-          <h3 id="confirm-title" style="margin:0">Xác nhận tạo khuyến mãi</h3>
+          <h3 id="confirm-title">Xác nhận tạo khuyến mãi</h3>
         </div>
         <div class="modal-box__body">
           <div id="confirm-summary" class="modal-summary"></div>
@@ -441,7 +564,7 @@
     <div id="end-modal" class="modal-backdrop modal-backdrop--top" hidden role="dialog" aria-modal="true" aria-labelledby="end-title">
       <div class="modal-box">
         <div class="modal-box__head">
-          <h3 id="end-title" style="margin:0">Xác nhận ngừng chương trình</h3>
+          <h3 id="end-title">Xác nhận ngừng chương trình</h3>
         </div>
         <div class="modal-box__body">
           <p id="end-message" style="margin:0"></p>
@@ -455,15 +578,18 @@
   </div>
 {% endblock %}
 {% block portal_scripts %}
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
   <script>
-    if (window.gsap) {
-      const mm = gsap.matchMedia();
-      mm.add('(prefers-reduced-motion: no-preference)', () => {
-        gsap.from('.gsap-hero', { y: 16, autoAlpha: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' });
-        gsap.from('.gsap-card', { y: 14, autoAlpha: 0, duration: 0.42, stagger: 0.06, delay: 0.08, ease: 'power2.out', clearProps: 'transform' });
+    // Dọn query notice/error sau khi hiển thị
+    (() => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('notice')) {
+        url.searchParams.delete('notice');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+      document.querySelector('[data-dismiss-notice]')?.addEventListener('click', () => {
+        document.querySelector('[data-flash-notice]')?.remove();
       });
-    }
+    })();
 
     // Master – Detail selection
     const promoRows = document.querySelectorAll('.promo-row');
@@ -476,12 +602,7 @@
         row.setAttribute('aria-selected', active ? 'true' : 'false');
       });
       detailCards.forEach((card) => {
-        const active = card.dataset.detailFor === promoId;
-        const wasHidden = card.hidden;
-        card.hidden = !active;
-        if (active && wasHidden && window.gsap && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          gsap.fromTo(card, { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.22, ease: 'power2.out', clearProps: 'transform' });
-        }
+        card.hidden = card.dataset.detailFor !== promoId;
       });
     }
 
@@ -503,6 +624,8 @@
 
     const kind = document.querySelector('#kind');
     const filterKind = document.querySelector('#filter-kind');
+    const filterStatus = document.querySelector('#filter-status');
+    const filterSort = document.querySelector('#filter-sort');
     const form = document.querySelector('#create-promotion');
     const productSelect = document.querySelector('#create-product-id');
     const discountInput = form.elements.namedItem('discount_percentage');
@@ -673,12 +796,37 @@
       syncProductPricePreview();
     }
 
-    function syncDateFilters() {
-      const isProduct = filterKind.value === 'PRODUCT';
+    function syncFilterControls() {
+      const k = filterKind.value;
+      const isProduct = k === 'PRODUCT';
+      const hideHome = k === 'PRODUCT' || k === 'ORDER';
+
       for (const el of document.querySelectorAll('[data-date-filter]')) {
         el.hidden = isProduct;
         const input = el.querySelector?.('input');
         if (isProduct && input) input.value = '';
+      }
+      for (const el of document.querySelectorAll('[data-home-filter]')) {
+        el.hidden = hideHome;
+        const sel = el.querySelector?.('select');
+        if (hideHome && sel) sel.value = '';
+      }
+      if (filterStatus) {
+        for (const opt of filterStatus.querySelectorAll('[data-non-product]')) {
+          opt.hidden = isProduct;
+          opt.disabled = isProduct;
+        }
+        if (isProduct && (filterStatus.value === 'UPCOMING' || filterStatus.value === 'EXHAUSTED')) {
+          filterStatus.value = '';
+        }
+      }
+      if (filterSort) {
+        const homeOpt = filterSort.querySelector('[data-home-sort]');
+        if (homeOpt) {
+          homeOpt.hidden = hideHome;
+          homeOpt.disabled = hideHome;
+          if (hideHome && filterSort.value === 'home_asc') filterSort.value = '';
+        }
       }
     }
 
@@ -686,7 +834,7 @@
     productSelect?.addEventListener('change', syncProductPricePreview);
     discountInput?.addEventListener('input', syncProductPricePreview);
     syncFields();
-    syncDateFilters();
+    syncFilterControls();
 
     form.querySelectorAll('input,select').forEach((input) => input.addEventListener('input', () => {
       input.setCustomValidity('');
@@ -800,5 +948,310 @@
       endModal.hidden = true;
       if (pendingEndForm) pendingEndForm.submit();
     });
+
+    // Quản lý trực quan thứ tự hiển thị Voucher trên trang chủ
+    (() => {
+      const modal = document.querySelector('#home-order-modal');
+      const openBtn = document.querySelector('#open-home-order-modal');
+      const closeBtn = document.querySelector('#home-order-close');
+      const cancelBtn = document.querySelector('#home-order-cancel');
+      const batchForm = document.querySelector('#home-order-batch-form');
+      const pinnedList = document.querySelector('#home-pinned-list');
+      const availList = document.querySelector('#home-available-list');
+      const pinnedCount = document.querySelector('#home-pinned-count');
+      const availCount = document.querySelector('#home-available-count');
+      const searchInput = document.querySelector('#home-available-search');
+      const dirtyNote = document.querySelector('#home-order-dirty');
+      const saveBtn = document.querySelector('#home-order-save');
+      if (!modal || !batchForm || !pinnedList || !availList) return;
+
+      const versionInput = batchForm.elements.namedItem('home_order_version');
+      let pinned = [];
+      let available = [];
+      let savedSignature = '';
+      let draggedId = null;
+
+      function cleanPct(val) {
+        const s = String(val ?? '');
+        return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+      }
+
+      function signature() {
+        return pinned.map((v) => v.promotion_id).join(',');
+      }
+
+      function renderLists() {
+        pinnedList.replaceChildren();
+        availList.replaceChildren();
+        pinnedCount.textContent = String(pinned.length);
+
+        if (!pinned.length) {
+          const empty = document.createElement('li');
+          empty.className = 'home-empty-hint';
+          empty.textContent = 'Chưa có voucher nào được ghim lên trang chủ. Chọn "+ Ghim" từ cột bên phải.';
+          pinnedList.append(empty);
+        } else {
+          pinned.forEach((v, idx) => {
+            const li = document.createElement('li');
+            li.className = 'home-voucher-item';
+            li.dataset.promoId = v.promotion_id;
+
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'promotion_id';
+            hiddenInput.value = v.promotion_id;
+
+            const left = document.createElement('div');
+            left.className = 'home-voucher-item__left';
+
+            const handle = document.createElement('span');
+            handle.className = 'home-voucher-handle';
+            handle.draggable = true;
+            handle.title = 'Kéo để đổi vị trí';
+            handle.textContent = '⠿';
+
+            const rank = document.createElement('span');
+            rank.className = 'home-voucher-rank';
+            rank.textContent = `#${idx + 1}`;
+
+            const meta = document.createElement('div');
+            meta.className = 'home-voucher-meta';
+
+            const top = document.createElement('div');
+            top.className = 'home-voucher-meta__top';
+            const pill = document.createElement('span');
+            pill.className = 'voucher-pill';
+            pill.textContent = v.code || v.promotion_id;
+            const live = document.createElement('span');
+            const eligible = v.is_home_eligible;
+            live.className = eligible ? 'home-voucher-live' : 'home-voucher-live home-voucher-live--muted';
+            if (eligible) {
+              live.textContent = v.home_order_no == null ? 'Sẽ hiển thị' : 'Đang hiện';
+            } else {
+              live.textContent = v.is_exhausted && v.status !== 'Đã kết thúc' ? 'Hết lượt · ẩn' : v.status + ' · ẩn';
+            }
+            top.append(pill, live);
+
+            const sub = document.createElement('span');
+            sub.className = 'home-voucher-meta__sub';
+            sub.textContent = `${v.promotion_id} · Giảm ${cleanPct(v.discount_percentage)}% · Đơn từ ${formatVndSymbol(v.threshold_price || 0)}`;
+            meta.append(top, sub);
+            left.append(handle, rank, meta);
+
+            const btns = document.createElement('div');
+            btns.className = 'home-voucher-item__btns';
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.className = 'btn btn--outline btn--xs';
+            upBtn.textContent = '↑';
+            upBtn.title = 'Chuyển lên';
+            upBtn.disabled = idx === 0;
+            upBtn.addEventListener('click', () => {
+              if (idx === 0) return;
+              [pinned[idx - 1], pinned[idx]] = [pinned[idx], pinned[idx - 1]];
+              renderLists();
+            });
+
+            const downBtn = document.createElement('button');
+            downBtn.type = 'button';
+            downBtn.className = 'btn btn--outline btn--xs';
+            downBtn.textContent = '↓';
+            downBtn.title = 'Chuyển xuống';
+            downBtn.disabled = idx === pinned.length - 1;
+            downBtn.addEventListener('click', () => {
+              if (idx >= pinned.length - 1) return;
+              [pinned[idx + 1], pinned[idx]] = [pinned[idx], pinned[idx + 1]];
+              renderLists();
+            });
+
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'btn btn--outline btn--xs';
+            rmBtn.textContent = 'Gỡ';
+            rmBtn.addEventListener('click', () => {
+              const [removed] = pinned.splice(idx, 1);
+              available.unshift(removed);
+              renderLists();
+            });
+
+            btns.append(upBtn, downBtn, rmBtn);
+            li.append(hiddenInput, left, btns);
+            pinnedList.append(li);
+          });
+        }
+
+        const fold = (str) =>
+          String(str || '')
+            .toLowerCase()
+            .replace(/đ/g, 'd')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+        const q = fold((searchInput?.value || '').trim());
+        const filteredAvail = available.filter((v) => {
+          if (!q) return true;
+          return fold(`${v.promotion_id} ${v.code || ''} ${v.status || ''}`).includes(q);
+        });
+        availCount.textContent = String(filteredAvail.length);
+
+        if (!filteredAvail.length) {
+          const empty = document.createElement('li');
+          empty.className = 'home-empty-hint';
+          empty.textContent = available.length ? 'Không tìm thấy voucher khớp từ khóa.' : 'Tất cả voucher đã được ghim ở cột bên trái.';
+          availList.append(empty);
+        } else {
+          filteredAvail.forEach((v) => {
+            const li = document.createElement('li');
+            li.className = 'home-voucher-item';
+            li.dataset.promoId = v.promotion_id;
+
+            const left = document.createElement('div');
+            left.className = 'home-voucher-item__left';
+
+            const meta = document.createElement('div');
+            meta.className = 'home-voucher-meta';
+            const top = document.createElement('div');
+            top.className = 'home-voucher-meta__top';
+            const pill = document.createElement('span');
+            pill.className = 'voucher-pill';
+            pill.textContent = v.code || v.promotion_id;
+            const st = document.createElement('span');
+            st.className = v.is_home_eligible ? 'home-voucher-live' : 'home-voucher-live home-voucher-live--muted';
+            st.textContent = v.is_exhausted && v.status !== 'Đã kết thúc' ? 'Hết lượt' : v.status;
+            top.append(pill, st);
+
+            const sub = document.createElement('span');
+            sub.className = 'home-voucher-meta__sub';
+            sub.textContent = `${v.promotion_id} · Giảm ${cleanPct(v.discount_percentage)}% · Đơn từ ${formatVndSymbol(v.threshold_price || 0)}`;
+            meta.append(top, sub);
+            left.append(meta);
+
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'btn btn--outline btn--xs';
+            addBtn.textContent = '+ Ghim';
+            addBtn.addEventListener('click', () => {
+              available = available.filter((item) => item.promotion_id !== v.promotion_id);
+              pinned.push(v);
+              renderLists();
+            });
+
+            li.append(left, addBtn);
+            availList.append(li);
+          });
+        }
+
+        const isDirty = signature() !== savedSignature;
+        dirtyNote.hidden = !isDirty;
+        saveBtn.disabled = !isDirty || !versionInput.value;
+      }
+
+      // Drag & drop reordering inside pinned list
+      pinnedList.addEventListener('dragstart', (e) => {
+        const handle = e.target.closest('.home-voucher-handle');
+        if (!handle) return;
+        const item = handle.closest('[data-promo-id]');
+        if (!item) return;
+        draggedId = item.dataset.promoId;
+        e.dataTransfer.setData('text/plain', draggedId);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+
+      pinnedList.addEventListener('dragover', (e) => {
+        if (!draggedId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        pinnedList.querySelectorAll('.is-drop-target').forEach((n) => n.classList.remove('is-drop-target'));
+        const target = e.target.closest('[data-promo-id]');
+        if (target && target.dataset.promoId !== draggedId) target.classList.add('is-drop-target');
+      });
+
+      pinnedList.addEventListener('dragleave', (e) => {
+        if (!pinnedList.contains(e.relatedTarget)) {
+          pinnedList.querySelectorAll('.is-drop-target').forEach((n) => n.classList.remove('is-drop-target'));
+        }
+      });
+
+      pinnedList.addEventListener('drop', (e) => {
+        if (!draggedId) return;
+        e.preventDefault();
+        pinnedList.querySelectorAll('.is-drop-target').forEach((n) => n.classList.remove('is-drop-target'));
+        const target = e.target.closest('[data-promo-id]');
+        const fromIdx = pinned.findIndex((v) => v.promotion_id === draggedId);
+        if (fromIdx < 0) return;
+        const [moved] = pinned.splice(fromIdx, 1);
+        if (target && target.dataset.promoId) {
+          const toIdx = pinned.findIndex((v) => v.promotion_id === target.dataset.promoId);
+          pinned.splice(toIdx >= 0 ? toIdx : pinned.length, 0, moved);
+        } else {
+          pinned.push(moved);
+        }
+        draggedId = null;
+        renderLists();
+      });
+
+      pinnedList.addEventListener('dragend', () => {
+        draggedId = null;
+        pinnedList.querySelectorAll('.is-drop-target').forEach((n) => n.classList.remove('is-drop-target'));
+      });
+
+      async function openHomeOrderModal() {
+        modal.hidden = false;
+        versionInput.value = '';
+        saveBtn.disabled = true;
+        dirtyNote.hidden = true;
+        pinnedList.innerHTML = '<li class="home-empty-hint">Đang tải danh sách voucher…</li>';
+        availList.innerHTML = '';
+        try {
+          const res = await fetch('/admin/promotions?kind=CODE&sort=home_asc', {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+          });
+          if (!res.ok) throw new Error('load_failed');
+          const data = await res.json();
+          if (!data.home_order_version) throw new Error('missing_version');
+          const vouchers = (data.promotions || []).filter((p) => p.promotion_type === 'CODE');
+          pinned = vouchers
+            .filter((p) => p.home_order_no !== null && p.home_order_no !== undefined)
+            .sort((a, b) => (Number(a.home_order_no) - Number(b.home_order_no)) || a.promotion_id.localeCompare(b.promotion_id));
+          available = vouchers
+            .filter((p) => p.home_order_no === null || p.home_order_no === undefined)
+            .sort((a, b) => {
+              const rankA = a.status === 'Đang hiệu lực' ? 0 : a.status === 'Sắp diễn ra' ? 1 : 2;
+              const rankB = b.status === 'Đang hiệu lực' ? 0 : b.status === 'Sắp diễn ra' ? 1 : 2;
+              return rankA - rankB || b.promotion_id.localeCompare(a.promotion_id);
+            });
+          versionInput.value = data.home_order_version;
+          savedSignature = signature();
+          if (searchInput) searchInput.value = '';
+          renderLists();
+        } catch {
+          pinnedList.innerHTML = '<li class="home-empty-hint">Không thể tải danh sách voucher. Vui lòng thử lại.</li>';
+        }
+      }
+
+      function closeHomeOrderModal() {
+        modal.hidden = true;
+      }
+
+      openBtn?.addEventListener('click', openHomeOrderModal);
+      document.querySelectorAll('[data-open-home-organizer]').forEach((btn) => {
+        btn.addEventListener('click', openHomeOrderModal);
+      });
+      closeBtn?.addEventListener('click', closeHomeOrderModal);
+      cancelBtn?.addEventListener('click', closeHomeOrderModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeHomeOrderModal();
+      });
+      searchInput?.addEventListener('input', renderLists);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (!confirmModal.hidden) { confirmModal.hidden = true; return; }
+        if (!endModal.hidden) { endModal.hidden = true; pendingEndForm = null; return; }
+        if (!createModal.hidden) { closeCreateModal(); return; }
+        if (!modal.hidden) { closeHomeOrderModal(); }
+      });
+    })();
   </script>
 {% endblock %}

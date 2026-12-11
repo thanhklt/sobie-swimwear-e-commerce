@@ -85,18 +85,47 @@ class PromotionView(BaseModel):
     home_order_no: int | None = None
     used_amount: int
     is_exhausted: bool = False
+    is_home_eligible: bool = False
     start_date: datetime | None = None
     end_date: datetime | None = None
 
 
 class PromotionListQuery(BaseModel):
-    """Tham số lọc danh sách tại GET /admin/promotions."""
+    """Tham số lọc và sắp xếp danh sách tại GET /admin/promotions."""
 
     kind: str = Field(default="", max_length=20)
+    q: str = Field(default="", max_length=100)
+    status: str = Field(default="", max_length=30)
+    home: str = Field(default="", max_length=20)
+    sort: str = Field(default="", max_length=30)
     date_from: str = Field(default="", max_length=20)
     date_to: str = Field(default="", max_length=20)
     error: str = Field(default="", max_length=500)
+    notice: str = Field(default="", max_length=300)
     field: str = Field(default="", max_length=50)
+
+
+class HomeVoucherOrderBatch(BaseModel):
+    """Danh sách mã chương trình KM-xxxx của voucher hiển thị trên trang chủ theo thứ tự."""
+
+    promotion_ids: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("promotion_ids", mode="before")
+    @classmethod
+    def normalize_ids(cls, value):
+        if value is None:
+            return []
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            item = str(raw or "").strip().upper()
+            if not item:
+                continue
+            if item in seen:
+                raise ValueError("Danh sách thứ tự trang chủ không được chứa voucher trùng lặp.")
+            seen.add(item)
+            cleaned.append(item)
+        return cleaned
 
 
 class PromotionIdParams(BaseModel):

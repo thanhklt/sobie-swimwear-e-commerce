@@ -3,203 +3,390 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Điều phối vận chuyển | Sobie</title>
+  <title>Điều phối vận chuyển | GHTK × Sobie</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="/static/css/shipping.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "react": "https://esm.sh/react@18.3.1",
+      "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react",
+      "htm": "https://esm.sh/htm@3.1.1",
+      "gsap": "https://esm.sh/gsap@3.12.7",
+      "@gsap/react": "https://esm.sh/@gsap/react@2.1.2?external=react,gsap"
+    }
+  }
+  </script>
 </head>
 <body>
+  {% set awaiting_count = orders | selectattr('status', 'equalto', 'AWAITING_PICKUP') | list | length %}
+  {% set shipping_count = orders | selectattr('status', 'equalto', 'SHIPPING') | list | length %}
+  {% set failed_count = orders | selectattr('status', 'equalto', 'DELIVERY_FAILED') | list | length %}
+
   <header class="site-header">
     <div class="wrap site-header__inner">
       <div class="brand-group">
-        <span class="brand-logo">SOBIE</span>
-        <span class="brand-badge">Shipping Simulator · :8001</span>
+        <span class="partner-badge" title="Đối tác Giao Hàng Tiết Kiệm">
+          <img src="/static/images/shipping-ghtk-banner.png" alt="Giao Hàng Tiết Kiệm">
+        </span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="brand-text">
+          <span class="brand-logo">SOBIE</span>
+          <span class="brand-sub">Cổng điều phối đối tác vận chuyển</span>
+        </div>
       </div>
       <div class="privacy-pill">
-        <span>Trang giả lập công khai · Không cần đăng nhập · Ẩn hoàn toàn PII &amp; COD</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        <span>Bảo mật khách hàng · Chỉ hiển thị mã vận đơn &amp; trạng thái</span>
       </div>
     </div>
   </header>
 
-  <div class="ship-banner">
-    <img src="/static/images/shipping-ghtk-banner.png" alt="Giao Hàng Tiết Kiệm (GHTK)">
-  </div>
-
-  <section class="ship-hero">
-    <div class="wrap ship-hero__grid">
-      <div>
-        <p class="eyebrow">Website Vận Chuyển Độc Lập · UC-36</p>
-        <h1 class="hero-title">Cập nhật<br>Giao hàng.</h1>
-        <p class="hero-desc">Hiển thị mã đơn và trạng thái «Chờ lấy hàng», «Đang giao» hoặc «Giao hàng thất bại». Không công khai tên, số điện thoại, địa chỉ hay số tiền của khách.</p>
-      </div>
-      <div class="hero-kpis">
-        <div class="hero-kpi hero-kpi--lime">
-          <span>Chờ lấy hàng</span>
-          <strong id="kpi-awaiting">{{ orders | selectattr('status', 'equalto', 'AWAITING_PICKUP') | list | length }}</strong>
-        </div>
-        <div class="hero-kpi">
-          <span>Đang giao</span>
-          <strong id="kpi-shipping">{{ orders | selectattr('status', 'equalto', 'SHIPPING') | list | length }}</strong>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <div class="lime-strip">
-    <div class="wrap lime-strip__grid">
-      <div class="lime-strip__item">Chờ lấy hàng → Bấm «Đã nhận hàng» sang Đang giao</div>
-      <div class="lime-strip__item">Đã giao → Tự xuất hóa đơn (UC-26)</div>
-      <div class="lime-strip__item">Giao thất bại → Tự hoàn tồn kho (UC-35)</div>
-    </div>
-  </div>
-
   <main class="wrap main-body">
-    <div id="shipping-alert">
-      {% if error %}
-        <p class="alert-banner" role="alert">{{ error }}</p>
-      {% endif %}
-    </div>
-
-    <section class="toolbar-card">
-      <form class="toolbar-form" id="filter-form" method="get" action="/">
-        <label>Tìm theo mã đơn
-          <input name="q" id="filter-q" value="{{ q }}" placeholder="VD: C8V6 hoặc C8V6N3Q5" autocomplete="off">
-        </label>
-        <label>Trạng thái
-          <select name="status" id="filter-status">
-            <option value="">Tất cả đơn đang giao nhận</option>
-            <option value="AWAITING_PICKUP" {{ 'selected' if status == 'AWAITING_PICKUP' }}>Chờ lấy hàng</option>
-            <option value="SHIPPING" {{ 'selected' if status == 'SHIPPING' }}>Đang giao</option>
-            <option value="DELIVERY_FAILED" {{ 'selected' if status == 'DELIVERY_FAILED' }}>Giao hàng thất bại</option>
-          </select>
-        </label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="submit" class="btn btn--navy">Tìm đơn</button>
-          <a href="/" class="btn btn--outline">Xóa lọc</a>
+    <div id="shipping-app">
+      <div class="workspace-shell">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">ĐIỀU PHỐI GIAO NHẬN</p>
+            <h1 class="page-title">Trạng thái vận đơn</h1>
+            <p class="page-desc">Tiếp nhận kiện hàng từ cửa hàng và cập nhật kết quả giao hàng đồng bộ trực tiếp về hệ thống Sobie.</p>
+          </div>
         </div>
-      </form>
-    </section>
 
-    <div id="shipping-root" class="table-card">
-      <table class="shipment-table">
-        <thead>
-          <tr>
-            <th>Mã đơn (Ẩn PII &amp; COD)</th>
-            <th>Trạng thái hiện tại</th>
-            <th style="text-align:right">Cập nhật giao hàng (UC-36)</th>
-          </tr>
-        </thead>
-        <tbody id="shipping-tbody">
-          {% for order in orders %}
-            <tr data-order-code="{{ order.order_code }}">
-              <td><span class="order-code">{{ order.order_code }}</span></td>
-              <td><span class="status-pill status-pill--{{ order.status }}">{{ order.status_label }}</span></td>
-              <td>
-                <div class="action-group">
-                  {% if order.status == 'AWAITING_PICKUP' %}
-                    <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
-                      <button type="submit" name="action" value="received" class="btn btn--lime">Đã nhận hàng</button>
-                    </form>
-                  {% elif order.status == 'SHIPPING' %}
-                    <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
-                      <button type="submit" name="action" value="delivered" class="btn btn--navy">Đã giao</button>
-                    </form>
-                    <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
-                      <button type="submit" name="action" value="failed" class="btn btn--fail">Giao không thành công</button>
-                    </form>
-                  {% endif %}
-                </div>
-              </td>
-            </tr>
-          {% else %}
-            <tr>
-              <td colspan="3" style="text-align:center;padding:38px;color:var(--sobie-muted)">
-                Không tìm thấy đơn hàng phù hợp.
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+        <section class="kpi-grid" aria-label="Tổng quan vận đơn">
+          <div class="kpi-card">
+            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--navy)"></span>Đang hiển thị</span>
+            <strong class="kpi-card__value">{{ orders | length }}</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--amber-dot)"></span>Chờ lấy hàng</span>
+            <strong class="kpi-card__value" id="kpi-awaiting">{{ awaiting_count }}</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--blue-dot)"></span>Đang giao</span>
+            <strong class="kpi-card__value" id="kpi-shipping">{{ shipping_count }}</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--red-dot)"></span>Giao hàng thất bại</span>
+            <strong class="kpi-card__value" id="kpi-failed">{{ failed_count }}</strong>
+          </div>
+        </section>
+
+        {% if error %}
+          <div class="alert-banner" role="alert">
+            <div class="alert-banner__body">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span>{{ error }}</span>
+            </div>
+          </div>
+        {% endif %}
+
+        <section class="toolbar-card" aria-label="Bộ lọc vận đơn">
+          <form class="toolbar-form" id="filter-form" method="get" action="/">
+            <label class="field-label">Tìm theo mã đơn
+              <span class="search-wrap">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input name="q" id="filter-q" value="{{ q }}" placeholder="Nhập mã vận đơn, VD: C8V6 hoặc C8V6N3Q5" autocomplete="off">
+              </span>
+            </label>
+            <label class="field-label">Trạng thái
+              <select name="status" id="filter-status">
+                <option value="">Tất cả đơn đang giao nhận</option>
+                <option value="AWAITING_PICKUP" {{ 'selected' if status == 'AWAITING_PICKUP' }}>Chờ lấy hàng</option>
+                <option value="SHIPPING" {{ 'selected' if status == 'SHIPPING' }}>Đang giao</option>
+                <option value="DELIVERY_FAILED" {{ 'selected' if status == 'DELIVERY_FAILED' }}>Giao hàng thất bại</option>
+              </select>
+            </label>
+            <div class="toolbar-actions">
+              <button type="submit" class="btn btn--navy">Tìm đơn</button>
+              <a href="/" class="btn btn--outline">Xóa lọc</a>
+            </div>
+          </form>
+        </section>
+
+        <section class="table-card" aria-label="Bảng danh sách vận đơn">
+          <div class="table-card__head">
+            <div class="table-card__title-wrap">
+              <h2 class="table-card__title">Danh sách vận đơn</h2>
+              <span class="count-badge">{{ orders | length }} đơn</span>
+            </div>
+            <span class="table-card__hint">Đơn giao thành công sẽ hoàn tất và rời khỏi danh sách điều phối</span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="shipment-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-num">#</th>
+                  <th scope="col">Mã vận đơn</th>
+                  <th scope="col">Lộ trình</th>
+                  <th scope="col">Trạng thái</th>
+                  <th scope="col" class="col-actions">Thao tác cập nhật</th>
+                </tr>
+              </thead>
+              <tbody id="shipping-tbody">
+                {% for order in orders %}
+                  {% set is_failed = order.status == 'DELIVERY_FAILED' %}
+                  <tr class="ship-row {{ 'ship-row--terminal' if is_failed }}" data-order-code="{{ order.order_code }}">
+                    <td class="col-num">{{ "%02d" | format(loop.index) }}</td>
+                    <td>
+                      <div class="code-cell">
+                        <span class="order-code">{{ order.order_code }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      {% if order.status == 'AWAITING_PICKUP' %}
+                        <div class="stepper" aria-label="Bước 1: Chờ lấy hàng">
+                          <span class="stepper__node is-pickup"><span class="stepper__dot"></span>Chờ lấy</span>
+                          <span class="stepper__line"></span>
+                          <span class="stepper__node"><span class="stepper__dot"></span>Đang giao</span>
+                          <span class="stepper__line"></span>
+                          <span class="stepper__node"><span class="stepper__dot"></span>Kết thúc</span>
+                        </div>
+                      {% elif order.status == 'SHIPPING' %}
+                        <div class="stepper" aria-label="Bước 2: Đang giao">
+                          <span class="stepper__node is-done"><span class="stepper__dot"></span>Chờ lấy</span>
+                          <span class="stepper__line is-done"></span>
+                          <span class="stepper__node is-shipping"><span class="stepper__dot"></span>Đang giao</span>
+                          <span class="stepper__line"></span>
+                          <span class="stepper__node"><span class="stepper__dot"></span>Kết thúc</span>
+                        </div>
+                      {% else %}
+                        <div class="stepper" aria-label="Đã kết thúc: Giao hàng thất bại">
+                          <span class="stepper__node is-done"><span class="stepper__dot"></span>Chờ lấy</span>
+                          <span class="stepper__line is-done"></span>
+                          <span class="stepper__node is-done"><span class="stepper__dot"></span>Đang giao</span>
+                          <span class="stepper__line is-done"></span>
+                          <span class="stepper__node is-failed"><span class="stepper__dot"></span>Giao thất bại</span>
+                        </div>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <span class="status-pill status-pill--{{ order.status }}">
+                        <span class="status-pill__dot" aria-hidden="true"></span>
+                        {{ order.status_label }}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="action-group">
+                        {% if order.status == 'AWAITING_PICKUP' %}
+                          <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
+                            <button type="submit" name="action" value="received" class="btn btn--primary btn--sm">Đã nhận hàng</button>
+                          </form>
+                        {% elif order.status == 'SHIPPING' %}
+                          <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
+                            <button type="submit" name="action" value="delivered" class="btn btn--navy btn--sm">Đã giao</button>
+                          </form>
+                          <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
+                            <button type="submit" name="action" value="failed" class="btn btn--fail btn--sm">Giao không thành công</button>
+                          </form>
+                        {% else %}
+                          <span class="terminal-note">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                            Đã kết thúc
+                          </span>
+                        {% endif %}
+                      </div>
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr>
+                    <td colspan="5" class="empty-cell">
+                      <strong>Không tìm thấy đơn hàng phù hợp</strong>
+                      <p>Hiện chưa có vận đơn khớp bộ lọc hoặc chưa có đơn mới được bàn giao.</p>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </div>
   </main>
 
   <footer class="site-footer">
     <div class="wrap site-footer__inner">
-      <span><strong>SOBIE</strong> · Website Giả Lập Vận Chuyển Độc Lập (UC-36)</span>
-      <span>Trang công khai không cần đăng nhập · Tuyệt đối không hiển thị PII hoặc số tiền COD</span>
+      <span><strong>SOBIE × GHTK</strong> · Cổng điều phối giao nhận độc lập</span>
+      <span>Không yêu cầu đăng nhập · Ẩn toàn bộ thông tin cá nhân và giá trị thanh toán</span>
     </div>
   </footer>
 
-  <script id="shipping-seed" type="application/json">{{ {"orders": orders, "q": q, "status": status} | tojson }}</script>
+  <script id="shipping-seed" type="application/json">{{ {"orders": orders, "q": q, "status": status, "error": error} | tojson }}</script>
   <script type="module">
   {% raw %}
-    import React, { useEffect, useRef, useState } from "https://esm.sh/react@19.0.0";
-    import { createRoot } from "https://esm.sh/react-dom@19.0.0/client";
-    import htm from "https://esm.sh/htm@3.1.1";
-    import gsap from "https://esm.sh/gsap@3.12.7";
-    import { useGSAP } from "https://esm.sh/@gsap/react@2.1.2?deps=react@19.0.0,gsap@3.12.7";
+    import React, { useMemo, useRef, useState } from "react";
+    import { createRoot } from "react-dom/client";
+    import htm from "htm";
+    import gsap from "gsap";
+    import { useGSAP } from "@gsap/react";
 
     gsap.registerPlugin(useGSAP);
     const html = htm.bind(React.createElement);
-    const seed = JSON.parse(document.getElementById("shipping-seed").textContent || "{}");
+    const seed = JSON.parse(document.getElementById("shipping-seed")?.textContent || "{}");
 
-    function ShippingApp() {
+    function Stepper({ status }) {
+      if (status === "AWAITING_PICKUP") {
+        return html`
+          <div className="stepper" aria-label="Bước 1: Chờ lấy hàng">
+            <span className="stepper__node is-pickup"><span className="stepper__dot" />Chờ lấy</span>
+            <span className="stepper__line" />
+            <span className="stepper__node"><span className="stepper__dot" />Đang giao</span>
+            <span className="stepper__line" />
+            <span className="stepper__node"><span className="stepper__dot" />Kết thúc</span>
+          </div>
+        `;
+      }
+      if (status === "SHIPPING") {
+        return html`
+          <div className="stepper" aria-label="Bước 2: Đang giao">
+            <span className="stepper__node is-done"><span className="stepper__dot" />Chờ lấy</span>
+            <span className="stepper__line is-done" />
+            <span className="stepper__node is-shipping"><span className="stepper__dot" />Đang giao</span>
+            <span className="stepper__line" />
+            <span className="stepper__node"><span className="stepper__dot" />Kết thúc</span>
+          </div>
+        `;
+      }
+      return html`
+        <div className="stepper" aria-label="Đã kết thúc: Giao hàng thất bại">
+          <span className="stepper__node is-done"><span className="stepper__dot" />Chờ lấy</span>
+          <span className="stepper__line is-done" />
+          <span className="stepper__node is-done"><span className="stepper__dot" />Đang giao</span>
+          <span className="stepper__line is-done" />
+          <span className="stepper__node is-failed"><span className="stepper__dot" />Giao thất bại</span>
+        </div>
+      `;
+    }
+
+    function ShippingWorkspace() {
       const [orders, setOrders] = useState(seed.orders || []);
-      const [q, setQ] = useState(seed.q || "");
-      const [statusFilter, setStatusFilter] = useState(seed.status || "");
-      const [feedback, setFeedback] = useState(null);
+      const [draftQ, setDraftQ] = useState(seed.q || "");
+      const [draftStatus, setDraftStatus] = useState(seed.status || "");
+      const [appliedFilter, setAppliedFilter] = useState({
+        q: seed.q || "",
+        status: seed.status || "",
+      });
+      const [feedback, setFeedback] = useState(() =>
+        seed.error ? { kind: "err", msg: seed.error } : null
+      );
       const [busyCode, setBusyCode] = useState(null);
-      const tableRef = useRef(null);
+      const [isLoading, setIsLoading] = useState(false);
+      const [copiedCode, setCopiedCode] = useState("");
 
-      useEffect(() => {
-        const aw = document.getElementById("kpi-awaiting");
-        const sh = document.getElementById("kpi-shipping");
-        if (aw) aw.textContent = String(orders.filter((o) => o.status === "AWAITING_PICKUP").length);
-        if (sh) sh.textContent = String(orders.filter((o) => o.status === "SHIPPING").length);
-      }, [orders]);
+      const scopeRef = useRef(null);
+      const rowRefs = useRef(new Map());
 
-      useGSAP(() => {
-        gsap.from(".ship-row", { y: 10, autoAlpha: 0, duration: 0.35, stagger: 0.04, clearProps: "transform" });
-      }, { scope: tableRef, dependencies: [orders.length] });
+      const { contextSafe } = useGSAP(
+        () => {
+          const mm = gsap.matchMedia();
+          mm.add({ motionOk: "(prefers-reduced-motion: no-preference)" }, (ctx) => {
+            if (!ctx.conditions.motionOk) return;
+            gsap.from(".kpi-card", {
+              y: 8,
+              autoAlpha: 0,
+              duration: 0.3,
+              stagger: 0.04,
+              ease: "power2.out",
+              clearProps: "transform,opacity,visibility",
+            });
+            gsap.from(".ship-row", {
+              y: 6,
+              autoAlpha: 0,
+              duration: 0.28,
+              stagger: 0.03,
+              ease: "power2.out",
+              clearProps: "transform,opacity,visibility",
+            });
+          }, scopeRef);
+          return () => mm.revert();
+        },
+        { scope: scopeRef }
+      );
 
-      const { contextSafe } = useGSAP({ scope: tableRef });
+      const animateRowChange = contextSafe((orderCode, nextStatus) => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        requestAnimationFrame(() => {
+          const rowEl = rowRefs.current.get(orderCode);
+          if (!rowEl) return;
+          const flash = nextStatus === "DELIVERY_FAILED" ? "#fde8e8" : "#e7f3fb";
+          gsap.fromTo(
+            rowEl,
+            { backgroundColor: flash },
+            { backgroundColor: "#ffffff", duration: 0.55, ease: "power2.out", clearProps: "backgroundColor" }
+          );
+        });
+      });
 
-      const reloadList = async (nextQ, nextStatus) => {
+      const syncBrowserUrl = (nextQ, nextStatus) => {
         const params = new URLSearchParams();
         if (nextQ) params.set("q", nextQ);
         if (nextStatus) params.set("status", nextStatus);
-        const res = await fetch(`/?${params.toString()}`, { headers: { Accept: "application/json" } });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Không thể tải danh sách đơn.");
-        setOrders(data.orders);
+        const nextUrl = params.toString() ? `/?${params.toString()}` : "/";
+        window.history.replaceState(null, "", nextUrl);
       };
 
-      useEffect(() => {
-        const form = document.getElementById("filter-form");
-        if (!form) return;
-        const onSubmit = async (e) => {
-          e.preventDefault();
-          const qVal = document.getElementById("filter-q")?.value || "";
-          const stVal = document.getElementById("filter-status")?.value || "";
-          setQ(qVal);
-          setStatusFilter(stVal);
-          setFeedback(null);
-          try {
-            await reloadList(qVal, stVal);
-          } catch (error) {
-            setFeedback({ kind: "err", msg: error.message });
+      const reloadList = async (nextQ, nextStatus) => {
+        setIsLoading(true);
+        try {
+          const params = new URLSearchParams();
+          if (nextQ) params.set("q", nextQ);
+          if (nextStatus) params.set("status", nextStatus);
+          const query = params.toString();
+          const res = await fetch(query ? `/?${query}` : "/", {
+            headers: { Accept: "application/json" },
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.error || "Không thể tải danh sách vận đơn.");
           }
-        };
-        form.addEventListener("submit", onSubmit);
-        return () => form.removeEventListener("submit", onSubmit);
-      }, []);
+          setOrders(data.orders || []);
+          setAppliedFilter({ q: nextQ, status: nextStatus });
+          syncBrowserUrl(nextQ, nextStatus);
+        } finally {
+          setIsLoading(false);
+        }
+      };
 
-      const handleAction = contextSafe(async (orderCode, action) => {
+      const handleFilterSubmit = async (e) => {
+        e.preventDefault();
+        const trimmedQ = draftQ.trim();
+        setFeedback(null);
+        try {
+          await reloadList(trimmedQ, draftStatus);
+        } catch (err) {
+          setFeedback({ kind: "err", msg: err.message });
+        }
+      };
+
+      const handleReset = async (e) => {
+        e.preventDefault();
+        setDraftQ("");
+        setDraftStatus("");
+        setFeedback(null);
+        try {
+          await reloadList("", "");
+        } catch (err) {
+          setFeedback({ kind: "err", msg: err.message });
+        }
+      };
+
+      const handleAction = async (orderCode, action) => {
+        if (busyCode) return;
         setBusyCode(orderCode);
         setFeedback(null);
         try {
-          const res = await fetch(`/orders/${orderCode}/status`, {
+          const res = await fetch(`/orders/${encodeURIComponent(orderCode)}/status`, {
             method: "POST",
             headers: {
               "Content-Type": "application/x-www-form-urlencoded",
@@ -207,105 +394,326 @@
             },
             body: new URLSearchParams({ action }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok || !data.ok) {
             setFeedback({ kind: "err", msg: data.error || "Không thể cập nhật trạng thái đơn." });
             if (res.status === 409 || res.status === 404) {
-              await reloadList(q, statusFilter);
+              await reloadList(appliedFilter.q, appliedFilter.status).catch(() => {});
             }
             return;
           }
           const updated = data.order;
           setFeedback({
             kind: "ok",
-            msg: `Đã cập nhật #${updated.order_code} → «${updated.status_label}».`,
+            msg:
+              updated.status === "DELIVERED"
+                ? `Vận đơn ${updated.order_code} đã giao thành công và hoàn tất điều phối.`
+                : `Đã cập nhật vận đơn ${updated.order_code} sang trạng thái «${updated.status_label}».`,
           });
-          if (updated.status === "DELIVERED" || (statusFilter && updated.status !== statusFilter)) {
+          if (
+            updated.status === "DELIVERED" ||
+            (appliedFilter.status && updated.status !== appliedFilter.status)
+          ) {
             setOrders((prev) => prev.filter((o) => o.order_code !== orderCode));
           } else {
             setOrders((prev) => prev.map((o) => (o.order_code === orderCode ? updated : o)));
+            animateRowChange(orderCode, updated.status);
           }
-        } catch (_err) {
-          setFeedback({ kind: "err", msg: "Lỗi kết nối khi cập nhật vận đơn." });
+        } catch {
+          setFeedback({ kind: "err", msg: "Lỗi kết nối khi cập nhật vận đơn. Vui lòng thử lại." });
         } finally {
           setBusyCode(null);
         }
-      });
+      };
+
+      const copyCode = async (code) => {
+        try {
+          await navigator.clipboard.writeText(code);
+          setCopiedCode(code);
+          setTimeout(() => setCopiedCode((prev) => (prev === code ? "" : prev)), 1400);
+        } catch {
+          /* clipboard unavailable */
+        }
+      };
+
+      const kpis = useMemo(() => {
+        let awaiting = 0;
+        let shipping = 0;
+        let failed = 0;
+        for (const item of orders) {
+          if (item.status === "AWAITING_PICKUP") awaiting += 1;
+          else if (item.status === "SHIPPING") shipping += 1;
+          else if (item.status === "DELIVERY_FAILED") failed += 1;
+        }
+        return { total: orders.length, awaiting, shipping, failed };
+      }, [orders]);
 
       return html`
-        <div ref=${tableRef}>
-          ${feedback && html`
-            <p className=${feedback.kind === "ok" ? "alert-banner alert-banner--ok" : "alert-banner"} style=${{ margin: "14px" }} role="alert">
-              ${feedback.msg}
-            </p>
-          `}
-          <table className="shipment-table">
-            <thead>
-              <tr>
-                <th>Mã đơn (Ẩn PII & COD)</th>
-                <th>Trạng thái hiện tại</th>
-                <th style=${{ textAlign: "right" }}>Cập nhật giao hàng (UC-36)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${orders.length === 0
-                ? html`
-                    <tr>
-                      <td colSpan="3" style=${{ textAlign: "center", padding: "38px", color: "var(--sobie-muted)" }}>
-                        Không tìm thấy đơn hàng phù hợp.
-                      </td>
-                    </tr>
-                  `
-                : orders.map((order) => html`
-                    <tr key=${order.order_code} className="ship-row">
-                      <td><span className="order-code">${order.order_code}</span></td>
-                      <td><span className=${`status-pill status-pill--${order.status}`}>${order.status_label}</span></td>
-                      <td>
-                        <div className="action-group">
-                          ${order.status === "AWAITING_PICKUP"
-                              ? html`
-                                  <button
-                                    type="button"
-                                    disabled=${busyCode === order.order_code}
-                                    onClick=${() => handleAction(order.order_code, "received")}
-                                    className="btn btn--lime"
-                                  >
-                                    Đã nhận hàng
-                                  </button>
-                                `
-                              : order.status === "SHIPPING"
-                                ? html`
-                                    <button
-                                      type="button"
-                                      disabled=${busyCode === order.order_code}
-                                      onClick=${() => handleAction(order.order_code, "delivered")}
-                                      className="btn btn--navy"
-                                    >
-                                      Đã giao
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled=${busyCode === order.order_code}
-                                      onClick=${() => handleAction(order.order_code, "failed")}
-                                      className="btn btn--fail"
-                                    >
-                                      Giao không thành công
-                                    </button>
-                                  `
-                                : null}
-                        </div>
-                      </td>
-                    </tr>
-                  `)}
-            </tbody>
-          </table>
+        <div className="workspace-shell" ref=${scopeRef}>
+          <div className="page-head">
+            <div>
+              <p className="eyebrow">ĐIỀU PHỐI GIAO NHẬN</p>
+              <h1 className="page-title">Trạng thái vận đơn</h1>
+              <p className="page-desc">
+                Tiếp nhận kiện hàng từ cửa hàng và cập nhật kết quả giao hàng đồng bộ trực tiếp về hệ thống Sobie.
+              </p>
+            </div>
+          </div>
+
+          <section className="kpi-grid" aria-label="Tổng quan vận đơn">
+            <div className="kpi-card">
+              <span className="kpi-card__label">
+                <span className="kpi-dot" style=${{ background: "var(--navy)" }} />Đang hiển thị
+              </span>
+              <strong className="kpi-card__value">${kpis.total}</strong>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-card__label">
+                <span className="kpi-dot" style=${{ background: "var(--amber-dot)" }} />Chờ lấy hàng
+              </span>
+              <strong className="kpi-card__value" id="kpi-awaiting">${kpis.awaiting}</strong>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-card__label">
+                <span className="kpi-dot" style=${{ background: "var(--blue-dot)" }} />Đang giao
+              </span>
+              <strong className="kpi-card__value" id="kpi-shipping">${kpis.shipping}</strong>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-card__label">
+                <span className="kpi-dot" style=${{ background: "var(--red-dot)" }} />Giao hàng thất bại
+              </span>
+              <strong className="kpi-card__value" id="kpi-failed">${kpis.failed}</strong>
+            </div>
+          </section>
+
+          ${feedback
+            ? html`
+                <div
+                  className=${feedback.kind === "ok" ? "alert-banner alert-banner--ok" : "alert-banner"}
+                  role=${feedback.kind === "ok" ? "status" : "alert"}
+                >
+                  <div className="alert-banner__body">
+                    ${feedback.kind === "ok"
+                      ? html`
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                            <path d="M20 6L9 17l-5-5" />
+                          </svg>
+                        `
+                      : html`
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <line x1="12" y1="8" x2="12" y2="12" />
+                            <line x1="12" y1="16" x2="12.01" y2="16" />
+                          </svg>
+                        `}
+                    <span>${feedback.msg}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="alert-banner__close"
+                    aria-label="Đóng thông báo"
+                    onClick=${() => setFeedback(null)}
+                  >
+                    ×
+                  </button>
+                </div>
+              `
+            : null}
+
+          <section className="toolbar-card" aria-label="Bộ lọc vận đơn">
+            <form className="toolbar-form" id="filter-form" method="get" action="/" onSubmit=${handleFilterSubmit}>
+              <label className="field-label">
+                Tìm theo mã đơn
+                <span className="search-wrap">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    name="q"
+                    id="filter-q"
+                    value=${draftQ}
+                    onInput=${(e) => setDraftQ(e.target.value)}
+                    placeholder="Nhập mã vận đơn, VD: C8V6 hoặc C8V6N3Q5"
+                    autoComplete="off"
+                  />
+                </span>
+              </label>
+              <label className="field-label">
+                Trạng thái
+                <select
+                  name="status"
+                  id="filter-status"
+                  value=${draftStatus}
+                  onChange=${(e) => setDraftStatus(e.target.value)}
+                >
+                  <option value="">Tất cả đơn đang giao nhận</option>
+                  <option value="AWAITING_PICKUP">Chờ lấy hàng</option>
+                  <option value="SHIPPING">Đang giao</option>
+                  <option value="DELIVERY_FAILED">Giao hàng thất bại</option>
+                </select>
+              </label>
+              <div className="toolbar-actions">
+                <button type="submit" className="btn btn--navy" disabled=${isLoading}>
+                  ${isLoading ? "Đang tải…" : "Tìm đơn"}
+                </button>
+                <a href="/" className="btn btn--outline" onClick=${handleReset}>
+                  Xóa lọc
+                </a>
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  disabled=${isLoading}
+                  onClick=${() => {
+                    setFeedback(null);
+                    reloadList(appliedFilter.q, appliedFilter.status).catch((err) =>
+                      setFeedback({ kind: "err", msg: err.message })
+                    );
+                  }}
+                >
+                  Làm mới
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="table-card" aria-label="Bảng danh sách vận đơn">
+            <div className="table-card__head">
+              <div className="table-card__title-wrap">
+                <h2 className="table-card__title">Danh sách vận đơn</h2>
+                <span className="count-badge">${orders.length} đơn</span>
+              </div>
+              <span className="table-card__hint">
+                Đơn giao thành công sẽ hoàn tất và rời khỏi danh sách điều phối
+              </span>
+            </div>
+
+            <div className="table-scroll">
+              <table className="shipment-table">
+                <thead>
+                  <tr>
+                    <th scope="col" className="col-num">#</th>
+                    <th scope="col">Mã vận đơn</th>
+                    <th scope="col">Lộ trình</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" className="col-actions">Thao tác cập nhật</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${orders.length === 0
+                    ? html`
+                        <tr>
+                          <td colSpan="5" className="empty-cell">
+                            <strong>Không tìm thấy đơn hàng phù hợp</strong>
+                            <p>Hiện chưa có vận đơn khớp bộ lọc hoặc chưa có đơn mới được bàn giao.</p>
+                          </td>
+                        </tr>
+                      `
+                    : orders.map((order, idx) => {
+                        const isTerminal = order.status !== "AWAITING_PICKUP" && order.status !== "SHIPPING";
+                        const isBusy = busyCode === order.order_code;
+                        return html`
+                          <tr
+                            key=${order.order_code}
+                            className=${isTerminal ? "ship-row ship-row--terminal" : "ship-row"}
+                            data-order-code=${order.order_code}
+                            ref=${(el) => {
+                              if (el) rowRefs.current.set(order.order_code, el);
+                              else rowRefs.current.delete(order.order_code);
+                            }}
+                          >
+                            <td className="col-num">${String(idx + 1).padStart(2, "0")}</td>
+                            <td>
+                              <div className="code-cell">
+                                <span className="order-code">${order.order_code}</span>
+                                ${!isTerminal
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        className="copy-code-btn"
+                                        title="Sao chép mã vận đơn"
+                                        aria-label=${`Sao chép mã ${order.order_code}`}
+                                        onClick=${() => copyCode(order.order_code)}
+                                      >
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                        </svg>
+                                      </button>
+                                    `
+                                  : null}
+                                ${copiedCode === order.order_code
+                                  ? html`<span className="copied-note">Đã chép</span>`
+                                  : null}
+                              </div>
+                            </td>
+                            <td>
+                              <${Stepper} status=${order.status} />
+                            </td>
+                            <td>
+                              <span className=${`status-pill status-pill--${order.status}`}>
+                                <span className="status-pill__dot" aria-hidden="true" />
+                                ${order.status_label}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="action-group">
+                                ${order.status === "AWAITING_PICKUP"
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        disabled=${Boolean(busyCode)}
+                                        onClick=${() => handleAction(order.order_code, "received")}
+                                        className="btn btn--primary btn--sm"
+                                      >
+                                        ${isBusy ? "Đang nhận…" : "Đã nhận hàng"}
+                                      </button>
+                                    `
+                                  : order.status === "SHIPPING"
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        disabled=${Boolean(busyCode)}
+                                        onClick=${() => handleAction(order.order_code, "delivered")}
+                                        className="btn btn--navy btn--sm"
+                                      >
+                                        ${isBusy ? "Đang lưu…" : "Đã giao"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled=${Boolean(busyCode)}
+                                        onClick=${() => handleAction(order.order_code, "failed")}
+                                        className="btn btn--fail btn--sm"
+                                      >
+                                        Giao không thành công
+                                      </button>
+                                    `
+                                  : html`
+                                      <span className="terminal-note">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                        </svg>
+                                        Đã kết thúc
+                                      </span>
+                                    `}
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       `;
     }
 
-    const rootNode = document.getElementById("shipping-root");
+    const rootNode = document.getElementById("shipping-app");
     if (rootNode) {
-      createRoot(rootNode).render(html`<${ShippingApp} />`);
+      createRoot(rootNode).render(html`<${ShippingWorkspace} />`);
     }
   {% endraw %}
   </script>

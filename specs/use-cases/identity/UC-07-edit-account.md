@@ -9,9 +9,10 @@
 ## Actor
 - Admin xem và sửa tài khoản.
 - Nhân viên xem và sửa hồ sơ Khách hàng; xem hồ sơ Nhân viên ở chế độ chỉ đọc trong portal Nhân viên riêng.
+- Nhân viên và Admin tự xem và sửa hồ sơ của chính mình ở trang Tài khoản của tôi (luồng 1c).
 
 ## Trigger
-Admin mở khu vực quản lý tài khoản để xem hoặc sửa tài khoản. Nhân viên mở tab Khách hàng để xem hoặc sửa hồ sơ Khách hàng, hoặc tab Nhân viên để xem hồ sơ Nhân viên.
+Admin mở khu vực quản lý tài khoản để xem hoặc sửa tài khoản. Nhân viên mở tab Khách hàng để xem hoặc sửa hồ sơ Khách hàng, hoặc tab Nhân viên để xem hồ sơ Nhân viên. Nhân viên hoặc Admin chọn "Tài khoản" trong menu người dùng trên header portal để tự sửa hồ sơ của mình.
 
 ## Preconditions
 - Admin hoặc Nhân viên đang đăng nhập ở portal quản trị.
@@ -28,6 +29,7 @@ Admin mở khu vực quản lý tài khoản để xem hoặc sửa tài khoản
 ## Alternative Flows
 - **1a. Nhân viên quản lý Khách hàng:** tab Khách hàng chỉ hiển thị tài khoản Khách hàng, có tìm kiếm và phân trang. Nhân viên xem hồ sơ, bấm Chỉnh sửa và cập nhật họ tên, ngày sinh, địa chỉ và số điện thoại. Email chỉ xem. Hệ thống kiểm tra dữ liệu và số điện thoại trùng trước khi lưu trong một transaction. Nhân viên không đổi vai trò, mã tài khoản hoặc mật khẩu; thao tác Khóa và Mở khóa theo UC-08.
 - **1b. Nhân viên xem Nhân viên:** tab Nhân viên chỉ hiển thị tài khoản vai trò Nhân viên, gồm chính mình và Nhân viên khác, có tìm kiếm và phân trang. Danh sách và trang hồ sơ hiển thị mã tài khoản, họ tên, ngày sinh, toàn bộ địa chỉ, email, số điện thoại, vai trò và trạng thái ở chế độ chỉ đọc. Không hiển thị tài khoản Admin.
+- **1c. Nhân viên hoặc Admin tự sửa hồ sơ của mình:** Nhân viên hoặc Admin chọn "Tài khoản" trong menu người dùng trên header portal. Trang Tài khoản của tôi hiển thị mã tài khoản, vai trò, trạng thái và email ở chế độ chỉ đọc, cùng biểu mẫu họ tên, ngày sinh, số điện thoại, số nhà, phường/xã, tỉnh/thành phố. Họ tên và ngày sinh bắt buộc. Hệ thống lấy tài khoản cần sửa từ phiên đăng nhập, không từ dữ liệu gửi lên; kiểm tra dữ liệu và số điện thoại trùng tài khoản khác rồi lưu trong một transaction và báo "Đã lưu thông tin tài khoản.". Không đổi email, vai trò, mã tài khoản (kể cả khi đổi họ tên hoặc ngày sinh), mật khẩu, trạng thái; không kết thúc phiên.
 - **3a. Không tìm thấy:** từ khóa không khớp tài khoản nào — hệ thống hiển thị danh sách rỗng kèm thông báo "Không tìm thấy tài khoản".
 - **4a. Đổi Nhân viên sang Admin hoặc Admin sang Nhân viên:** lịch sử thao tác cũ (ví dụ người đổi trạng thái đơn, người lập phiếu nhập) được giữ nguyên vì gắn với tài khoản.
 - **4b. Admin tự đổi vai trò của chính mình (Admin → Nhân viên):** được phép, miễn sau khi đổi hệ thống vẫn còn ít nhất 1 Admin đang hoạt động (E4); đổi xong phiên của Admin đó bị kết thúc như mọi lần đổi vai trò.
@@ -38,10 +40,10 @@ Admin mở khu vực quản lý tài khoản để xem hoặc sửa tài khoản
 - **E3. Đổi vai trò giữa Khách hàng và Nhân viên / Admin** (theo bất kỳ chiều nào): hệ thống từ chối. Giao diện không hiển thị thao tác này; nếu có yêu cầu gửi thẳng lên hệ thống thì vẫn bị từ chối.
 - **E4. Đổi vai trò làm hệ thống hết Admin đang hoạt động:** nếu vai trò mới làm hệ thống không còn tài khoản Admin ở trạng thái Hoạt động, hệ thống từ chối. Vai trò và các phiên đăng nhập giữ nguyên.
 - **E5. Lỗi khi lưu:** hệ thống hủy toàn bộ transaction; thông tin và vai trò giữ nguyên, phiên đăng nhập không bị kết thúc.
-- **E6. Nhân viên thao tác ngoài phạm vi:** hệ thống từ chối xem tài khoản Admin, sửa tài khoản Nhân viên/Admin, gửi trường email hoặc vai trò khi sửa Khách hàng hoặc truy cập chức năng quản lý tài khoản của Admin. Việc ẩn nút trên giao diện không thay thế kiểm tra quyền phía máy chủ.
+- **E6. Nhân viên thao tác ngoài phạm vi:** hệ thống từ chối xem tài khoản Admin, sửa tài khoản Nhân viên/Admin (trừ hồ sơ của chính mình qua luồng 1c), gửi trường email hoặc vai trò khi sửa Khách hàng hoặc truy cập chức năng quản lý tài khoản của Admin. Việc ẩn nút trên giao diện không thay thế kiểm tra quyền phía máy chủ.
 
 ## Postconditions
-- Khi Admin sửa tài khoản hoặc Nhân viên sửa hồ sơ Khách hàng thành công, thông tin được cập nhật. Chỉ xem hồ sơ Khách hàng/Nhân viên không thay đổi dữ liệu nghiệp vụ; sửa hồ sơ không đổi vai trò, mã hoặc mật khẩu và không kết thúc phiên.
+- Khi Admin sửa tài khoản, Nhân viên sửa hồ sơ Khách hàng hoặc Nhân viên/Admin tự sửa hồ sơ của mình thành công, thông tin được cập nhật. Chỉ xem hồ sơ Khách hàng/Nhân viên không thay đổi dữ liệu nghiệp vụ; sửa hồ sơ không đổi vai trò, mã hoặc mật khẩu và không kết thúc phiên.
 - Nếu đổi vai trò (chỉ giữa Nhân viên và Admin): tài khoản có vai trò mới, giữ nguyên thông tin cá nhân và thông tin đăng nhập, có mã mới theo vai trò; vai trò mới có hiệu lực ngay; tài khoản đang đăng nhập bị đăng xuất và phải đăng nhập lại với vai trò mới.
 
 ## Acceptance Criteria
@@ -92,7 +94,7 @@ And: danh sách vai trò có thể chọn cho tài khoản này chỉ gồm Nhâ
 
 ### AC-9: Giới hạn quyền sửa hồ sơ của Nhân viên
 Given: Nhân viên đang đăng nhập
-When: Nhân viên truy cập khu vực quản lý toàn bộ tài khoản của Admin hoặc yêu cầu sửa hồ sơ một Nhân viên/Admin
+When: Nhân viên truy cập khu vực quản lý toàn bộ tài khoản của Admin hoặc yêu cầu sửa hồ sơ một Nhân viên/Admin khác (trừ hồ sơ của chính mình qua luồng 1c)
 Then: hệ thống từ chối yêu cầu và dữ liệu tài khoản giữ nguyên
 
 ### AC-10: Đổi vai trò đăng xuất tài khoản đang đăng nhập
@@ -149,7 +151,7 @@ Then: hệ thống báo lỗi tại trường tương ứng, giữ nội dung đ
 
 ### AC-19: Từ chối sửa ngoài phạm vi bằng yêu cầu trực tiếp
 Given: Nhân viên đang đăng nhập
-When: gửi yêu cầu sửa tài khoản nội bộ hoặc gửi trường email hay vai trò khi sửa Khách hàng
+When: gửi yêu cầu sửa tài khoản nội bộ khác (trừ hồ sơ của chính mình qua luồng 1c) hoặc gửi trường email hay vai trò khi sửa Khách hàng
 Then: hệ thống từ chối và dữ liệu tài khoản giữ nguyên
 
 ### AC-20: Tách giao diện Nhân viên và Admin
@@ -157,6 +159,35 @@ Given: Nhân viên và Admin có portal riêng
 When: Nhân viên mở portal của mình
 Then: sidebar hiện tại có tab Khách hàng và Nhân viên; hai trang không có chức năng tạo tài khoản
 And: Admin dùng khu vực quản lý tài khoản riêng, không truy cập hai endpoint danh sách dành cho Nhân viên
+
+### AC-21: Nhân viên tự sửa hồ sơ của mình
+Given: Nhân viên "nv1@example.com" đang đăng nhập portal
+When: mở "Tài khoản" trong menu người dùng, sửa họ tên và số điện thoại hợp lệ rồi bấm "Lưu"
+Then: hệ thống lưu trong một transaction và báo "Đã lưu thông tin tài khoản."
+And: email, mã tài khoản, vai trò, mật khẩu và phiên đang mở giữ nguyên
+
+### AC-22: Admin tự sửa hồ sơ của mình
+Given: Admin "admin@example.com" đang đăng nhập portal
+When: mở "Tài khoản" trong menu người dùng, sửa họ tên và địa chỉ hợp lệ rồi bấm "Lưu"
+Then: hệ thống lưu và báo "Đã lưu thông tin tài khoản."
+And: email, mã tài khoản, vai trò, mật khẩu và phiên đang mở giữ nguyên
+
+### AC-23: Email chỉ xem khi tự sửa hồ sơ
+Given: Nhân viên hoặc Admin mở trang Tài khoản của tôi
+When: xem biểu mẫu, hoặc gửi yêu cầu lưu có kèm trường email khác
+Then: email hiển thị ở chế độ chỉ xem, không có ô nhập email
+And: email trong tài khoản giữ nguyên
+
+### AC-24: Kiểm tra dữ liệu khi tự sửa hồ sơ
+Given: Nhân viên hoặc Admin đang sửa trang Tài khoản của tôi
+When: bỏ trống họ tên hoặc ngày sinh, nhập sai định dạng, hoặc nhập số điện thoại trùng tài khoản khác rồi bấm "Lưu"
+Then: hệ thống báo lỗi tại trường tương ứng, giữ nội dung đã nhập và không lưu thay đổi
+
+### AC-25: Chỉ sửa được hồ sơ của chính mình
+Given: Nhân viên "nv1@example.com" đang đăng nhập portal
+When: gửi yêu cầu lưu trang Tài khoản của tôi kèm khóa tài khoản hoặc vai trò của tài khoản khác
+Then: chỉ tài khoản "nv1@example.com" được cập nhật, tài khoản khác và vai trò giữ nguyên
+And: Khách hàng hoặc người chưa đăng nhập portal không mở được trang Tài khoản của tôi
 
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-01 Đăng ký tài khoản, UC-06 Admin tạo tài khoản
@@ -189,6 +220,7 @@ And: Admin dùng khu vực quản lý tài khoản riêng, không truy cập hai
 - Admin sửa được thông tin mọi tài khoản.
 
 ## History
+- v16 (2026-12-11): thêm luồng 1c — Nhân viên và Admin tự sửa hồ sơ của mình (trừ email) ở trang Tài khoản của tôi, mở từ menu người dùng trên header portal; thêm AC-21…AC-25; E6, AC-9, AC-19 loại trừ hồ sơ của chính mình (dev chốt 11/12/2026).
 - v15 (2026-12-11): đồng bộ quyền Nhân viên mở khóa tài khoản Khách hàng theo UC-08.
 - v14 (2026-12-02): Nhân viên được sửa hồ sơ Khách hàng với email chỉ xem và tra cứu đầy đủ hồ sơ Nhân viên ở chế độ chỉ đọc.
 - v1 (2026-11-15): initial

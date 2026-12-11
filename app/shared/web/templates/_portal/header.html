@@ -1,0 +1,35 @@
+{% from "_storefront/icons.html" import icon %}
+{% set session = request.state.auth_session %}
+{% set display_name = (session.display_name | default('', true)).strip() %}
+{% set email = session.email | default('', true) %}
+{% set avatar_words = (display_name or email.split('@')[0]).split() %}
+<header class="portal-header" id="portal-header">
+  <form class="portal-search" role="search">
+    {{ icon('search') }}
+    <input type="search" name="q" placeholder="Tìm kiếm trên Sobie..." aria-label="Tìm kiếm trên Sobie">
+    <span class="portal-search__shortcut"><kbd>Ctrl</kbd> <kbd>K</kbd></span>
+  </form>
+  <button type="button" class="portal-header__bell" aria-label="Thông báo">{{ icon('bell') }}</button>
+  <span class="portal-header__divider" aria-hidden="true"></span>
+  {% set now = vn_now() %}
+  <time class="portal-header__clock" datetime="{{ now.isoformat(timespec='seconds') }}">
+    <strong data-clock-date>{{ now | vn_weekday }}, {{ now.strftime('%d/%m/%Y') }}</strong>
+    <span data-clock-time>{{ now.strftime('%H:%M:%S') }}</span>
+  </time>
+  <details class="portal-user">
+    <summary aria-label="Tài khoản đang đăng nhập">
+      <span class="portal-user__avatar" aria-hidden="true">{% for word in avatar_words[-2:] %}{{ word[0] | upper }}{% endfor %}</span>
+      <span class="portal-user__identity">
+        <strong>{{ display_name }}</strong>
+        <span>{{ email }}</span>
+      </span>
+      <span class="portal-user__chevron">{{ icon('chevron') }}</span>
+    </summary>
+    <div class="portal-user__menu">
+      <a href="{{ request.url_for('portal_account').path }}"{% if active_nav == 'account' %} aria-current="page"{% endif %}>{{ icon('user') }} Tài khoản</a>
+      <form method="post" action="{{ request.url_for('portal_logout').path }}">
+        <button type="submit">{{ icon('logout') }} Đăng xuất</button>
+      </form>
+    </div>
+  </details>
+</header>

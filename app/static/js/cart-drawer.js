@@ -253,8 +253,15 @@
       if (cartData) renderSubtotal(cartData);
       if (discountRow) discountRow.hidden = true;
       if (voucherMsg) {
+        voucherMsg.replaceChildren();
+        voucherMsg.classList.remove("is-applied", "is-mixed");
+        if (trimmed) {
+          voucherMsg.classList.add("is-error");
+          voucherMsg.textContent = "Không áp dụng được mã. Vui lòng thử lại.";
+        } else {
+          voucherMsg.classList.remove("is-error");
+        }
         voucherMsg.hidden = !trimmed;
-        voucherMsg.textContent = trimmed ? "Không áp dụng được mã. Vui lòng thử lại." : "";
       }
       return;
     }
@@ -271,9 +278,28 @@
       }
     }
     if (voucherMsg) {
-      const label = amount > 0 ? data.discount_label : "";
-      const msg = trimmed ? data.discount_notice || label : label;
-      voucherMsg.textContent = msg || (trimmed && !silentEmpty ? "Không có mức giảm áp dụng." : "");
+      const label = amount > 0 ? (data.discount_label || "") : "";
+      const notice = data.discount_notice || "";
+      voucherMsg.replaceChildren();
+      voucherMsg.classList.remove("is-applied", "is-error", "is-mixed");
+      if (notice && label) {
+        voucherMsg.classList.add("is-mixed");
+        const warnSpan = document.createElement("span");
+        warnSpan.className = "cart-drawer__voucher-warn";
+        warnSpan.textContent = notice;
+        const appliedSpan = document.createElement("span");
+        appliedSpan.className = "cart-drawer__voucher-applied";
+        appliedSpan.textContent = label;
+        voucherMsg.append(warnSpan, appliedSpan);
+      } else if (notice) {
+        voucherMsg.classList.add("is-error");
+        voucherMsg.textContent = notice;
+      } else if (label) {
+        voucherMsg.classList.add("is-applied");
+        voucherMsg.textContent = label;
+      } else if (trimmed && !silentEmpty) {
+        voucherMsg.textContent = "Chưa có chương trình khuyến mãi phù hợp cho giỏ hàng hiện tại.";
+      }
       voucherMsg.hidden = !voucherMsg.textContent;
     }
     saveVoucher(trimmed);

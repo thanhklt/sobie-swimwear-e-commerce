@@ -208,6 +208,37 @@ async def set_voucher_home_order(db: AsyncSession, promotion_id: str, home_order
     return (await db.exec(statement)).first() is not None
 
 
+async def replace_voucher_home_orders(db: AsyncSession, ordered_promotion_ids: list[str]) -> bool:
+    """Cập nhật nguyên tử thứ tự hiển thị trang chủ 1..N cho các voucher được chọn."""
+    if ordered_promotion_ids:
+        existing_stmt = select(models.Promotion.promotion_id).where(
+            col(models.Promotion.promotion_id).in_(ordered_promotion_ids),
+            models.Promotion.promotion_type == "CODE",
+        )
+        found = set((await db.exec(existing_stmt)).all())
+        if len(found) != len(ordered_promotion_ids):
+            return False
+
+    clear_stmt = update(models.Promotion).where(
+        models.Promotion.promotion_type == "CODE",
+        col(models.Promotion.promotion_home_order_no).is_not(None),
+    )
+    if ordered_promotion_ids:
+        clear_stmt = clear_stmt.where(col(models.Promotion.promotion_id).not_in(ordered_promotion_ids))
+    await db.exec(clear_stmt.values(promotion_home_order_no=None))
+
+    for index, promo_id in enumerate(ordered_promotion_ids, start=1):
+        await db.exec(
+            update(models.Promotion)
+            .where(
+                models.Promotion.promotion_id == promo_id,
+                models.Promotion.promotion_type == "CODE",
+            )
+            .values(promotion_home_order_no=index)
+        )
+    return True
+
+
 async def product_has_active_promotion(db: AsyncSession, product_key: UUID) -> bool:
     statement = (
         select(models.ProductPromotion.promotion_key)

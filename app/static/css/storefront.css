@@ -1030,7 +1030,41 @@ body.wishlist-drawer-open { overflow: hidden; }
   border: 1px solid var(--store-line); border-radius: 10px; background: #fff;
   padding: .55rem .8rem; font-weight: 600; cursor: pointer;
 }
-.cart-drawer__voucher-msg { margin: 0; color: var(--store-muted); font-size: .85rem; }
+.cart-drawer__voucher-msg {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: .83rem;
+  line-height: 1.42;
+  padding: .45rem .6rem;
+  border-radius: 8px;
+  background: #f6f7f4;
+  border: 1px solid var(--store-line);
+}
+.cart-drawer__voucher-msg.is-applied {
+  background: #edf7f1;
+  border-color: #c5e3d0;
+  color: #185c37;
+  font-weight: 500;
+}
+.cart-drawer__voucher-msg.is-error {
+  background: #fdf2f2;
+  border-color: #efc7c7;
+  color: #a12525;
+}
+.cart-drawer__voucher-msg.is-mixed {
+  display: grid;
+  gap: .25rem;
+  background: #fbfaf5;
+  border-color: #e3dec8;
+}
+.cart-drawer__voucher-warn {
+  color: #9a3b1e;
+  font-weight: 500;
+}
+.cart-drawer__voucher-applied {
+  color: #185c37;
+  font-weight: 500;
+}
 .cart-drawer__qty { display: inline-flex; align-items: center; gap: .35rem; }
 .cart-drawer__qty button {
   width: 1.8rem;

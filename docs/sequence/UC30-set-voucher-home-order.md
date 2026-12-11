@@ -26,11 +26,11 @@ sequenceDiagram
             S->>DB: COMMIT
             S->>Cache: invalidate_home_vouchers()
             Cache->>Redis: DEL catalog:home_vouchers
-            R-->>NV: 303 về danh sách voucher
+            R-->>NV: 303 về return_to (hoặc /admin/promotions?kind=CODE) kèm thông báo
         else Mã không có hoặc không phải voucher
             DB-->>P: Không có dòng được cập nhật
             S-->>R: Rollback và báo lỗi
-            R-->>NV: 303 về danh sách voucher kèm lỗi
+            R-->>NV: 303 về return_to (hoặc danh sách voucher) kèm lỗi
         end
     end
     Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.

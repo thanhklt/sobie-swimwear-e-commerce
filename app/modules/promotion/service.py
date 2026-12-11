@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Literal
+import unicodedata
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -50,6 +51,33 @@ def _as_utc(local_date: date, *, next_day: bool = False) -> datetime:
 
 def _format_vnd_plain(amount: int) -> str:
     return f"{amount:,}".replace(",", ".") + "đ"
+
+
+def _format_vnd_symbol(amount: int) -> str:
+    return f"{int(amount):,}".replace(",", ".") + "₫"
+
+
+def _format_percent_vi(value: Decimal) -> str:
+    fixed = f"{Decimal(value):.2f}".rstrip("0").rstrip(".")
+    return fixed.replace(".", ",") + "%"
+
+
+def _build_selected_promotion_label(
+    selected: dict[str, Any] | None,
+    source: str,
+    amount: int,
+    fallback_code: str,
+) -> str:
+    if not selected or source == "NONE":
+        return "Không có ưu đãi đơn hàng"
+    pct_text = _format_percent_vi(Decimal(selected["discount_percentage"]))
+    amount_text = _format_vnd_symbol(amount)
+    threshold = int(selected.get("threshold_price") or 0)
+    threshold_clause = f" cho đơn từ {_format_vnd_symbol(threshold)}" if threshold > 0 else ""
+    if source == "CODE":
+        code = selected.get("code") or fallback_code
+        return f"Đã áp dụng mã {code}: Giảm {pct_text} (-{amount_text}){threshold_clause}"
+    return f"Đang áp dụng ưu đãi đơn hàng: Giảm {pct_text} (-{amount_text}){threshold_clause}"
 
 
 def _build_product_price_details(
@@ -131,6 +159,141 @@ def filter_promotions_by_date(
         and (date_to is None or r["start_date"] is None or r["start_date"].date() <= date_to)
         and (date_from is None or r["end_date"] is None or r["end_date"].date() >= date_from)
     ]
+
+
+_STATUS_FILTER_MAP: dict[str, str] = {
+    "ACTIVE": "Đang hiệu lực",
+    "UPCOMING": "Sắp diễn ra",
+    "ENDED": "Đã kết thúc",
+}
+_VALID_HOME_FILTERS = frozenset({"SHOWN", "HIDDEN"})
+_VALID_SORTS = frozenset({"id_desc", "id_asc", "discount_desc", "discount_asc", "home_asc"})
+
+
+def _fold_search_text(text: str) -> str:
+    lowered = text.lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFD", lowered)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+def _promo_id_number(promotion_id: str) -> int:
+    raw = str(promotion_id or "")
+    digits = raw[3:] if raw.startswith("KM-") else raw
+    return int(digits) if digits.isdigit() else 0
+
+
+def normalise_list_filters(
+    kind: str | None,
+    *,
+    q: str | None = None,
+    status: str | None = None,
+    home: str | None = None,
+    sort: str | None = None,
+) -> dict[str, str]:
+    clean_q = (q or "").strip()
+    clean_status = (status or "").strip().upper()
+    if clean_status not in (*_STATUS_FILTER_MAP.keys(), "EXHAUSTED"):
+        clean_status = ""
+    if kind == "PRODUCT" and clean_status in {"UPCOMING", "EXHAUSTED"}:
+        clean_status = ""
+
+    clean_home = (home or "").strip().upper()
+    if clean_home not in _VALID_HOME_FILTERS or kind in {"PRODUCT", "ORDER"}:
+        clean_home = ""
+
+    clean_sort = (sort or "").strip().lower()
+    if clean_sort not in _VALID_SORTS:
+        clean_sort = ""
+    if kind in {"PRODUCT", "ORDER"} and clean_sort == "home_asc":
+        clean_sort = ""
+
+    return {
+        "q": clean_q,
+        "status": clean_status,
+        "home": clean_home,
+        "sort": clean_sort,
+    }
+
+
+def filter_and_sort_promotions(
+    rows: Iterable[dict[str, Any]],
+    *,
+    q: str = "",
+    status: str = "",
+    home: str = "",
+    sort: str = "",
+    product_names: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Lọc danh sách khuyến mãi theo từ khóa, trạng thái, vị trí trang chủ và sắp xếp."""
+    items = list(rows)
+    needle_raw = q.strip().lower()
+    needle_folded = _fold_search_text(needle_raw) if needle_raw else ""
+
+    if needle_raw:
+        matched: list[dict[str, Any]] = []
+        for row in items:
+            pid = str(row.get("promotion_id") or "")
+            code = str(row.get("code") or "")
+            prod_id = str(row.get("product_id") or "")
+            prod_name = str(
+                row.get("product_name")
+                or (product_names.get(prod_id) if product_names and prod_id else "")
+                or ""
+            )
+            hay_raw = f"{pid} {code} {prod_id} {prod_name}".lower()
+            if needle_raw in hay_raw or (needle_folded and needle_folded in _fold_search_text(hay_raw)):
+                matched.append(row)
+        items = matched
+
+    if status in _STATUS_FILTER_MAP:
+        expected_label = _STATUS_FILTER_MAP[status]
+        items = [r for r in items if r.get("status") == expected_label]
+    elif status == "EXHAUSTED":
+        items = [
+            r for r in items
+            if r.get("is_exhausted")
+            or (
+                r.get("quantity") is not None
+                and int(r.get("used_amount") or 0) >= int(r["quantity"])
+            )
+        ]
+
+    if home == "SHOWN":
+        items = [
+            r for r in items
+            if r.get("promotion_type") == "CODE" and r.get("home_order_no") is not None
+        ]
+    elif home == "HIDDEN":
+        items = [r for r in items if r.get("home_order_no") is None]
+
+    if sort == "id_desc":
+        items.sort(key=lambda r: _promo_id_number(r.get("promotion_id", "")), reverse=True)
+    elif sort == "id_asc":
+        items.sort(key=lambda r: _promo_id_number(r.get("promotion_id", "")))
+    elif sort == "discount_desc":
+        items.sort(
+            key=lambda r: (
+                -Decimal(str(r.get("discount_percentage") or 0)),
+                _promo_id_number(r.get("promotion_id", "")),
+            )
+        )
+    elif sort == "discount_asc":
+        items.sort(
+            key=lambda r: (
+                Decimal(str(r.get("discount_percentage") or 0)),
+                _promo_id_number(r.get("promotion_id", "")),
+            )
+        )
+    elif sort == "home_asc":
+        items.sort(
+            key=lambda r: (
+                0 if r.get("home_order_no") is not None else 1,
+                int(r["home_order_no"]) if r.get("home_order_no") is not None else 0,
+                _promo_id_number(r.get("promotion_id", "")),
+            )
+        )
+
+    return items
 
 
 async def list_selectable_products(db) -> list[dict[str, Any]]:
@@ -445,6 +608,29 @@ async def set_voucher_home_order(db, promotion_id: str, value: str) -> None:
     await catalog.invalidate_home_vouchers()
 
 
+async def reorder_home_vouchers(db, raw_promotion_ids: list[str]) -> None:
+    """Cập nhật hàng loạt thứ tự hiển thị voucher trên trang chủ (1..N) và xóa cache."""
+    try:
+        batch = schemas.HomeVoucherOrderBatch(promotion_ids=raw_promotion_ids)
+    except ValidationError as exc:
+        msg = exc.errors()[0].get("msg", "Danh sách thứ tự trang chủ không hợp lệ.") if exc.errors() else "Danh sách thứ tự trang chủ không hợp lệ."
+        raise PromotionValidationError("home_order_no", msg.replace("Value error, ", "")) from None
+
+    for pid in batch.promotion_ids:
+        if len(pid) > 10 or not pid.startswith("KM-") or not pid[3:].isdigit() or len(pid[3:]) != 4:
+            raise PromotionValidationError("home_order_no", "Mã voucher cập nhật thứ tự không hợp lệ.")
+
+    async with transaction(db):
+        await repository.acquire_promotion_lock(db)
+        ok = await repository.replace_voucher_home_orders(db, batch.promotion_ids)
+        if not ok:
+            raise PromotionValidationError(
+                "home_order_no",
+                "Chỉ có thể đặt thứ tự hiển thị trang chủ cho các voucher tồn tại trong hệ thống.",
+            )
+    await catalog.invalidate_home_vouchers()
+
+
 # UC-09 Xem trang chủ — Chọn voucher được hiển thị (specs/use-cases/catalog/UC-09-view-home-page.md)
 async def home_vouchers(db, now: datetime):
     vouchers = []
@@ -551,12 +737,8 @@ async def quote_order_discount(
         selected_discount=int(amount),
         selected_source=source,
         selected_promotion_id=selected["promotion_id"] if selected else None,
-        selected_promotion_label=(
-            f"Voucher {selected.get('code') or normalized_voucher}"
-            if selected and source == "CODE"
-            else f"Khuyến mãi hóa đơn {selected['promotion_id']}"
-            if selected
-            else "Không có ưu đãi đơn hàng"
+        selected_promotion_label=_build_selected_promotion_label(
+            selected, source, int(amount), normalized_voucher,
         ),
         selected_promotion_key=selected["promotion_key"] if selected else None,
         notice=notice,

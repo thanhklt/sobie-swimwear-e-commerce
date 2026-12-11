@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "identity/_partials/icons.html" import lock as lock_icon %}
 {% set active_nav = active_nav | default(('customers' if account.role == 'customer' else 'employees') if account is defined and account.code else 'all') %}
 {% block head %}
   <link rel="preconnect" href="https://fonts.googleapis.com">

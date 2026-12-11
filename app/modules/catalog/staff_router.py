@@ -394,7 +394,7 @@ async def staff_taxonomy(
 
 
 @router.post("/taxonomy/{kind}")
-# UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–6, tạo danh mục có loại size hoặc tạo bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+# UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–6, tạo danh mục rỗng hoặc tạo bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_create(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: CatalogServiceDep,
@@ -412,7 +412,7 @@ async def staff_taxonomy_create(
         lambda current: _taxonomy_url(request, params.kind, current, page=1, created=1),
         page="taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, query),
         section="create", redirect_303=True,
-        repeated=("product_key",),
+        repeated=("product_key",) if params.kind == "collections" else (),
     )
 
 

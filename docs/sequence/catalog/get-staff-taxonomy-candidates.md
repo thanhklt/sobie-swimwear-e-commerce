@@ -15,8 +15,14 @@ sequenceDiagram
     S->>P: Kiểm tra mục còn tồn tại
     P->>DB: SELECT mục
     alt Có mục
-        S->>P: Tìm tối đa 50 sản phẩm Đang bán hoặc Ngừng bán
-        P->>DB: SELECT ứng viên kèm danh mục hiện tại, lọc theo product_category_key
+        alt Danh mục
+            S->>P: Tìm tối đa 50 ứng viên với loại size của danh mục đích
+            P->>DB: JOIN danh mục hiện tại, lọc danh mục khác đích và cùng loại size, áp dụng q và category_key
+            Note over S,DB: Nếu category_key khác loại size thì kết quả rỗng.
+        else Bộ sưu tập
+            S->>P: Tìm tối đa 50 ứng viên chưa thuộc bộ sưu tập
+            P->>DB: SELECT ứng viên kèm danh mục hiện tại, áp dụng q và category_key
+        end
         P-->>S: Danh sách ứng viên và danh mục hiện tại
         S-->>R: Context fragment
         R-->>NV: HTML _taxonomy_candidates.html

@@ -991,6 +991,7 @@ body.wishlist-drawer-open { overflow: hidden; }
   flex-direction: column;
   align-items: stretch;
 }
+.cart-drawer__foot[hidden] { display: none; }
 .cart-drawer__head h2 {
   font: 700 1.45rem/1 var(--store-display);
   letter-spacing: -.02em;

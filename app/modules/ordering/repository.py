@@ -280,14 +280,6 @@ async def order_status_by_code(db, order_code: str) -> str | None:
     return row[0] if row else None
 
 
-async def confirmed_orders(db) -> list[dict[str, Any]]:
-    result = await db.exec(text('''
-        SELECT order_code, order_created_date FROM ordering."order"
-        WHERE order_status = 'CONFIRMED' ORDER BY order_created_date
-    '''))
-    return [dict(row) for row in result.mappings().all()]
-
-
 async def payment_key_by_name(db, payment_name: str):
     result = await db.exec(text('''
         SELECT payment_key FROM ordering.payment WHERE payment_name = :name

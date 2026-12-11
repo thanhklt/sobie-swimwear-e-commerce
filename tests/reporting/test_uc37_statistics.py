@@ -196,7 +196,7 @@ def test_uc37_ac15_statistics_ranks_each_quarter_and_totals_all_products(reporti
     expected_quarters = (q1_entries[:5], q2_entries, [], q4_entries)
     assert stats.quarter_top_products == expected_quarters
     assert q2_entries[0].code not in {row.code for row in stats.top_products}
-    assert response.context["quarter_ticks"] == ("4", "3", "2", "1", "0")
+    assert response.context["quarter_ticks"] == ("1", "0,8", "0,6", "0,4", "0,2", "0")
 
     groups = response.context["quarter_groups"]
     assert [group["label"] for group in groups] == ["Quý 1", "Quý 2", "Quý 3", "Quý 4"]
@@ -224,7 +224,7 @@ def _add_annual_profit_examples(data):
                    lines=[(variant, 1, 100_000)], subtotal=revenue)
 
 
-# UC-37 AC-16: Xuất Excel bảng Thống kê
+# UC-37 AC-16: Xuất Excel bảng Thống kê theo bộ lọc hiện tại
 def test_uc37_ac16_exports_left_tables_to_excel(reporting_db, monkeypatch):
     from app.modules.reporting import router as routes
 
@@ -243,19 +243,22 @@ def test_uc37_ac16_exports_left_tables_to_excel(reporting_db, monkeypatch):
                lines=[(variant, 1, 50_000)], subtotal=90_000)
 
     export_path = f"{STATISTICS_PATH}/export"
+    default_filename = "thong-ke-2026-san-pham-theo-quy-top10.xlsx"
     page = client.get(STATISTICS_PATH, params={"year": 2026})
     assert page.status_code == 200
     stats = page.context["stats"]
     [link] = re.findall(r'<a id="statistics-export"[^>]*>', page.text)
-    assert f'href="{export_path}?year=2026"' in link
-    assert 'download="thong-ke-2026.xlsx"' in link
-    assert 'data-filename="thong-ke-2026.xlsx"' in link
+    assert f'href="{export_path}?year=2026&amp;group_by=product&amp;limit=10&amp;period_type=quarter"' in link or (
+        f'href="{export_path}?year=2026&group_by=product&limit=10&period_type=quarter"' in link
+    )
+    assert f'download="{default_filename}"' in link
+    assert f'data-filename="{default_filename}"' in link
     assert "hx-swap-oob" not in link
 
     response = client.get(export_path, params={"year": 2026})
     assert response.status_code == 200
     assert response.headers["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    assert response.headers["Content-Disposition"] == 'attachment; filename="thong-ke-2026.xlsx"'
+    assert response.headers["Content-Disposition"] == f'attachment; filename="{default_filename}"'
     assert response.headers["Cache-Control"] == "no-store"
 
     workbook = load_workbook(BytesIO(response.content))
@@ -264,55 +267,95 @@ def test_uc37_ac16_exports_left_tables_to_excel(reporting_db, monkeypatch):
     assert sheet["A1"].value == "Thống kê năm 2026 · Sobie Swimwear"
     assert sheet["A2"].value == "Xuất lúc 20/11/2026 17:00 (giờ Việt Nam)"
     assert sheet["A3"].value == "Thu, chi và lợi nhuận (3 năm gần nhất)"
-    assert tuple(cell.value for cell in sheet[4][:5]) == ("Chỉ tiêu", 2024, 2025, 2026, "Đơn vị")
+    assert tuple(cell.value for cell in sheet[4][:4]) == ("Chỉ tiêu", 2024, 2025, 2026)
     for row, (label, attribute) in zip(sheet[5:7], (
         ("Tổng thu", "revenue"), ("Tổng chi", "expense"), ("Lợi nhuận ròng", "net_profit"),
     ), strict=True):
-        assert (row[0].value, row[4].value) == (label, "VNĐ")
+        assert row[0].value == label
         assert tuple(cell.value for cell in row[1:4]) == tuple(
             getattr(summary, attribute) for summary in stats.annual_summaries
         )
-        assert all(type(cell.value) is int and cell.number_format == "#,##0" for cell in row[1:4])
+        assert all(type(cell.value) is int and cell.number_format == '#,##0 "đ"' for cell in row[1:4])
+        assert row[0].border.left.style == "medium"
 
     assert all(cell.value is None for cell in sheet[8])
     assert sheet["A9"].value == "Top 10 sản phẩm theo doanh thu · Năm 2026"
-    assert tuple(cell.value for cell in sheet[10]) == (
-        "Hạng", "Mã SP", "Sản phẩm", "Q1", "Q2", "Q3", "Q4", "Tổng cộng", "Đơn vị",
+    assert tuple(cell.value for cell in sheet[10][:8]) == (
+        "Hạng", "Mã SP", "Sản phẩm", "Quý 1", "Quý 2", "Quý 3", "Quý 4", "Tổng cộng",
     )
     total_row = 11 + len(stats.top_products)
     for rank, product in enumerate(stats.top_products, start=1):
         row = sheet[10 + rank]
-        assert tuple(cell.value for cell in row) == (
-            rank, product.code, product.name, *product.quarters, product.total, "VNĐ",
+        assert tuple(cell.value for cell in row[:8]) == (
+            rank, product.code, product.name, *product.quarters, product.total,
         )
         assert row[1].data_type == row[2].data_type == "s"
-        assert all(type(cell.value) is int and cell.number_format == "#,##0" for cell in row[3:8])
+        assert all(type(cell.value) is int and cell.number_format == '#,##0 "đ"' for cell in row[3:8])
     row = sheet[total_row]
-    assert tuple(cell.value for cell in row) == (
-        "Tổng doanh thu trong kỳ", None, None, *stats.quarter_totals, sum(stats.quarter_totals), "VNĐ",
+    assert tuple(cell.value for cell in row[:8]) == (
+        "Tổng doanh thu trong kỳ", None, None, *stats.quarter_totals, sum(stats.quarter_totals),
     )
     assert row[0].font.bold
-    assert all(type(cell.value) is int and cell.number_format == "#,##0" for cell in row[3:8])
-    assert (sheet.max_row, sheet.max_column) == (total_row, 9)
+    assert all(type(cell.value) is int and cell.number_format == '#,##0 "đ"' for cell in row[3:8])
+    assert (sheet.max_row, sheet.max_column) == (total_row, 8)
     assert "Top 5 sản phẩm theo quý" not in str(tuple(sheet.values))
 
     for target in ("statistics-results", "main-content"):
         fragment = client.get(
-            STATISTICS_PATH, params={"year": 2023},
+            STATISTICS_PATH,
+            params={"year": 2023},
             headers={"HX-Request": "true", "HX-Target": target},
         )
         assert fragment.status_code == 200
         [link] = re.findall(r'<a id="statistics-export"[^>]*>', fragment.text)
-        assert f'href="{export_path}?year=2023"' in link
-        assert 'download="thong-ke-2023.xlsx"' in link
-        assert 'data-filename="thong-ke-2023.xlsx"' in link
+        expected_2023 = "thong-ke-2023-san-pham-theo-quy-top10.xlsx"
+        assert "year=2023" in link and "group_by=product" in link
+        assert f'download="{expected_2023}"' in link
+        assert f'data-filename="{expected_2023}"' in link
         assert ('hx-swap-oob="true"' in link) == (target == "statistics-results")
+
+    monthly_params = {
+        "year": 2026,
+        "group_by": "staff",
+        "limit": "20",
+        "period_type": "month",
+        "month_count": "3",
+        "start_month": "10",
+    }
+    monthly_export = client.get(export_path, params=monthly_params)
+    assert monthly_export.status_code == 200
+    assert monthly_export.headers["Content-Disposition"] == (
+        'attachment; filename="thong-ke-2026-nhan-vien-T10-T12-top20.xlsx"'
+    )
+    monthly_sheet = load_workbook(BytesIO(monthly_export.content)).active
+    assert monthly_sheet["A9"].value == "Top 20 nhân viên phụ trách theo tháng (T10 – T12/2026)"
+    assert tuple(cell.value for cell in monthly_sheet[10][:7]) == (
+        "Hạng", "Mã NV", "Nhân viên phụ trách", "T10", "T11", "T12", "Tổng cộng",
+    )
+
+    yearly_params = {"year": 2024, "group_by": "customer", "limit": "all", "period_type": "year"}
+    yearly_export = client.get(export_path, params=yearly_params)
+    assert yearly_export.status_code == 200
+    assert yearly_export.headers["Content-Disposition"] == (
+        'attachment; filename="thong-ke-2026-khach-hang-theo-nam-tat-ca.xlsx"'
+    )
+    yearly_sheet = load_workbook(BytesIO(yearly_export.content)).active
+    assert yearly_sheet["A9"].value == "Tất cả khách hàng năm 2026"
+    assert tuple(cell.value for cell in yearly_sheet[10][:5]) == (
+        "Hạng", "Mã KH", "Khách hàng", "Doanh thu 2026", "Tỷ trọng",
+    )
+    assert yearly_sheet.cell(yearly_sheet.max_row, 1).value == "Tổng doanh thu năm 2026"
+    assert yearly_sheet.cell(yearly_sheet.max_row, 5).value == "100.0%"
+    assert yearly_sheet.cell(yearly_sheet.max_row, 5).data_type == "s"
+
+    invalid_export = client.get(export_path, params={"period_type": "month", "month_count": "6", "start_month": "10"})
+    assert invalid_export.status_code == 400
 
     empty_export = client.get(export_path, params={"year": 2023})
     assert empty_export.status_code == 200
     empty_sheet = load_workbook(BytesIO(empty_export.content)).active
     assert empty_sheet["A9"].value == "Top 10 sản phẩm theo doanh thu · Năm 2023"
-    assert empty_sheet["A10"].value == "Chưa có sản phẩm giao thành công trong năm 2023."
+    assert empty_sheet["A10"].value == "Chưa có dữ liệu giao thành công trong năm 2023."
     assert empty_sheet.max_row == 10
 
 

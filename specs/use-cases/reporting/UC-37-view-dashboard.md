@@ -154,9 +154,9 @@ Then: Q1 hiển thị 5 cột theo doanh thu Q1 giảm dần (sản phẩm thứ
 ### AC-16: Xuất Excel bảng Thống kê
 
 Given: năm 2026 có đơn giao thành công.
-When: Nhân viên xem năm 2026 và bấm **Xuất Excel**.
-Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý `thong-ke-2026.xlsx`. Trình duyệt khác tải file theo cài đặt tải xuống.
-And: file gồm một sheet có bảng thu–chi 3 năm và bảng Top 10 với mã sản phẩm, Q1–Q4, Tổng cộng và dòng Tổng doanh thu trong kỳ. Các ô tiền là số nguyên VND trùng số trên trang.
+When: Nhân viên chọn bộ lọc trên trang Thống kê (`year`, `group_by`, `limit`, `period_type`, và `month_count`/`start_month` nếu theo tháng) rồi bấm **Xuất Excel**.
+Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý phản ánh bộ lọc đang xem (ví dụ `thong-ke-2026-san-pham-theo-quy-top10.xlsx` hoặc `thong-ke-2026-nhan-vien-T4-T12-top20.xlsx`). Trình duyệt khác tải file theo cài đặt tải xuống.
+And: file gồm một sheet có viền bảng rõ ràng gồm bảng thu–chi 3 năm và bảng doanh thu đúng theo bộ lọc đang xem (`Hạng`, cột mã `Mã SP`/`Mã NV`/`Mã KH`, cột tên đối tượng, các cột quý/tháng + `Tổng cộng` hoặc `Doanh thu YYYY` + `Tỷ trọng` dạng text khi chọn `Theo năm`, và dòng tổng cuối bảng). Các ô tiền là số nguyên VND dùng định dạng `#,##0 "đ"`, không có cột `Đơn vị` riêng.
 And: Khách hàng và Admin bị từ chối như AC-8.
 
 ### AC-17: Tooltip số tiền chính xác
@@ -207,3 +207,4 @@ And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
 - v13 (2026-12-10): thêm biểu đồ Top 5 sản phẩm theo từng quý trên Thống kê (issue #59).
 - v14 (2026-12-10): thêm xuất Excel hai bảng Thống kê và tooltip số tiền chính xác trên hai biểu đồ (AC-16, AC-17).
 - v15 (2026-12-11): rút dashboard còn hai tab, bỏ thẻ và khung tồn kho thấp, tra cứu tồn qua UC-39.
+- v16 (2026-12-11): cập nhật xuất Excel Thống kê theo bộ lọc hiện tại (`group_by`, `limit`, `period_type`, `month_count`, `start_month`), giữ cột Mã, định dạng `#,##0 "đ"` bỏ cột `Đơn vị`, tên file theo bộ lọc.

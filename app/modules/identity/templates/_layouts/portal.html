@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "identity/_partials/icons.html" import lock as lock_icon %}
 {% set active_nav = active_nav | default(('customers' if account.role == 'customer' else 'employees') if account is defined and account.code else 'all') %}
 {% block head %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,11 +13,10 @@
   <div class="workspace" hx-history="false">
     {% include "_employee/sidebar.html" %}
     <div class="main">
-      <header class="portal-topbar">
-        <span>PORTAL NHÂN VIÊN</span>
+      <header class="portal-topbar portal-topbar--employee">
         <nav aria-label="Tài khoản đang đăng nhập">
-          <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
-          {% include "identity/_partials/logout.html" %}
+          <a class="topbar-icon-btn" href="{{ request.url_for('portal_password_form').path }}" aria-label="Đổi mật khẩu" data-tooltip="Đổi mật khẩu">{{ lock_icon() }}</a>
+          {% with logout_icon=true, logout_button_class='topbar-icon-btn topbar-icon-btn--danger' %}{% include "identity/_partials/logout.html" %}{% endwith %}
         </nav>
       </header>
       {% block portal_content %}

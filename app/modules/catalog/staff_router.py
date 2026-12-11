@@ -108,6 +108,13 @@ async def _page(request: Request, page: str, load: Awaitable[dict[str, Any]]) ->
         return _render(request, "error", {"message": "Không tải được sản phẩm, vui lòng thử lại"}, 503)
 
 
+def _size_prices(form: FormData) -> dict[str, str]:
+    return {
+        key.removeprefix("sell_price_").lower(): value
+        for key, value in form.items() if key.startswith("sell_price_")
+    }
+
+
 async def _submit(
     request: Request,
     model: type[FormModel],
@@ -149,10 +156,7 @@ async def _submit(
                     raise schemas.CatalogError("Vui lòng chọn tệp ảnh sản phẩm để tải lên.")
                 values["gallery_image"] = [upload for _, upload in uploads if upload.filename]
                 if model is schemas.ProductCreate:
-                    prices = {
-                        key.removeprefix("sell_price_").lower(): value
-                        for key, value in form.items() if key.startswith("sell_price_")
-                    }
+                    prices = _size_prices(form)
                     selected = {key.lower() for key in values["size_key"]}
                     if prices and not selected and load_sizes is not None:
                         category = schemas.ProductSizeOptionsQuery(category_key=values.get("category_key"))
@@ -162,6 +166,8 @@ async def _submit(
                     values["sell_prices"] = {key: prices[key] for key in selected & prices.keys()}
             elif uploads:
                 raise schemas.CatalogError("Chỉ nhận trường văn bản.")
+            elif model is schemas.VariantBatchSubmission:
+                values["sell_prices"] = _size_prices(form)
             result = await save(model.model_validate(values))
         target = destination(result) if callable(destination) else destination + "?saved=1"
         if redirect_303:
@@ -169,8 +175,6 @@ async def _submit(
         return _redirect(request, target)
     except ValidationError as exc:
         errors = schemas.field_errors(exc)
-        if model is schemas.VariantBatchForm and not values.get("size_key"):
-            errors["size_key"] = "Vui lòng chọn ít nhất một size"
         if issubclass(model, schemas.TaxonomyNameForm) and "name" in errors:
             name = values.get("name", "")
             errors["name"] = "Tên không được để trống" if not name.strip() else "Tên vượt quá độ dài cho phép"
@@ -188,6 +192,8 @@ async def _submit(
             errors["name"], message = message, None
         if model in (schemas.ProductCreate, schemas.ProductUpdate) and message in errors.values():
             message = None
+        if model is schemas.VariantBatchSubmission and "Giá bán là bắt buộc" in errors.values():
+            message = "Vui lòng nhập giá bán cho các size đã chọn"
     except SQLAlchemyError:
         logger.exception("Catalog database write failed")
         message, status = "Không thể lưu dữ liệu, vui lòng thử lại.", 503
@@ -227,11 +233,6 @@ async def _submit(
             context.update(await load_sizes(selected.category_key))
         except (ValidationError, schemas.CatalogError):
             pass
-    if section == "size-prices":
-        context["submitted_prices"] = {
-            key.lower(): (index, price)
-            for index, (key, price) in enumerate(zip(form.getlist("size_key"), form.getlist("sell_price")))
-        }
     return _render(request, page, context, status)
 
 
@@ -332,34 +333,22 @@ async def staff_product_gallery(
 
 
 @router.post("/products/{product_key}/variants")
-# UC-15 Quản lý biến thể theo size — Tạo biến thể theo loại size của danh mục (specs/use-cases/catalog/UC-15-manage-variants.md)
+# UC-15 Quản lý biến thể theo size — Main Flow, 5a, 5b, E1, E7; giá theo UC-16 E1 (specs/use-cases/catalog/UC-15-manage-variants.md)
 async def staff_variants_create(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
 ) -> Response:
     product_key = params.product_key
     edit_url = _edit_url(request, product_key)
 
-    def destination(counts: tuple[int, int]) -> str:
-        created, skipped = counts
-        query = urlencode({"created": created, "skipped": skipped})
+    def destination(counts: tuple[int, int, int]) -> str:
+        created, skipped, updated = counts
+        query = urlencode({"created": created, "skipped": skipped, "updated": updated})
         return f"{edit_url}?{query}#product-variants"
 
     return await _submit(
-        request, schemas.VariantBatchForm, partial(catalog.create_variants, product_key), destination,
+        request, schemas.VariantBatchSubmission, partial(catalog.create_variants, product_key), destination,
         page="edit", load=partial(catalog.get_product_editor, product_key), section="variants",
         repeated=("size_key",),
-    )
-
-
-@router.post("/products/{product_key}/size-prices")
-# UC-16 Quản lý giá bán theo size — Lưu bảng giá theo size (specs/use-cases/catalog/UC-16-manage-size-prices.md)
-async def staff_size_prices(
-    request: Request, params: Annotated[schemas.ProductKeyParams, Path()], catalog: CatalogServiceDep,
-) -> Response:
-    return await _submit_editor(
-        request, catalog, params.product_key, schemas.SizePriceForm,
-        partial(catalog.set_size_prices, params.product_key), "size-prices",
-        repeated=("size_key", "sell_price"),
     )
 
 

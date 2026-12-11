@@ -19,32 +19,31 @@ Nhân viên mở mục Quản lý Biến thể của một sản phẩm trong po
 - Các biến thể ban đầu được tạo cùng sản phẩm tại UC-14 theo các size Nhân viên chọn; UC-15 dùng để thêm size khi đủ điều kiện. Biến thể đã tạo luôn được giữ và dùng trạng thái bán của sản phẩm cha.
 
 ## Main Flow
-Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ áp dụng khi sản phẩm chưa có bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`. Nếu đã có, màn hình chỉ xem, vô hiệu hóa Tạo biến thể và server bắt buộc kiểm tra lại theo E7; điều kiện tồn kho bằng 0 không gỡ khóa.
+Chỉ được thêm biến thể khi sản phẩm chưa có biến thể nào thuộc phiếu nhập `CONFIRMED`. Sau xác nhận nhập kho, Nhân viên vẫn có thể sửa giá của size đã có theo UC-16.
 
 1. Hệ thống hiển thị danh sách biến thể hiện có của sản phẩm, gồm:
    - Mã biến thể tự nhiên SKU (`variant_id`, định dạng `<mã SP>-<SIZE>`).
    - Tên size (`size_name`).
    - Giá bán (`variant_sell_price`): hiển thị số tiền VND hoặc "Chưa có giá".
    - Tồn kho (`variant_quantity`): đọc từ `catalog.variant` của chính module catalog. Tồn kho chỉ hiển thị để xem, không cho chỉnh sửa trực tiếp trên màn hình này.
-2. Hệ thống hiển thị khu vực tạo biến thể với các size thuộc loại size của danh mục sản phẩm dưới dạng các ô tích chọn (checkbox).
-3. Nhân viên tích chọn một hoặc nhiều size cần tạo, sau đó bấm nút "Tạo biến thể".
-4. Nếu chưa chọn size, hệ thống chuyển sang Exception E1.
-5. Hệ thống đối chiếu sơ bộ các size đã chọn với biến thể hiện có trên màn hình. Hệ thống chỉ quyết định size nào cần tạo trong Database Transaction sau khi khóa dòng sản phẩm ở bước 6, không kết thúc sớm dựa trên dữ liệu đọc trước khi có khóa.
-6. Hệ thống mở MỘT Database Transaction duy nhất bao trùm toàn bộ quá trình kiểm tra và tạo lô các biến thể mới:
+2. Hệ thống hiển thị khung "Biến thể và giá theo size" với các size thuộc loại size của danh mục sản phẩm. Size đã có biến thể được tick sẵn và khóa checkbox, có nhãn "Đã có" và ô giá điền sẵn giá hiện tại để chỉnh sửa. Dữ liệu cũ chưa có giá hiển thị "Chưa có giá".
+3. Nhân viên tick các size cần thêm và nhập giá bán cho từng size mới (bắt buộc, số nguyên VND > 0 và < 10^12). Nhân viên có thể sửa giá đã có theo UC-16, bao gồm khi chỉ đổi giá và không tick size mới. Bấm nút "Lưu biến thể" để lưu.
+4. Hệ thống đọc danh sách size đã tick và các ô giá gửi lên. E1 được kiểm tra sau khi đối chiếu giá hiện tại trong transaction.
+5. Hệ thống đối chiếu sơ bộ các size đã chọn với biến thể hiện có trên màn hình. Kết quả cuối cùng được xác định sau khi khóa dòng sản phẩm ở bước 6.
+6. Hệ thống mở MỘT Database Transaction duy nhất để kiểm tra và ghi cả lô biến thể và giá:
    - Khóa phạm vi danh mục cùng UC-14 và UC-17 trước khi khóa sản phẩm. Từ chối lô có size ngoài loại của danh mục hiện hành.
    - Không khóa dòng Size: danh sách cố định theo seed, không có màn hình sửa hoặc xóa (dev chốt 06/12/2026). Đọc tên Size để sinh SKU; size không tồn tại (form cũ) thì rollback và yêu cầu tải lại lựa chọn.
    - Hệ thống thực hiện khóa dòng sản phẩm cha trong cơ sở dữ liệu (`SELECT * FROM catalog.product WHERE product_key = :product_key FOR UPDATE`) và giữ khóa này cho tới khi transaction kết thúc (commit hoặc rollback) nhằm ngăn chặn xung đột cạnh tranh đồng thời (race condition) với các thao tác cập nhật giá (UC-16), quản lý sản phẩm (UC-14) hoặc tạo biến thể khác.
-   - Sau khi có được khóa, gọi Service công khai `inventory` trong cùng transaction kiểm tra phiếu `CONFIRMED` của mọi biến thể thuộc sản phẩm. Nếu có thì chuyển E7 trước khi phân loại hoặc ghi bất kỳ biến thể nào. Nếu chưa có, hệ thống đọc lại trạng thái sản phẩm (`product_status`) và đối chiếu lại các size đã chọn với biến thể hiện có trong cơ sở dữ liệu:
-     + Nếu tất cả size đã chọn đều đã có biến thể (kể cả biến thể vừa được giao dịch khác tạo trong lúc chờ khóa), chuyển sang Alternative Flow 5b.
-     + Nếu chỉ một số size đã có biến thể, chuyển sang Alternative Flow 5a.
-   - **Quy tắc thêm size vào sản phẩm Đang bán:** Nếu sản phẩm cha đang Đang bán (`product_status = ACTIVE`) và lô cần tạo có size chưa có giá, hệ thống từ chối cả lô theo Exception E5.
-   - Nếu sản phẩm đang Ngừng bán (`product_status = INACTIVE`), hệ thống cho phép tạo biến thể cho size mới với `variant_sell_price = NULL`.
+   - Sau khi có khóa, đọc lại các biến thể và đối chiếu size đã chọn với loại size của danh mục. Áp dụng luồng 5a hoặc 5b khi request gửi size đã có biến thể.
+   - Kiểm tra giá của size mới đã tick theo E8. Giá gửi cho size đã có biến thể được kiểm tra và ghi đè khi thay đổi theo UC-16 E1. Giá đã lưu không được xóa trắng. Bỏ qua giá gửi cho size chưa có biến thể nếu size đó không được tick.
+   - Nếu có size mới cần tạo, gọi facade `inventory` trong cùng transaction để kiểm tra phiếu `CONFIRMED` theo E7 trước khi sinh SKU.
    - Với mỗi size mới hợp lệ cần tạo:
      + Tự động sinh mã biến thể tự nhiên SKU (`variant_id`) theo quy tắc `<mã SP>-<SIZE>`. Chuẩn hóa tên size bằng cách bỏ dấu tiếng Việt, viết hoa và chỉ giữ ký tự `A-Z0-9` (bỏ khoảng trắng, ngoặc, gạch, gạch chéo và mọi ký tự khác). Ví dụ sản phẩm `SP-0001`, size "M" có SKU `SP-0001-M`; size "Free size" có SKU `SP-0001-FREESIZE`.
      + Kiểm tra hợp lệ của SKU sinh ra: Nếu có bất kỳ SKU nào bị trùng với biến thể đã tồn tại trong hệ thống hoặc vượt quá độ dài 60 ký tự (`varchar(60)`), hệ thống hủy bỏ quá trình tạo lô và chuyển sang Exception E4 (toàn bộ transaction bị rollback, không một biến thể mới nào trong lô được lưu).
-     + Tạo bản ghi biến thể mới trong bảng `catalog.variant`; tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026).
+     + Tạo bản ghi biến thể mới trong bảng `catalog.variant` với `variant_sell_price` bằng giá đã nhập. Tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` theo DEFAULT cột, không tạo dòng tồn kho riêng (developer chốt 06/12/2026).
+   - Cập nhật giá đã đổi của size đã có trong cùng transaction.
    - Nếu xảy ra lỗi kỹ thuật, lỗi mạng liên module hoặc vi phạm ràng buộc dữ liệu tại bất kỳ biến thể nào trong lô: chuyển sang Exception E3 (toàn bộ transaction bị rollback, các biến thể đã tồn tại từ trước giữ nguyên không đổi).
-7. Sau khi tất cả các biến thể mới trong lô đều được tạo thành công, hệ thống commit Database Transaction duy nhất này. Ngay sau khi commit thành công, hệ thống thực hiện gửi `DEL catalog:products` tới Redis để làm mới dữ liệu storefront (nếu giao dịch DB thất bại/rollback thì tuyệt đối không gửi `DEL`; nếu Redis gặp sự cố khi gửi `DEL`, hệ thống ghi log cảnh báo warning và vẫn trả kết quả thành công cho Nhân viên, dữ liệu storefront sẽ tự làm mới sau TTL dự phòng 1 giờ). Hệ thống làm mới danh sách biến thể trên giao diện và hiển thị thông báo thành công: "Đã tạo thành công {N} biến thể mới".
+7. Sau khi tạo biến thể hoặc cập nhật giá thành công, hệ thống commit transaction rồi gửi một lần `DEL catalog:products` tới Redis để làm mới storefront. Nếu Redis gặp lỗi, hệ thống ghi log cảnh báo, vẫn trả kết quả thành công và storefront tự làm mới sau TTL dự phòng 1 giờ. Giao diện hiển thị số biến thể mới và số size đổi giá, ghép bằng dấu phẩy khi có cả hai.
 
 ## Alternative Flows
 
@@ -52,24 +51,24 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
   - Điểm rẽ: Bắt đầu từ bước 5 (đánh giá sơ bộ) và được quyết định chính thức tại bước 6 của Main Flow sau khi có khóa sản phẩm cha.
   - Điều kiện vào: Danh sách size chọn ở bước 3 có cả size mới và size đã có biến thể trong sản phẩm.
   - Xử lý:
-    1. Trong Database Transaction tại bước 6, hệ thống bỏ qua các size đã có biến thể và giữ nguyên các biến thể đó. Chỉ tạo biến thể cho size mới theo quy trình kiểm tra bất biến, sinh SKU và tạo bản ghi biến thể (tồn kho 0 theo DEFAULT).
+    1. Trong Database Transaction tại bước 6, hệ thống bỏ qua các size đã có khi tạo biến thể. Nếu giá được gửi kèm và có thay đổi, lưu giá theo UC-16. Size mới được sinh SKU và tạo với giá đã nhập (tồn kho 0 theo DEFAULT).
     2. Chuyển sang bước 7 của Main Flow nhưng hiển thị thông báo kết hợp: "Đã tạo {X} biến thể mới, bỏ qua {Y} size đã có biến thể".
 
 - **5b. Toàn bộ size đã chọn đều có biến thể:**
   - Điểm rẽ: Bắt đầu từ bước 5 (đánh giá sơ bộ) và được quyết định chính thức tại bước 6 của Main Flow sau khi có khóa sản phẩm cha (kể cả khi giao dịch khác vừa tạo các biến thể trong lúc chờ khóa).
   - Điều kiện vào: Tất cả size do Nhân viên chọn đều đã có biến thể tương ứng trong sản phẩm.
   - Xử lý:
-    1. Hệ thống kết thúc transaction (commit hoặc giải phóng khóa mà không ghi dữ liệu mới), không tạo mới biến thể nào, giữ nguyên danh sách hiện tại.
-    2. Hiển thị thông báo: "Tất cả size đã chọn đều có biến thể". Luồng tạo biến thể kết thúc.
+    1. Hệ thống chỉ ghi nếu có giá thay đổi. Nếu giá giữ nguyên, hệ thống kết thúc transaction mà không ghi dữ liệu hay xóa cache.
+    2. Hiển thị số size đã bỏ qua khi tạo, cùng số size đổi giá nếu có. Nếu không có thay đổi, thông báo "Không có thay đổi".
 
 ## Exceptions
 
-- **E7. Chặn thêm biến thể sau khi xác nhận nhập kho:** Sau khi khóa sản phẩm cha, kiểm tra bằng facade inventory. Nếu bất kỳ biến thể nào đã thuộc phiếu `CONFIRMED`, từ chối tạo cả lô, giữ nguyên các dòng và tồn kho, không gửi `DEL catalog:products`, kể cả với request từ form cũ. Trạng thái bán của sản phẩm vẫn đổi được ở UC-14.
+- **E7. Chặn thêm biến thể sau khi xác nhận nhập kho:** Khi có size mới cần tạo, kiểm tra bằng facade inventory dưới khóa sản phẩm cha. Nếu bất kỳ biến thể nào đã thuộc phiếu `CONFIRMED`, trả 409, từ chối toàn bộ lô và không gửi `DEL catalog:products`, kể cả với request từ form cũ. Khung biến thể chỉ khóa các size chưa có biến thể. Nhân viên vẫn có thể lưu giá của size đã có và đổi trạng thái bán ở UC-14.
 
-- **E1. Không chọn size:**
-  - Điểm rẽ: Bắt đầu từ bước 4 của Main Flow.
-  - Điều kiện: Nhân viên bấm "Tạo biến thể" nhưng chưa chọn size nào.
-  - Xử lý: Hệ thống không tạo biến thể và hiển thị thông báo lỗi "Vui lòng chọn ít nhất một size".
+- **E1. Chưa chọn size mới và chưa đổi giá:**
+  - Điểm rẽ: Sau khi đối chiếu dữ liệu gửi lên ở bước 6.
+  - Điều kiện: Nhân viên bấm "Lưu biến thể" khi chưa tick size mới, không đổi giá nào và request không có size đã chọn thuộc luồng 5b.
+  - Xử lý: Trả 400 và hiển thị "Vui lòng chọn ít nhất một size hoặc sửa giá" tại khối chọn size.
 
 - **E3. Lỗi giao dịch hệ thống hoặc lỗi liên module:**
   - Điểm rẽ: Xảy ra tại bước 6 của Main Flow khi kiểm tra hoặc ghi lô biến thể.
@@ -85,57 +84,56 @@ Các thao tác ghi thành công và fixture AC tương ứng trong UC này chỉ
   - Xử lý: Hệ thống rollback toàn bộ Database Transaction của cả lô tạo biến thể (không lưu bất kỳ biến thể mới nào trong lô; các biến thể đã tồn tại từ trước giữ nguyên), không tự ý cắt ngắn hoặc thêm hậu tố ngẫu nhiên, và hiển thị thông báo lỗi: "Mã SKU sinh ra ({variant_id}) đã tồn tại hoặc vượt quá độ dài tối đa 60 ký tự. Vui lòng kiểm tra lại danh sách size" [GD].
   - Ký tự ngoài `A-Z0-9` trong tên size bị bỏ khi chuẩn hóa (dev chốt 10/12/2026), ví dụ "2-XL" thành `2XL`. Hai tên size trùng nhau sau chuẩn hóa (ví dụ "S (2Y)" và "S2Y") rơi vào E4.
 
-- **E5. Chặn tạo biến thể thuộc size chưa có giá khi sản phẩm Đang bán (đồng bộ UC-14):**
-  - Điểm rẽ: Bắt đầu từ bước 6 của Main Flow.
-  - Điều kiện: Sản phẩm cha đang ở trạng thái Đang bán (`product_status = ACTIVE`), nhưng trong lô cần tạo có ít nhất một size chưa có giá bán tại sản phẩm.
-  - Xử lý: Hệ thống từ chối tạo biến thể, rollback toàn bộ transaction của cả lô (không lưu bất kỳ biến thể nào trong lô; các biến thể đã tồn tại giữ nguyên), và hiển thị thông báo lỗi: "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới".
-  - [GD] Giá lưu trên biến thể nên size mới chưa có giá. Cần chốt có bổ sung luồng thêm size khi sản phẩm vẫn Đang bán không.
+- **E5.** (bỏ: biến thể mới luôn có giá, dev chốt 10/12/2026)
+
+- **E8. Thiếu hoặc sai giá cho size mới:** Trả 400, giữ size đã tick và giá đã nhập. Báo "Giá bán là bắt buộc" hoặc lỗi định dạng theo UC-16 E1 tại ô giá tương ứng. Rollback cả lô và không gửi `DEL catalog:products`.
 
 ## Postconditions
 - Danh sách biến thể bổ sung các size vừa tạo. Nhân viên không có thao tác xóa biến thể hoặc đổi trạng thái bán riêng cho size.
-- Biến thể mới được lưu vào `catalog.variant` với mã SKU tự nhiên chuẩn hóa, `variant_sell_price = NULL`, tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` (DEFAULT cột).
+- Biến thể mới được lưu vào `catalog.variant` với mã SKU tự nhiên chuẩn hóa, `variant_sell_price` bằng giá đã nhập, tồn kho `variant_quantity = 0` và giá vốn `variant_cost_price = 0` (DEFAULT cột).
+- Giá đã đổi của size đã có được ghi trong cùng transaction.
 - Mỗi size chỉ có một biến thể trong phạm vi sản phẩm (`UNIQUE (variant_product_key, variant_size_key)`).
 
 ## Acceptance Criteria
 
 ### AC-1: Tạo biến thể theo size và khởi tạo tồn kho
 Given: sản phẩm "SP-0001" đang ở trạng thái Ngừng bán (`INACTIVE`) và chưa có biến thể nào
-When: Nhân viên chọn size "S", "M" rồi bấm "Tạo biến thể"
-Then: hệ thống mở một transaction, khóa sản phẩm cha và tạo 2 biến thể mới cho size S và M
+When: Nhân viên chọn size "S", "M", nhập giá cho cả hai rồi bấm "Lưu biến thể"
+Then: hệ thống mở một transaction, khóa sản phẩm cha và tạo 2 biến thể mới cho size S và M với giá đã nhập
 And: trạng thái bán được lấy từ sản phẩm cha
 And: mỗi biến thể có số lượng tồn = 0 và giá vốn = 0 (DEFAULT cột `variant_quantity`, `variant_cost_price` của `catalog.variant`)
-And: transaction được commit và hệ thống thông báo "Đã tạo thành công 2 biến thể mới"
+And: transaction được commit và hệ thống thông báo "Đã tạo 2 biến thể mới"
 
 ### AC-2: Sinh mã SKU tự nhiên chuẩn hóa
 Given: sản phẩm SP-0001 Ngừng bán thuộc danh mục FREE và chưa có biến thể
-When: hệ thống tạo biến thể Free size
-Then: SKU là SP-0001-FREESIZE, chỉ giữ ký tự A-Z0-9 trong hậu tố
+When: Nhân viên chọn Free size và nhập giá bán
+Then: biến thể có giá đã nhập và SKU là SP-0001-FREESIZE, chỉ giữ ký tự A-Z0-9 trong hậu tố
 
 ### AC-3: (bỏ: không còn thuộc tính màu)
 
-### AC-4: Biến thể mới khi size chưa có giá bán (sản phẩm Ngừng bán)
-Given: sản phẩm "SP-0001" đang ở trạng thái Ngừng bán (`product_status = INACTIVE`), chưa từng có biến thể nào thuộc size "XL" (size XL chưa có giá)
-When: Nhân viên chọn tạo biến thể size "XL"
-Then: biến thể size XL được tạo với `variant_sell_price = NULL`
-And: trên giao diện quản trị, cột giá hiển thị "Chưa có giá"
+### AC-4: Biến thể mới có giá đã nhập
+Given: sản phẩm "SP-0001" đang Ngừng bán và chưa có biến thể size XL
+When: Nhân viên chọn size XL và nhập giá 340.000đ
+Then: biến thể size XL có `variant_sell_price` bằng 340.000đ
+And: cột giá trên giao diện quản trị hiển thị 340.000đ
 
 ### AC-5: Bỏ qua size đã có biến thể và tạo biến thể cho size mới (Flow 5a)
 Given: sản phẩm "SP-0001" đang INACTIVE, đã có biến thể size S với giá 300.000đ
-When: Nhân viên chọn size "S", "L" rồi bấm "Tạo biến thể"
-Then: hệ thống chỉ tạo thêm 1 biến thể mới cho size L trong transaction
+When: Request cũ chọn size "S", "L" và gửi giá size L
+Then: hệ thống chỉ tạo thêm 1 biến thể mới cho size L với giá đã nhập trong transaction
 And: biến thể size S đã có từ trước giữ nguyên dữ liệu hiện tại
 And: hệ thống thông báo "Đã tạo 1 biến thể mới, bỏ qua 1 size đã có biến thể"
 
 ### AC-6: Toàn bộ size đã chọn đều có biến thể (Flow 5b)
 Given: sản phẩm "SP-0001" đã có biến thể size S và M
-When: Nhân viên chọn size "S", "M" rồi bấm "Tạo biến thể"
+When: Request cũ chọn size "S", "M" và không đổi giá
 Then: hệ thống không tạo thêm biến thể nào
-And: hệ thống thông báo "Tất cả size đã chọn đều có biến thể"
+And: hệ thống thông báo "Không có thay đổi, bỏ qua 2 size đã có biến thể"
 
-### AC-7: Chưa chọn size khi tạo (Exception E1)
-Given: Nhân viên đang ở màn hình tạo biến thể của sản phẩm "SP-0001"
-When: Nhân viên bấm "Tạo biến thể" khi chưa chọn size nào
-Then: hệ thống không tạo biến thể và hiển thị thông báo lỗi "Vui lòng chọn ít nhất một size"
+### AC-7: Chưa chọn size mới và chưa đổi giá
+Given: Nhân viên đang ở khung biến thể của sản phẩm "SP-0001"
+When: Nhân viên bấm "Lưu biến thể" khi chưa tick size mới và không đổi giá
+Then: hệ thống trả 400, không ghi dữ liệu và hiển thị "Vui lòng chọn ít nhất một size hoặc sửa giá"
 
 ### AC-8: Tồn kho hiển thị chỉ xem, không cho sửa tay
 Given: Nhân viên xem danh sách biến thể của sản phẩm "SP-0001"
@@ -158,7 +156,7 @@ And: hệ thống hiển thị thông báo lỗi "Thao tác không thành công 
 
 ### AC-17: Xử lý lỗi trùng mã SKU hoặc vượt quá độ dài trong lô (Exception E4)
 Given: sản phẩm "SP-0001" đang INACTIVE và đã có biến thể size "M Dài" (SKU "SP-0001-MDAI")
-When: Nhân viên chọn size "L" và "MDai" rồi bấm "Tạo biến thể". Size L hợp lệ, còn "MDai" sinh SKU trùng với "M Dài" sau khi chuẩn hóa
+When: Nhân viên chọn size "L" và "MDai", nhập giá hợp lệ cho cả hai rồi bấm "Lưu biến thể". Size L hợp lệ, còn "MDai" sinh SKU trùng với "M Dài" sau khi chuẩn hóa
 Then: hệ thống từ chối tạo biến thể và rollback toàn bộ Database Transaction của cả lô
 And: không có bất kỳ biến thể mới nào được lưu vào hệ thống (biến thể hợp lệ size L cũng không được tạo)
 And: biến thể đã tồn tại từ trước (size "M Dài") giữ nguyên dữ liệu
@@ -172,24 +170,21 @@ Given: người dùng đăng nhập với vai trò Khách hàng (hoặc Khách v
 When: người dùng cố gắng truy cập màn hình hoặc gửi yêu cầu API quản lý biến thể sản phẩm
 Then: hệ thống từ chối truy cập và chuyển hướng về trang phù hợp
 
-### AC-19: Chặn tạo lô biến thể có size chưa có giá khi sản phẩm Đang bán (Exception E5, đồng bộ UC-14)
-Given: sản phẩm "SP-0001" đang ở trạng thái Đang bán (`product_status = ACTIVE`), đã có size M (giá 320.000đ), chưa có size XL (chưa có giá)
-When: Nhân viên chọn size "M", "XL" rồi bấm "Tạo biến thể". Size M đã có biến thể, size XL chưa có giá
-Then: hệ thống từ chối tạo biến thể và rollback toàn bộ Database Transaction của cả lô
-And: không có bất kỳ biến thể mới nào được lưu vào hệ thống
-And: biến thể size M giữ nguyên dữ liệu
-And: hệ thống không gửi `DEL catalog:products`
-And: hệ thống hiển thị thông báo lỗi "Sản phẩm đang Đang bán, không thể thêm biến thể thuộc size chưa có giá bán. Vui lòng chuyển sản phẩm sang Ngừng bán tại Quản lý sản phẩm (UC-14) trước khi bổ sung size mới"
+### AC-19: Thêm size cho sản phẩm Đang bán
+Given: sản phẩm "SP-0001" đang `ACTIVE`, có size M giá 320.000đ và chưa có size XL
+When: Request chọn M và XL, gửi giá XL là 340.000đ
+Then: hệ thống tạo XL với giá 340.000đ, bỏ qua M và chuyển hướng về khung biến thể
+And: giá M giữ nguyên, sản phẩm vẫn `ACTIVE` và hệ thống gửi `DEL catalog:products` sau commit
 
 ### AC-20: (bỏ: không còn thuộc tính màu)
 
 ### AC-22: Kiểm soát tương tranh giữa tạo biến thể (UC-15) và cập nhật giá size (UC-16)
 Given: sản phẩm "SP-0001" đang INACTIVE, có biến thể size M giá 320.000đ và chưa có size L
-When: Transaction T1 (UC-15 tạo biến thể size L) và Transaction T2 (UC-16 cập nhật giá size M thành 350.000đ) chạy đồng thời
+When: Transaction T1 (tạo size L với giá 280.000đ) và Transaction T2 (cập nhật giá size M thành 350.000đ) chạy đồng thời
 Then: nhờ cơ chế khóa `SELECT ... FROM catalog.product WHERE product_key = :product_key FOR UPDATE`:
-  - Trường hợp 1 (T1 giữ khóa trước): T2 chờ T1 tạo size L với giá NULL và commit. Sau đó T2 lấy khóa, cập nhật giá size M thành 350.000đ và commit.
-  - Trường hợp 2 (T2 giữ khóa trước): T1 chờ T2 cập nhật giá size M thành 350.000đ và commit. Sau đó T1 lấy khóa, tạo size L với giá NULL và commit.
-And: sau cả hai commit, size M có giá 350.000đ và size L có giá NULL
+  - Trường hợp 1 (T1 giữ khóa trước): T2 chờ T1 tạo size L với giá 280.000đ và commit. Sau đó T2 lấy khóa, cập nhật giá size M thành 350.000đ và commit.
+  - Trường hợp 2 (T2 giữ khóa trước): T1 chờ T2 cập nhật giá size M thành 350.000đ và commit. Sau đó T1 lấy khóa, tạo size L với giá 280.000đ và commit.
+And: sau cả hai commit, size M có giá 350.000đ và size L có giá 280.000đ
 
 ### AC-23: Làm mới cache storefront sau khi thay đổi biến thể thành công
 Given: hệ thống storefront đang có sản phẩm "SP-0001" trong cache `catalog:products`
@@ -205,17 +200,32 @@ And: cơ sở dữ liệu PostgreSQL giữ đúng thay đổi đã commit, tuy�
 And: hệ thống vẫn trả về kết quả thành công cho Nhân viên trên portal quản trị kèm thông báo tương ứng với thao tác
 And: dữ liệu cache cũ trên storefront chỉ được làm mới ở lần truy cập sau khi hết khoảng thời gian TTL dự phòng còn lại tối đa 1 giờ hoặc khi có lần `DEL` thành công tiếp theo
 
-### AC-25: Có phiếu CONFIRMED khóa toàn bộ biến thể của sản phẩm
+### AC-25: Có phiếu CONFIRMED chặn thêm biến thể của sản phẩm
 Given: A có biến thể size M thuộc phiếu CONFIRMED và biến thể size L chưa từng nhập; tồn kho cả hai đã về 0, các điều kiện tạo biến thể khác đều hợp lệ
 When: Nhân viên lần lượt gửi yêu cầu tạo lô gồm size mới
 Then: yêu cầu tạo lô bị từ chối theo E7 sau kiểm tra lại dưới khóa sản phẩm, không có lô được tạo một phần
-And: toàn bộ biến thể, giá và tồn kho giữ nguyên, không gửi `DEL catalog:products`; nút ghi trên màn hình bị vô hiệu hóa
+And: toàn bộ biến thể, giá và tồn kho giữ nguyên, không gửi `DEL catalog:products`. Khung biến thể khóa checkbox và ô giá của size chưa có biến thể. Các ô giá đã có biến thể và nút lưu vẫn dùng được
 And: phiếu chỉ DRAFT/CANCELLED chưa kích hoạt E7
 
 ### AC-26: Chỉ thêm biến thể đúng loại size
 Given: sản phẩm Ngừng bán thuộc danh mục APPAREL chưa nhập kho
 When: Nhân viên mở phần thêm biến thể và gửi lô gồm S và 36
-Then: form chỉ hiển thị XS–4XL và server từ chối toàn bộ lô kể cả size S
+Then: form chỉ hiển thị checkbox và ô giá cho XS–4XL, và server từ chối toàn bộ lô kể cả size S
+
+### AC-27: Tạo biến thể bắt buộc giá theo size
+Given: sản phẩm chưa có biến thể XL, 2XL
+When: Nhân viên tick XL và nhập giá hợp lệ
+Then: hệ thống tạo biến thể XL có đúng giá đã nhập. Giá gửi kèm size chưa có biến thể mà không tick bị bỏ qua
+When: Nhân viên tick XL và 2XL nhưng thiếu giá 2XL hoặc nhập giá 2XL sai (`0`, chữ hoặc 13 chữ số)
+Then: hệ thống trả 400, không tạo biến thể nào, giữ lựa chọn và giá đã nhập, báo lỗi tại ô 2XL
+
+### AC-28: Ghi đè giá size đã có từ khung biến thể
+Given: sản phẩm có S và M cùng giá 300.000đ
+When: Nhân viên đổi giá M thành 350.000đ, tick XL giá 340.000đ và bấm "Lưu biến thể"
+Then: M có giá 350.000đ, S giữ nguyên, XL được tạo với giá 340.000đ và hệ thống gửi một lần `DEL catalog:products`
+And: chỉ đổi giá M, không tick size mới thì trả 303 và chỉ đổi giá M
+And: xóa trắng giá M thì trả 400, báo "Giá bán không được để trống" tại ô M và không ghi dữ liệu
+And: nếu sản phẩm đã nhập kho, chỉ sửa giá M vẫn thành công. Tick size mới kèm giá hợp lệ bị chặn với 409 theo E7
 
 ## Dependencies
 - **Upstream UC:**
@@ -248,17 +258,15 @@ Then: form chỉ hiển thị XS–4XL và server từ chối toàn bộ lô k�
 
 ### Quyết định đã chốt
 - Quản lý biến thể là quyền vận hành cửa hàng của Nhân viên (đã chốt 15/11/2026).
-- Size lấy từ danh sách cố định theo seed, không có màn hình quản lý size. Biến thể ban đầu tạo cùng sản phẩm ở UC-14 trong cùng transaction, theo cùng quy tắc SKU, giá NULL và tồn kho mặc định của UC-15 (developer chốt 06/12/2026).
+- Size lấy từ danh sách cố định theo seed, không có màn hình quản lý size. Biến thể ban đầu tạo cùng sản phẩm ở UC-14 trong cùng transaction, theo cùng quy tắc SKU và tồn kho mặc định của UC-15.
 - Tồn kho và giá vốn nằm trên `catalog.variant` (`variant_quantity`, `variant_cost_price`), bỏ bảng `inventory.stock` (developer chốt 06/12/2026, thay quyết định 20/11/2026).
 - Tồn kho ban đầu của biến thể mới tạo = 0, giá vốn = 0 theo DEFAULT cột của `catalog.variant` (cách lưu đổi 06/12/2026); tồn kho không cho sửa tay (đã chốt 22/11/2026, UC-15-Q1).
 - Mã biến thể tự nhiên SKU (`variant_id`) cấp tự động theo quy tắc `<mã SP>-<SIZE>` (bỏ dấu, viết hoa, chỉ giữ `A-Z0-9`), không cho sửa (Q20, chốt lại 30/11/2026; bỏ ký tự ngoài `A-Z0-9` chốt 10/12/2026).
-- Mỗi size chỉ có một biến thể trong một sản phẩm (đã chốt bỏ màu 29/11/2026). Biến thể mới có `variant_sell_price = NULL` chờ định giá ở UC-16.
+- Mỗi size chỉ có một biến thể trong một sản phẩm (đã chốt bỏ màu 29/11/2026).
+- Biến thể mới luôn có giá. Sản phẩm Đang bán được thêm size (dev chốt 10/12/2026).
 - Nhân viên không xóa biến thể và không đổi trạng thái bán theo size. Đổi trạng thái sản phẩm cha tại UC-14.
-- Khi chỉ một số size đã có biến thể, hệ thống bỏ qua các size đó, chỉ tạo biến thể cho size mới và thông báo số lượng tạo mới cũng như số lượng bỏ qua (UC-15-Q5).
+- Khi request chọn size đã có biến thể, hệ thống bỏ qua size đó khi tạo mới và vẫn lưu giá nếu có đổi.
 - Xử lý mã SKU trùng do chuẩn hóa hoặc vượt quá 60 ký tự (`varchar(60)`): hệ thống từ chối tạo biến thể đó (rollback toàn bộ lô tạo biến thể nếu tạo hàng loạt), hiển thị thông báo lỗi rõ ràng để kiểm tra lại danh sách size (sửa qua dữ liệu seed, 06/12/2026); không tự ý cắt ngắn chuỗi hay sinh hậu tố ngẫu nhiên (đã chốt 22/11/2026, UC-15-Q6).
-- **Quy tắc thêm size vào sản phẩm Đang bán và cơ chế khóa đồng bộ (đã chốt 23/11/2026, đồng bộ UC-14, UC-16):**
-  + CHẶN tạo lô biến thể có size chưa có giá khi sản phẩm cha đang `ACTIVE` (yêu cầu chuyển Ngừng bán trước ở UC-14). Sản phẩm `INACTIVE` được phép tạo size chưa có giá (`variant_sell_price = NULL`).
-  + Áp dụng MỘT PostgreSQL transaction giữ khóa `SELECT ... FROM catalog.product WHERE product_key = :product_key FOR UPDATE` trước khi đọc trạng thái, đối chiếu size và ghi dữ liệu cho tới khi commit/rollback để kiểm soát tương tranh với UC-16 và các giao dịch tạo/sửa khác.
 - **Cơ chế invalidation cache Redis và phòng chống stale cache (đã chốt 23/11/2026, UC-15-Q7):**
   + Gửi `DEL catalog:products` tới Redis ngay sau khi Database Transaction hoàn tất `commit` thành công (sau khi tạo biến thể). Khi đó, lượt đọc danh sách tiếp theo gặp cache miss và tải dữ liệu mới. Nếu DB transaction thất bại/rollback thì tuyệt đối không gửi `DEL`.
   + Xử lý lỗi Redis: Nếu DB commit thành công nhưng Redis bị lỗi khi gửi `DEL catalog:products`, hệ thống ghi log cảnh báo (log warning) và vẫn trả kết quả thành công cho Nhân viên; dữ liệu storefront sẽ tự làm mới sau khi hết TTL dự phòng (1 giờ).
@@ -266,7 +274,6 @@ Then: form chỉ hiển thị XS–4XL và server từ chối toàn bộ lô k�
 
 ### Câu hỏi mở & Giả định `[GD]` đang chờ chốt
 - [GD] E4 và AC-17: dữ liệu kiểm SKU vượt 60 ký tự.
-- [GD] E5: luồng thêm size khi sản phẩm vẫn Đang bán.
 - [GD] Danh sách giới tính và size cố định theo dữ liệu seed, thêm giá trị mới chỉ qua seed.
 - [GD] E4 và AC-17: đổi câu gợi ý cuối thông báo thành "Vui lòng kiểm tra lại danh sách size" vì không còn màn hình quản lý size ở UC-17.
 
@@ -294,3 +301,4 @@ Then: form chỉ hiển thị XS–4XL và server từ chối toàn bộ lô k�
 - v21 (2026-12-09): bỏ trạng thái bán riêng và thao tác xóa biến thể. Dùng trạng thái sản phẩm cha theo UC-14.
 - v22 (2026-12-10): dev chốt chuẩn hóa mã size chỉ giữ `A-Z0-9` (bỏ ngoặc, gạch, gạch chéo...), khớp mã seed như `XL5Y`, `OSFABLACK`. Sửa Main 6, E4, AC-2 (thêm scenario), Notes; gỡ [GD] về ký tự đặc biệt.
 - v23 (2026-12-10): Chỉ cho thêm size thuộc loại của danh mục và cập nhật ví dụ SKU theo size chuẩn. Thay thế quyết định 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+- v24 (2026-12-10): Bắt buộc giá khi tạo biến thể, gộp sửa giá vào khung biến thể, bỏ E5 và bổ sung AC-27, AC-28 theo Issue #67.

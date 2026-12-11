@@ -7,6 +7,7 @@
 {% endblock %}
 {% from "catalog/staff/components.html" import status_badge, field_error, field_attributes %}
 {% from "catalog/staff/_gallery_picker.html" import gallery_picker %}
+{% from "catalog/staff/_size_price_grid.html" import size_price_grid %}
 
 {% block account_content %}
 <div class="staff-content">
@@ -30,7 +31,7 @@
 {% if locked %}<p class="notice">Sản phẩm đã nhập kho. Bạn có thể sửa mô tả, danh mục, giá bán và trạng thái bán.</p>{% endif %}
 {% if product %}
   <nav class="editor-nav" aria-label="Các phần của sản phẩm">
-    <a href="#product-information">Thông tin</a><a href="#product-status">Trạng thái</a><a href="#product-gallery">Bộ ảnh</a><a href="#product-variants">Biến thể</a><a href="#size-prices">Giá theo size</a>
+    <a href="#product-information">Thông tin</a><a href="#product-status">Trạng thái</a><a href="#product-gallery">Bộ ảnh</a><a href="#product-variants">Biến thể &amp; giá</a>
   </nav>
 {% endif %}
 <section class="panel" id="product-information">
@@ -123,28 +124,38 @@
 </section>
 {% set variant_errors = errors if form_section == 'variants' else {} %}
 {% set selected_sizes = form.getlist('size_key') if form_section == 'variants' else [] %}
+{% set variant_form = form if form_section == 'variants' else {} %}
+{% set sizes = {} %}
+{% set existing = {} %}
+{% for row in taxa.sizes %}
+  {% set _ = sizes.update({row.key: row.name}) %}
+  {% if row.existing %}{% set _ = existing.update({row.key: row.price}) %}{% endif %}
+{% endfor %}
 <section class="panel" id="product-variants">
-  <div class="panel-heading"><h2>Biến thể theo size</h2><span class="muted">{{ variants|length }} biến thể</span></div>
+  <div class="panel-heading"><h2>Biến thể và giá theo size</h2><span class="muted">{{ variants|length }} biến thể</span></div>
   {% if request.method == 'GET' and 'created' in request.query_params %}
     {% set created = request.query_params.get('created') | int %}
     {% set skipped = request.query_params.get('skipped') | int %}
+    {% set updated = request.query_params.get('updated') | int %}
+    {% set notices = [] %}
+    {% if created %}{% set notices = notices + ['đã tạo ' ~ created ~ ' biến thể mới'] %}{% endif %}
+    {% if updated %}{% set notices = notices + ['đã cập nhật giá ' ~ updated ~ ' size'] %}{% endif %}
+    {% if not notices %}{% set notices = ['không có thay đổi'] %}{% endif %}
+    {% if skipped %}{% set notices = notices + ['bỏ qua ' ~ skipped ~ ' size đã có biến thể'] %}{% endif %}
     <p class="success" role="status">
-      {% if created == 0 %}Tất cả size đã chọn đều có biến thể
-      {% elif skipped %}Đã tạo {{ created }} biến thể mới, bỏ qua {{ skipped }} size đã có biến thể
-      {% else %}Đã tạo thành công {{ created }} biến thể mới{% endif %}
+      {{ notices|join(', ')|capitalize }}
     </p>
   {% endif %}
   <form method="post" action="{{ request.url_for('staff_variants_create', product_key=product_key).path }}">
     <div class="form-grid">
-      <fieldset class="full-width" {% if locked %}disabled{% endif %} {{ field_attributes(variant_errors, 'size_key', 'variant-size-error') }}>
+      <fieldset class="full-width" data-size-price-options aria-describedby="variant-size-hint{% if variant_errors.get('size_key') %} variant-size-error{% endif %}"{% if variant_errors.get('size_key') %} aria-invalid="true"{% endif %}>
         <legend>Size</legend>
-        {% for row in taxa.sizes %}
-          <label><input type="checkbox" name="size_key" value="{{ row.key }}" {% if row.key|string in selected_sizes %}checked{% endif %}>{{ row.name }}</label>
-        {% endfor %}
+        <p class="product-size-hint muted" id="variant-size-hint">Tick size cần thêm và nhập giá bán (VND) cho từng size.</p>
+        {{ size_price_grid(sizes, selected_sizes, variant_form, variant_errors, 'variant', existing=existing, locked=locked) }}
         {{ field_error(variant_errors, 'size_key', 'variant-size-error') }}
       </fieldset>
     </div>
-    <button {% if locked %}disabled{% endif %}>Tạo biến thể</button>
+    <button>Lưu biến thể</button>
   </form>
   <div class="table-scroll">
     <table>
@@ -161,33 +172,8 @@
     </table>
   </div>
 </section>
-{% set price_errors = errors if form_section == 'size-prices' else {} %}
-<section class="panel" id="size-prices">
-  <div class="panel-heading"><h2>Giá theo size</h2></div>
-  {% if variants %}
-  {% set submitted = submitted_prices|default({}) %}
-  <form method="post" action="{{ request.url_for('staff_size_prices', product_key=product_key).path }}">
-    {% for variant in variants %}
-      {% set size_key = variant.variant_size_key|string %}
-      {% set index, price = submitted.get(size_key, (none, variant.variant_sell_price or '')) %}
-      {% set price_field = 'sell_price.' ~ index %}
-      {% set error_id = 'size-price-error-' ~ size_key %}
-      <label>Size {{ variant.size_name }} · Giá bán (VND)
-        <input type="hidden" name="size_key" value="{{ size_key }}">
-        <input name="sell_price" inputmode="numeric" pattern="[0-9]{1,12}" placeholder="Chưa có giá" value="{{ price }}" {{ field_attributes(price_errors, price_field, error_id) }}>
-        {{ field_error(price_errors, price_field, error_id) }}
-      </label>
-    {% endfor %}
-    {{ field_error(price_errors, 'size_key', 'size-price-key-error') }}
-    <button>Lưu bảng giá</button>
-  </form>
-  {% else %}
-  <p class="muted">Sản phẩm chưa có biến thể, vui lòng tạo biến thể trước khi đặt giá.</p>
-  {% endif %}
-</section>
-{% else %}
-<script defer src="{{ request.url_for('static_js', path='staff-product-create.js').path }}"></script>
 {% endif %}
+<script defer src="{{ request.url_for('static_js', path='staff-size-prices.js').path }}"></script>
 <script defer src="{{ request.url_for('static_js', path='staff-gallery.js').path }}"></script>
 </div>
 {% endblock %}

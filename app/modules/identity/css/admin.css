@@ -1,4 +1,18 @@
 .admin-shell .store-icon { width: 18px; height: 18px; flex: none; vertical-align: middle; }
+.account-create-dialog { width: min(620px, calc(100% - 32px)); max-height: calc(100dvh - 48px); padding: 24px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
+.account-create-dialog::backdrop { background: rgb(4 32 40 / .45); }
+.account-create-dialog [hidden] { display: none !important; }
+.account-create-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.account-create-heading h2 { margin: 0; font-size: 28px; }
+.account-create-dialog .identity-form { grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 12px; max-width: none; margin: 20px 0 0; padding: 0; border: 0; }
+.account-create-dialog .identity-form label { margin: 0; }
+.account-create-dialog .identity-form > [role="alert"], .account-create-dialog .identity-button { grid-column: 2; }
+.account-create-dialog .identity-button { justify-self: end; }
+.account-create-dialog button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 635px) {
+  .admin-shell .account-create-dialog .identity-form { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .account-create-dialog .identity-form > [role="alert"], .account-create-dialog .identity-button { grid-column: 1; }
+}
 .admin-shell ::selection { background: var(--lime); color: var(--ink); }
 .admin-shell input { caret-color: var(--ink); }
 .admin-shell .md-btn:disabled { background: #edf0eb; border-color: var(--line); color: var(--muted); cursor: not-allowed; filter: none; }

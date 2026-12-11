@@ -4,7 +4,9 @@
 <div class="admin-overview">
   <div class="overview-heading">
     <h1 id="identity-title">Tổng quan Admin</h1>
-    <a class="button button-primary" href="{{ request.url_for('new_account_form').path }}">{{ icon('plus') }} Tạo tài khoản</a>
+    <a class="button button-primary" href="{{ request.url_for('new_account_form').path }}" data-account-create aria-haspopup="dialog"
+       hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
+       hx-swap="innerHTML" hx-sync="#account-create-content:replace" hx-push-url="false">{{ icon('plus') }} Tạo tài khoản</a>
   </div>
 
   <section class="overview-metrics" aria-label="Thống kê tài khoản">

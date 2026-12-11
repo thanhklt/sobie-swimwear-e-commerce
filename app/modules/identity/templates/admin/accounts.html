@@ -10,7 +10,9 @@
 <div class="portal-accounts admin-accounts">
   <div class="accounts-heading">
     <h1 id="identity-title">Tài khoản</h1>
-    <a class="md-btn md-btn--lime" href="{{ request.url_for('new_account_form').path }}">{{ icon('plus') }} Tạo tài khoản</a>
+    <a class="md-btn md-btn--lime" href="{{ request.url_for('new_account_form').path }}" data-account-create aria-haspopup="dialog"
+       hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
+       hx-swap="innerHTML" hx-sync="#account-create-content:replace" hx-push-url="false">{{ icon('plus') }} Tạo tài khoản</a>
   </div>
   {% if notice == 'created' %}<p class="notice" role="status">Tạo tài khoản thành công.</p>{% endif %}
   <form method="get" action="{{ request.url_for('admin_accounts').path }}" class="accounts-filters" role="search" aria-label="Lọc tài khoản">

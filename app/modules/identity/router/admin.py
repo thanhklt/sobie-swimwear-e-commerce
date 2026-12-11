@@ -129,7 +129,13 @@ async def create_account(request: Request, admin_service: AdminServiceDep, actor
         return _account_form(request, title="Tạo tài khoản", account={}, values=fields,
                              roles=list(Role), creating=True, error=error)
     group = "customers" if fields.get("role") == Role.CUSTOMER else "employees"
-    return _redirect(request.url_for("admin_accounts").path + f"?group={group}&notice=created")
+    destination = request.url_for("admin_accounts").path + f"?group={group}&notice=created"
+    if request.headers.get("HX-Request") == "true":
+        response = Response(headers=_NO_STORE | {"HX-Redirect": destination})
+    else:
+        response = _redirect(destination)
+    response.headers["Vary"] = "HX-Request"
+    return response
 
 
 def _edit_account_page(request: Request, account: dict, values: dict, error: AccountFormError | None = None) -> Response:

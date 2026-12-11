@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_admin/sidebar.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_portal/header.css').path }}">
   <script defer src="{{ request.url_for('static_js', path='/portal-header.js').path }}"></script>
+  <script defer src="{{ request.url_for('static_js', path='/admin-account-create.js').path }}"></script>
 {% endblock %}
 {% block content %}
 <a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
@@ -21,5 +22,16 @@
       {% block account_content %}{% endblock %}
     </section>
   </div>
+  <dialog class="account-create-dialog" aria-labelledby="account-create-title" hx-boost="false">
+    <div class="account-create-heading">
+      <h2 id="account-create-title">Tạo tài khoản</h2>
+      <button class="button" type="button" data-account-create-close aria-label="Đóng popup tạo tài khoản">Đóng</button>
+    </div>
+    <p class="notice notice-error" role="alert" data-account-create-error hidden></p>
+    <div id="account-create-content" data-account-create-content aria-live="polite"></div>
+    <button class="button" type="button" data-account-create-retry hidden
+            hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
+            hx-swap="innerHTML" hx-sync="#account-create-content:replace">Thử lại</button>
+  </dialog>
 </div>
 {% endblock %}

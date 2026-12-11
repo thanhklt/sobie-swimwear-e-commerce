@@ -19,6 +19,7 @@ sequenceDiagram
         S-->>R: PromotionValidationError
         R-->>NV: 303 về danh sách voucher kèm lỗi
     else Dữ liệu hợp lệ
+        S->>P: acquire_promotion_lock(db) trong transaction, dùng chung với lưu hàng loạt
         S->>P: set_voucher_home_order trong transaction
         P->>DB: UPDATE promotion_home_order_no WHERE id khớp và type = CODE
         alt Tìm thấy voucher

@@ -137,7 +137,10 @@ async def promotion_admin(
         product_names=product_names,
     )
     if _wants_json(request):
-        return JSONResponse({"promotions": jsonable_encoder(rows)}, headers=_NO_STORE)
+        payload = {"promotions": jsonable_encoder(rows)}
+        if valid_kind == "CODE":
+            payload["home_order_version"] = service.voucher_home_order_version(all_rows)
+        return JSONResponse(payload, headers=_NO_STORE)
 
     has_active_filters = bool(
         valid_kind
@@ -251,8 +254,9 @@ async def promotion_home_order_batch(
         return RedirectResponse(_error_url("Dữ liệu gửi lên không hợp lệ.", kind="CODE"), status_code=303, headers=_NO_STORE)
     return_to = _safe_return_url(raw.get("return_to", [""])[0]) if "return_to" in raw else "/admin/promotions?kind=CODE"
     promotion_ids = raw.get("promotion_id", [])
+    expected_version = raw.get("home_order_version", [""])[0]
     try:
-        await service.reorder_home_vouchers(db, promotion_ids)
+        await service.reorder_home_vouchers(db, promotion_ids, expected_version)
     except service.PromotionValidationError as exc:
         return RedirectResponse(_append_query_param(return_to, "error", str(exc)), status_code=303, headers=_NO_STORE)
     return RedirectResponse(

@@ -1,6 +1,6 @@
 # UC-30 — POST /admin/promotions/home-order (Sắp xếp hàng loạt thứ tự Voucher trên trang chủ)
 
-Biểu mẫu gửi danh sách `promotion_id` theo thứ tự từ trên xuống (`1..N`). Các voucher `CODE` không nằm trong danh sách được gỡ thứ tự (`NULL`).
+Biểu mẫu gửi home_order_version nhận khi tải hộp thoại cùng danh sách `promotion_id` theo thứ tự từ trên xuống (`1..N`). Các voucher `CODE` không nằm trong danh sách được gỡ thứ tự (`NULL`).
 
 ```mermaid
 sequenceDiagram
@@ -11,15 +11,22 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Cache as catalog.facade
     participant Redis
-    NV->>R: POST /admin/promotions/home-order (promotion_id[], return_to)
+    NV->>R: POST /admin/promotions/home-order (promotion_id[], home_order_version, return_to)
     R->>R: Kiểm tra phiên Nhân viên, Origin và làm sạch return_to
-    R->>S: reorder_home_vouchers(db, promotion_ids)
+    R->>S: reorder_home_vouchers(db, promotion_ids, home_order_version)
     S->>S: Chuẩn hóa danh sách mã KM-xxxx và chặn trùng lặp qua HomeVoucherOrderBatch
     alt Mã sai định dạng hoặc trùng lặp
         S-->>R: PromotionValidationError
         R-->>NV: 303 Redirect về return_to kèm thông báo lỗi
     else Danh sách định dạng hợp lệ
         S->>P: acquire_promotion_lock(db) trong transaction
+        S->>P: list_pinned_voucher_orders(db)
+        P->>DB: Đọc mã và vị trí hiện tại của voucher đã ghim
+        P-->>S: Danh sách đã ghim
+        break Thiếu phiên bản hoặc phiên bản đã thay đổi
+            S-->>R: Rollback và báo cần tải lại danh sách
+            R-->>NV: 303 Redirect về return_to kèm cảnh báo
+        end
         S->>P: replace_voucher_home_orders(db, promotion_ids)
         P->>DB: Kiểm tra mọi promotion_id đều tồn tại và có promotion_type = 'CODE'
         alt Có mã không tồn tại hoặc không phải voucher CODE

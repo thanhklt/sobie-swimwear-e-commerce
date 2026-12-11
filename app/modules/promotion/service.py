@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+import json
 from typing import Any, Iterable, Literal
 import unicodedata
 from uuid import UUID
@@ -97,6 +99,13 @@ def display_status(row: dict[str, Any], now: datetime | None = None) -> str:
     if now >= end:
         return "Đã kết thúc"
     return "Đang hiệu lực"
+
+
+def _voucher_is_eligible_for_home(
+    now: datetime, start: datetime | None, end: datetime | None,
+    *, enabled: bool, has_uses: bool,
+) -> bool:
+    return bool(enabled and has_uses and start is not None and end is not None and start <= now < end)
 
 
 def parse_filter_dates(
@@ -232,13 +241,13 @@ def filter_and_sort_promotions(
             )
         ]
 
-    if home == "SHOWN":
+    if home in _VALID_HOME_FILTERS:
+        show_visible = home == "SHOWN"
         items = [
-            r for r in items
-            if r.get("promotion_type") == "CODE" and r.get("home_order_no") is not None
+            row for row in items
+            if row["promotion_type"] == "CODE"
+            and (row["home_order_no"] is not None and row["is_home_eligible"]) == show_visible
         ]
-    elif home == "HIDDEN":
-        items = [r for r in items if r.get("home_order_no") is None]
 
     if sort == "id_desc":
         items.sort(key=lambda r: _promo_id_number(r.get("promotion_id", "")), reverse=True)
@@ -285,6 +294,8 @@ async def list_promotions(db, promotion_type: str | None = None, now: datetime |
         prices_by_key = await catalog.get_product_variant_prices(db, product_keys) if product_keys else {}
     views = []
     for r in rows:
+        quantity = r.get("promotion_quantity")
+        used_amount = r["promotion_used_amount"]
         pct = Decimal(r["discount_percentage"])
         price_details = (
             _build_product_price_details(prices_by_key.get(r.get("product_key"), ()), pct)
@@ -301,12 +312,14 @@ async def list_promotions(db, promotion_type: str | None = None, now: datetime |
                 product_name=products_by_key[r["product_key"]].product_name if r.get("product_key") in products_by_key else None,
                 code=r.get("code"),
                 threshold_price=int(r["threshold_price"]) if r.get("threshold_price") is not None else None,
-                quantity=r.get("promotion_quantity"),
+                quantity=quantity,
                 home_order_no=r.get("promotion_home_order_no"),
-                used_amount=r["promotion_used_amount"],
-                is_exhausted=(
-                    r.get("promotion_quantity") is not None
-                    and r["promotion_used_amount"] >= r["promotion_quantity"]
+                used_amount=used_amount,
+                is_exhausted=quantity is not None and used_amount >= quantity,
+                is_home_eligible=r["promotion_type"] == "CODE" and _voucher_is_eligible_for_home(
+                    now, r.get("promotion_start_date"), r.get("promotion_end_date"),
+                    enabled=r["promotion_status"] == "ENABLED",
+                    has_uses=quantity is not None and used_amount < quantity,
                 ),
                 start_date=r["promotion_start_date"].astimezone(LOCAL_TZ) if r.get("promotion_start_date") else None,
                 end_date=(
@@ -573,16 +586,30 @@ async def validate_promotion(db, form: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _home_order_version(orders: Iterable[tuple[str, int]]) -> str:
+    payload = json.dumps(sorted(orders), separators=(",", ":"))
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def voucher_home_order_version(rows: Iterable[dict[str, Any]]) -> str:
+    return _home_order_version(
+        (row["promotion_id"], row["home_order_no"])
+        for row in rows
+        if row["promotion_type"] == "CODE" and row["home_order_no"] is not None
+    )
+
+
 # UC-30 Quản lý voucher — Đặt hoặc gỡ thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def set_voucher_home_order(db, promotion_id: str, value: str) -> None:
     home_order_no = _home_order_no(value)
     async with transaction(db):
+        await repository.acquire_promotion_lock(db)
         if not await repository.set_voucher_home_order(db, promotion_id.strip().upper(), home_order_no):
             raise PromotionValidationError("home_order_no", "Không tìm thấy voucher.")
     await catalog.invalidate_home_vouchers()
 
 
-async def reorder_home_vouchers(db, raw_promotion_ids: list[str]) -> None:
+async def reorder_home_vouchers(db, raw_promotion_ids: list[str], expected_version: str) -> None:
     """Cập nhật hàng loạt thứ tự hiển thị voucher trên trang chủ (1..N) và xóa cache."""
     try:
         batch = schemas.HomeVoucherOrderBatch(promotion_ids=raw_promotion_ids)
@@ -596,6 +623,12 @@ async def reorder_home_vouchers(db, raw_promotion_ids: list[str]) -> None:
 
     async with transaction(db):
         await repository.acquire_promotion_lock(db)
+        current_orders = await repository.list_pinned_voucher_orders(db)
+        if expected_version != _home_order_version(current_orders):
+            raise PromotionValidationError(
+                "home_order_version",
+                "Thứ tự voucher đã thay đổi. Vui lòng tải lại danh sách trước khi lưu.",
+            )
         ok = await repository.replace_voucher_home_orders(db, batch.promotion_ids)
         if not ok:
             raise PromotionValidationError(
@@ -611,11 +644,9 @@ async def home_vouchers(db, now: datetime):
     boundaries = []
     for code, percent, threshold, start, end, enabled, has_uses in await repository.home_vouchers(db, now):
         boundaries.append(end)
-        if start is None:
-            continue
-        if start > now:
+        if start is not None and start > now:
             boundaries.append(start)
-        elif enabled and has_uses:
+        if _voucher_is_eligible_for_home(now, start, end, enabled=enabled, has_uses=has_uses):
             vouchers.append((code, percent, threshold))
     return vouchers, min(boundaries, default=None)
 

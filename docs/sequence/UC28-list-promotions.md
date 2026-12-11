@@ -22,16 +22,19 @@ sequenceDiagram
     S->>CF: get_products_by_keys(db, product_keys) & get_product_variant_prices(db, product_keys)
     CF->>DB: Đọc mã, tên và giá bán theo size của sản phẩm
     DB-->>CF: Thông tin sản phẩm và danh sách giá theo size
-    S-->>R: Danh sách PromotionView (trạng thái, thứ tự trang chủ, giá gốc và giá sau giảm)
+    S-->>R: Danh sách PromotionView (trạng thái, thứ tự trang chủ, điều kiện hiển thị, giá)
     R->>S: list_selectable_products(db)
     S->>CF: active_products_for_promotion(db)
     CF->>DB: Đọc sản phẩm đang bán và giá theo size
     DB-->>CF: Mã, tên, khoảng giá và giá theo size
     R->>S: filter_promotions_by_date(rows, filter_from, filter_to)
     R->>S: filter_and_sort_promotions(rows, q, status, home, sort, product_names)
+    Note over S: Bộ lọc trang chủ chỉ xét voucher CODE và dùng điều kiện hiển thị UC-09.
     S-->>R: Danh sách sau lọc từ khóa, trạng thái, trang chủ và sắp xếp
     alt Request từ trình sắp xếp trang chủ (Accept: application/json)
-        R-->>NV: JSON danh sách PromotionView (Cache-Control: no-store)
+        R->>S: voucher_home_order_version(danh sách CODE trước khi lọc)
+        S-->>R: home_order_version theo mã và vị trí của mọi voucher đã ghim
+        R-->>NV: JSON promotions và home_order_version (Cache-Control: no-store)
     else Request giao diện quản trị (HTML)
         R-->>NV: Trang quản trị khuyến mãi chuẩn Portal (Cache-Control: no-store)
     end

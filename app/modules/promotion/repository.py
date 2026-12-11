@@ -208,6 +208,18 @@ async def set_voucher_home_order(db: AsyncSession, promotion_id: str, home_order
     return (await db.exec(statement)).first() is not None
 
 
+async def list_pinned_voucher_orders(db: AsyncSession) -> list[tuple[str, int]]:
+    statement = select(
+        models.Promotion.promotion_id,
+        models.Promotion.promotion_home_order_no,
+    ).where(
+        models.Promotion.promotion_type == "CODE",
+        col(models.Promotion.promotion_home_order_no).is_not(None),
+    )
+    rows = (await db.exec(statement)).all()
+    return [(promotion_id, order) for promotion_id, order in rows if order is not None]
+
+
 async def replace_voucher_home_orders(db: AsyncSession, ordered_promotion_ids: list[str]) -> bool:
     """Cập nhật nguyên tử thứ tự hiển thị trang chủ 1..N cho các voucher được chọn."""
     if ordered_promotion_ids:

@@ -85,6 +85,7 @@ class PromotionView(BaseModel):
     home_order_no: int | None = None
     used_amount: int
     is_exhausted: bool = False
+    is_home_eligible: bool = False
     start_date: datetime | None = None
     end_date: datetime | None = None
 

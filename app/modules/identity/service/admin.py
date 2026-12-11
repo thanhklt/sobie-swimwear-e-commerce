@@ -36,6 +36,23 @@ class AdminAccountService:
             total, active, locked = await self.accounts.account_status_counts(db, roles=roles)
             return {"total": total, "active": active, "locked": locked}
 
+    async def account_overview(self, *, role: Role | None) -> dict:
+        async with self.session_factory() as db:
+            counts = {
+                item.value: await self.accounts.account_status_counts(db, roles=(item,))
+                for item in Role
+            }
+            rows = await self.accounts.recent_accounts(db, role=role, limit=4)
+            return {
+                "total": sum(item[0] for item in counts.values()),
+                "active": sum(item[1] for item in counts.values()),
+                "locked": sum(item[2] for item in counts.values()),
+                "roles": {key: item[0] for key, item in counts.items()},
+                "accounts": [public_account(account, Role(code)) | {
+                    "created_at": account.account_created_at,
+                } for account, code in rows],
+            }
+
     async def create_managed_account(self, actor: AuthenticatedSession, fields: dict[str, str], password: str) -> None:
         role = self._submitted_role(fields.get("role", ""))
         values = _rules.validate_profile(fields, role, creating=True)

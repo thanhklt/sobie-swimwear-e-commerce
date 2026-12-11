@@ -4,7 +4,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/portal.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_employee/sidebar.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_admin/sidebar.css').path }}">
   <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_portal/header.css').path }}">
@@ -12,13 +13,13 @@
 {% endblock %}
 {% block content %}
 <a class="skip-link" href="#page-content">Chuyển đến nội dung</a>
-<div class="portal-shell admin-shell" hx-history="false">
+<div class="workspace admin-shell{% if active_nav | default('') == 'overview' %} admin-overview-shell{% endif %}" hx-history="false">
   {% include "_admin/sidebar.html" %}
-  <div class="portal-main">
+  <div class="main">
     {% include "_portal/header.html" %}
-    <div class="portal-workspace" id="page-content">
+    <section class="content" id="page-content" aria-labelledby="identity-title" tabindex="-1">
       {% block account_content %}{% endblock %}
-    </div>
+    </section>
   </div>
 </div>
 {% endblock %}

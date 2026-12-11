@@ -18,6 +18,10 @@ class AccountListQuery(BaseModel):
     page: int = 1
 
 
+class AdminOverviewQuery(BaseModel):
+    role: Literal["all", "customer", "employee", "admin"] = "all"
+
+
 class EmployeeAccountListQuery(BaseModel):
     q: str = ""
     page: int = 1

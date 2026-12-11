@@ -12,7 +12,7 @@ from app.error.exceptions import SessionAccessError
 from app.security.session import PORTAL_SESSION_COOKIE
 from app.shared.web.rendering import templates
 
-from ..schemas import AccountFormError, AccountGroup, AccountListQuery, AuthenticatedSession, PROFILE_FIELDS, Role
+from ..schemas import AdminOverviewQuery, AccountFormError, AccountGroup, AccountListQuery, AuthenticatedSession, PROFILE_FIELDS, Role
 from ..service import AccountService, AdminAccountService
 from ._web import (
     _COOKIE_FLAGS,
@@ -37,12 +37,18 @@ _ACCOUNT_GROUP_ROLES: dict[AccountGroup, tuple[Role, ...]] = {
 
 
 @router.get("/portal", response_class=HTMLResponse)
-async def portal_home(request: Request, actor: Internal) -> Response:
+async def portal_home(request: Request, actor: Internal, admin_service: AdminServiceDep,
+                      query: Annotated[AdminOverviewQuery, Query()]) -> Response:
     is_admin = actor.role == Role.ADMIN
     return _protected_page(request, "identity/admin/overview.html", {
         "role_label": _ROLE_LABELS[actor.role],
         "management_route": "admin_accounts" if is_admin else "employee_customers",
         "management_label": "Quản lý tài khoản" if is_admin else "Quản lý khách hàng",
+        "overview": await admin_service.account_overview(
+            role=None if query.role == "all" else Role(query.role),
+        ) if is_admin else None,
+        "overview_role": query.role,
+        "labels": _ROLE_LABELS,
     })
 
 

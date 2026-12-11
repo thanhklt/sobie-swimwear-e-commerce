@@ -7,6 +7,8 @@ from sqlalchemy import case, func, or_, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.modules.identity import models
+
 from ..models import IdentityAccount, IdentityRole
 from ..schemas import Account, AccountStatus, Role
 
@@ -90,6 +92,16 @@ class AccountRepository:
         ).where(IdentityRole.role_code.in_(roles))
         total, active, locked = (await db.exec(query)).one()
         return int(total), int(active), int(locked)
+
+    async def recent_accounts(self, db: AsyncSession, *, role: Role | None, limit: int):
+        query = select(models.IdentityAccount, models.IdentityRole.role_code).join(
+            models.IdentityRole, models.IdentityRole.role_key == models.IdentityAccount.account_role_key
+        )
+        if role is not None:
+            query = query.where(models.IdentityRole.role_code == role)
+        return (await db.exec(query.order_by(
+            models.IdentityAccount.account_created_at.desc(), models.IdentityAccount.account_key.desc()
+        ).limit(limit))).all()
 
     async def role_key(self, db: AsyncSession, role: Role, *, lock: bool = False) -> UUID:
         query = select(IdentityRole.role_key).where(IdentityRole.role_code == role)

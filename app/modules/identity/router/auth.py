@@ -113,6 +113,10 @@ async def logout(request: Request, sessions: SessionServiceDep) -> Response:
     portal = request.state.auth_portal
     name = _SESSION_COOKIES[portal]
     await sessions.logout(request.cookies.get(name), portal)
-    response = _home(request)
+    response = (
+        _redirect(request.url_for("portal_login").path)
+        if portal == SessionPortal.PORTAL
+        else _home(request)
+    )
     response.delete_cookie(name, **_COOKIE_FLAGS)
     return response

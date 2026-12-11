@@ -1,8 +1,6 @@
-"""Ca nghiệm thu HTTP của UC-37, sử dụng dữ liệu PostgreSQL thực.
+"""Ca nghiệm thu HTTP của UC-37, sử dụng dữ liệu PostgreSQL thực."""
 
-AC-4 và AC-6 sử dụng ngưỡng tồn kho 5 theo dữ liệu nghiệm thu của UC-37.
-"""
-
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -40,7 +38,6 @@ def _dashboard(response, *, status_code=200):
         "top_products": [
             (product.name, product.quantity) for product in view.top_products
         ],
-        "low_stock": [(variant.sku, variant.quantity) for variant in view.low_stock],
         "purchase_totals": [
             (supplier.supplier_code, supplier.supplier_name, supplier.amount)
             for supplier in view.purchase_totals
@@ -171,10 +168,6 @@ def test_uc37_ac2_order_count_by_status(employee_dashboard):
     report = _dashboard(response)
 
     assert '<h2 id="status-title">Đơn theo trạng thái</h2>' in response.text
-    nav = response.text.split('id="dashboard-nav"', 1)[1].split("</nav>", 1)[0]
-    assert 'href="#tong-quan" data-report-link' in nav
-    assert 'href="#ban-chay" data-report-link' in nav
-    assert all(removed not in response.text for removed in ('href="#don-hang"', 'href="#ton-kho"', 'href="#nhap-hang"'))
     assert report["orders_by_status"] == {
         "PENDING": 3,
         "CONFIRMED": 0,
@@ -253,23 +246,25 @@ def test_uc37_ac3_ranking_shows_primary_product_image(employee_dashboard):
     assert image.headers["Content-Type"] == "image/jpeg"
 
 
-# UC-37 Xem dashboard — AC-4: Tồn kho thấp
-def test_uc37_ac4_low_stock_includes_threshold(employee_dashboard):
+# UC-37 Xem dashboard — AC-4: Bố cục và phạm vi dashboard
+def test_uc37_ac4_overview_has_two_tabs_three_metrics_and_three_panels(employee_dashboard):
     client, data, path = employee_dashboard
-    variant_x, sku_x = data.product("X", stock=3)
-    _, sku_y = data.product("Y", stock=5)
-    data.product("Z", stock=6)
-    thumbnail = "/static/images/products/sp-0001-1.jpg"
-    data.product_photo(variant_x, 1, thumbnail)
+    _, low_stock_sku = data.product("X", stock=3)
 
     response = _request_dashboard(client, path, NOVEMBER)
-    report = _dashboard(response)
+    assert response.status_code == 200
+    html = response.text
+    nav = html.split('id="dashboard-nav"', 1)[1].split("</nav>", 1)[0]
+    assert re.findall(r'<a href="([^"]+)"', nav) == ["#tong-quan", "#ban-chay"]
 
-    assert dict(report["low_stock"]) == {sku_x: 3, sku_y: 5}
-    assert '<table aria-labelledby="stock-title">' in response.text
-    assert [item.image_url for item in response.context["dashboard"].low_stock] == [thumbnail, None]
-    assert f'src="{thumbnail}"' in response.text
-    assert response.text.count('class="product-thumbnail-placeholder"') == 2
+    metrics = html.split('class="metrics"', 1)[1].split("</section>", 1)[0]
+    assert re.findall(r"<h2>([^<]+)</h2>", metrics) == [
+        "Doanh thu", "Lợi nhuận gộp", "Đơn tạo trong kỳ",
+    ]
+    assert re.findall(r'<section class="panel" id="([^"]+)"', html) == [
+        "don-hang", "ban-chay", "nhap-hang",
+    ]
+    assert low_stock_sku not in html
 
 
 # UC-37 Xem dashboard — AC-5: Tiền nhập hàng theo nhà cung cấp
@@ -295,10 +290,8 @@ def test_uc37_ac5_purchase_totals_only_include_confirmed_receipts_created_in_per
 
 
 # UC-37 Xem dashboard — AC-6: Kỳ không có dữ liệu
-def test_uc37_ac6_empty_period_still_reports_low_stock(employee_dashboard):
-    client, data, path = employee_dashboard
-    _, sku_x = data.product("X", stock=3)
-    data.product("Y", stock=6)
+def test_uc37_ac6_empty_period_shows_zero_metrics_and_empty_reports(employee_dashboard):
+    client, _, path = employee_dashboard
 
     response = _request_dashboard(client, path, NOVEMBER)
     report = _dashboard(response)
@@ -308,9 +301,8 @@ def test_uc37_ac6_empty_period_still_reports_low_stock(employee_dashboard):
     assert all(count == 0 for count in report["orders_by_status"].values())
     assert not report["top_products"]
     assert not report["purchase_totals"]
-    assert dict(report["low_stock"]) == {sku_x: 3}
-    assert sku_x in response.text
     assert "Chưa có sản phẩm giao thành công trong kỳ" in response.text
+    assert "Chưa có phiếu nhập đã xác nhận được lập trong kỳ" in response.text
 
 
 # UC-37 Xem dashboard — AC-7: Khoảng thời gian không hợp lệ

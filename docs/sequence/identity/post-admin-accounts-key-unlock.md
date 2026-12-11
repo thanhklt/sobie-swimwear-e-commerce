@@ -8,17 +8,26 @@ sequenceDiagram
     participant Route as Router và middleware
     participant Service as AdminAccountService
     participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, confirm và group (mặc định all), q, page của danh sách nếu có
+    Browser->>Route: Gửi Origin, confirm và ngữ cảnh nguồn (accounts: group/q/page hoặc customers: status/q/page) nếu có
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end
-    Route->>Route: Kiểm tra phiên Admin
+    Route->>Route: Kiểm tra phiên Admin hoặc Nhân viên
     alt Hủy xác nhận
-        Route-->>Browser: 303 về đúng group, q, page hoặc trang sửa đã gửi form
+        Route-->>Browser: 303 về danh sách nguồn với bộ lọc, q, page hoặc trang chi tiết đã gửi form
     else Xác nhận mở khóa
         Route->>Service: Mở khóa tài khoản
-        Service->>Data: Kiểm tra quyền, ghi ACTIVE và giữ các phiên cũ đã kết thúc
+        Service->>Data: Trong transaction, kiểm tra phiên và vai trò hiện tại, khóa dòng tài khoản đích
+        break Nhân viên thao tác trên tài khoản nội bộ hoặc không tìm thấy tài khoản
+            Service-->>Route: Từ chối, giữ nguyên trạng thái và phiên
+            Route-->>Browser: 403
+        end
+        Service->>Data: Ghi ACTIVE, không khôi phục các phiên cũ đã kết thúc
         Service-->>Route: Kết quả xử lý
-        Route-->>Browser: 303 về danh sách hoặc trang sửa, 403 nếu không tìm thấy tài khoản
+        Route-->>Browser: 303 về trang xuất phát với lock=unlocked và selected khi source=customers
+        opt Mở khóa thành công từ danh sách Khách hàng
+            Browser->>Route: GET danh sách với q, status, page, selected và lock=unlocked
+            Note over Browser,Route: GET chọn đúng hồ sơ trong danh sách hoặc chuyển tới hồ sơ nếu khách đã rời trang kết quả
+        end
     end
 ```

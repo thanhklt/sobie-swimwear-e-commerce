@@ -26,7 +26,6 @@ flowchart LR
 | Nền và bề mặt | `#F4F2ED`, `#FFFFFF` | Nền trang trắng ấm. Bộ lọc, thẻ và bảng đặt trên nền trắng với viền `#D8DEDC`. |
 | Chữ | `#101B23`, `#52616A` | Chữ chính và số liệu dùng màu đậm. Chú thích và mã dùng màu xám xanh. |
 | Dữ liệu bình thường | `#007683`, `#0E5165` | Tab hiện tại, số thứ hạng và màu nhấn trên biểu đồ. Các trạng thái có nhãn và số đếm riêng. |
-| Tồn thấp và cảnh báo | `#784300` trên `#FFF0D3` | Nhãn số lượng tồn thấp luôn có số chiếc. |
 | Lỗi và tồn bằng 0 | `#A12631` trên `#FFF0EF` | Thông báo ngày sai, nhãn tồn `0 chiếc` và số lợi nhuận âm kèm dấu trừ. |
 
 Biểu đồ đơn hàng dùng `#617985` cho **Chưa xử lý**, `#0E5165` cho **Đã xác nhận**, `#5086A2` cho **Chờ lấy hàng**, `#3A63A1` cho **Đang giao**, `#007683` cho **Giao thành công**, `#BD741A` cho **Giao không thành công** và `#A12631` cho **Đã hủy**. Mỗi màu đi cùng tên trạng thái và số đơn trong chú giải.
@@ -40,25 +39,22 @@ Tiêu đề dùng nét đậm, hơi hẹp để gợi phong cách tiêu đề tr
 | Vị trí | Nội dung |
 |---|---|
 | Sidebar | SOBIE, **Tổng quan**, **Thống kê** (ngay dưới Tổng quan) và ba nhóm Bán hàng, Kho & nhập hàng, Tài khoản. Các nhóm nghiệp vụ hiển thị theo mẫu và chờ route tương ứng. |
-| Đầu trang | Tiêu đề và năm tab báo cáo (`Tổng quan`, `Đơn theo trạng thái`, `Sản phẩm bán chạy`, `Tồn kho thấp`, `Tiền nhập hàng`). Bộ lọc gồm hai hàng: hàng trên đặt `Kỳ báo cáo` cạnh hai ô ngày và nút **Xem báo cáo**, hàng dưới đặt các lựa chọn nhanh. |
-| Khung chỉ số | Doanh thu, Lợi nhuận gộp, Đơn tạo trong kỳ và SKU tồn kho thấp nằm cùng hàng trên máy tính. |
-| Khung báo cáo | Lưới hai cột có đường phân cách. Hàng trên là biểu đồ đơn và Sản phẩm bán chạy (3 dòng đầu trên Tổng quan), hàng dưới là tồn kho thấp và tiền nhập. |
+| Đầu trang | Tiêu đề và hai tab báo cáo (**Tổng quan**, **Sản phẩm bán chạy**). Bộ lọc gồm hai hàng: hàng trên đặt `Kỳ báo cáo` cạnh hai ô ngày và nút **Xem báo cáo**, hàng dưới đặt các lựa chọn nhanh. |
+| Khung chỉ số | Doanh thu, Lợi nhuận gộp và Đơn tạo trong kỳ nằm cùng hàng trên máy tính. |
+| Khung báo cáo | Lưới hai cột có đường phân cách. Hàng trên là biểu đồ đơn và Sản phẩm bán chạy (tối đa 3 dòng). Hàng dưới là bảng Tiền nhập theo nhà cung cấp trải hết chiều rộng. |
 
-Trên điện thoại, sidebar chuyển lên đầu trang, các tab cuộn ngang, chỉ số chia hai cột khi đủ chỗ, còn các khu vực báo cáo xếp một cột. Tên sản phẩm dài được xuống dòng và các cột số căn phải.
+Trên điện thoại, sidebar chuyển lên đầu trang, các tab cuộn ngang, các khu vực báo cáo xếp một cột và thẻ chỉ số xếp dọc trên màn hình hẹp. Tên sản phẩm dài được xuống dòng và các cột số căn phải.
 
 ## Các tab báo cáo
 
 | Tab | Nội dung hiển thị | Mốc lấy dữ liệu |
 |---|---|---|
-| **Tổng quan** | Bốn chỉ số, biểu đồ vòng đơn theo trạng thái và các khu vực tóm tắt. **Xem Top 10** trong khung **Sản phẩm bán chạy** và **Xem N SKU khác** trong khung **Tồn kho thấp** mở tab tương ứng. | Dùng kỳ báo cáo đang chọn. |
-| **Đơn theo trạng thái** | Biểu đồ vòng đơn và chú giải 7 trạng thái ở toàn bộ chiều rộng nội dung. | Đếm theo ngày tạo đơn trong kỳ. |
+| **Tổng quan** | Ba thẻ chỉ số, biểu đồ vòng đơn theo trạng thái, tối đa 3 sản phẩm bán chạy và bảng Tiền nhập theo nhà cung cấp. **Xem Top 10** mở tab **Sản phẩm bán chạy**. | Dùng kỳ báo cáo đang chọn. |
 | **Sản phẩm bán chạy** | Bảng Top 10 gồm Số thứ tự, sản phẩm kèm ảnh, mã sản phẩm và số lượng bán. | Tính theo ngày giao thành công trong kỳ và gộp các SKU theo sản phẩm. |
-| **Tồn kho thấp** | Bảng sản phẩm kèm ảnh, SKU và số lượng tồn. Hiển thị cả SKU có tồn bằng ngưỡng. | Tồn hiện tại, kể cả khi kỳ báo cáo trống. |
-| **Tiền nhập hàng** | Bảng tên, mã nhà cung cấp, tiền nhập và dòng tổng tiền nhập. | Tính theo ngày lập phiếu trong kỳ. Phiếu phải ở trạng thái đã xác nhận tại thời điểm xem. |
 
-Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab đánh dấu báo cáo đang xem bằng vạch xanh nước. Bộ lọc ngày nằm ở Tổng quan, Sản phẩm bán chạy và Tiền nhập hàng. Tab Tồn kho thấp mở thẳng bảng. Trên màn hình hẹp, bảng chi tiết có thể cuộn ngang.
+Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab đánh dấu báo cáo đang xem bằng vạch xanh nước. Bộ lọc ngày có ở cả hai tab. Trên màn hình hẹp, bảng chi tiết có thể cuộn ngang.
 
-Đường dẫn giữ kỳ báo cáo và mã tab `#ban-chay`, `#ton-kho` hoặc `#nhap-hang`. Khi gửi bộ lọc, tải lại trang hay dùng nút Quay lại của trình duyệt, người xem quay về đúng tab. Khoảng ngày sai hiển thị thông báo dưới bộ lọc và giữ kết quả kỳ trước ngay trong tab đó. [GD] [Sơ đồ R01](../../../docs/sequence/reporting/uc-37-get-dashboard.md)
+Đường dẫn giữ kỳ báo cáo và mã tab đang mở, `#tong-quan` hoặc `#ban-chay`. Khi gửi bộ lọc, tải lại trang hay dùng nút Quay lại của trình duyệt, người xem quay về đúng tab. Khoảng ngày sai hiển thị thông báo dưới bộ lọc và giữ kết quả kỳ trước ngay trong tab đó. [GD] [Sơ đồ R01](../../../docs/sequence/reporting/uc-37-get-dashboard.md)
 
 ## Dữ liệu hiển thị theo UC-37
 
@@ -68,7 +64,6 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 | **Lợi nhuận gộp** | Số tiền VND trên thẻ Lợi nhuận gộp. | Doanh thu trừ tổng `số lượng × giá vốn đã lưu lúc đặt` của cùng nhóm đơn. |
 | **Đơn theo trạng thái** | Tổng đơn trên thẻ. Biểu đồ vòng đi kèm nhãn và số đếm của cả 7 trạng thái, kể cả trạng thái có số lượng `0`. | Đếm theo ngày tạo đơn trong kỳ và nhóm theo trạng thái hiện tại. |
 | **Sản phẩm bán chạy** | Tối đa 3 sản phẩm ở Tổng quan và 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng giảm dần. Mỗi dòng có ảnh đại diện Catalog, tên, mã sản phẩm và số chiếc. Ảnh trống hoặc lỗi tải hiển thị ô ảnh mặc định. | Cộng số lượng các biến thể theo sản phẩm từ các đơn giao thành công trong kỳ, gồm cả các đơn của sản phẩm hiện đã ngừng bán. |
-| **Tồn kho thấp** | Số SKU tồn thấp trên thẻ. Màn hình Tổng quan hiển thị SKU đầu tiên. Tab Tồn kho thấp hiển thị toàn bộ SKU với ảnh đại diện Catalog, tên, mã và số lượng tồn. Dùng ô ảnh mặc định nếu thiếu ảnh hoặc ảnh lỗi tải. | Tính tại thời điểm xem, bao gồm SKU có tồn bằng ngưỡng. |
 | **Tiền nhập theo nhà cung cấp** | Bảng mã, tên nhà cung cấp và tổng tiền nhập VND. | Chỉ gồm phiếu đã xác nhận tại thời điểm xem, tính vào kỳ lập phiếu. |
 
 ## Bộ lọc và các trạng thái
@@ -77,7 +72,7 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 - **Đổi kỳ** — Nhập **Từ ngày** và **Đến ngày** theo `dd/mm/yyyy`, rồi chọn **Xem báo cáo**. Có thể chọn ngày bằng biểu tượng lịch trên trình duyệt hỗ trợ. Khi báo lỗi, dòng **Kỳ đang hiển thị** cho biết kết quả thuộc kỳ nào.
 - **Chọn nhanh** — **Hôm nay** và **Hôm qua** lấy một ngày theo giờ Việt Nam. **7 ngày trước** lấy 7 ngày kết thúc vào hôm qua. **Tháng trước** và **Quý trước** lấy trọn kỳ lịch trước đó. Mỗi lựa chọn tải báo cáo ngay và giữ tab đang mở. Trên màn hình hẹp, các lựa chọn nhanh xuống hàng riêng.
 - **Khoảng ngày sai** — Khi thiếu mốc, sai định dạng hoặc ngày bắt đầu lớn hơn hay bằng ngày kết thúc, hiển thị lỗi ngay dưới bộ lọc và giữ kết quả kỳ hợp lệ trước đó nếu có. Endpoint trả HTTP `400`.
-- **Kỳ trống** — Doanh thu, lợi nhuận và số đơn hiển thị `0`. Sản phẩm bán chạy và tiền nhập có thông báo trống ở từng khu vực. Tồn kho thấp vẫn hiển thị theo dữ liệu tại thời điểm xem.
+- **Kỳ trống** — Doanh thu, lợi nhuận và số đơn hiển thị `0`. Sản phẩm bán chạy và tiền nhập có thông báo trống ở từng khu vực.
 - **Quyền truy cập** — Màn hình dành cho phiên Nhân viên. Luồng từ chối truy cập thực hiện theo UC-37 và màn hình xác thực hiện tại. [Sơ đồ R01](../../../docs/sequence/reporting/uc-37-get-dashboard.md)
 
 ## Tab Thống kê (Sidebar dưới Tổng quan)

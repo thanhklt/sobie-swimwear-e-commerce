@@ -16,8 +16,6 @@
       panels,
       summary,
       heading,
-      periodFilter,
-      periodCaption: document.querySelector(".period-caption"),
       form: periodFilter.querySelector("form"),
       periodLinks: periodFilter.querySelectorAll("a"),
     };
@@ -40,8 +38,6 @@
       }
     }
     els.summary.hidden = !isOverview;
-    els.periodFilter.hidden = false;
-    if (els.periodCaption) els.periodCaption.hidden = false;
     els.panels.classList.toggle("single-report", !isOverview);
     els.panels.classList.toggle("report-overview", isOverview);
     for (const panel of els.panels.children) {

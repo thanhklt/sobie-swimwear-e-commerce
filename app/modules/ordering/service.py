@@ -800,10 +800,3 @@ async def handoff_order(db, order_code: str, employee_key) -> bool:
         raise ValueError(
             f"Đơn đang ở trạng thái «{label}»; chỉ bàn giao được khi đơn «Đã xác nhận»."
         )
-
-
-async def list_confirmed_orders(db):
-    async with transaction(db):
-        rows = await repository.confirmed_orders(db)
-    tz = ZoneInfo("Asia/Ho_Chi_Minh")
-    return [{**row, "order_created_date": row["order_created_date"].astimezone(tz)} for row in rows]

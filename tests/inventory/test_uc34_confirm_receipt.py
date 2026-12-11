@@ -136,7 +136,7 @@ def test_uc34_ac16_confirm_and_catalog_edit_share_product_lock(inventory, monkey
         SELECT product_gender_key FROM catalog.product WHERE product_key = $1
     """, product.key)[0][0]
     data = {"name": "Inventory concurrency edit", "description": "Mô tả mới",
-            "gender_key": str(gender)}
+            "gender_key": str(gender), "category_key": str(product.category_key)}
     barrier = Barrier(2, timeout=10)
 
     async def bump():
@@ -211,8 +211,8 @@ def test_uc34_ac18_uc16_ac17_prices_are_independent_of_receipt(inventory, monkey
     assert staff.post(receipt + "/confirm", headers=inventory.origin, data={"confirm": "yes"}).status_code == 303
     assert inventory.sql("SELECT variant_sell_price FROM catalog.variant WHERE variant_key = $1", variant_key)[0][0] == 250_000
 
-    response = staff.post(path + "/size-prices", headers=inventory.origin, data={
-        "size_key": sizes, "sell_price": ["275000", "280000"],
+    response = staff.post(path + "/variants", headers=inventory.origin, data={
+        f"sell_price_{sizes[0]}": "275000", f"sell_price_{sizes[1]}": "280000",
     })
     assert response.status_code == 303, response.text
     assert 'value="275000"' in staff.get(response.headers["location"]).text
@@ -245,8 +245,8 @@ def test_uc34_ac18_concurrent_confirm_receipt_and_sell_price(inventory, monkeypa
                 client.post(receipt + "/confirm", data={"confirm": "yes"}, headers=inventory.origin | {
                     "Cookie": f"portal_session={receipt_token}",
                 }),
-                client.post(f"/api/v1/catalog/staff/products/{product.key}/size-prices", data={
-                    "size_key": str(size_key), "sell_price": "275000",
+                client.post(f"/api/v1/catalog/staff/products/{product.key}/variants", data={
+                    f"sell_price_{size_key}": "275000",
                 }, headers=inventory.origin | {"Cookie": f"portal_session={pricing_token}"}),
             ), timeout=15)
 

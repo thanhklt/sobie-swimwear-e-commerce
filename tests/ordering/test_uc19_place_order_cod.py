@@ -575,8 +575,8 @@ def test_uc16_ac7_ac8_checkout_reconfirms_current_price_and_keeps_order_snapshot
         add()
         old_quote = quote(shopper.get(checkout_path))
 
-        saved = staff.post(f"/api/v1/catalog/staff/products/{product.key}/size-prices", headers=pr25.origin, data={
-            "size_key": str(size_key), "sell_price": "350000",
+        saved = staff.post(f"/api/v1/catalog/staff/products/{product.key}/variants", headers=pr25.origin, data={
+            f"sell_price_{size_key}": "350000",
         })
         assert saved.status_code == 303, saved.text
         assert shopper.get("/api/v1/shopping/cart").json()["items"][0]["original_unit_price"] == 350_000

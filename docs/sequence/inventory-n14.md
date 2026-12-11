@@ -48,7 +48,7 @@ sequenceDiagram
         end
     end
     Service-->>Web: committed success
-    Web-->>Staff: 303 receipt detail (even if cache failed)
+    Web-->>Staff: 303 receipt detail with current filter/page query string (even if cache failed)
     Note over Service,DB: Database write/commit failure rolls back entire transaction; no success, INCR or DEL.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```

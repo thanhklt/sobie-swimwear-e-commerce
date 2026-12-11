@@ -1,0 +1,45 @@
+{% set receipt = receipt or {} %}
+{% set receipt_query = '?' ~ request.url.query if request.url.query else '' %}
+{% set receipt_index = prefix ~ '/goods-receipts' %}
+<div class="page-heading"><h1 id="inventory-heading">Quản lý phiếu nhập</h1><a class="button button-primary" href="{{ receipt_index }}/new{{ receipt_query }}">{{ icon('plus') }} Lập phiếu nhập</a></div>
+<form class="toolbar receipt-filters" method="get" action="{{ receipt_index }}">
+  <div class="form-field"><label class="visually-hidden" for="receipt-status">Trạng thái</label><select id="receipt-status" name="status"><option value="">Trạng thái</option>{% for code, label in [('DRAFT','Nháp'),('CONFIRMED','Đã xác nhận'),('CANCELLED','Đã hủy')] %}<option value="{{ code }}"{% if receipt_list.status == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="form-field"><label class="visually-hidden" for="receipt-supplier">Nhà cung cấp</label><select id="receipt-supplier" name="supplier_key"><option value="">Nhà cung cấp</option>{% for supplier in receipt_list.suppliers %}<option value="{{ supplier.supplier_key }}"{% if receipt_list.supplier_key|string == supplier.supplier_key|string %} selected{% endif %}>{{ supplier.supplier_name }}</option>{% endfor %}</select></div>
+  <button class="button button-secondary" type="submit">Áp dụng</button><a class="button button-secondary" href="{{ receipt_index }}">Đặt lại</a>
+</form>
+<div class="receipt-workspace">
+  <section class="receipt-list-pane" aria-labelledby="receipt-list-heading">
+    <div class="receipt-pane-heading"><h2 id="receipt-list-heading">Danh sách phiếu nhập</h2><span class="result-count">{{ receipt_list.total }} phiếu</span></div>
+    <div class="table-region receipt-list-region" role="region" aria-label="Danh sách phiếu nhập" tabindex="0">
+      <table><caption class="visually-hidden">Danh sách phiếu nhập</caption><thead><tr><th scope="col" class="receipt-code-column">Mã phiếu / Ngày tạo</th><th scope="col">Nhà cung cấp</th><th scope="col" class="numeric receipt-amount-column">Tổng tiền</th><th scope="col" class="receipt-status-column">Trạng thái</th></tr></thead><tbody>
+      {% for item in receipt_list.receipts %}
+        {% set selected = item.goods_receipt_key == receipt.get('goods_receipt_key') %}
+        <tr{% if selected %} class="is-current"{% endif %}>
+          <td><a class="id-link" href="{{ receipt_index }}/{{ item.goods_receipt_key }}{{ receipt_query }}"{% if selected %} aria-current="true"{% endif %}>{{ item.goods_receipt_id }}</a><time class="receipt-list-date" datetime="{{ item.goods_receipt_created_date.isoformat() }}">{{ (item.goods_receipt_created_date | vntime).split(' ')[0] }}</time></td>
+          <td><span class="receipt-list-supplier">{{ item.supplier_name }}</span></td>
+          <td class="numeric"><span class="receipt-list-amount">{{ money(item.goods_receipt_final_price) }}</span></td><td class="receipt-status-column">{{ badge(item.goods_receipt_status) }}</td>
+        </tr>
+      {% else %}<tr><td colspan="4" class="empty-state">{{ icon('receipts') }}<strong>Không tìm thấy phiếu nhập</strong><p>{{ 'Thử thay đổi hoặc xóa bộ lọc.' if receipt_list.status or receipt_list.supplier_key else 'Lập phiếu nhập để lưu thông tin hàng nhận từ nhà cung cấp.' }}</p></td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    {% if receipt_list.total %}
+    {% set pages = (receipt_list.total + receipt_list.page_size - 1) // receipt_list.page_size %}
+    <nav class="receipt-pagination" aria-label="Phân trang">
+      <span>Hiển thị {{ (receipt_list.page - 1) * receipt_list.page_size + 1 }}–{{ [receipt_list.page * receipt_list.page_size, receipt_list.total]|min }} / {{ receipt_list.total }} phiếu</span>
+      <div class="receipt-page-links">
+        {% if receipt_list.page > 1 %}<a href="{{ request.url.include_query_params(page=receipt_list.page - 1) }}" aria-label="Trang trước">‹</a>{% else %}<span aria-disabled="true">‹</span>{% endif %}
+        {% for number in range([1, receipt_list.page - 2]|max, [pages, receipt_list.page + 2]|min + 1) %}{% if number == receipt_list.page %}<span aria-current="page">{{ number }}</span>{% else %}<a href="{{ request.url.include_query_params(page=number) }}" aria-label="Trang {{ number }}">{{ number }}</a>{% endif %}{% endfor %}
+        {% if receipt_list.page < pages %}<a href="{{ request.url.include_query_params(page=receipt_list.page + 1) }}" aria-label="Trang sau">›</a>{% else %}<span aria-disabled="true">›</span>{% endif %}
+      </div>
+    </nav>
+    {% endif %}
+  </section>
+  <section class="receipt-detail-pane" aria-labelledby="receipt-detail-heading">
+    {% if view in ['receipt_form','receipt_detail'] %}
+      {% include 'inventory/_receipt_detail.html' %}
+    {% else %}
+      <div class="receipt-pane-heading"><h2 id="receipt-detail-heading">Chi tiết phiếu nhập</h2></div>
+      <div class="empty-state">{{ icon('receipts') }}<strong>Chọn phiếu nhập để xem chi tiết</strong><p>Chọn mã phiếu trong danh sách bên trái hoặc lập phiếu nhập mới.</p></div>
+    {% endif %}
+  </section>
+</div>

@@ -165,7 +165,6 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
     assert response.status_code == 409
     assert response.json()["detail"]["status"] == "DELIVERED"
     assert response.json()["detail"]["is_terminal"] is True
-    assert client.post("/admin/shipping/7K3M9Q2X/handoff").status_code == 403
 
 
 def test_uc40_ac1_handoff_writes_only_confirmed_order(monkeypatch):
@@ -216,28 +215,6 @@ def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
     assert [(row["order_code"], row["status_label"]) for row in failed] == [("6M3P9Q2X", "Giao hàng thất bại")]
     all_orders = asyncio.run(shipping_service.list_simulator_orders(object(), q="", status=""))
     assert [row["order_code"] for row in all_orders] == ["7K3M9Q2X", "4HZP8W1N", "6M3P9Q2X"]
-
-
-def test_admin_shipping_page_is_not_cached(monkeypatch):
-    from fastapi.testclient import TestClient
-    from app.main import app
-    from app.modules.shipping import router as shipping_router
-
-    async def orders(_db, **_kwargs):
-        return []
-    async def fake_db():
-        yield object()
-
-    monkeypatch.setattr(shipping_router.service, "list_orders_ready_for_handoff", orders)
-    app.dependency_overrides[shipping_router.employee_only] = lambda: object()
-    app.dependency_overrides[shipping_router._db] = fake_db
-    try:
-        response = TestClient(app).get("/admin/shipping")
-    finally:
-        app.dependency_overrides.pop(shipping_router.employee_only, None)
-        app.dependency_overrides.pop(shipping_router._db, None)
-    assert response.status_code == 200
-    assert response.headers["cache-control"] == "no-store"
 
 
 def test_delivery_invoice_cod_guard_in_postgresql():

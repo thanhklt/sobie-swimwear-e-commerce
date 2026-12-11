@@ -67,8 +67,8 @@ async def _account_list(
     if is_customer and request.method == "GET" and requested_selected:
         if request.query_params.get("saved") == "1":
             result["saved"] = "1"
-        elif request.query_params.get("lock") == "locked":
-            result["lock"] = "locked"
+        elif request.query_params.get("lock") in ("locked", "unlocked"):
+            result["lock"] = request.query_params["lock"]
     if result:
         try:
             requested_selected = str(UUID(requested_selected))
@@ -86,7 +86,8 @@ async def _account_list(
         "accounts": accounts, "has_next": has_next, "page": page, "q": q,
         "status_filter": query.status, "summary": summary, "fields": PROFILE_FIELDS,
         "list_url": list_url, "selected_key": selected_key,
-        "saved": "saved" in result, "locked": "lock" in result,
+        "saved": "saved" in result, "locked": result.get("lock") == "locked",
+        "unlocked": result.get("lock") == "unlocked",
         "edit_account_key": str(edit_account_key) if edit_account_key else "",
         "edit_values": edit_values or {},
         "edit_error": edit_error,

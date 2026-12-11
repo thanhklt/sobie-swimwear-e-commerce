@@ -52,7 +52,7 @@ OPENAPI_TAGS = [
     {"name": "shopping", "description": "Giỏ hàng và danh sách yêu thích."},
     {"name": "ordering", "description": "Checkout và đơn hàng của khách."},
     {"name": "promotion", "description": "Nhân viên: quản lý khuyến mãi và voucher."},
-    {"name": "shipping", "description": "Nhân viên: bàn giao đơn cho đơn vị vận chuyển."},
+    {"name": "shipping", "description": "API nội bộ cho trang giả lập vận chuyển."},
 ]
 
 
@@ -104,7 +104,6 @@ register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
 register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
 register_templates("inventory", app_dir / "modules" / "inventory" / "templates" / "inventory")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
-register_templates("shipping", app_dir / "modules" / "shipping" / "templates")
 register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
 register_templates("reporting", app_dir / "modules" / "reporting" / "templates")
 templates.env.globals.update(

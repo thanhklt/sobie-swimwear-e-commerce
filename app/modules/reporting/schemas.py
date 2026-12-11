@@ -77,20 +77,11 @@ class TopProduct:
 
 
 @dataclass(frozen=True, slots=True)
-class LowStock:
-    sku: str
-    product_name: str
-    quantity: int
-    image_url: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class Dashboard:
     revenue: int
     gross_profit: int
     orders_by_status: dict[str, int]
     top_products: list[TopProduct]
-    low_stock: list[LowStock]
     purchase_totals: list[PurchaseTotal]
 
 

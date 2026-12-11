@@ -32,9 +32,9 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Hóa đơn tự xuất khi giao thành công; khách và nhân viên chỉ xem (đã chốt 20/11/2026)
 - Kho: quản lý nhà cung cấp, lập và xác nhận phiếu nhập. Đơn giao không thành công thì hệ thống tự cộng lại hàng vào tồn kho (không có thao tác nhận hàng hoàn). Nhân viên xem được tồn kho. Tồn kho không bao giờ âm
 - Cấu hình cửa hàng (hard-code hoặc biến môi trường, không chỉnh sửa trên hệ thống): phí vận chuyển cố định cho mọi đơn (biến môi trường, mặc định 12.000đ), hotline, link Zalo, thông tin người gửi và ngưỡng tồn kho thấp
-- Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tồn kho thấp, tiền nhập hàng theo nhà cung cấp
+- Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tiền nhập hàng theo nhà cung cấp
 - Admin quản lý tài khoản: toàn quyền tạo tài khoản với mọi vai trò (Khách hàng, Nhân viên, Admin), sửa, khóa và mở khóa
-- Nhân viên có chức năng Quản lý khách hàng để xem, sửa hồ sơ Khách hàng với email chỉ xem và khóa tài khoản Khách hàng. Portal Nhân viên có danh bạ và hồ sơ Nhân viên chỉ đọc.
+- Nhân viên có chức năng Quản lý khách hàng để xem, sửa hồ sơ Khách hàng với email chỉ xem, khóa và mở khóa tài khoản Khách hàng. Portal Nhân viên có danh bạ và hồ sơ Nhân viên chỉ đọc.
 
 ### Out of Scope
 
@@ -156,7 +156,7 @@ Khách hàng tự đăng ký, đăng nhập và quản lý hồ sơ của mình;
 - Quên mật khẩu làm ở giai đoạn 2. Giai đoạn 1 storefront hiển thị nút "Quên mật khẩu" và giữ khách ở trang đăng nhập khi bấm nút (đã chốt 21/11/2026). Portal quản trị không hiển thị nút trong giai đoạn 1 (đã chốt 23/11/2026).
 - Cơ chế phiên đăng nhập theo *Constraints chung — Xác thực* (phiên phía server lưu ở `identity.session`). Đổi vai trò, khóa tài khoản và đổi mật khẩu đều kết thúc ngay mọi phiên của tài khoản, kể cả phiên đang dùng để đổi mật khẩu (đã chốt 21/11/2026).
 - Khách hàng tự sửa họ tên, ngày sinh, địa chỉ và số điện thoại qua UC-04. Email trên hồ sơ storefront chỉ xem. Admin có thể cập nhật hồ sơ Khách hàng, gồm email, qua UC-07. Nhân viên có thể cập nhật họ tên, ngày sinh, địa chỉ và số điện thoại của Khách hàng. Email chỉ xem khi Nhân viên sửa hồ sơ (đã chốt 02/12/2026).
-- Portal Nhân viên có hai tab Khách hàng và Nhân viên. Nhân viên xem/sửa hồ sơ Khách hàng, khóa Khách hàng qua UC-08 và tra cứu đầy đủ hồ sơ tài khoản vai trò Nhân viên ở chế độ chỉ đọc, gồm mã tài khoản, họ tên, ngày sinh, địa chỉ, email, số điện thoại, vai trò và trạng thái. Không xem Admin, không sửa tài khoản nội bộ, không tạo tài khoản, đổi vai trò hoặc mở khóa. Admin dùng trang và layout riêng (đã chốt 02/12/2026, thay giới hạn ngày 23/11/2026).
+- Portal Nhân viên có hai tab Khách hàng và Nhân viên. Nhân viên xem/sửa hồ sơ Khách hàng, khóa và mở khóa Khách hàng qua UC-08 và tra cứu đầy đủ hồ sơ tài khoản vai trò Nhân viên ở chế độ chỉ đọc, gồm mã tài khoản, họ tên, ngày sinh, địa chỉ, email, số điện thoại, vai trò và trạng thái. Không xem Admin, không sửa, khóa hoặc mở khóa tài khoản nội bộ, không tạo tài khoản hoặc đổi vai trò. Admin dùng trang và layout riêng (bổ sung quyền mở khóa Khách hàng 11/12/2026, thay giới hạn ngày 02/12/2026).
 - Cả ba vai trò được tự đổi mật khẩu Sobie qua UC-05 nếu tài khoản đã có mật khẩu Sobie. Mật khẩu mới có ít nhất 6 ký tự và phải khác mật khẩu hiện tại (đã chốt 23/11/2026).
 
 ### Open Questions
@@ -166,7 +166,7 @@ Khách hàng tự đăng ký, đăng nhập và quản lý hồ sơ của mình;
 - [X]  Tài khoản Khách hàng do Admin tạo có bắt buộc đổi mật khẩu ở lần đăng nhập đầu không? → Không, dùng được ngay như tài khoản khách tự đăng ký (đã chốt 20/11/2026).
 - [X]  Admin được tạo tài khoản với vai trò nào? → Mọi vai trò: Khách hàng, Nhân viên, Admin (đã chốt 20/11/2026).
 - [X]  Khi tự đăng ký, khách cần cung cấp những thông tin nào? → Xác minh email bằng OTP rồi tạo mật khẩu Sobie, hoặc xác thực qua Google. Khách bổ sung thông tin hồ sơ, gồm số điện thoại, ở UC-04 (đã chốt 23/11/2026, thay yêu cầu nhập cả email và số điện thoại khi đăng ký ngày 15/11/2026).
-- [X]  Nhân viên và Admin khác nhau về quyền thế nào? → Admin quản trị tài khoản và gán vai trò. Nhân viên vận hành cửa hàng, xem/sửa hồ sơ Khách hàng với email chỉ xem, khóa tài khoản Khách hàng và tra cứu đầy đủ hồ sơ Nhân viên ở chế độ chỉ đọc (đã chốt 02/12/2026).
+- [X]  Nhân viên và Admin khác nhau về quyền thế nào? → Admin quản trị tài khoản và gán vai trò. Nhân viên vận hành cửa hàng, xem/sửa hồ sơ Khách hàng với email chỉ xem, khóa và mở khóa tài khoản Khách hàng và tra cứu đầy đủ hồ sơ Nhân viên ở chế độ chỉ đọc (bổ sung quyền mở khóa 11/12/2026).
 
 ---
 
@@ -444,7 +444,7 @@ Mục tiêu: demo luồng thật (quét QR → chuyển tiền thật → webhoo
 
 ### Background
 
-Cửa hàng cần theo dõi kết quả kinh doanh và tồn kho để ra quyết định.
+Cửa hàng cần theo dõi kết quả kinh doanh để ra quyết định. Nhân viên tra cứu số lượng theo biến thể ở màn Tồn kho (BR-005, UC-39).
 
 ### Goal
 
@@ -457,7 +457,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 ### Constraints
 
 - Theo *Constraints chung*.
-- Ngưỡng tồn kho thấp lấy từ cấu hình hard-code.
 - Giá vốn tính theo phương án bình quân gia quyền (đã chốt 15/11/2026). Mỗi lần xác nhận phiếu nhập:
   `Giá vốn mới = (Giá trị tồn hiện tại + Tiền nhập lô này) / Tồn sau khi nhập`
   Khi tồn hiện tại bằng 0, giá vốn mới bằng giá nhập của lô mới.
@@ -531,3 +530,4 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 - v53 (2026-12-09): chuyển đặt đơn QR, đối soát SePay và tự hủy đơn QR quá hạn sang giai đoạn 2. Giai đoạn 1 chỉ đặt COD và hiển thị lựa chọn QR mờ với nhãn "Sắp ra mắt".
 - v54 (2026-12-09): chỉ quản lý trạng thái bán ở cấp sản phẩm, cho phép đổi trạng thái bất cứ lúc nào và bỏ thao tác xóa sản phẩm hoặc biến thể đã tạo.
 - v55 (2026-12-09): giá bán theo size độc lập với giá nhập và giá vốn. Cho phép đặt hoặc sửa giá bán sau xác nhận phiếu nhập.
+- v56 (2026-12-11): bổ sung quyền Nhân viên mở khóa tài khoản Khách hàng theo UC-08; tài khoản nội bộ vẫn ngoài phạm vi thao tác của Nhân viên.

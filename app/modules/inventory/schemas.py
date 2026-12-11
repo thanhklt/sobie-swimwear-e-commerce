@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -101,6 +101,19 @@ class ReceiptStatus(StrEnum):
     DRAFT = "DRAFT"
     CONFIRMED = "CONFIRMED"
     CANCELLED = "CANCELLED"
+
+
+class StockQuery(BaseModel):
+    q: Annotated[str, BeforeValidator(_strip_text)] = ""
+    category_key: UUID | None = None
+    sort: Literal["name_asc", "name_desc", "quantity_desc", "quantity_asc"] = "name_asc"
+    low_stock: bool = False
+    page: int = Field(default=1, ge=1, le=_MAX_INT4)
+
+    @field_validator("category_key", mode="before")
+    @classmethod
+    def _empty_category(cls, value):
+        return None if value == "" else value
 
 
 class SupplierInput(BaseModel):

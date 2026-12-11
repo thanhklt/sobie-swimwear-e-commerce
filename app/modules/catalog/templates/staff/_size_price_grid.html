@@ -1,0 +1,29 @@
+{% from "catalog/staff/components.html" import field_error, field_attributes %}
+
+{% macro size_price_grid(sizes, selected, form, errors, id_prefix, existing={}, free_auto=false, locked=false) %}
+  <div class="product-size-grid">
+    {% for key, name in sizes.items() %}
+      {% set price_field = 'sell_price_' ~ key %}
+      {% set price_error_id = id_prefix ~ '-price-error-' ~ key %}
+      {% set has_variant = key in existing %}
+      {% set saved_price = existing.get(key) %}
+      {% set size_locked = locked and not has_variant %}
+      <div class="product-size-row"{% if has_variant %} data-existing{% if saved_price is not none %} data-existing-price{% endif %}{% endif %}>
+        {% if free_auto %}
+          <span>{{ name }}</span>
+        {% else %}
+          <label><input type="checkbox" name="size_key" value="{{ key }}"{% if has_variant or key|string in selected %} checked{% endif %}{% if has_variant or size_locked %} disabled{% endif %}>{{ name }}{% if has_variant %} <small class="muted variant-size-existing">Đã có</small>{% endif %}</label>
+        {% endif %}
+        <label class="sr-only" for="{{ id_prefix }}-price-{{ key }}">Giá bán size {{ name }} (VND)</label>
+        <input id="{{ id_prefix }}-price-{{ key }}" name="{{ price_field }}" data-size-price inputmode="numeric" placeholder="{{ 'Chưa có giá' if has_variant and saved_price is none else 'Giá bán' }}" value="{{ form.get(price_field, saved_price if saved_price is not none else '') }}"{% if free_auto or saved_price is not none %} required{% endif %}{% if size_locked %} disabled{% endif %} {{ field_attributes(errors, price_field, price_error_id) }}>
+        {% if errors.get(price_field) %}
+          {{ field_error(errors, price_field, price_error_id) }}
+        {% elif saved_price is not none %}
+          <small class="field-error product-size-required-error">Giá bán không được để trống</small>
+        {% else %}
+          <small class="field-error product-size-required-error">Giá bán là bắt buộc</small>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% endmacro %}

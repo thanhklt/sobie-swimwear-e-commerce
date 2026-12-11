@@ -302,7 +302,9 @@
       }
     });
 
-    const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+    // Khớp filter `vnd` (app/shared/web/rendering.py): "1.170.000₫", không có khoảng trắng.
+    const vndNumber = new Intl.NumberFormat("vi-VN");
+    const currency = { format: (amount) => vndNumber.format(amount) + "₫" };
     let applyingVoucher = false;
     let cartChanged = false;
     window.addEventListener("sobie:cart-changed", () => {

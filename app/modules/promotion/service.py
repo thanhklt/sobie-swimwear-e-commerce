@@ -52,10 +52,6 @@ def _format_vnd_plain(amount: int) -> str:
     return f"{amount:,}".replace(",", ".") + "đ"
 
 
-def _format_vnd_symbol(amount: int) -> str:
-    return f"{int(amount):,}".replace(",", ".") + "₫"
-
-
 def _format_percent_vi(value: Decimal) -> str:
     fixed = f"{Decimal(value):.2f}".rstrip("0").rstrip(".")
     return fixed.replace(".", ",") + "%"
@@ -70,9 +66,9 @@ def _build_selected_promotion_label(
     if not selected or source == "NONE":
         return "Không có ưu đãi đơn hàng"
     pct_text = _format_percent_vi(Decimal(selected["discount_percentage"]))
-    amount_text = _format_vnd_symbol(amount)
+    amount_text = _format_vnd_plain(amount)
     threshold = int(selected.get("threshold_price") or 0)
-    threshold_clause = f" cho đơn từ {_format_vnd_symbol(threshold)}" if threshold > 0 else ""
+    threshold_clause = f" cho đơn từ {_format_vnd_plain(threshold)}" if threshold > 0 else ""
     if source == "CODE":
         code = selected.get("code") or fallback_code
         return f"Đã áp dụng mã {code}: Giảm {pct_text} (-{amount_text}){threshold_clause}"

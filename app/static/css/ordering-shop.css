@@ -1,4 +1,4 @@
-﻿/* Ported from ordering-and-shopping-ui storefront-shop.css (checkout/orders/wishlist mini) */
+/* Ported from ordering-and-shopping-ui storefront-shop.css (checkout/orders/wishlist mini) */
 :root {
   --shop-cta: #1a56db;
   --shop-cta-hover: #1546b5;
@@ -1736,4 +1736,38 @@ button.mini-wish-unlike:hover {
   border-radius: 10px;
   padding: .65rem .75rem;
 }
-.co-voucher__notice { margin: 0; color: var(--store-muted); font-size: .88rem; }
+.co-voucher__notice {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: .85rem;
+  line-height: 1.42;
+  padding: .5rem .65rem;
+  border-radius: 8px;
+  background: #f6f7f4;
+  border: 1px solid var(--line, #e6e4df);
+}
+.co-voucher__notice.is-applied {
+  background: #edf7f1;
+  border-color: #c5e3d0;
+  color: #185c37;
+  font-weight: 500;
+}
+.co-voucher__notice.is-error {
+  background: #fdf2f2;
+  border-color: #efc7c7;
+  color: #a12525;
+}
+.co-voucher__notice.is-mixed {
+  display: grid;
+  gap: .25rem;
+  background: #fbfaf5;
+  border-color: #e3dec8;
+}
+.co-voucher__warn {
+  color: #9a3b1e;
+  font-weight: 500;
+}
+.co-voucher__applied {
+  color: #185c37;
+  font-weight: 500;
+}

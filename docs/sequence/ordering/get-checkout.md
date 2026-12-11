@@ -71,8 +71,8 @@ sequenceDiagram
     Browser->>Route: Voucher và giỏ local nếu là khách vãng lai
     Route->>Service: Dựng báo giá theo dữ liệu giỏ và ưu đãi
     Service->>DB: Đọc giỏ, giá, tồn và điều kiện khuyến mãi
-    Service->>Service: Ký quote_token khi khách đã đăng nhập và giỏ hợp lệ
-    Route-->>Browser: JSON báo giá và quote_token cho checkout
+    Service->>Service: Sinh discount_label chi tiết (% giảm, số tiền giảm, ngưỡng đơn) và ký quote_token khi khách đã đăng nhập
+    Route-->>Browser: JSON báo giá (hiển thị kết hợp cảnh báo voucher và thông tin ưu đãi hóa đơn đang áp dụng nếu có)
 ```
 
 ## POST /api/v1/ordering/checkout/cod

@@ -1,4 +1,4 @@
-# POST /admin/accounts/{key}/edit
+# POST /api/v1/identity/portal/accounts/{account_key}/edit
 
 UC-04/07 · Lưu hồ sơ và vai trò trong một lần gửi.
 
@@ -18,10 +18,11 @@ sequenceDiagram
     Service->>Data: Lưu hồ sơ trong transaction. Nếu vai trò đổi, cấp mã mới, lưu vai trò và xóa mọi phiên trong cùng transaction
     alt Lưu thành công
         Service-->>Route: Kết quả lưu
-        Route-->>Browser: 303 về trang sửa hoặc đăng nhập lại khi tự đổi vai trò
+        Route-->>Browser: 303 về trang sửa hoặc danh sách–chi tiết khi source=accounts, giữ bộ lọc và tài khoản được chọn
+        Note over Browser: Tự đổi vai trò chuyển về đăng nhập như trước
     else Lỗi nghiệp vụ
         Service-->>Route: Lỗi biểu mẫu
-        Route-->>Browser: 400 kèm lỗi, không hiện thông báo đã lưu
+        Route-->>Browser: 400 kèm lỗi tại trường và nội dung đã nhập; source=accounts render lại khung danh sách–chi tiết
     else Lỗi khi lưu
         Service->>Data: Hoàn tác transaction
         Service-->>Route: Lỗi sau khi thoát transaction

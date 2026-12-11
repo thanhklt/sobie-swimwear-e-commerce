@@ -81,11 +81,20 @@ class AccountRepository:
         return conditions
 
     async def list_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str, offset: int, limit: int,
-                            status: AccountStatus | None = None):
+                            status: AccountStatus | None = None, sort: str = "code"):
         query = select(IdentityAccount, IdentityRole.role_code).join(
             IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
         ).where(*self._accounts_filter(roles, search, status))
-        return (await db.exec(query.order_by(IdentityAccount.account_id).offset(offset).limit(limit))).all()
+        name = func.lower(func.coalesce(IdentityAccount.account_name, IdentityAccount.account_email)).collate("vi-x-icu")
+        ordering = name.desc() if sort == "name_desc" else name.asc() if sort == "name_asc" else IdentityAccount.account_id
+        return (await db.exec(query.order_by(ordering, IdentityAccount.account_id).offset(offset).limit(limit))).all()
+
+    async def count_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str,
+                             status: AccountStatus | None = None) -> int:
+        query = select(func.count()).select_from(models.IdentityAccount).join(
+            models.IdentityRole, models.IdentityRole.role_key == models.IdentityAccount.account_role_key
+        ).where(*self._accounts_filter(roles, search, status))
+        return int((await db.exec(query)).one())
 
     async def account_status_counts(self, db: AsyncSession, *, roles: tuple[Role, ...]) -> tuple[int, int, int]:
         active_col = func.coalesce(func.sum(case((IdentityAccount.account_status == "ACTIVE", 1), else_=0)), 0)

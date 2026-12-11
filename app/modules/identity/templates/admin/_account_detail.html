@@ -1,0 +1,45 @@
+{% set account = selected_account %}
+<div class="account-detail-heading">
+  <div><h2 id="account-detail-title">Chi tiết tài khoản</h2><p class="account-detail-code">{{ account.code }}</p></div>
+  <div class="account-detail-lock">{% with from_account_list=true, master_detail=true %}{% include "identity/_partials/account_lock.html" %}{% endwith %}</div>
+</div>
+<div class="account-detail-identity">
+  <span class="account-detail-avatar" aria-hidden="true">{% for part in (account.name or account.email).split()[-2:] %}{{ part[0] | upper }}{% endfor %}</span>
+  <strong>{{ account.name or account.email }}</strong>
+  <span class="account-role-badge">{{ labels[account.role] }}</span>
+  <span class="account-status {{ 'is-active' if account.status == 'ACTIVE' else 'is-locked' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span>
+</div>
+<form method="post" action="{{ request.url_for('save_account_edit', account_key=account.key).path }}?{{ edit_query }}" class="account-editor" data-account-editor>
+  <h3>Thông tin tài khoản</h3>
+  <div class="account-editor-grid">
+    {% for field in ['name', 'date_of_birth', 'email', 'phone_number', 'house_number', 'city', 'ward'] %}
+      {% set required = field in ['name', 'email'] or field in ['date_of_birth', 'phone_number'] and account.role != 'customer' %}
+      {% set invalid = error and error.field == field %}
+      <div class="account-editor-field {{ 'account-editor-field--full' if field == 'house_number' }}">
+        <label for="{{ field }}">{{ {'house_number': 'Số nhà, tên đường', 'city': 'Tỉnh / Thành phố', 'ward': 'Phường / Xã'}.get(field, fields[field][0]) }}{% if required %}<span class="required-mark" aria-hidden="true"> *</span>{% endif %}</label>
+        <input id="{{ field }}" name="{{ field }}" value="{{ values.get(field, '') or '' }}" maxlength="{{ fields[field][1] }}"
+               data-original-value="{{ account.get(field, '') or '' }}"
+               type="{{ {'date_of_birth': 'date', 'email': 'email', 'phone_number': 'tel'}.get(field, 'text') }}"
+               {% if field == 'date_of_birth' %}min="1900-01-01" max="{{ vn_now().strftime('%Y-%m-%d') }}"{% endif %}
+               {% if field == 'phone_number' %}pattern="\+?[0-9]{8,15}"{% endif %}
+               {% if required %}required{% endif %}
+               {% if invalid %}aria-invalid="true" aria-describedby="{{ field }}-error"{% endif %}>
+        {% if invalid %}<p id="{{ field }}-error" class="account-field-error" role="alert">{{ error }}</p>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  <div class="account-editor-role">
+    <h3>Vai trò</h3>
+    {% if account.role != 'customer' %}
+      <label class="sr-only" for="role">Vai trò tài khoản</label>
+      <select name="role" id="role" data-original-value="{{ account.role }}" required {% if error and error.field == 'role' %}aria-invalid="true" aria-describedby="role-error"{% endif %}>
+        {% for role in ['employee', 'admin'] %}<option value="{{ role }}" {% if values.get('role', account.role) == role %}selected{% endif %}>{{ labels[role] }}</option>{% endfor %}
+      </select>
+    {% else %}<span class="account-role-badge">Khách hàng</span>{% endif %}
+    {% if error and error.field == 'role' %}<p id="role-error" class="account-field-error" role="alert">{{ error }}</p>{% endif %}
+  </div>
+  <div class="account-editor-actions">
+    <a class="md-btn" href="{{ cancel_url }}" data-discard-edits>Hủy</a>
+    <button class="md-btn md-btn--lime" type="submit">{{ icon('save') }} Lưu thay đổi</button>
+  </div>
+</form>

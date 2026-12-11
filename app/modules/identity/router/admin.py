@@ -7,12 +7,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 
 from app.error.exceptions import SessionAccessError
 from app.security.session import PORTAL_SESSION_COOKIE
 from app.shared.web.rendering import templates
 
-from ..schemas import AdminOverviewQuery, AccountFormError, AccountGroup, AccountListQuery, AuthenticatedSession, PROFILE_FIELDS, Role
+from ..schemas import AdminOverviewQuery, AccountFormError, AccountGroup, AccountListQuery, AccountStatus, AuthenticatedSession, PROFILE_FIELDS, Role
 from ..service import AccountService, AdminAccountService
 from ._web import (
     _COOKIE_FLAGS,
@@ -53,26 +55,55 @@ async def portal_home(request: Request, actor: Internal, admin_service: AdminSer
 
 
 async def _account_list(
-    request: Request, admin_service: AdminAccountService, *, customers_only: bool, q: str, page: int, error: AccountFormError | None = None,
-    group: AccountGroup = "all",
+    request: Request, admin_service: AdminAccountService, account_service: AccountService, *,
+    query: AccountListQuery, error: AccountFormError | None = None, edit_values: dict | None = None,
 ) -> Response:
-    q = q.replace('\x00', '').strip()[:255]
+    q = query.q.replace('\x00', '').strip()[:255]
+    page = max(1, min(query.page, 1000000))
+    roles = _ACCOUNT_GROUP_ROLES[query.group]
+    if query.role_filter != "all":
+        selected_roles = _ACCOUNT_GROUP_ROLES["employees"] if query.role_filter == "internal" else (Role(query.role_filter),)
+        roles = tuple(role for role in roles if role in selected_roles)
+    status = None if query.status == "all" else AccountStatus(query.status.upper())
     accounts, has_next = await admin_service.search_accounts(
-        roles=_ACCOUNT_GROUP_ROLES["customers" if customers_only else group],
-        search=q, page=page,
+        roles=roles, search=q, page=page, status=status, sort=query.sort,
     )
+    total = await admin_service.count_accounts(roles=roles, search=q, status=status)
+    params: dict[str, str | int] = {"group": query.group, "q": q, "page": page}
+    for field, default in (("role_filter", "all"), ("status", "all"), ("sort", "name_asc")):
+        value = getattr(query, field)
+        if value != default:
+            params[field] = value
+    list_url = request.url_for("admin_accounts").path
+    for account in accounts:
+        account["select_url"] = list_url + "?" + urlencode(params | {"selected": str(account["key"])})
+    selected = next((account for account in accounts if account["key"] == query.selected), None)
+    if query.selected is not None and selected is None:
+        selected = await account_service.get_account_details(query.selected)
+    if selected is None:
+        selected = accounts[0] if accounts else None
+    selected_url = list_url + "?" + urlencode(params | {"selected": str(selected["key"])}) if selected else list_url
+    pages = (total + 19) // 20
     return _protected_page(request, "identity/admin/accounts.html", {
         "accounts": accounts, "has_next": has_next, "page": page, "q": q,
-        "customers_only": customers_only, "labels": _ROLE_LABELS,
-        "group": group,
+        "labels": _ROLE_LABELS, "group": query.group, "total": total,
+        "role_filter": query.role_filter if query.role_filter != "all" else {"customers": "customer", "employees": "internal"}.get(query.group, "all"),
+        "status_filter": query.status, "sort": query.sort,
+        "selected_account": selected, "values": edit_values if edit_values is not None else selected,
+        "fields": PROFILE_FIELDS, "cancel_url": selected_url,
+        "edit_query": urlencode(params | {"source": "accounts", "selected": str(selected["key"])}) if selected else "",
+        "page_links": [(number, list_url + "?" + urlencode(params | {"page": number})) for number in range(max(1, page - 2), min(pages, page + 2) + 1)],
+        "previous_url": list_url + "?" + urlencode(params | {"page": page - 1}),
+        "next_url": list_url + "?" + urlencode(params | {"page": page + 1}),
         "notice": request.query_params.get("notice", ""), "error": error,
+        "saved": request.query_params.get("saved") == "1" and error is None,
     }, 400 if error else 200)
 
 
 @router.get("/portal/accounts", response_class=HTMLResponse)
-async def admin_accounts(request: Request, admin_service: AdminServiceDep, actor: Admin, query: Annotated[AccountListQuery, Query()]) -> Response:
-    return await _account_list(request, admin_service, customers_only=False, q=query.q,
-                               page=max(1, min(query.page, 1000000)), group=query.group)
+async def admin_accounts(request: Request, admin_service: AdminServiceDep, account_service: AccountServiceDep,
+                         actor: Admin, query: Annotated[AccountListQuery, Query()]) -> Response:
+    return await _account_list(request, admin_service, account_service, query=query)
 
 
 @router.get("/portal/roles", response_class=HTMLResponse)
@@ -111,11 +142,16 @@ async def edit_account_form(request: Request, account_service: AccountServiceDep
 
 
 @router.post("/portal/accounts/{account_key}/edit", response_class=HTMLResponse)
-async def save_account_edit(request: Request, admin_service: AdminServiceDep, account_service: AccountServiceDep, account_key: UUID, actor: Admin) -> Response:
+async def save_account_edit(request: Request, admin_service: AdminServiceDep, account_service: AccountServiceDep,
+                            account_key: UUID, actor: Admin, query: Annotated[AccountListQuery, Query()]) -> Response:
+    from_accounts = request.query_params.get("source") == "accounts"
+    query = query.model_copy(update={"selected": account_key})
     fields, _ = await _profile_submission(request, include_role=True)
     try:
         changed_role = await admin_service.edit_managed_account(actor, account_key, fields)
     except AccountFormError as error:
+        if from_accounts:
+            return await _account_list(request, admin_service, account_service, query=query, error=error, edit_values=fields)
         account = await _get_account(account_service, account_key)
         return _edit_account_page(request, account, account | fields, error)
     except SessionAccessError:
@@ -128,7 +164,8 @@ async def save_account_edit(request: Request, admin_service: AdminServiceDep, ac
             {
                 "title": "Cập nhật không thành công.",
                 "message": "Vui lòng thử lại.",
-                "link_path": request.url_for("edit_account_form", account_key=account_key).path,
+                "link_path": request.url_for("admin_accounts").path + "?" + urlencode(query.model_dump(mode="json", exclude_none=True))
+                    if from_accounts else request.url_for("edit_account_form", account_key=account_key).path,
                 "link_label": "Quay lại trang sửa tài khoản",
             },
             status_code=500,
@@ -138,6 +175,9 @@ async def save_account_edit(request: Request, admin_service: AdminServiceDep, ac
         response = _redirect(request.url_for("portal_login").path + "?role_changed=1")
         response.delete_cookie(PORTAL_SESSION_COOKIE, **_COOKIE_FLAGS)
         return response
+    if from_accounts:
+        params = query.model_dump(mode="json", exclude_none=True) | {"saved": "1"}
+        return _redirect(request.url_for("admin_accounts").path + "?" + urlencode(params))
     return _redirect(request.url_for("edit_account_form", account_key=account_key).path + "?saved=1")
 
 
@@ -164,6 +204,15 @@ async def _lock_action(
             page = 1
         destination = request.url_for("admin_accounts").path
         query = {"group": group, "q": q, "page": page}
+        for field in ("role_filter", "status", "sort"):
+            if field in form:
+                query[field] = str(form[field])
+        if form.get("view") == "accounts":
+            query["selected"] = str(account_key)
+        try:
+            list_query = AccountListQuery.model_validate(query)
+        except ValidationError as error:
+            raise RequestValidationError(error.errors()) from error
     elif from_customers:
         submitted_status = str(form.get("status", "all"))
         status_val = submitted_status if submitted_status in ("all", "active", "locked") else "all"
@@ -184,7 +233,8 @@ async def _lock_action(
         await admin_service.set_account_lock(actor, account_key, locked=locked)
     except AccountFormError as error:
         if from_accounts:
-            return await _account_list(request, admin_service, customers_only=False, q=q, page=page, error=error, group=group)
+            return await _account_list(request, admin_service, account_service,
+                                       query=list_query.model_copy(update={"selected": account_key}), error=error)
         account = await _get_account(account_service, account_key)
         return _edit_account_page(request, account, account, error)
     if locked and actor.account_key == account_key:

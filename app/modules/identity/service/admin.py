@@ -28,13 +28,18 @@ class AdminAccountService:
             return [{"code": role.role_code, "name": role.role_name} for role in roles]
 
     async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int,
-                              status: AccountStatus | None = None):
+                              status: AccountStatus | None = None, sort: str = "code"):
         size = 20
         async with self.session_factory() as db:
             rows = await self.accounts.list_accounts(
-                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1, status=status,
+                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1, status=status, sort=sort,
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
+
+    async def count_accounts(self, *, roles: tuple[Role, ...], search: str,
+                             status: AccountStatus | None = None) -> int:
+        async with self.session_factory() as db:
+            return await self.accounts.count_accounts(db, roles=roles, search=search, status=status)
 
     async def account_status_summary(self, *, roles: tuple[Role, ...]) -> dict[str, int]:
         async with self.session_factory() as db:

@@ -7,9 +7,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from . import service
 
-LOW_STOCK_THRESHOLD = service.LOW_STOCK_THRESHOLD
-
-__all__ = ("LOW_STOCK_THRESHOLD", "has_confirmed_receipt", "restore_failed_delivery_stock", "get_purchase_totals")
+__all__ = ("has_confirmed_receipt", "restore_failed_delivery_stock", "get_purchase_totals")
 
 
 async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> bool:

@@ -24,7 +24,7 @@ __all__ = (
     "product_ids_for_variants", "quick_add_options", "invalidate_product_list", "invalidate_home_vouchers",
     "get_inventory_variants", "list_inventory_variants", "inventory_categories", "bump_catalog_version",
     "get_variants", "get_product_thumbnails", "find_variant_keys_by_product_name",
-    "get_stock", "lock_stock", "deduct_stock", "restore_stock", "get_cost_price", "set_stock", "get_low_stock",
+    "get_stock", "lock_stock", "deduct_stock", "restore_stock", "get_cost_price", "set_stock",
     "invoice_variant_details",
 )
 
@@ -165,12 +165,6 @@ async def set_stock(
     from . import service
 
     await service.set_stock(db, variant_key, quantity=quantity, cost_price=cost_price)
-
-
-async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
-    from . import service
-
-    return await service.get_low_stock(db, threshold)
 
 
 async def invoice_variant_details(db: AsyncSession, variant_keys):

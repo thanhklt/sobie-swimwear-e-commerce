@@ -252,7 +252,7 @@ class CatalogService:
         return await self._repository.product_ids_for_variants(db, variant_keys)
 
     # UC-18–UC-20 — Tra thông tin biến thể và giá bán hiện tại cho giỏ hàng và đặt hàng.
-    # UC-37 Xem dashboard — AC-3, AC-4 và AC-6 (specs/use-cases/reporting/UC-37-view-dashboard.md)
+    # UC-37 Xem dashboard — AC-3 (specs/use-cases/reporting/UC-37-view-dashboard.md)
     async def get_variants(
         self, db: AsyncSession, variant_keys: set[UUID]
     ) -> dict[UUID, VariantSummary]:
@@ -1536,10 +1536,6 @@ async def set_stock(
     db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int | Decimal,
 ) -> None:
     await repository.set_stock(db, variant_key, quantity=quantity, cost_price=cost_price)
-
-
-async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
-    return await repository.get_low_stock(db, threshold)
 
 
 async def active_product_key(db, product_id: str):

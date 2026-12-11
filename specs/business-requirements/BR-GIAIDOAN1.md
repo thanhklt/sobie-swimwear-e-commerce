@@ -32,7 +32,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Hóa đơn tự xuất khi giao thành công; khách và nhân viên chỉ xem (đã chốt 20/11/2026)
 - Kho: quản lý nhà cung cấp, lập và xác nhận phiếu nhập. Đơn giao không thành công thì hệ thống tự cộng lại hàng vào tồn kho (không có thao tác nhận hàng hoàn). Nhân viên xem được tồn kho. Tồn kho không bao giờ âm
 - Cấu hình cửa hàng (hard-code hoặc biến môi trường, không chỉnh sửa trên hệ thống): phí vận chuyển cố định cho mọi đơn (biến môi trường, mặc định 12.000đ), hotline, link Zalo, thông tin người gửi và ngưỡng tồn kho thấp
-- Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tồn kho thấp, tiền nhập hàng theo nhà cung cấp
+- Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tiền nhập hàng theo nhà cung cấp
 - Admin quản lý tài khoản: toàn quyền tạo tài khoản với mọi vai trò (Khách hàng, Nhân viên, Admin), sửa, khóa và mở khóa
 - Nhân viên có chức năng Quản lý khách hàng để xem, sửa hồ sơ Khách hàng với email chỉ xem, khóa và mở khóa tài khoản Khách hàng. Portal Nhân viên có danh bạ và hồ sơ Nhân viên chỉ đọc.
 
@@ -444,7 +444,7 @@ Mục tiêu: demo luồng thật (quét QR → chuyển tiền thật → webhoo
 
 ### Background
 
-Cửa hàng cần theo dõi kết quả kinh doanh và tồn kho để ra quyết định.
+Cửa hàng cần theo dõi kết quả kinh doanh để ra quyết định. Nhân viên tra cứu số lượng theo biến thể ở màn Tồn kho (BR-005, UC-39).
 
 ### Goal
 
@@ -457,7 +457,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 ### Constraints
 
 - Theo *Constraints chung*.
-- Ngưỡng tồn kho thấp lấy từ cấu hình hard-code.
 - Giá vốn tính theo phương án bình quân gia quyền (đã chốt 15/11/2026). Mỗi lần xác nhận phiếu nhập:
   `Giá vốn mới = (Giá trị tồn hiện tại + Tiền nhập lô này) / Tồn sau khi nhập`
   Khi tồn hiện tại bằng 0, giá vốn mới bằng giá nhập của lô mới.

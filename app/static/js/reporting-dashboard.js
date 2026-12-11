@@ -16,8 +16,6 @@
       panels,
       summary,
       heading,
-      periodFilter,
-      periodCaption: document.querySelector(".period-caption"),
       form: periodFilter.querySelector("form"),
       periodLinks: periodFilter.querySelectorAll("a"),
     };
@@ -31,7 +29,6 @@
     const activeLink = els.links.find(link => link.hash === window.location.hash) ?? overview;
     const isOverview = activeLink === overview;
     const activeHash = isOverview ? "" : activeLink.hash;
-    const isStockReport = activeHash === "#ton-kho";
 
     for (const link of els.links) {
       if (link === activeLink) {
@@ -41,8 +38,6 @@
       }
     }
     els.summary.hidden = !isOverview;
-    els.periodFilter.hidden = isStockReport;
-    if (els.periodCaption) els.periodCaption.hidden = isStockReport;
     els.panels.classList.toggle("single-report", !isOverview);
     els.panels.classList.toggle("report-overview", isOverview);
     for (const panel of els.panels.children) {

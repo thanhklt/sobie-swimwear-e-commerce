@@ -1025,12 +1025,6 @@ async def set_stock(
     )
 
 
-async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
-    variant = models.Variant
-    query = select(variant.variant_key, variant.variant_quantity).where(variant.variant_quantity <= threshold)
-    return dict((await db.exec(query)).all())
-
-
 async def active_product_key(db, product_id: str):
     result = await db.exec(
         text("""

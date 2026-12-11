@@ -193,7 +193,7 @@ And: không có biến thể phù hợp thì hiển thị "Không tìm thấy bi
 - Ngưỡng tồn kho thấp hard-code là 5 (BR-GIAIDOAN1, Constraints chung; giá trị đã chốt 22/11/2026).
 
 **Quyết định đã chốt**
-- Nhân viên quản lý hàng hóa nên xem được tồn kho theo biến thể ngoài dashboard (đã chốt 15/11/2026).
+- Nhân viên tra cứu tồn theo biến thể ở màn **Tồn kho**. Chọn **Tồn kho thấp–cao** để sắp xếp theo số lượng tăng dần, hoặc bật **Chỉ xem tồn kho thấp** để lọc tồn 0–5 (đã chốt 11/12/2026).
 - Danh sách có 20 biến thể/trang, mặc định sắp theo tên sản phẩm tăng dần, khi trùng tên thì theo SKU tăng dần; mỗi dòng gồm tên sản phẩm, size, số lượng tồn (đã chốt 22/11/2026). SKU là thứ tự phụ duy nhất, không thêm cột hiển thị.
 - Tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường; tìm mã sản phẩm theo chuỗi con không phân biệt hoa/thường (developer chốt 11/12/2026). Có lọc theo danh mục và kết hợp được với tìm kiếm. Bổ sung tìm theo mã và bốn lựa chọn sắp xếp theo yêu cầu developer 11/12/2026; giữ mặc định A–Z và các cột hiện tại. Từ 06/12/2026 sản phẩm thuộc 0..N danh mục qua `catalog.product_category`; lọc giữ sản phẩm thuộc danh mục đã chọn.
 - Ngưỡng tồn kho thấp hard-code là 5; đánh dấu khi tồn ≤ 5, bao gồm cả tồn 0 (đã chốt 22/11/2026).
@@ -214,3 +214,4 @@ And: không có biến thể phù hợp thì hiển thị "Không tìm thấy bi
 - v9 (2026-12-11): dropdown danh mục và sắp xếp tự gửi form khi chọn, giữ điều kiện còn lại và quay về trang 1.
 - v10 (2026-12-11): tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường để "ao" khớp "Áo" nhưng không khớp "đáo"; giữ tìm mã theo chuỗi con.
 - v11 (2026-12-11): bổ sung "Chỉ xem tồn kho thấp" theo issue #58, lọc tồn 0–5, kết hợp tìm kiếm/danh mục/sắp xếp, tự cập nhật và giữ khi phân trang.
+- v12 (2026-12-11): xác định Tồn kho là nơi tra cứu số lượng theo biến thể sau khi gỡ phần tồn thấp khỏi dashboard UC-37.

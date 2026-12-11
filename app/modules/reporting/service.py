@@ -18,7 +18,6 @@ from app.modules.reporting.schemas import (
     REPORTING_TIME_ZONE,
     AnnualFinancialSummary,
     Dashboard,
-    LowStock,
     QuarterTopEntry,
     QuarterlyStatistics,
     QuarterlyTopProduct,
@@ -48,7 +47,7 @@ ORDER_STATUS_LABELS = {
 }
 
 
-# UC-37 Xem dashboard — Main Flow 3.1–3.6, AC-1–AC-6 và AC-9 (specs/use-cases/reporting/UC-37-view-dashboard.md)
+# UC-37 Xem dashboard — Main Flow 3, AC-1–AC-3, AC-5–AC-6 và AC-9 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def get_dashboard(period: ReportPeriod) -> Dashboard:
     from app.database.engine import session_factory
 
@@ -57,17 +56,13 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
         # AC-1, AC-2, AC-9 — Tính doanh thu và lợi nhuận theo ngày giao thành công.
         # Đếm đơn theo ngày tạo để thống kê trạng thái.
         sales = await ordering.get_sales_stats(db, starts_at, ends_before)
-        # AC-4–AC-6 — Luôn lấy tồn kho hiện tại, kể cả khi kỳ báo cáo trống.
-        # Tiền nhập chỉ gồm phiếu đã xác nhận có ngày lập nằm trong kỳ.
-        low_stock = await catalog.get_low_stock(db, inventory.LOW_STOCK_THRESHOLD)
+        # AC-5–AC-6 — Tiền nhập chỉ gồm phiếu đã xác nhận có ngày lập trong kỳ.
         purchase_totals = await inventory.get_purchase_totals(
             db, starts_at, ends_before
         )
-        variants = await catalog.get_variants(
-            db, set(sales.units_by_variant) | low_stock.keys()
-        )
+        variants = await catalog.get_variants(db, set(sales.units_by_variant))
 
-        # AC-3 — Cộng số lượng theo sản phẩm trước khi lấy Top 3.
+        # AC-3 — Cộng số lượng theo sản phẩm trước khi lấy Top 10.
         units_by_product: Counter[str] = Counter()
         product_names = {}
         for variant_key, quantity in sales.units_by_variant.items():
@@ -78,10 +73,7 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
         ranked = sorted(units_by_product.items(), key=lambda row: (-row[1], row[0]))[
             :DASHBOARD_BESTSELLERS_LIMIT
         ]
-        stock_variants = [(variants[key], quantity) for key, quantity in low_stock.items()]
-        product_codes = {code for code, _ in ranked}
-        product_codes.update(variant.product_code for variant, _ in stock_variants)
-        thumbnails = await catalog.get_product_thumbnails(db, product_codes)
+        thumbnails = await catalog.get_product_thumbnails(db, {code for code, _ in ranked})
 
     return Dashboard(
         revenue=sales.revenue,
@@ -94,18 +86,6 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
             TopProduct(code, product_names[code], quantity, thumbnails.get(code))
             for code, quantity in ranked
         ],
-        low_stock=sorted(
-            (
-                LowStock(
-                    variant.sku,
-                    variant.product_name,
-                    quantity,
-                    thumbnails.get(variant.product_code),
-                )
-                for variant, quantity in stock_variants
-            ),
-            key=lambda item: (item.quantity, item.sku),
-        ),
         purchase_totals=purchase_totals,
     )
 

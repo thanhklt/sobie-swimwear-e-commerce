@@ -332,7 +332,7 @@ class CategoryEditForm(TaxonomyNameForm):
 
 
 class CategoryCreateForm(CategoryEditForm):
-    product_key: list[UUID] = Field(default_factory=list)
+    pass
 
 
 class CollectionForm(TaxonomyNameForm):

@@ -19,11 +19,10 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
 1. Nhân viên chọn loại cần quản lý: Danh mục hoặc Bộ sưu tập.
 2. Hai tab hiển thị danh sách mục ở khung trái và sản phẩm của mục đang chọn ở khung phải (luồng 2c). Tổng số sản phẩm liên kết tính cả Đang bán và Ngừng bán. Tab Bộ sưu tập hiển thị khối "Hiển thị trên trang chủ (n/5)" ở trên cùng, trước danh sách hai khung. Dòng bộ sưu tập có ảnh banner thu nhỏ và nhãn "Trang chủ #n" nếu bộ đang hiển thị ở vị trí n.
 3. Nhân viên chọn thêm mới và nhập tên mục.
-   - Hai tab có nút "Thêm danh mục" hoặc "Thêm bộ sưu tập" mở popup: ô tên ở trên, bên dưới là danh sách sản phẩm để tick chọn, có tìm theo tên/mã sản phẩm và lọc theo danh mục hiện tại. Danh sách gồm cả Đang bán và Ngừng bán; lựa chọn được giữ khi thay đổi bộ lọc. Có thể không chọn sản phẩm để tạo mục rỗng như trước.
+   - Nút "Thêm danh mục" mở popup có ô tên và loại size bắt buộc (APPAREL, SHOES hoặc FREE). Popup không có danh sách hay bộ lọc sản phẩm. Danh mục mới có 0 sản phẩm.
+   - Nút "Thêm bộ sưu tập" mở popup có tên, tệp "Ảnh banner" bắt buộc và "Mô tả banner" tùy chọn, tối đa 300 ký tự, trong biểu mẫu multipart. Bên dưới là danh sách sản phẩm Đang bán và Ngừng bán để tick chọn, có tìm theo tên/mã sản phẩm và lọc theo danh mục hiện tại. Có thể không chọn sản phẩm để tạo bộ sưu tập rỗng.
    - Bộ lọc "Bộ sưu tập" chỉ hiển thị các sản phẩm thuộc bộ đã chọn, kết hợp với từ khóa và bộ lọc danh mục hiện tại. Mặc định "Tất cả bộ sưu tập". Nhân viên tự tick từng sản phẩm; đổi bộ lọc không tự tick hay bỏ tick sản phẩm. Bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp." Khi lưu, gắn tất cả sản phẩm đang được tick, kể cả sản phẩm đang bị bộ lọc ẩn.
    - Bộ lọc Bộ sưu tập có lựa chọn "Chưa thuộc bộ sưu tập nào". Lọc danh mục theo danh mục hiện tại của sản phẩm.
-   - Khi thêm danh mục, phải chọn loại size APPAREL, SHOES hoặc FREE. Sản phẩm được chọn sẽ chuyển từ danh mục cũ.
-   - Khi thêm bộ sưu tập, popup có thêm tệp "Ảnh banner" bắt buộc và "Mô tả banner" tùy chọn, tối đa 300 ký tự, trong biểu mẫu multipart.
 4. Hệ thống chuẩn hóa tên (cắt khoảng trắng đầu/cuối - trim, gom nhiều khoảng trắng liên tiếp bên trong thành một khoảng trắng đơn) và kiểm tra dữ liệu:
    - Tên không được để trống (xem E1).
    - Độ dài tên tối đa 255 ký tự (xem E1).
@@ -31,11 +30,12 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
    - Ảnh banner tối đa 5 MB, được nhận diện JPEG, PNG hoặc WebP bằng chữ ký tệp. Ảnh hợp lệ được lưu với tên UUID do hệ thống sinh.
    - Tên không trùng lặp (so sánh không phân biệt hoa/thường - case-insensitive) với các mục đã có trong cùng loại (xem E1).
 5. Hệ thống lưu bản ghi mới vào cơ sở dữ liệu PostgreSQL trong một transaction:
-   - Kiểm tra mọi sản phẩm đã chọn, tạo mục và đổi `catalog.product.product_category_key` hoặc ghi `catalog.product_collection` trong cùng giao dịch. Khi chuyển, kiểm tra mọi size thuộc loại của danh mục đích. Khóa trùng xử lý một lần. Lỗi bất kỳ thì rollback, không xóa cache và dọn ảnh banner mới nếu có.
+   - Với danh mục, chỉ lưu tên và loại size của danh mục mới. Với bộ sưu tập, kiểm tra mọi sản phẩm đã chọn, tạo bộ sưu tập và ghi `catalog.product_collection` trong cùng giao dịch. Khóa trùng xử lý một lần. Lỗi bất kỳ thì rollback, không xóa cache và dọn ảnh banner mới nếu có.
    - Việc kiểm tra trùng tên trên chuỗi đã chuẩn hóa (không phân biệt hoa/thường) phải được đảm bảo nguyên tử khi ghi (kể cả khi có thao tác đồng thời tạo mục cùng tên). Nếu trùng tên hoặc lỗi kết nối, transaction rollback, hệ thống dừng xử lý, không gửi `DEL`, chuyển sang E1 hoặc báo lỗi hệ thống.
    - Sau khi cơ sở dữ liệu commit thành công: hệ thống xóa hai key `catalog:taxa` và `catalog:products` bằng `DEL` để làm mới cache storefront. Nếu Redis gặp sự cố, hệ thống xử lý theo E4.
 6. Hệ thống báo thêm thành công. Với Danh mục, hệ thống chuyển về trang hai khung với khóa danh mục vừa tạo và giữ các điều kiện lọc của hai khung. Với Bộ sưu tập, hệ thống mở bộ vừa tạo, tính lại trang trái để bộ xuất hiện trong danh sách đang xem và nới điều kiện lọc trái nếu chúng ẩn bộ mới. Khung sản phẩm về trang 1 và giữ từ khóa, trạng thái.
-   - Bảng sản phẩm của mục đã có các sản phẩm tick trong popup. Khi biểu mẫu không hợp lệ, popup tự mở lại với thông báo lỗi, giữ tên, loại size hoặc mô tả banner và các sản phẩm đã chọn còn tồn tại. Trình duyệt không giữ tệp banner sau khi tải lại biểu mẫu nên cần chọn lại ảnh; popup có hướng dẫn. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
+   - Bảng sản phẩm của danh mục mới có 0 sản phẩm. Bảng sản phẩm của bộ sưu tập mới hiển thị các sản phẩm đã chọn khớp bộ lọc hiện tại.
+   - Khi biểu mẫu không hợp lệ, popup tự mở lại với thông báo lỗi. Popup danh mục giữ tên và loại size. Popup bộ sưu tập giữ tên, mô tả banner và các sản phẩm đã chọn còn tồn tại. Popup hướng dẫn Nhân viên chọn lại ảnh banner sau khi tải lại biểu mẫu. Đóng bằng Hủy hoặc Escape không ghi dữ liệu.
 
 ## Alternative Flows
 - **2a. Tìm theo tên:**
@@ -61,8 +61,8 @@ Nhân viên mở mục Danh mục hoặc Bộ sưu tập (nằm ngay dưới m�
   5. Liên kết chi tiết cũ chuyển hướng 303 về trang hai khung theo khóa mục trên đường dẫn, chuyển `q` cũ sang `product_q` và giữ `page`.
 
 - **2d. Chuyển danh mục hoặc thêm vào bộ sưu tập:**
-  1. Danh mục mở ngăn "+ Chuyển sản phẩm" và liệt kê sản phẩm thuộc danh mục khác. Bộ sưu tập mở "+ Chọn sản phẩm", liệt kê sản phẩm chưa thuộc bộ đó. Hai ngăn cho tìm theo tên/mã, lọc và hiển thị danh mục hiện tại.
-  2. Trong giao dịch, kiểm tra mục và mọi sản phẩm còn tồn tại. Với danh mục, dùng chung khóa giao dịch với tạo biến thể, kiểm tra mọi size rồi đổi `product_category_key`. Nếu có size sai loại, từ chối toàn bộ. Với bộ sưu tập, khóa mục bằng `FOR KEY SHARE` rồi ghi liên kết.
+  1. Danh mục mở ngăn "+ Chuyển sản phẩm" và chỉ liệt kê sản phẩm thuộc danh mục khác có cùng loại size với danh mục đích. Bộ lọc danh mục trong ngăn chỉ gồm các danh mục khác cùng loại size. Bộ sưu tập mở "+ Chọn sản phẩm", liệt kê sản phẩm chưa thuộc bộ đó. Hai ngăn cho tìm theo tên/mã, lọc và hiển thị danh mục hiện tại.
+  2. Trong giao dịch, kiểm tra mục và mọi sản phẩm còn tồn tại. Với danh mục, dùng chung khóa giao dịch với tạo biến thể. Kiểm tra loại size của danh mục hiện tại của mọi sản phẩm, kể cả sản phẩm chưa có biến thể. Sau đó kiểm tra mọi size biến thể theo loại của danh mục đích rồi đổi `product_category_key`. Nếu danh mục nguồn khác loại hoặc có size biến thể sai loại, từ chối toàn bộ với 409. Với bộ sưu tập, khóa mục bằng `FOR KEY SHARE` rồi ghi liên kết.
   3. Bỏ qua sản phẩm đã thuộc mục đích. Phiếu nhập CONFIRMED không chặn thao tác. Khi chuyển danh mục, giữ các bộ sưu tập hiện có.
   4. Sau commit, xóa `catalog:taxa` và `catalog:products` rồi tải lại hai khung cùng tham số lọc và thông báo số sản phẩm được xử lý.
 
@@ -278,7 +278,7 @@ Then: bảng danh sách chỉ hiển thị "So Hot"
 And: khối "Hiển thị trên trang chủ" vẫn hiển thị đủ các bộ đã chọn
 
 ### AC-37: Chuyển nhiều sản phẩm vào danh mục
-Given: hai sản phẩm thuộc danh mục cũ và có size tương thích với danh mục đích
+Given: hai sản phẩm thuộc danh mục khác cùng loại size với danh mục đích và có size biến thể tương thích
 When: Nhân viên chọn và chuyển cả hai
 Then: cả hai chỉ thuộc danh mục đích, số sản phẩm ở danh mục cũ giảm tương ứng
 And: xóa cache sau commit
@@ -337,37 +337,34 @@ When: Nhân viên bấm "Bỏ lọc"
 Then: các điều kiện lọc khung trái được xóa, sắp xếp trở về "Số sản phẩm giảm dần" và nút "Bỏ lọc" được ẩn
 And: bộ lọc sản phẩm trong khung phải và thứ tự đã lưu ở khối Trang chủ được giữ nguyên
 
-### AC-48: Popup thêm danh mục có tìm kiếm và bộ lọc sản phẩm
+### AC-48: Popup thêm danh mục chỉ có tên và loại size
 Given: Nhân viên đang ở tab Danh mục
 When: bấm "Thêm danh mục"
-Then: popup hiện ô tên và loại size ở trên, danh sách sản phẩm có checkbox bên dưới và bộ lọc theo tên/mã, danh mục hiện tại
-And: có thể chọn sản phẩm thuộc nhiều danh mục, gồm cả Đang bán và Ngừng bán; thay bộ lọc không làm mất lựa chọn; Hủy hoặc Escape đóng popup và không lưu dữ liệu
+Then: popup có ô tên và loại size, không có danh sách hay bộ lọc sản phẩm
+And: Hủy hoặc Escape đóng popup và không lưu dữ liệu
 
-### AC-49: Tạo danh mục cùng các sản phẩm đã chọn
-Given: popup có tên và loại size hợp lệ, nhiều sản phẩm tương thích đã tick, kể cả sản phẩm đã nhập kho
+### AC-49: Tạo danh mục rỗng
+Given: popup có tên và loại size hợp lệ
 When: Nhân viên bấm "Tạo danh mục"
-Then: danh mục được tạo và mọi sản phẩm được chuyển vào trong cùng transaction
-And: sau commit mới xóa cache và chuyển đến trang hai khung với khóa danh mục vừa tạo và điều kiện lọc hiện tại; khung sản phẩm hiển thị các sản phẩm đã gắn khi danh mục được chọn và sản phẩm khớp bộ lọc. Không tick sản phẩm vẫn tạo được danh mục rỗng
+Then: danh mục được tạo với 0 sản phẩm
+And: sau commit mới xóa cache và chuyển đến trang hai khung với khóa danh mục vừa tạo và điều kiện lọc hiện tại
 
-### AC-50: Rollback toàn bộ khi sản phẩm hoặc liên kết không hợp lệ
-Given: Nhân viên đã chọn nhiều sản phẩm trong popup thêm danh mục
-When: một khóa không còn tồn tại, có size không tương thích hoặc có lỗi khi ghi
-Then: không tạo danh mục, không lưu liên kết nào, không gửi DEL và hiển thị thông báo lỗi trong popup
+### AC-50: (bỏ: tạo danh mục không còn chọn sản phẩm, 11/12/2026)
 
 ### AC-51: Giữ dữ liệu khi popup tạo danh mục báo lỗi
-Given: Nhân viên đã nhập tên và tick sản phẩm
+Given: Nhân viên đã nhập tên và chọn loại size
 When: gửi tên trùng, trống hoặc quá dài
-Then: không ghi dữ liệu; popup tự mở lại, hiển thị lỗi theo trường và giữ tên cùng các sản phẩm đã chọn còn tồn tại
+Then: popup tự mở lại, hiển thị lỗi theo trường và giữ tên cùng loại size đã chọn. Không ghi dữ liệu
 
-### AC-52: Lọc sản phẩm theo bộ sưu tập trong popup thêm danh mục
+### AC-52: Lọc sản phẩm theo bộ sưu tập trong popup thêm bộ sưu tập
 Given: popup có sản phẩm đã tick và nhiều bộ sưu tập, trong đó có bộ trùng sản phẩm hoặc chưa có sản phẩm
 When: Nhân viên chọn một bộ tại bộ lọc "Bộ sưu tập"
 Then: danh sách chỉ hiện sản phẩm của bộ đã chọn, kết hợp với từ khóa và bộ lọc danh mục; không tự tick hay bỏ tick sản phẩm
 And: lựa chọn hiện có và tổng số đã chọn được giữ nguyên khi đổi bộ lọc; chọn bộ rỗng hiển thị "Không tìm thấy sản phẩm phù hợp."; chọn "Tất cả bộ sưu tập" bỏ điều kiện lọc theo bộ
-And: bấm "Tạo danh mục" lưu đúng các sản phẩm đang tick, kể cả sản phẩm đang bị ẩn, và giữ các liên kết bộ sưu tập hiện có
+And: bấm "Tạo bộ sưu tập" gắn đúng các sản phẩm đang tick, kể cả sản phẩm đang bị ẩn, và giữ danh mục cùng bộ sưu tập cũ của chúng
 
-### AC-53: Lọc sản phẩm chưa thuộc bộ sưu tập
-Given: mọi sản phẩm có danh mục và một số chưa thuộc bộ sưu tập
+### AC-53: Lọc sản phẩm chưa thuộc bộ sưu tập trong popup thêm bộ sưu tập
+Given: popup có các sản phẩm chưa thuộc bộ sưu tập và mọi sản phẩm đều có danh mục
 When: chọn "Chưa thuộc bộ sưu tập nào"
 Then: chỉ hiện sản phẩm chưa thuộc bộ sưu tập, kết hợp với từ khóa và danh mục hiện tại
 And: không có lựa chọn "Chưa thuộc danh mục nào"
@@ -376,7 +373,7 @@ And: không có lựa chọn "Chưa thuộc danh mục nào"
 Given: Nhân viên đang ở tab Bộ sưu tập
 When: bấm "Thêm bộ sưu tập"
 Then: popup có tên và ảnh banner bắt buộc cùng một hàng trên màn hình rộng; ô mô tả nhiều dòng rộng toàn hàng ở dưới, tối đa 300 ký tự; bên dưới là danh sách sản phẩm để tick
-And: tìm theo tên/mã, lọc danh mục/bộ sưu tập và các lựa chọn Chưa thuộc... hoạt động như popup Danh mục, giữ checkbox khi đổi bộ lọc; Hủy hoặc Escape không lưu dữ liệu
+And: nhân viên có thể tìm theo tên/mã, lọc theo danh mục hiện tại, bộ sưu tập hoặc "Chưa thuộc bộ sưu tập nào" (AC-52 và AC-53). Đổi bộ lọc giữ checkbox. Hủy hoặc Escape không lưu dữ liệu
 
 ### AC-55: Tạo bộ sưu tập cùng các sản phẩm đã chọn
 Given: tên và banner hợp lệ, có thể đã tick nhiều sản phẩm
@@ -464,10 +461,15 @@ Given: danh mục APPAREL có sản phẩm biến thể size S
 When: Nhân viên sửa loại size thành SHOES
 Then: trả 409 và giữ loại size, tên danh mục và các biến thể
 
-### AC-69: Từ chối chuyển lô có size ngoài loại danh mục đích
-Given: lô có một sản phẩm size S và một sản phẩm size 36
+### AC-69: Từ chối chuyển lô có sản phẩm thuộc danh mục khác loại size
+Given: lô có một sản phẩm thuộc danh mục APPAREL và một sản phẩm thuộc danh mục SHOES
 When: Nhân viên chuyển cả lô tới danh mục SHOES
 Then: trả 409, không chuyển sản phẩm nào và không xóa cache
+
+### AC-70: Ngăn chuyển sản phẩm chỉ liệt kê sản phẩm cùng loại size
+Given: danh mục SHOES đang được chọn và có sản phẩm thuộc danh mục SHOES khác, APPAREL và FREE
+When: Nhân viên mở ngăn "+ Chuyển sản phẩm"
+Then: ngăn chỉ hiển thị sản phẩm của các danh mục SHOES khác và bộ lọc danh mục chỉ có các danh mục SHOES khác
 
 ## Dependencies
 - **Upstream UC:** UC-02 Đăng nhập, UC-14 Quản lý sản phẩm (cung cấp danh sách sản phẩm để chọn)
@@ -488,12 +490,13 @@ Then: trả 409, không chuyển sản phẩm nào và không xóa cache
 - Out of Scope (BR-GIAIDOAN1): Mega menu, danh mục phân cấp nhiều tầng (chỉ dùng danh mục 1 cấp).
 
 ### Quyết định đã chốt
+- Dev chốt 11/12/2026 (Issue #72): tạo danh mục rỗng và chỉ chuyển sản phẩm giữa các danh mục cùng loại size. Quyết định này thay thế các yêu cầu chọn sản phẩm trong popup Thêm danh mục ngày 07/12/2026.
 - Dev chốt 07/12/2026: Danh mục dùng bố cục hai khung mẫu B, mặc định sắp theo số sản phẩm giảm dần và chỉ xóa danh mục trống theo quyết định 10/12/2026.
 - Dev chốt 07/12/2026: Bộ sưu tập dùng bố cục hai khung mẫu A dưới khối "Hiển thị trên trang chủ" hiện có, mặc định sắp theo số sản phẩm giảm dần và cho phép xóa bộ còn thành viên.
-- Dev yêu cầu 07/12/2026: đổi Thêm bộ sưu tập thành popup có tên, banner, mô tả và chọn/lọc sản phẩm tương tự Danh mục.
-- Dev yêu cầu 07/12/2026: thêm lọc sản phẩm chưa thuộc bộ sưu tập trong popup Thêm danh mục.
-- Dev chốt 07/12/2026: trong popup Thêm danh mục, thay chọn cả bộ bằng bộ lọc Bộ sưu tập; Nhân viên tự tick sản phẩm.
-- Dev yêu cầu 07/12/2026: thay khối thêm Danh mục bằng nút mở popup nhập tên và chọn sản phẩm, có tìm kiếm và bộ lọc.
+- Dev yêu cầu 07/12/2026: đổi Thêm bộ sưu tập thành popup có tên, banner, mô tả và chọn/lọc sản phẩm.
+- Dev yêu cầu 07/12/2026: thêm lọc sản phẩm chưa thuộc bộ sưu tập trong popup Thêm danh mục. Từ 11/12/2026 chỉ áp dụng cho popup Thêm bộ sưu tập (AC-53).
+- Dev chốt 07/12/2026: trong popup Thêm danh mục, thay chọn cả bộ bằng bộ lọc Bộ sưu tập; Nhân viên tự tick sản phẩm. Từ 11/12/2026 chỉ áp dụng cho popup Thêm bộ sưu tập (AC-52).
+- Dev yêu cầu 07/12/2026: thay khối thêm Danh mục bằng nút mở popup nhập tên và chọn sản phẩm, có tìm kiếm và bộ lọc. Từ 11/12/2026 popup Thêm danh mục chỉ còn tên và loại size (Issue #72).
 - Dev yêu cầu 07/12/2026: thêm sắp xếp danh sách theo tên A–Z/Z–A và số sản phẩm tăng/giảm dần.
 - Dev yêu cầu 07/12/2026: tự cập nhật khi đổi sắp xếp; nút "Bỏ lọc" khôi phục sắp xếp mặc định của loại mục.
 - Dev chốt 06/12/2026:
@@ -547,3 +550,4 @@ Then: trả 409, không chuyển sản phẩm nào và không xóa cache
 - v24 (2026-12-07): bố cục Danh mục hai khung theo mẫu B, mặc định sắp theo số sản phẩm giảm dần và xóa danh mục bằng CASCADE. Cập nhật AC-12, AC-23, AC-42–47 và bổ sung AC-58–61.
 - v25 (2026-12-07): bố cục Bộ sưu tập hai khung theo mẫu A, giữ khối Hiển thị trên trang chủ, chuyển hướng liên kết chi tiết cũ và xóa bộ sưu tập bằng CASCADE. Cập nhật các AC bị ảnh hưởng và bổ sung AC-62–67.
 - v26 (2026-12-10): Thêm loại size, chuyển sản phẩm giữa danh mục, bỏ gỡ khỏi danh mục và chặn xóa danh mục đang có sản phẩm. Thay thế quyết định 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+- v27 (2026-12-11): Issue #72 — popup thêm danh mục bỏ chọn sản phẩm. Chuyển danh mục chỉ cho sản phẩm cùng loại size theo danh mục hiện tại.

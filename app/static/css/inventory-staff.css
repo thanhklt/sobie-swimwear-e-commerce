@@ -44,6 +44,8 @@
 .inventory-content .toolbar .search-field { flex:1; max-width:360px; min-width:min(260px,100%); }
 .inventory-content .toolbar label { font-size:12px; }
 .inventory-content .toolbar input, .inventory-content .toolbar select { min-height:44px; }
+.inventory-content .toolbar .stock-filter { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
+.inventory-content .toolbar .stock-filter input { width:18px; height:18px; min-height:0; padding:0; margin:0; }
 .inventory-content .result-count { font-size:13px; color:var(--text-secondary); margin:0 0 12px; }
 .inventory-content .result-count strong { color:var(--text-primary); font-weight:600; }
 .inventory-content .search-input { position:relative; }

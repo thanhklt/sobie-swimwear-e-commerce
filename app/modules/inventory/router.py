@@ -4,16 +4,17 @@ Không gọi repository hoặc database trực tiếp.
 """
 
 from itertools import zip_longest
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.inventory import service
-from app.modules.inventory.schemas import ReceiptInput, SupplierInput
+from app.modules.inventory.schemas import ReceiptInput, StockQuery, SupplierInput
 from app.shared.web.rendering import templates
 from app.security.session import require_roles
 
@@ -228,11 +229,8 @@ async def receipt_confirm(request: Request, receipt_key: str):
 
 @router.get("/stock", name="inventory_stock")
 # UC-39 Xem tồn kho — Tải danh sách tồn kho theo bộ lọc (specs/use-cases/inventory/UC-39-view-stock.md)
-async def stock(request: Request):
+async def stock(request: Request, query: Annotated[StockQuery, Query()]):
     try:
-        category_key = request.query_params.get("category_key")
-        return _render(request, "stock", await service.list_stock(
-            q=request.query_params.get("q", ""), category_key=_uuid(category_key, "Danh mục") if category_key else None,
-            page=_page(request)))
+        return _render(request, "stock", await service.list_stock(**query.model_dump()))
     except service.InventoryError as exc:
         return _error(request, exc)

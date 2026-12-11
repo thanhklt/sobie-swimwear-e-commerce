@@ -19,15 +19,16 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 1. Nhân viên mở màn hình tồn kho.
 2. Hệ thống kiểm tra phiên đăng nhập còn hiệu lực và vai trò Nhân viên ở mỗi request xem danh sách, kể cả tìm kiếm, lọc và chuyển trang.
 3. Hệ thống đọc từ Database tồn kho hiện tại theo biến thể (`catalog.variant.variant_quantity`) cùng tên sản phẩm, size và các danh mục của sản phẩm (0..N) qua service công khai (facade) của catalog. Danh sách bao gồm cả biến thể thuộc sản phẩm ngừng bán và biến thể tồn 0.
-4. Hệ thống sắp xếp theo tên sản phẩm, khi trùng tên thì theo SKU (`catalog.variant.variant_id`); cả hai tăng dần. Danh sách được phân trang 20 biến thể/trang.
+4. Hệ thống sắp xếp theo lựa chọn: tên sản phẩm A–Z (mặc định), Z–A, số lượng tồn cao–thấp hoặc thấp–cao. Khi trùng tên thì theo SKU (`catalog.variant.variant_id`) tăng dần; khi trùng số lượng thì theo tên sản phẩm rồi SKU tăng dần. Sắp xếp trước khi phân trang 20 biến thể/trang.
 5. Hệ thống hiển thị trang đầu với tên sản phẩm, size, số lượng tồn; đánh dấu các biến thể tồn ≤ 5 (bao gồm tồn 0), không hiển thị giá vốn và không có thao tác sửa tay tồn kho. Response trả `Cache-Control: no-store`.
 
 ## Alternative Flows
-- **3a. Tìm theo tên sản phẩm:** Nhân viên nhập từ khóa → hệ thống tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường nhưng có phân biệt dấu; tiếp tục bước 4–5 với kết quả tìm kiếm.
+- **3a. Tìm theo tên hoặc mã sản phẩm:** Nhân viên nhập từ khóa → hệ thống tìm nguyên từ/cụm từ liên tiếp trong tên sản phẩm, không phân biệt dấu và hoa/thường; mã sản phẩm (`catalog.product.product_id`) vẫn tìm theo chuỗi con không phân biệt hoa/thường. Bỏ khoảng trắng đầu/cuối; tiếp tục bước 4–5 với kết quả tìm kiếm. Ký tự đặc biệt được tìm nguyên văn, không được diễn giải như wildcard hay biểu thức chính quy.
 - **3b. Lọc theo danh mục:** Nhân viên chọn danh mục → hệ thống chỉ lấy biến thể của sản phẩm thuộc danh mục đó (sản phẩm có thể thuộc thêm danh mục khác; sản phẩm chưa thuộc danh mục nào không xuất hiện khi lọc); mỗi biến thể chỉ hiển thị một lần; tiếp tục bước 4–5 với kết quả lọc.
 - **3c. Kết hợp tìm kiếm và lọc:** Nhân viên nhập từ khóa đồng thời chọn danh mục → hệ thống chỉ lấy biến thể thỏa cả hai điều kiện; tiếp tục bước 4–5 với kết quả kết hợp.
 - **3d. Không có kết quả:** chưa có biến thể nào hoặc từ khóa/bộ lọc không khớp biến thể nào → hệ thống hiển thị danh sách trống kèm thông báo "Không tìm thấy biến thể".
-- **5a. Chuyển trang:** Nhân viên chọn trang khác → hệ thống thực hiện lại bước 2–4 với từ khóa và danh mục đang áp dụng, hiển thị trang được chọn theo bước 5.
+- **3e. Chỉ xem tồn kho thấp:** Nhân viên bật bộ lọc → hệ thống chỉ lấy biến thể tồn từ 0 đến 5, kết hợp với tìm tên/mã sản phẩm, danh mục và sắp xếp trước khi phân trang. Bật/tắt tự cập nhật về trang 1, giữ các điều kiện khác và giữ lựa chọn khi chuyển trang.
+- **5a. Chuyển trang:** Nhân viên chọn trang khác → hệ thống thực hiện lại bước 2–4 với từ khóa, danh mục và thứ tự sắp xếp đang áp dụng, hiển thị trang được chọn theo bước 5. Gửi form tìm kiếm/lọc/sắp xếp mới quay về trang 1.
 - **5b. Mở lại hoặc tải lại màn hình:** hệ thống thực hiện lại bước 2–5, đọc số lượng tồn mới nhất đã được lưu sau đặt đơn COD (UC-19), hủy đơn (UC-22), xác nhận phiếu nhập (UC-34) hoặc giao không thành công (UC-35). Giai đoạn 2 áp dụng cùng quy tắc sau khi đặt đơn QR (UC-20) hoặc tự hủy đơn QR quá hạn (UC-24).
 
 ## Exceptions
@@ -97,10 +98,12 @@ Given: sản phẩm A đã ngừng bán có biến thể X tồn 10; sản phẩ
 When: Nhân viên mở màn hình tồn kho
 Then: danh sách vẫn hiển thị biến thể X tồn 10 và biến thể Y tồn 0
 
-### AC-12: Tìm kiếm có phân biệt dấu
-Given: có biến thể của "Áo bơi A", không có sản phẩm nào có tên chứa "boi a"
-When: Nhân viên tìm "boi a"
-Then: hệ thống hiển thị "Không tìm thấy biến thể", không trả về các biến thể của "Áo bơi A"
+### AC-12: Tìm nguyên từ, không phân biệt dấu
+Given: có biến thể của "Áo bơi A" và "Quần bơi kín đáo"
+When: Nhân viên tìm "ao" hoặc "ÁO"
+Then: chỉ trả về biến thể của "Áo bơi A", không khớp "áo" nằm trong "đáo"
+And: tìm "boi a" khớp cụm từ "bơi A", không khớp "bơi AB"; không phân biệt dấu và hoa/thường
+And: dấu câu ngăn cách từ; tìm "ao" hoặc "(boi)" khớp "Áo (bơi)"; ký tự đặc biệt trong từ khóa được tìm nguyên văn
 
 ### AC-13: Phân trang khi tên sản phẩm trùng nhau
 Given: có 21 biến thể cùng tên sản phẩm, mỗi biến thể có SKU duy nhất; dữ liệu không thay đổi giữa các lần xem
@@ -149,6 +152,32 @@ When: Nhân viên xem, tìm kiếm, lọc, chuyển trang hoặc tải lại dan
 Then: hệ thống đọc dữ liệu hiện tại từ Database, không sử dụng cache danh sách
 And: response trả `Cache-Control: no-store`
 
+### AC-21: Tìm theo mã sản phẩm
+Given: sản phẩm mã "SP-0123" có tên "Áo bơi A" và hai biến thể size M, L; có sản phẩm khác
+When: Nhân viên tìm " sp-0123 " hoặc một phần mã "0123"
+Then: chỉ hiển thị các biến thể của sản phẩm mã "SP-0123", dù tên không chứa mã
+And: tìm theo tên khớp nguyên từ/cụm từ, không phân biệt dấu và hoa/thường; ký tự đặc biệt được tìm nguyên văn
+
+### AC-22: Chọn thứ tự sắp xếp tồn kho
+Given: có các sản phẩm và biến thể với tên, số lượng tồn khác nhau, bao gồm tồn 0
+When: Nhân viên chọn lần lượt A–Z, Z–A, tồn kho cao–thấp, tồn kho thấp–cao
+Then: toàn bộ kết quả được sắp xếp đúng lựa chọn trước khi phân trang
+And: tên trùng nhau dùng SKU tăng dần; số lượng trùng nhau dùng tên rồi SKU tăng dần để không lặp/bỏ sót khi chuyển trang
+
+### AC-23: Kết hợp tìm kiếm, danh mục, sắp xếp và phân trang
+Given: có hơn 20 biến thể thỏa từ khóa theo tên hoặc mã sản phẩm và danh mục đang chọn
+When: Nhân viên chọn thứ tự sắp xếp, chuyển trang rồi thay đổi danh mục hoặc sắp xếp
+Then: danh sách tự cập nhật ngay khi chọn mỗi dropdown, giữ từ khóa và điều kiện còn lại, quay về trang 1; chuyển trang giữ từ khóa, danh mục và thứ tự sắp xếp
+And: xóa bộ lọc khôi phục danh sách mặc định A–Z
+
+### AC-24: Chỉ xem tồn kho thấp
+Given: có biến thể tồn 0, 3, 5 và 6
+When: Nhân viên bật "Chỉ xem tồn kho thấp"
+Then: chỉ hiển thị biến thể tồn 0, 3 và 5; kết hợp được với tìm theo tên/mã, danh mục và sắp xếp
+And: lọc trước khi phân trang 20 biến thể/trang; giữ lựa chọn khi chuyển trang, không lặp hoặc bỏ sót kết quả
+And: bật/tắt tự cập nhật, về trang 1 và giữ điều kiện khác; tắt hiển thị lại cả biến thể tồn trên 5
+And: không có biến thể phù hợp thì hiển thị "Không tìm thấy biến thể"; xóa bộ lọc tắt lựa chọn tồn thấp
+
 Ở giai đoạn 2, áp dụng lại AC-16 cho đặt đơn QR (UC-20) và AC-17 cho tự hủy đơn QR quá hạn (UC-24).
 
 ## Dependencies
@@ -166,7 +195,7 @@ And: response trả `Cache-Control: no-store`
 **Quyết định đã chốt**
 - Nhân viên quản lý hàng hóa nên xem được tồn kho theo biến thể ngoài dashboard (đã chốt 15/11/2026).
 - Danh sách có 20 biến thể/trang, mặc định sắp theo tên sản phẩm tăng dần, khi trùng tên thì theo SKU tăng dần; mỗi dòng gồm tên sản phẩm, size, số lượng tồn (đã chốt 22/11/2026). SKU là thứ tự phụ duy nhất, không thêm cột hiển thị.
-- Tìm tên sản phẩm chứa từ khóa, không phân biệt hoa/thường, có phân biệt dấu; có lọc theo danh mục và kết hợp được với tìm kiếm (đã chốt 22/11/2026). Từ 06/12/2026 sản phẩm thuộc 0..N danh mục qua `catalog.product_category`; lọc giữ sản phẩm thuộc danh mục đã chọn.
+- Tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường; tìm mã sản phẩm theo chuỗi con không phân biệt hoa/thường (developer chốt 11/12/2026). Có lọc theo danh mục và kết hợp được với tìm kiếm. Bổ sung tìm theo mã và bốn lựa chọn sắp xếp theo yêu cầu developer 11/12/2026; giữ mặc định A–Z và các cột hiện tại. Từ 06/12/2026 sản phẩm thuộc 0..N danh mục qua `catalog.product_category`; lọc giữ sản phẩm thuộc danh mục đã chọn.
 - Ngưỡng tồn kho thấp hard-code là 5; đánh dấu khi tồn ≤ 5, bao gồm cả tồn 0 (đã chốt 22/11/2026).
 - Không hiển thị giá vốn (đã chốt 22/11/2026).
 - Biến thể thuộc sản phẩm ngừng bán vẫn hiển thị trong danh sách tồn kho (đã chốt 22/11/2026).
@@ -181,3 +210,7 @@ And: response trả `Cache-Control: no-store`
 - v5 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc theo danh mục dựa trên quan hệ thuộc danh mục; mở câu hỏi [GD] về cột Danh mục.
 - v6 (2026-12-06): đọc tồn kho từ `catalog.variant.variant_quantity` qua service công khai của catalog (bỏ `inventory.stock`); chốt không thêm cột Danh mục, bỏ câu hỏi mở [GD].
 - v7 (2026-12-09): nghiệm thu thay đổi tồn sau đặt và hủy đơn COD ở giai đoạn 1. Đặt và tự hủy đơn QR áp dụng cùng quy tắc ở giai đoạn 2.
+- v8 (2026-12-11): bổ sung tìm theo mã sản phẩm, sắp xếp tên A–Z/Z–A và số lượng tồn cao–thấp/thấp–cao; giữ điều kiện khi phân trang, đặt lại trang 1 khi gửi form mới.
+- v9 (2026-12-11): dropdown danh mục và sắp xếp tự gửi form khi chọn, giữ điều kiện còn lại và quay về trang 1.
+- v10 (2026-12-11): tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường để "ao" khớp "Áo" nhưng không khớp "đáo"; giữ tìm mã theo chuỗi con.
+- v11 (2026-12-11): bổ sung "Chỉ xem tồn kho thấp" theo issue #58, lọc tồn 0–5, kết hợp tìm kiếm/danh mục/sắp xếp, tự cập nhật và giữ khi phân trang.

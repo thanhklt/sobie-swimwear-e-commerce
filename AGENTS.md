@@ -2,8 +2,8 @@
 
 ## 1. Nguyên tắc cốt lõi (Core Rules)
 - **Không tự ý git commit hoặc git push**: Tuyệt đối không tự ý push hay commit code trừ khi có yêu cầu rõ ràng từ developer.
-- **Source of Truth**: Luôn đọc từ `source_of_true` mỗi khi bắt đầu phiên mới: là specs/ và drive: https://drive.google.com/drive/folders/1BuL3ev8ow3pxkLeJFljE3wbwOz4VO-Aa?usp=sharing. Nếu có xung đột về nội dung cần báo ngay cho dev.
-- **Xử lý lệch thông tin**: Khi quyết định hiện tại lệch với thông tin từ `source_of_true`, hãy báo cho developer biết để quyết định.
+- **Nguồn đặc tả duy nhất**: Chỉ tham khảo thư mục `specs/` trong mã nguồn. Đọc các đặc tả liên quan khi bắt đầu phiên làm việc. Tài liệu API trên Google Drive là bản cũ.
+- **Xử lý lệch thông tin**: Nếu phát hiện mâu thuẫn trong `specs/` hoặc quyết định hiện tại khác với đặc tả, hãy báo ngay cho developer để quyết định.
 - **Xử lý vấn đề mơ hồ**: Khi gặp vấn đề mơ hồ, không tự ý giả định mà hãy báo cho developer biết để chờ developer quyết định.
 - **Quy định gắn tag giả định [GD]**: Mọi thông tin, luồng xử lý hoặc quyết định mà agent giả định bắt buộc phải được gắn tag `[GD]` và tổng hợp đưa vào danh sách **câu hỏi mở** để chờ developer quyết định.
 - **Không xài skill superpower và gitnexus**

@@ -41,6 +41,5 @@
 .admin-shell .profile-details{display:grid;grid-template-columns:minmax(110px,1fr) 3fr;gap:18px;max-width:850px;padding-block:18px}
 .admin-shell .profile-details dt{color:var(--text-secondary)}
 .admin-shell .profile-details dd{margin:0;overflow-wrap:anywhere}
-.admin-shell .identity-form .actions{margin-top:16px}
 @media(max-width:767px){.account-list-heading{align-items:flex-start;flex-direction:column;gap:6px}.admin-shell .identity-form{padding:20px 16px}.admin-shell .filters label{flex-basis:100%}.account-groups{width:100%}.account-groups a{flex:1;text-align:center;padding-inline:12px}.account-table-hint{display:block;font-size:12px;margin:12px 0 0}}
 @media(max-width:635px){.admin-shell .profile-details{grid-template-columns:1fr;gap:6px}.admin-shell .profile-details dd{margin-bottom:10px}}

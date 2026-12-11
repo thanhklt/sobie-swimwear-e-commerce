@@ -1,35 +1,76 @@
 {% set portal_role = request.state.auth_session.role.value %}
 {% extends 'identity/_layouts/admin.html' if portal_role == 'admin' else 'identity/_layouts/portal.html' %}
+{% from '_storefront/icons.html' import icon %}
 {% block title %}Tài khoản của tôi · Sobie{% endblock %}
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/portal-account.css').path }}">
+{% endblock %}
 {% block account_content %}
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">TÀI KHOẢN</p>
-      <h1 id="identity-title">Tài khoản của tôi</h1>
-    </div>
-  </div>
+<div class="account-profile">
+  {% set profile_name = (account.name | default('', true)).strip() %}
+  {% set avatar_words = (profile_name or account.email.split('@')[0]).split() %}
+  {% set page_labels = {'name': 'Họ và tên', 'house_number': 'Số nhà, tên đường'} %}
+
+  <h1 id="identity-title">HỒ SƠ TÀI KHOẢN</h1>
   {% if saved %}<p class="notice success" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}
-  <section class="account-panel" aria-label="Thông tin tài khoản">
-    <dl class="profile-details">
-      <dt>Mã tài khoản</dt><dd>{{ account.code }}</dd>
-      <dt>Vai trò</dt><dd>{{ labels[account.role] }}</dd>
-      <dt>Trạng thái</dt><dd>{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Đã khóa' }}</dd>
-      <dt>Email</dt><dd id="account-email">{{ account.email }}</dd>
-    </dl>
-  </section>
-  <form method="post" action="{{ request.url_for('portal_account_save').path }}" class="identity-form">
-    {% for field, (label, limit) in fields.items() %}
-      {% set field_error = error and error.field == field %}
-      <label for="{{ field }}">{{ label }}</label>
-      <input id="{{ field }}" name="{{ field }}" maxlength="{{ limit }}"
-        type="{{ 'date' if field == 'date_of_birth' else 'tel' if field == 'phone_number' else 'text' }}"
-        value="{{ values.get(field, '') }}"{% if field in ('name', 'date_of_birth') %} required{% endif %}
-        {% if field_error %}aria-invalid="true" aria-describedby="{{ field }}-error"{% endif %}>
-      {% if field_error %}<p id="{{ field }}-error" role="alert">{{ error }}</p>{% endif %}
-    {% endfor %}
-    <div class="actions">
-      <button class="button button-primary" type="submit">Lưu</button>
-      <a class="button button-secondary" href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
+  {% if error and error.field not in fields %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+  <div class="account-profile__grid">
+    <div class="account-profile__sidebar">
+      <section class="account-profile__identity" aria-label="Thông tin tài khoản">
+        <span class="account-profile__avatar" aria-hidden="true">{% for word in avatar_words[-2:] %}{{ word[0] | upper }}{% endfor %}</span>
+        <strong class="account-profile__name">{{ profile_name }}</strong>
+        <p class="account-profile__role">{{ labels[account.role] }} SOBIE</p>
+        <dl>
+          <div><dt>{{ icon('lock') }} Mã tài khoản</dt><dd>{{ account.code }}</dd></div>
+          <div><dt>Trạng thái</dt><dd>{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Đã khóa' }}</dd></div>
+        </dl>
+      </section>
+      <nav class="account-profile__nav" aria-label="Tài khoản">
+        <a href="{{ request.url_for('portal_account').path }}" aria-current="page">
+          {{ icon('user') }}<span>Hồ sơ tài khoản</span>{{ icon('chevron') }}
+        </a>
+        <a href="{{ request.url_for('portal_password_form').path }}">
+          {{ icon('lock') }}<span>Đổi mật khẩu</span>{{ icon('chevron') }}
+        </a>
+        <form method="post" action="{{ request.url_for('portal_logout').path }}">
+          <button type="submit">{{ icon('logout') }}<span>Đăng xuất</span></button>
+        </form>
+      </nav>
     </div>
-  </form>
+    <section class="account-profile__editor" aria-labelledby="account-edit-title">
+      <h2 id="account-edit-title">Chỉnh sửa thông tin</h2>
+      <form method="post" action="{{ request.url_for('portal_account_save').path }}">
+        {% for field, (label, limit) in fields.items() %}
+          {% set field_error = error and error.field == field %}
+          <div class="account-profile__row">
+            <label for="{{ field }}">{{ page_labels.get(field, label) }}</label>
+            <div class="account-profile__field">
+              <input id="{{ field }}" name="{{ field }}" maxlength="{{ limit }}"
+                type="{{ 'date' if field == 'date_of_birth' else 'tel' if field == 'phone_number' else 'text' }}"
+                value="{{ values.get(field, '') }}"{% if field in ('name', 'date_of_birth') %} required{% endif %}
+                {% if field_error %}aria-invalid="true" aria-describedby="{{ field }}-error"{% endif %}>
+              {% if field_error %}<p id="{{ field }}-error" role="alert">{{ error }}</p>{% endif %}
+            </div>
+          </div>
+          {% if field == 'date_of_birth' %}
+            <div class="account-profile__row">
+              <span class="account-profile__label" id="account-email-label">Email</span>
+              <div class="account-profile__field">
+                <div class="account-profile__readonly">
+                  {{ icon('lock') }}<span id="account-email" aria-labelledby="account-email-label" aria-describedby="account-email-hint">{{ account.email }}</span>
+                </div>
+                <p class="account-profile__hint" id="account-email-hint">Email đăng nhập không thể thay đổi.</p>
+              </div>
+            </div>
+          {% endif %}
+        {% endfor %}
+        <div class="account-profile__actions">
+          <a class="account-profile__button" href="{{ request.url_for('portal_account').path }}">Hủy</a>
+          <button class="account-profile__button account-profile__button--save" type="submit">{{ icon('check') }} Lưu thay đổi</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
 {% endblock %}

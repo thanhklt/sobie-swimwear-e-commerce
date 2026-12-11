@@ -1,0 +1,67 @@
+.account-profile {
+  --ink: #0b202b;
+  --lime: #d7f25a;
+  --muted: #52646d;
+  --line: #dde3df;
+  --display-font: "Barlow Condensed", "Arial Narrow", sans-serif;
+  color: var(--ink);
+  font: 14px/1.6 "Be Vietnam Pro", "Segoe UI", sans-serif;
+}
+.account-profile .store-icon { width: 20px; height: 20px; flex: none; vertical-align: middle; }
+.account-profile form { margin: 0; }
+.account-profile :focus-visible { outline: 3px solid #176b92; outline-offset: 3px; }
+.account-profile .account-profile__breadcrumb { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; color: var(--muted); font-size: 12px; }
+.account-profile .account-profile__breadcrumb strong { color: var(--ink); }
+.account-profile h1 { margin: 0 0 24px; padding-bottom: 22px; border-bottom: 1px solid var(--line); font: 800 clamp(32px, 4vw, 44px)/1.1 var(--display-font); }
+.account-profile .account-profile__grid { display: grid; grid-template-columns: 285px minmax(0, 1fr); align-items: start; gap: 22px; }
+.account-profile .account-profile__sidebar { display: grid; gap: 20px; min-width: 0; }
+.account-profile .account-profile__identity { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 22px 18px 18px; border-radius: 10px; background: var(--ink); color: #fff; }
+.account-profile .account-profile__avatar { grid-row: 1 / span 2; display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border: 2px solid #ecf7c4; border-radius: 50%; color: var(--lime); font: 800 24px/1 var(--display-font); }
+.account-profile .account-profile__name { align-self: end; display: block; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.account-profile .account-profile__role { align-self: start; margin: 3px 0 0; color: #d3dce0; font-size: 12px; }
+.account-profile .account-profile__identity dl { grid-column: 1 / -1; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid #ffffff30; }
+.account-profile .account-profile__identity dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; font-size: 12px; }
+.account-profile .account-profile__identity dl > div + div { margin-top: 16px; }
+.account-profile .account-profile__identity dt { display: flex; align-items: center; gap: 6px; color: #d3dce0; }
+.account-profile .account-profile__identity dt .store-icon { width: 15px; height: 15px; }
+.account-profile .account-profile__identity dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; }
+.account-profile .account-profile__identity dl > div:first-child { grid-template-columns: 1fr; gap: 6px; }
+.account-profile .account-profile__identity dl > div:first-child dd { text-align: left; font-size: 12px; font-weight: 700; }
+.account-profile .account-profile__nav { padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.account-profile .account-profile__nav a,
+.account-profile .account-profile__nav button { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 52px; padding: 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; }
+.account-profile .account-profile__nav a span { flex: 1; }
+.account-profile .account-profile__nav a[aria-current="page"] { background: #ecf7c4; font-weight: 700; }
+.account-profile .account-profile__nav a:hover,
+.account-profile .account-profile__nav button:hover { background: #f3f6eb; }
+.account-profile .account-profile__nav form { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.account-profile .account-profile__nav button { color: #9b2535; }
+.account-profile .account-profile__editor { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.account-profile h2 { margin: 0; padding: 22px 26px; border-bottom: 1px solid var(--line); font: 700 28px/1.2 var(--display-font); }
+.account-profile .account-profile__row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; padding: 20px 26px; }
+.account-profile .account-profile__row + .account-profile__row { border-top: 1px solid var(--line); }
+.account-profile .account-profile__row label,
+.account-profile .account-profile__label { margin: 0; padding-top: 11px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.account-profile .account-profile__field { min-width: 0; }
+.account-profile .account-profile__field input,
+.account-profile .account-profile__readonly { width: 100%; min-width: 0; max-width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #c9d3d6; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; }
+.account-profile .account-profile__field input[aria-invalid="true"] { border-color: #9b2535; }
+.account-profile .account-profile__field [role="alert"] { margin: 8px 0 0; color: #9b2535; font-size: 12px; }
+.account-profile .account-profile__readonly { display: flex; align-items: center; gap: 10px; background: #eef1f2; color: var(--muted); overflow-wrap: anywhere; }
+.account-profile .account-profile__hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; font-style: italic; }
+.account-profile .account-profile__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 20px 26px; border-top: 1px solid var(--line); }
+.account-profile .account-profile__button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 20px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); font: 600 14px/1.5 "Be Vietnam Pro", "Segoe UI", sans-serif; text-decoration: none; cursor: pointer; }
+.account-profile .account-profile__button--save { border-color: var(--lime); background: var(--lime); }
+.account-profile .account-profile__button:hover { filter: brightness(.96); }
+.account-profile .notice { margin: 0 0 24px; padding: 12px 16px; border: 1px solid #b7d9ac; border-radius: 7px; background: #edf6e8; color: #294a18; }
+.account-profile .notice-error { border-color: #e9bec6; background: #fbeaed; color: #9b2535; }
+@media (max-width: 899px) {
+  .account-profile .account-profile__grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 635px) {
+  .account-profile .account-profile__row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px; }
+  .account-profile .account-profile__row label,
+  .account-profile .account-profile__label { padding-top: 0; }
+  .account-profile h2,
+  .account-profile .account-profile__actions { padding: 18px 16px; }
+}

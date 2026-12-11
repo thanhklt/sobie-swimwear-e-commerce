@@ -342,14 +342,29 @@ class _Inputs(HTMLParser):
         super().__init__()
         self.by_id = {}
         self.all = []
+        self.email_elements = []
+        self._email_depth = 0
         self.feed(markup)
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if attrs.get("id") == "account-email":
+            self.email_elements.append({"tag": tag, "text": ""})
+            self._email_depth = 1
+        elif self._email_depth and tag not in ("input", "br", "img", "hr"):
+            self._email_depth += 1
         if tag == "input":
             self.all.append(attrs)
             if "id" in attrs:
                 self.by_id[attrs["id"]] = attrs
+
+    def handle_data(self, data):
+        if self._email_depth:
+            self.email_elements[-1]["text"] += data
+
+    def handle_endtag(self, tag):
+        if self._email_depth:
+            self._email_depth -= 1
 
 
 def _portal_profile(world, key):
@@ -403,7 +418,9 @@ def test_uc07_ac23_own_profile_email_readonly(world, role):
     inputs = _Inputs(page.text)
     assert not [attrs for attrs in inputs.all if attrs.get("name") == "email" or attrs.get("type") == "email"]
     assert "email" not in inputs.by_id
-    assert '<dd id="account-email">self@example.com</dd>' in page.text
+    assert len(inputs.email_elements) == 1
+    assert inputs.email_elements[0]["tag"] != "input"
+    assert inputs.email_elements[0]["text"].strip() == "self@example.com"
     response = post_from_page(client, page, path, **profile(email="different@example.com"))
     assert response.status_code == 303
     assert world.sql("SELECT account_email FROM identity.account WHERE account_key=$1", key)[0][0] == "self@example.com"

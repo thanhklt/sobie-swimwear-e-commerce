@@ -110,13 +110,16 @@ def test_uc08_ac5_ac7_admin_can_lock_self_only_with_another_active_admin(world):
     assert login(admin, "admin@example.com", portal=True).status_code == 303
 
 
-def test_uc08_ac6_ac8_ac9_employee_can_only_lock_customer(world):
+def test_uc08_ac6_ac8_ac9_employee_can_only_lock_unlock_customer(world):
     admin_key = world.seed_member("admin@example.com", role="admin", phone="0901000001")
     staff_key = world.seed_member("staff@example.com", role="employee", phone="0981234567")
     customer_key = world.seed_member("customer@example.com")
     staff = signed_in(world, "staff@example.com", portal=True)
     page = f"/api/v1/identity/portal/customers/{customer_key}"
     customers = [signed_in(world, "customer@example.com") for _ in range(2)]
+    copied = customers[0].cookies["storefront_session"]
+    profile_query = "SELECT account_name, account_email, account_date_of_birth FROM identity.account WHERE account_key = $1"
+    original_profile = world.sql(profile_query, customer_key)
     assert all(client.get("/api/v1/identity/account/profile").status_code == 200 for client in customers)
     assert lock(staff, page, admin_key).status_code == 403
     assert lock(staff, page, staff_key).status_code == 403
@@ -124,9 +127,72 @@ def test_uc08_ac6_ac8_ac9_employee_can_only_lock_customer(world):
     for customer in customers:
         revoked = customer.get("/api/v1/identity/account/profile", follow_redirects=False)
         assert revoked.status_code == 303 and revoked.headers["location"] == "/api/v1/identity/login"
-    assert 'Mở khóa tài khoản' not in staff.get(page).text
-    assert lock(staff, "/api/v1/identity/portal/password", customer_key, action="unlock").status_code == 403
+    assert 'Mở khóa tài khoản' in staff.get(page).text
+    assert f'action="{PORTAL}/accounts/{customer_key}/unlock"' in staff.get(page).text
+    assert lock(staff, page, customer_key, action="unlock", confirm="no").status_code == 303
     assert login(world.new_client(), "customer@example.com").status_code == 403
+    response = lock(staff, page, customer_key, action="unlock")
+    assert response.status_code == 303 and response.headers["location"] == f"{page}?lock=unlocked"
+    assert "Đã mở khóa tài khoản." in staff.get(response.headers["location"]).text
+    customers[0].cookies.set("storefront_session", copied, domain="testserver.local", path="/")
+    assert customers[0].get("/api/v1/identity/account/profile", follow_redirects=False).headers["location"] == "/api/v1/identity/login"
+    assert login(customers[0], "customer@example.com").status_code == 303
+    assert world.sql(profile_query, customer_key) == original_profile
+
+
+@pytest.mark.parametrize("role", ["admin", "employee"])
+def test_uc08_ac6_employee_cannot_unlock_internal_account(world, role):
+    key = world.seed_member("internal@example.com", role=role, phone="0901000001", status="LOCKED")
+    world.seed_member("staff@example.com", role="employee", phone="0901000002")
+    staff = signed_in(world, "staff@example.com", portal=True)
+    before = world.sql("SELECT * FROM identity.account WHERE account_key = $1", key)
+    assert lock(staff, f"{PORTAL}/customers", key, action="unlock").status_code == 403
+    assert world.sql("SELECT * FROM identity.account WHERE account_key = $1", key) == before
+
+
+@pytest.mark.parametrize("status", ["all", "locked"])
+def test_uc08_ac9_employee_sees_unlocked_customer_after_unlock_from_list(world, status):
+    world.seed_member("staff@example.com", role="employee", phone="0901000001")
+    other = world.seed_member("other@example.com", status="LOCKED")
+    key = world.seed_member("customer@example.com", status="LOCKED")
+    staff = signed_in(world, "staff@example.com", portal=True)
+    listing = f"{PORTAL}/customers"
+    params = {"q": "Sobie Test", "status": status, "page": "1"}
+    page = staff.get(listing, params=params)
+    path = f"{PORTAL}/accounts/{key}/unlock"
+    assert f'action="{path}"' in page.text
+    assert "Xác nhận mở khóa" in page.text
+    cancelled = post_from_page(staff, page, path, source="customers", confirm="no", **params)
+    assert cancelled.status_code == 303
+    assert "lock=" not in cancelled.headers["location"]
+    assert f'action="{path}"' in staff.get(cancelled.headers["location"]).text
+    response = post_from_page(staff, page, path, source="customers", confirm="yes", **params)
+    assert response.status_code == 303
+    destination = urlparse(response.headers["location"])
+    assert destination.path == listing
+    assert parse_qs(destination.query) == {name: [value] for name, value in (params | {"selected": str(key), "lock": "unlocked"}).items()}
+
+    after_unlock = staff.get(response.headers["location"], follow_redirects=False)
+    if status == "all":
+        assert after_unlock.context["selected_key"] == str(key)
+        assert after_unlock.context["unlocked"] and not after_unlock.context["locked"]
+    else:
+        assert after_unlock.status_code == 303
+        destination = urlparse(after_unlock.headers["location"])
+        assert destination.path == f"{listing}/{key}"
+        assert parse_qs(destination.query) == {name: [value] for name, value in (params | {"lock": "unlocked"}).items()}
+        after_unlock = staff.get(after_unlock.headers["location"])
+        assert after_unlock.context["account"]["key"] == key
+        assert after_unlock.context["account"]["status"] == "ACTIVE"
+        filtered = staff.get(after_unlock.context["list_url"])
+        assert filtered.context["selected_key"] == str(other)
+        assert "Đã mở khóa tài khoản." not in filtered.text
+
+    assert after_unlock.status_code == 200
+    assert after_unlock.text.count("Đã mở khóa tài khoản.") == 1
+    assert "Đã khóa tài khoản." not in after_unlock.text
+    assert f'action="{PORTAL}/accounts/{key}/lock"' in after_unlock.text
+    assert login(world.new_client(), "customer@example.com").status_code == 303
 
 
 @pytest.mark.parametrize("status", ["all", "active"])

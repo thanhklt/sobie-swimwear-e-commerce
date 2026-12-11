@@ -9,7 +9,7 @@
       <div>
         <p class="eyebrow">{{ 'QUẢN LÝ KHÁCH HÀNG' if is_customers else 'DANH SÁCH NHÂN VIÊN' }}</p>
         <h1 id="identity-title">{{ page_title }}</h1>
-        <p class="muted">{{ 'Xem, cập nhật hồ sơ và khóa tài khoản khách hàng ngay trên cùng một màn hình.' if is_customers else 'Xem thông tin và trạng thái tài khoản nhân viên.' }}</p>
+        <p class="muted">{{ 'Xem, cập nhật hồ sơ, khóa và mở khóa tài khoản khách hàng ngay trên cùng một màn hình.' if is_customers else 'Xem thông tin và trạng thái tài khoản nhân viên.' }}</p>
       </div>
       <div class="mini-kpis" aria-label="Tổng quan trạng thái {{ page_title | lower }}">
         <div class="mini-kpi">
@@ -125,6 +125,7 @@
               <div data-view-panel {% if is_editing %}hidden{% endif %}>
                 {% if is_selected and saved %}<p class="notice" role="status">Đã lưu thông tin khách hàng.</p>{% endif %}
                 {% if is_selected and locked %}<p class="notice" role="status">Đã khóa tài khoản.</p>{% endif %}
+                {% if is_selected and unlocked %}<p class="notice" role="status">Đã mở khóa tài khoản.</p>{% endif %}
                 <div class="md-detail-head">
                   <div>
                     <p class="md-detail-eyebrow">{{ 'Hồ sơ khách hàng' if is_customers else 'Hồ sơ nhân viên' }}</p>
@@ -177,28 +178,26 @@
                 </div>
 
                 {% if is_customers %}
+                  {% set is_locked = account.status == 'LOCKED' %}
+                  {% set action = 'Mở khóa' if is_locked else 'Khóa' %}
                   <div class="md-detail-actions">
                     <button type="button" class="md-btn md-btn--lime" data-open-edit="{{ acc_key }}">Chỉnh sửa hồ sơ</button>
-                    {% if account.status == 'ACTIVE' %}
-                      <button type="button" class="md-btn md-btn--danger-outline" data-open-lock="{{ acc_key }}">Khóa tài khoản</button>
-                    {% endif %}
+                    <button type="button" class="md-btn md-btn--danger-outline" data-open-lock="{{ acc_key }}">{{ action }} tài khoản</button>
                   </div>
 
-                  {% if account.status == 'ACTIVE' %}
-                    <div class="md-lock-box" data-lock-box="{{ acc_key }}" hidden>
-                      <form method="post" action="{{ request.url_for('lock_account', account_key=account.key).path }}">
-                        <input type="hidden" name="source" value="customers">
-                        <input type="hidden" name="status" value="{{ status_filter }}">
-                        <input type="hidden" name="q" value="{{ q }}">
-                        <input type="hidden" name="page" value="{{ page }}">
-                        <p>Xác nhận khóa tài khoản {{ account.code }}? Tài khoản bị khóa sẽ không thể đăng nhập storefront.</p>
-                        <div class="md-lock-box__btns">
-                          <button type="submit" name="confirm" value="yes" class="md-btn md-btn--navy md-btn--sm">Xác nhận khóa</button>
-                          <button type="button" class="md-btn md-btn--sm" data-cancel-lock="{{ acc_key }}">Hủy bỏ</button>
-                        </div>
-                      </form>
-                    </div>
-                  {% endif %}
+                  <div class="md-lock-box" data-lock-box="{{ acc_key }}" hidden>
+                    <form method="post" action="{{ request.url_for('unlock_account' if is_locked else 'lock_account', account_key=account.key).path }}">
+                      <input type="hidden" name="source" value="customers">
+                      <input type="hidden" name="status" value="{{ status_filter }}">
+                      <input type="hidden" name="q" value="{{ q }}">
+                      <input type="hidden" name="page" value="{{ page }}">
+                      <p>Xác nhận {{ action | lower }} tài khoản {{ account.code }}? {{ 'Khách hàng sẽ có thể đăng nhập lại.' if is_locked else 'Tài khoản bị khóa sẽ không thể đăng nhập storefront.' }}</p>
+                      <div class="md-lock-box__btns">
+                        <button type="submit" name="confirm" value="yes" class="md-btn md-btn--navy md-btn--sm">Xác nhận {{ action | lower }}</button>
+                        <button type="button" class="md-btn md-btn--sm" data-cancel-lock="{{ acc_key }}">Hủy bỏ</button>
+                      </div>
+                    </form>
+                  </div>
                 {% endif %}
               </div>
 

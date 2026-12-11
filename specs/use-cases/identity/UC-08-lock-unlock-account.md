@@ -8,10 +8,10 @@
 
 ## Actor
 - Admin khóa hoặc mở khóa tài khoản.
-- Nhân viên khóa tài khoản Khách hàng.
+- Nhân viên khóa hoặc mở khóa tài khoản Khách hàng.
 
 ## Trigger
-Admin bấm nút đổi trạng thái "Khóa tài khoản" hoặc "Mở khóa tài khoản" trên danh sách tài khoản hoặc trong trang sửa thông tin của tài khoản. Nhân viên bấm "Khóa" trên tài khoản Khách hàng trong chức năng "Quản lý khách hàng" (UC-07).
+Admin bấm nút đổi trạng thái "Khóa tài khoản" hoặc "Mở khóa tài khoản" trên danh sách tài khoản hoặc trong trang sửa thông tin của tài khoản. Nhân viên bấm "Khóa" hoặc "Mở khóa" trên tài khoản Khách hàng trong chức năng "Quản lý khách hàng" (UC-07).
 
 ## Preconditions
 - Admin hoặc Nhân viên đang đăng nhập ở portal quản trị.
@@ -25,13 +25,13 @@ Admin bấm nút đổi trạng thái "Khóa tài khoản" hoặc "Mở khóa t�
 5. Hệ thống báo khóa thành công.
 
 ## Alternative Flows
-- **1a. Mở khóa:** Admin chọn tài khoản đang Bị khóa và bấm "Mở khóa" — sau khi xác nhận, hệ thống chuyển tài khoản về Hoạt động; tài khoản đăng nhập lại được (không có phiên cũ nào được khôi phục).
+- **1a. Mở khóa:** Admin chọn tài khoản đang Bị khóa hoặc Nhân viên chọn tài khoản Khách hàng đang Bị khóa và bấm "Mở khóa" — sau khi xác nhận, hệ thống kiểm tra quyền trong cùng transaction rồi chuyển tài khoản về Hoạt động; tài khoản đăng nhập lại được (không có phiên cũ nào được khôi phục).
 - **1b. Admin tự khóa chính mình:** được phép khi hệ thống còn ít nhất 1 Admin khác đang hoạt động (E1). Sau khi khóa, phiên của Admin đó bị kết thúc và không đăng nhập lại được cho tới khi một Admin khác mở khóa.
 - **3a. Hủy xác nhận:** người thao tác bấm "Hủy". Trạng thái tài khoản giữ nguyên.
 
 ## Exceptions
 - **E1. Khóa làm hệ thống hết Admin đang hoạt động:** hệ thống từ chối thao tác nếu sau khi khóa không còn tài khoản vai trò Admin ở trạng thái Hoạt động. Trạng thái và các phiên của tài khoản giữ nguyên.
-- **E2. Thiếu quyền:** hệ thống từ chối nếu Nhân viên yêu cầu khóa tài khoản Nhân viên hoặc Admin, yêu cầu mở khóa tài khoản, hoặc nếu người yêu cầu không có quyền thao tác. Trạng thái tài khoản và các phiên đăng nhập giữ nguyên.
+- **E2. Thiếu quyền:** hệ thống từ chối nếu Nhân viên yêu cầu khóa hoặc mở khóa tài khoản Nhân viên hoặc Admin, hoặc nếu người yêu cầu không có quyền thao tác. Trạng thái tài khoản và các phiên đăng nhập giữ nguyên.
 
 ## Postconditions
 - Tài khoản Bị khóa không đăng nhập được (UC-02, E2); tài khoản được mở khóa đăng nhập lại được.
@@ -75,9 +75,9 @@ When: "admin@example.com" khóa tài khoản của chính mình
 Then: hệ thống từ chối
 And: tài khoản vẫn Hoạt động và phiên đăng nhập hiện tại còn hiệu lực
 
-### AC-6: Nhân viên không khóa được tài khoản nội bộ
+### AC-6: Nhân viên không khóa hoặc mở khóa được tài khoản nội bộ
 Given: Nhân viên đang đăng nhập
-When: Nhân viên gửi yêu cầu khóa một tài khoản Nhân viên hoặc Admin
+When: Nhân viên gửi yêu cầu khóa hoặc mở khóa một tài khoản Nhân viên hoặc Admin
 Then: hệ thống từ chối yêu cầu và trạng thái tài khoản mục tiêu giữ nguyên
 
 ### AC-8: Nhân viên khóa tài khoản Khách hàng
@@ -85,10 +85,14 @@ Given: Nhân viên đang đăng nhập và một tài khoản Khách hàng đang
 When: Nhân viên bấm "Khóa" và xác nhận trong chức năng "Quản lý khách hàng"
 Then: tài khoản Khách hàng chuyển sang Bị khóa và mọi phiên của tài khoản đó kết thúc ngay
 
-### AC-9: Nhân viên không mở khóa tài khoản
+### AC-9: Nhân viên mở khóa tài khoản Khách hàng
 Given: Nhân viên đang đăng nhập và một tài khoản Khách hàng đang Bị khóa
-When: Nhân viên yêu cầu mở khóa tài khoản đó
-Then: hệ thống từ chối yêu cầu và tài khoản vẫn Bị khóa
+When: Nhân viên bấm "Mở khóa" và xác nhận từ danh sách hoặc hồ sơ trong chức năng "Quản lý khách hàng"
+Then: tài khoản chuyển về Hoạt động và hệ thống báo mở khóa thành công
+And: Khách hàng đăng nhập lại được; phiên cũ đã kết thúc không được khôi phục
+And: hồ sơ, đơn hàng và dữ liệu nghiệp vụ giữ nguyên
+And: khi thao tác từ danh sách, giữ từ khóa, bộ lọc và trang; chọn đúng khách vừa mở khóa hoặc chuyển tới hồ sơ của khách nếu không còn trong kết quả lọc
+And: nếu Nhân viên hủy xác nhận thì tài khoản vẫn Bị khóa
 
 ### AC-10: Khóa và đổi vai trò diễn ra đồng thời
 Given: hệ thống có đúng hai Admin ở trạng thái Hoạt động
@@ -107,10 +111,11 @@ Then: tối đa một thao tác thành công và hệ thống vẫn có ít nh�
 - Kiểm tra ràng buộc trong cùng transaction với cập nhật tài khoản. UC-07 và UC-08 dùng chung cơ chế khóa các dòng tài khoản Admin để các thao tác đồng thời không cùng vượt qua kiểm tra.
 - Admin được tự khóa chính mình khi còn ít nhất 1 Admin khác đang hoạt động (đã chốt 20/11/2026).
 - Khóa tài khoản kết thúc ngay mọi phiên đăng nhập đang mở của tài khoản đó, bằng cách xóa các dòng `identity.session` của tài khoản trong cùng transaction với thao tác khóa (đã chốt 21/11/2026; BR-GIAIDOAN1, Constraints chung — Xác thực; data model v2.15, Q35).
-- Nhân viên được khóa tài khoản có vai trò Khách hàng. Quyền mở khóa thuộc Admin (đã chốt 23/11/2026).
+- Nhân viên được khóa và mở khóa tài khoản có vai trò Khách hàng; không được thao tác trên tài khoản nội bộ (dev đổi 11/12/2026, thay giới hạn mở khóa ngày 23/11/2026).
 - Admin có thể khóa và mở khóa tài khoản của cả ba vai trò, tuân theo E1. Khóa và mở khóa giữ nguyên dữ liệu nghiệp vụ của tài khoản (đã chốt 23/11/2026).
 
 ## History
+- v8 (2026-12-11): bổ sung quyền Nhân viên mở khóa tài khoản Khách hàng từ danh sách và hồ sơ, cập nhật AC-6 và AC-9.
 - v1 (2026-11-15): initial
 - v2 (2026-11-20): theo data model v2 — không khóa Admin đang hoạt động cuối cùng (E2, AC-7)
 - v3 (2026-11-20): cho Admin tự khóa chính mình khi còn Admin khác đang hoạt động (bỏ E1 cũ, thêm 1b, AC-5 viết lại); E2 đổi thành E1, AC-7 viết lại

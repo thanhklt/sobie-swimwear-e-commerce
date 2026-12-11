@@ -11,6 +11,11 @@
   </form>
   <button type="button" class="portal-header__bell" aria-label="Thông báo">{{ icon('bell') }}</button>
   <span class="portal-header__divider" aria-hidden="true"></span>
+  {% set now = vn_now() %}
+  <time class="portal-header__clock" datetime="{{ now.isoformat(timespec='seconds') }}">
+    <strong data-clock-date>{{ now | vn_weekday }}, {{ now.strftime('%d/%m/%Y') }}</strong>
+    <span data-clock-time>{{ now.strftime('%H:%M:%S') }}</span>
+  </time>
   <details class="portal-user">
     <summary aria-label="Tài khoản đang đăng nhập">
       <span class="portal-user__avatar" aria-hidden="true">{% for word in avatar_words[-2:] %}{{ word[0] | upper }}{% endfor %}</span>

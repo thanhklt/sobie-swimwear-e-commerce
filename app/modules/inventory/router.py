@@ -141,18 +141,23 @@ async def supplier_delete(request: Request, supplier_key: str):
 @router.get("/goods-receipts", name="inventory_receipts")
 async def receipts(request: Request):
     try:
-        supplier_key = request.query_params.get("supplier_key")
-        return _render(request, "receipts", await service.list_receipts(
-            status=request.query_params.get("status") or None,
-            supplier_key=_uuid(supplier_key, "Nhà cung cấp") if supplier_key else None, page=_page(request)))
+        return await _receipt_page(request, "receipts")
     except service.InventoryError as exc:
         return _error(request, exc)
+
+
+async def _receipt_page(request: Request, view: str, context: dict | None = None, *, status: int = 200):
+    supplier_key = request.query_params.get("supplier_key")
+    listing = await service.list_receipts(
+        status=request.query_params.get("status") or None,
+        supplier_key=_uuid(supplier_key, "Nhà cung cấp") if supplier_key else None, page=_page(request))
+    return _render(request, view, {**(context or {}), "receipt_list": listing}, status=status)
 
 
 @router.get("/goods-receipts/new", name="inventory_receipt_new")
 async def receipt_new(request: Request):
     try:
-        return _render(request, "receipt_form", {"receipt": {}, "lines": [{}], **(await service.receipt_form_data())})
+        return await _receipt_page(request, "receipt_form", {"receipt": {}, "lines": [{}], **(await service.receipt_form_data())})
     except service.InventoryError as exc:
         return _error(request, exc)
 
@@ -171,7 +176,7 @@ async def _save_receipt(request: Request, session: AuthenticatedSession, receipt
             raise service.InventoryError("Dữ liệu các dòng không đầy đủ", field_errors={"lines": "Mỗi dòng phải có biến thể, số lượng và giá nhập"})
         data = ReceiptInput(supplier_key=raw.get("supplier_key", ""), lines=lines)
         receipt = await service.save_receipt(data, session.account_key, receipt_key=key)
-        return _redirect(f"{PREFIX}/goods-receipts/{receipt['goods_receipt_key']}")
+        return _redirect(f"{PREFIX}/goods-receipts/{receipt['goods_receipt_key']}" + (f"?{request.url.query}" if request.url.query else ""))
     except ValidationError as exc:
         errors, message, status = _validation(exc), "Dữ liệu phiếu nhập không hợp lệ", 400
     except service.InventoryError as exc:
@@ -184,7 +189,10 @@ async def _save_receipt(request: Request, session: AuthenticatedSession, receipt
         context.setdefault("suppliers", [])
         context.setdefault("variants", [])
     context.update(form=dict(raw), lines=lines, errors=errors, message=message)
-    return _render(request, "receipt_form", context, status=status)
+    try:
+        return await _receipt_page(request, "receipt_form", context, status=status)
+    except service.InventoryError as exc:
+        return _error(request, exc)
 
 
 @router.post("/goods-receipts/new", name="inventory_receipt_create")
@@ -195,7 +203,7 @@ async def receipt_create(request: Request, session: AuthenticatedSession = Depen
 @router.get("/goods-receipts/{receipt_key}", name="inventory_receipt_detail")
 async def receipt_detail(request: Request, receipt_key: str):
     try:
-        return _render(request, "receipt_detail", await service.get_receipt(_uuid(receipt_key, "Phiếu nhập")))
+        return await _receipt_page(request, "receipt_detail", await service.get_receipt(_uuid(receipt_key, "Phiếu nhập")))
     except service.InventoryError as exc:
         return _error(request, exc)
 
@@ -211,7 +219,7 @@ async def _receipt_action(request: Request, receipt_key: str, action):
         if (await _form(request)).get("confirm") != "yes":
             raise service.InventoryError("Vui lòng xác nhận thao tác")
         await action(key)
-        return _redirect(f"{PREFIX}/goods-receipts/{key}")
+        return _redirect(f"{PREFIX}/goods-receipts/{key}" + (f"?{request.url.query}" if request.url.query else ""))
     except service.InventoryError as exc:
         return _error(request, exc)
 

@@ -57,16 +57,3 @@ async def update_simulator_status(db, order_code: str, action: ShippingAction) -
         status_label=FAILED_DELIVERY_LABEL if new_status == "DELIVERY_FAILED" else status_label,
         is_terminal=is_terminal,
     )
-
-
-async def list_orders_ready_for_handoff(db, *, q: str | None = None):
-    """Return confirmed orders that employees can hand to a carrier."""
-    rows = await ordering.list_confirmed_orders(db)
-    if q:
-        rows = [row for row in rows if _match_order_code(row["order_code"], q)]
-    return rows
-
-
-async def handoff_order(db, order_code: str, employee_key) -> bool:
-    """Hand one confirmed order to shipping and record its history."""
-    return await ordering.handoff_order(db, order_code, employee_key)

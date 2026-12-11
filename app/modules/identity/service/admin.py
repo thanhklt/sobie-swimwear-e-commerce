@@ -96,8 +96,7 @@ class AdminAccountService:
     async def set_account_lock(self, actor: AuthenticatedSession, key: UUID, *, locked: bool) -> None:
         async with self.session_factory() as db, transaction(db):
             admin_key = await self.accounts.role_key(db, Role.ADMIN, lock=True)
-            roles = (Role.ADMIN, Role.EMPLOYEE) if locked else (Role.ADMIN,)
-            _, actor_role = await active_actor(self.accounts, self.sessions, db, actor, roles)
+            _, actor_role = await active_actor(self.accounts, self.sessions, db, actor, (Role.ADMIN, Role.EMPLOYEE))
             record = await self.accounts.account_record(db, key, lock=True)
             if not record or (actor_role == Role.EMPLOYEE and record[1] != Role.CUSTOMER):
                 raise SessionAccessError(status_code=403)

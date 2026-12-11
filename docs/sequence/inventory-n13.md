@@ -23,7 +23,7 @@ sequenceDiagram
     Repo-->>Service: result
     Service->>DB: COMMIT
     Service-->>Web: result
-    Web-->>Staff: 303 supplier list or receipt detail
+    Web-->>Staff: 303 receipt detail with current filter/page query string
     Note over Service,DB: Database write/commit failure rolls back entire transaction; no success or cache increment.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```

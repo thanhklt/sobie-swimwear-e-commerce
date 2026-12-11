@@ -4,7 +4,7 @@
   {% if request.query_params.get('lock') == 'locked' %}<p role="status">Đã khóa tài khoản.</p>{% endif %}
   {% if request.query_params.get('lock') == 'unlocked' %}<p role="status">Đã mở khóa tài khoản.</p>{% endif %}
 {% endif %}
-{% if not is_locked or request.state.auth_session.role.value == "admin" %}
+{% if request.state.auth_session.role.value == "admin" or account.role == "customer" %}
   <details>
     <summary aria-label="{{ action }} tài khoản {{ account.code }}">{{ action }}{% if not from_account_list %} tài khoản{% endif %}</summary>
     <form method="post" action="{{ request.url_for('unlock_account' if is_locked else 'lock_account', account_key=account.key).path }}">

@@ -2,7 +2,7 @@
 
 Coverage: UC-33 AC-7,14; UC-34 AC-1,4,7. Authority: Inventory Todoist endpoint N11 and specs/use-cases/inventory/.
 
-Full pages render `inventory/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/content.html`.
+Full pages render `inventory/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/content.html`. Both show the filtered, paginated receipt list on the left and a detail/form subform on the right. The list endpoint shows a selection prompt until a receipt is opened. List links, form actions and redirects retain the current filter/page query string.
 
 ```mermaid
 sequenceDiagram
@@ -29,7 +29,13 @@ sequenceDiagram
     Repo-->>Service: result
     Service->>DB: COMMIT
     Service-->>Web: result
-    Web-->>Staff: 200 full HTML or HTMX fragment
+    Web->>Service: list_receipts(status,supplier_key,page) for left pane
+    Service->>Repo: read filtered receipts and all supplier filter choices
+    Repo->>DB: SELECT Inventory-owned rows
+    DB-->>Repo: list and total
+    Repo-->>Service: list and total
+    Service-->>Web: receipt_list (separate from ACTIVE form suppliers)
+    Web-->>Staff: 200 full HTML or HTMX fragment with main/subform
     Note over Service,DB: Database write/commit failure rolls back entire transaction; no success or cache increment.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```
@@ -37,3 +43,7 @@ sequenceDiagram
 Invalid filters/page/UUID: 400 where applicable; missing entity: 404; data-access failure: 503. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
 read receipt, supplier and details; enrich variant metadata via Catalog; show form only if DRAFT.
+
+The draft subform uses the saved receipt-line quantity rather than Catalog stock metadata. Saved unit prices render as integer VND strings, including when PostgreSQL returns a Decimal in scientific notation; invalid submitted strings remain unchanged for validation feedback.
+
+The saved/submitted variant preselects its product and size radio box. Only that product's existing variants are shown; choosing a different product clears the old variant selection. Each line still submits one `variant_key` to the existing create/edit flow.

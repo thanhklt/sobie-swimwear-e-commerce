@@ -2,7 +2,7 @@
 
 Coverage: UC-33 AC-6. Authority: Inventory Todoist endpoint N09 and specs/use-cases/inventory/.
 
-Full pages render `inventory/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/content.html`.
+Full pages render `inventory/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/content.html`. Both show the filtered, paginated receipt list on the left and a detail/form subform on the right. The list endpoint shows a selection prompt until a receipt is opened. List links, form actions and redirects retain the current filter/page query string.
 
 ```mermaid
 sequenceDiagram
@@ -29,7 +29,13 @@ sequenceDiagram
     Repo-->>Service: result
     Service->>DB: COMMIT
     Service-->>Web: result
-    Web-->>Staff: 200 full HTML or HTMX fragment
+    Web->>Service: list_receipts(status,supplier_key,page) for left pane
+    Service->>Repo: read filtered receipts and all supplier filter choices
+    Repo->>DB: SELECT Inventory-owned rows
+    DB-->>Repo: list and total
+    Repo-->>Service: list and total
+    Service-->>Web: receipt_list (separate from ACTIVE form suppliers)
+    Web-->>Staff: 200 full HTML or HTMX fragment with main/subform
     Note over Service,DB: Database write/commit failure rolls back entire transaction; no success or cache increment.
     Note over Web,Staff: Cache-Control no-store; Vary HX-Request; private DOM history disabled.
 ```
@@ -37,3 +43,5 @@ sequenceDiagram
 Invalid filters/page/UUID: 400 where applicable; missing entity: 404; data-access failure: 503. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
 read ACTIVE suppliers and all variant choices via Catalog public service.
+
+Each receipt line first selects a product, then one of that product's existing size variants using radio boxes. Product choices are grouped from the existing variant metadata; changing product clears the prior variant. The request still submits one `variant_key`, quantity and unit price per line, with the existing server validation.

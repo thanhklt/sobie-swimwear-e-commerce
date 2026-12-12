@@ -29,7 +29,7 @@ os.environ["TOP_SELLERS_JOB_ENABLED"] = "false"
 @pytest.fixture(autouse=True)
 def disable_storefront_redis(monkeypatch):
     from app.modules.catalog import cache
-    from app.modules.reporting import service as reporting
+    from app.modules.reporting.services import top_sellers as reporting
 
     def unavailable():
         raise RuntimeError("Redis disabled during tests")

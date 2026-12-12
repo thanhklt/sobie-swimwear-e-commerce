@@ -1,6 +1,6 @@
 {% set statistics_url = request.url_for('reporting_statistics').path %}
 <div id="statistics-results">
-  <div id="statistics-errors" aria-live="polite">{% if year_error %}{% include 'reporting/_date_error.html' %}{% endif %}</div>
+  <div id="statistics-errors" aria-live="polite">{% if year_error %}{% include 'reporting/portal/_date_error.html' %}{% endif %}</div>
 
   <div class="stats-grid">
     <section class="stat-card" aria-labelledby="fin-title">

@@ -77,7 +77,7 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 
 ## Tab Thống kê (Sidebar dưới Tổng quan)
 
-- **Đường dẫn:** `GET /api/v1/reporting/staff/statistics` (phiên Nhân viên). [Sơ đồ R02](../../../docs/sequence/reporting/uc-37-get-statistics.md)
+- **Đường dẫn:** `GET /portal/reporting/statistics` (phiên Nhân viên). [Sơ đồ R02](../../../docs/sequence/reporting/uc-37-get-statistics.md)
 - **Điều hướng & Đầu trang:** Dùng chung sidebar trái với màn hình Tổng quan (`SOBIE`, `Tổng quan`, **Thống kê** nằm ngay dưới `Tổng quan`, cùng các nhóm quản trị), tiêu đề `THỐNG KÊ`, nút lime **In báo cáo** (`window.print()`) và nút viền **Xuất Excel**.
 - **Hàng 1 (2 khối tổng hợp 3 năm):**
   1. **Thu, chi và lợi nhuận (3 năm gần nhất):** Bảng `Tổng thu`, `Tổng chi`, `Lợi nhuận ròng` cho 3 năm gần nhất với đơn vị `đ` trực tiếp trong từng ô giá (`[GD]` Tổng chi đang tính theo giá vốn hàng bán của đơn giao thành công).

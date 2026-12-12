@@ -431,7 +431,7 @@ def test_uc37_ac11_renders_quick_period_options(employee_dashboard, monkeypatch,
         def now(cls, tz=None):
             return utc_now.astimezone(tz)
 
-    monkeypatch.setattr("app.modules.reporting.router.datetime", FixedClock)
+    monkeypatch.setattr("app.modules.reporting.routers.portal_dashboard.datetime", FixedClock)
     client, data, path = employee_dashboard
     variant, _ = data.product("Áo bơi A")
     # 17:00 UTC là đầu ngày theo giờ Việt Nam.

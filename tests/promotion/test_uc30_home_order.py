@@ -10,7 +10,7 @@ import pytest
 
 from app.main import app
 from app.modules.promotion import router, service
-from app.modules.reporting import service as reporting
+from app.modules.reporting.services import top_sellers as reporting
 
 
 @pytest.fixture

@@ -45,7 +45,7 @@ def dashboard_app(monkeypatch, reporting_test_url):
 @pytest.fixture
 def dashboard_path(dashboard_app):
     path = environ.get(
-        "UC37_TEST_DASHBOARD_PATH", "/api/v1/reporting/staff/dashboard"
+        "UC37_TEST_DASHBOARD_PATH", "/portal/reporting/dashboard"
     )
     scope = {"type": "http", "method": "GET", "path": path, "app": dashboard_app}
     if not any(route.matches(scope)[0] is Match.FULL for route in dashboard_app.routes):

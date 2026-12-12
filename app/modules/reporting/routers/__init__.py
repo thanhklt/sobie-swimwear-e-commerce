@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter
 
-from app.modules.reporting.router import router as _router_0
+from . import portal_dashboard, portal_statistics
 
 router = APIRouter()
-router.include_router(_router_0)
+router.include_router(portal_dashboard.router)
+router.include_router(portal_statistics.router)

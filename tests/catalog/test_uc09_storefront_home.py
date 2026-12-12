@@ -17,7 +17,7 @@ from sqlalchemy.exc import OperationalError
 from app.main import app
 from app.modules.catalog import cache as catalog_cache
 from app.modules.catalog.service import CatalogService
-from app.modules.reporting import service as reporting
+from app.modules.reporting.services import top_sellers as reporting
 
 
 HOME_HEADERS = {"Accept": "text/html"}

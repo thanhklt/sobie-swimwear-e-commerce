@@ -42,7 +42,7 @@ def test_uc02_ac1_ac2_ac3_password_login(world, role, portal, by_phone):
         assert title in overview.text and f'href="{link}"' in overview.text
         assert overview.url.path == "/portal"
         if role == "employee":
-            assert 'hx-get="/api/v1/reporting/staff/dashboard"' in overview.text
+            assert 'hx-get="/portal/reporting/dashboard"' in overview.text
 
 
 @pytest.mark.parametrize("role,status,password,portal,identifier,code,message", [

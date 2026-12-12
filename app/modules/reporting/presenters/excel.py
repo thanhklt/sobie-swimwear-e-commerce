@@ -254,3 +254,28 @@ def build_statistics_xlsx(stats: PeriodStatistics, exported_at: datetime) -> byt
     with BytesIO() as output:
         workbook.save(output)
         return output.getvalue()
+
+
+_EXPORT_GROUP_SLUGS = {
+    "product": "san-pham",
+    "staff": "nhan-vien",
+    "customer": "khach-hang",
+}
+_EXPORT_LIMIT_SLUGS = {
+    "10": "top10",
+    "20": "top20",
+    "all": "tat-ca",
+}
+
+
+def statistics_export_filename(period_stats: PeriodStatistics) -> str:
+    group_slug = _EXPORT_GROUP_SLUGS[period_stats.group_by]
+    limit_slug = _EXPORT_LIMIT_SLUGS[period_stats.limit_value]
+    if period_stats.period_type == "month":
+        end_month = period_stats.start_month + period_stats.month_count - 1
+        period_slug = f"T{period_stats.start_month}-T{end_month}"
+    elif period_stats.period_type == "year":
+        period_slug = "theo-nam"
+    else:
+        period_slug = "theo-quy"
+    return f"thong-ke-{period_stats.year}-{group_slug}-{period_slug}-{limit_slug}.xlsx"

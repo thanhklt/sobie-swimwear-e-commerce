@@ -24,7 +24,7 @@ sequenceDiagram
         Note over Browser: Tab Tất cả / Khách hàng / Nhân viên / Admin tải lại GET ?role=...<br/>Chỉ lọc bảng mới tạo; các thống kê giữ phạm vi toàn hệ thống<br/>Mã, tên và mũi tên tài khoản mở GET /portal/identity/accounts?selected=account_key<br/>Danh sách và subform hiển thị tài khoản được chọn
     else Phiên Nhân viên hợp lệ
         Route-->>Browser: 200 Khung trang Tổng quan Nhân viên với sidebar và liên kết khách hàng (identity/portal/overview/overview.html)
-        Browser->>Route: GET /api/v1/reporting/staff/dashboard (HTMX, HX-Target: main-content)
+        Browser->>Route: GET /portal/reporting/dashboard (HTMX, HX-Target: main-content)
         alt Tải Tổng quan bán hàng thành công
             Route-->>Browser: 200 Nội dung Tổng quan bán hàng kèm sidebar OOB (identity/portal/overview/overview.html)
         else Lỗi tải Tổng quan bán hàng

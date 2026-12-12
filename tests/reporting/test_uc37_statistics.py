@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from app.modules.ordering.services import checkout as ordering
 from app.modules.reporting.schemas import QuarterTopEntry, ReportPeriod
 
-STATISTICS_PATH = "/api/v1/reporting/staff/statistics"
+STATISTICS_PATH = "/portal/reporting/statistics"
 DELIVERED_AT = datetime(2026, 11, 20, 10, tzinfo=UTC)
 SHIPPING = {
     "name": "Khách", "phone": "0900000000", "house_number": "1",
@@ -110,7 +110,7 @@ def test_uc37_ac12_statistics_uses_net_checkout_revenue(reporting_db, place_orde
 
 
 def test_uc37_ac13_annual_chart_places_losses_below_zero(reporting_db, monkeypatch):
-    from app.modules.reporting import router as routes
+    from app.modules.reporting.routers import portal_statistics as routes
 
     class FixedClock(datetime):
         @classmethod
@@ -226,7 +226,7 @@ def _add_annual_profit_examples(data):
 
 # UC-37 AC-16: Xuất Excel bảng Thống kê theo bộ lọc hiện tại
 def test_uc37_ac16_exports_left_tables_to_excel(reporting_db, monkeypatch):
-    from app.modules.reporting import router as routes
+    from app.modules.reporting.routers import portal_statistics as routes
 
     class FixedClock(datetime):
         @classmethod
@@ -361,7 +361,7 @@ def test_uc37_ac16_exports_left_tables_to_excel(reporting_db, monkeypatch):
 
 # UC-37 AC-17: Tooltip số tiền chính xác
 def test_uc37_ac17_chart_bars_carry_exact_tooltip_values(reporting_db, monkeypatch):
-    from app.modules.reporting import router as routes
+    from app.modules.reporting.routers import portal_statistics as routes
 
     class FixedClock(datetime):
         @classmethod
@@ -395,7 +395,7 @@ def test_uc37_ac17_chart_bars_carry_exact_tooltip_values(reporting_db, monkeypat
 # UC-37 AC-18, AC-16
 @pytest.mark.parametrize("group", ["product", "staff", "customer"])
 def test_yearly_limit_only_changes_visible_rows(reporting_db, monkeypatch, group):
-    from app.modules.reporting import service
+    from app.modules.reporting.services import statistics as service
 
     client, data = reporting_db
     data.sign_in(client, "employee")
@@ -434,7 +434,7 @@ def test_yearly_limit_only_changes_visible_rows(reporting_db, monkeypatch, group
 
 
 def test_yearly_boundaries(reporting_db, monkeypatch):
-    from app.modules.reporting import service
+    from app.modules.reporting.services import statistics as service
 
     client, data = reporting_db
     data.sign_in(client, "employee")

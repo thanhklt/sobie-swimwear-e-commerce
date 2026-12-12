@@ -24,3 +24,10 @@ async def get_customer_revenues(db, starts_at: datetime, ends_before: datetime):
 
 async def get_staff_revenues(db, starts_at: datetime, ends_before: datetime):
     return await service.get_staff_revenues(db, starts_at, ends_before)
+
+
+# UC-41 – bước 2 (specs/use-cases/search/UC-41-portal-global-search.md)
+async def search_staff_orders(db, q, limit) -> tuple[list[dict], int]:
+    from . import staff_portal_service
+
+    return await staff_portal_service.search_staff_orders(db, q, limit)

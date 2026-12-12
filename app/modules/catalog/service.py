@@ -1555,3 +1555,7 @@ async def active_products_for_promotion(db):
 
 async def product_ids_by_keys(db, product_keys):
     return await repository.product_ids_by_keys(db, product_keys)
+
+
+async def search_staff_products(db: AsyncSession, q: str, limit: int) -> tuple[list[dict], int]:
+    return await CatalogRepository().search_staff_products(db, q, limit)

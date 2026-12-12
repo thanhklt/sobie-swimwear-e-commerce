@@ -1,0 +1,14 @@
+{% from "search/_rows.html" import rows with context %}
+{% for group in groups %}
+  <div role="group" aria-labelledby="ps-{{ group.kind }}">
+    <div class="ps-heading" id="ps-{{ group.kind }}">{{ group.label }} <span>{{ group.total }}</span></div>
+    {{ rows(group, true) }}
+  </div>
+{% else %}
+  <p class="ps-message">Không tìm thấy kết quả cho “{{ portal_query }}”</p>
+{% endfor %}
+{% if groups %}
+  <a class="ps-all" id="ps-all" role="option" tabindex="-1" aria-selected="false"
+     data-summary="{{ groups | sum(attribute='total') }} kết quả"
+     href="{{ request.url_for('portal_search').path }}?{{ {'q': portal_query} | urlencode }}">Xem tất cả kết quả cho “{{ portal_query }}” →</a>
+{% endif %}

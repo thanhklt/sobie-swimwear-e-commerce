@@ -7,6 +7,7 @@ from .schemas import AccountFormError, AuthenticatedSession, Role, SessionPortal
 from .service import _rules
 
 __all__ = (
+    "search_accounts",
     "AuthenticatedSession",
     "Role",
     "SessionPortal",
@@ -77,3 +78,10 @@ async def account_checkout_profile(db, account_key) -> dict | None:
         "date_of_birth": fields["date_of_birth"],
         "complete": complete,
     }
+
+
+# UC-41 – bước 2 (specs/use-cases/search/UC-41-portal-global-search.md)
+async def search_accounts(db, q, roles, limit) -> tuple[list[dict], int]:
+    from .service import admin
+
+    return await admin.search_accounts(db, q, roles, limit)

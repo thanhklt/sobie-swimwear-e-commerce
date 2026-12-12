@@ -4,10 +4,16 @@
 {% set email = session.email | default('', true) %}
 {% set avatar_words = (display_name or email.split('@')[0]).split() %}
 <header class="portal-header" id="portal-header">
-  <form class="portal-search" role="search">
+  <form class="portal-search" role="search" method="get"
+        action="{{ request.url_for('portal_search').path }}"
+        data-suggest="{{ request.url_for('portal_search_suggest').path }}">
     {{ icon('search') }}
-    <input type="search" name="q" placeholder="Tìm kiếm trên Sobie..." aria-label="Tìm kiếm trên Sobie">
+    <input type="search" name="q" value="{{ portal_query | default('') }}" autocomplete="off"
+           placeholder="Tìm kiếm trên Sobie..." aria-label="Tìm kiếm trên Sobie"
+           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="portal-search-panel">
     <span class="portal-search__shortcut"><kbd>Ctrl</kbd> <kbd>K</kbd></span>
+    <div id="portal-search-panel" class="ps-panel" role="listbox" aria-label="Gợi ý tìm kiếm" hidden></div>
+    <span class="ps-live" role="status" aria-live="polite"></span>
   </form>
   <button type="button" class="portal-header__bell" aria-label="Thông báo">{{ icon('bell') }}</button>
   <span class="portal-header__divider" aria-hidden="true"></span>

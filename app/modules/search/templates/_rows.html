@@ -1,0 +1,28 @@
+{% macro rows(group, suggest=false) %}
+  {% for row in group.rows %}
+    {% if group.kind == 'orders' %}
+      {% set href = request.url_for('employee_order_detail', order_code=row.order_code).path %}
+    {% elif group.kind == 'products' %}
+      {% set href = request.url_for('staff_product_edit', product_key=row.product_key).path %}
+    {% else %}
+      {% set href = request.url_for('employee_customer' if group.kind == 'customers' else 'edit_account_form', account_key=row.key).path %}
+    {% endif %}
+    <a href="{{ href }}" class="ps-row"{% if suggest %} role="option" aria-selected="false" tabindex="-1" id="ps-{{ group.kind }}-{{ loop.index }}"{% endif %}>
+      {% if group.kind == 'orders' %}
+        <span class="ps-info"><strong>#{{ row.order_code }}</strong>
+          <small>{{ row.order_customer_name }} · {{ row.order_customer_phone_number }}</small></span>
+        <span class="ps-detail">{{ row.status_label }}<small>{{ row.order_total_price | vnd_admin }}</small></span>
+      {% elif group.kind == 'products' %}
+        {% if row.image %}<img src="{{ row.image }}" loading="lazy" alt="" width="40" height="40">{% endif %}
+        <span class="ps-info"><strong>{{ row.product_name }}</strong><small>{{ row.product_id }}</small></span>
+        <span class="ps-detail">{{ 'Đang bán' if row.product_status == 'ACTIVE' else 'Ngừng bán' }}</span>
+      {% else %}
+        {% set words = ((row.name or '').strip() or row.email.split('@')[0]).split() %}
+        <span class="ps-avatar" aria-hidden="true">{% for word in words[-2:] %}{{ word[0] | upper }}{% endfor %}</span>
+        <span class="ps-info"><strong>{{ row.name or row.email }}</strong>
+          <small>{% if row.name %}{{ row.email }}{% if row.phone %} · {% endif %}{% endif %}{{ row.phone or '' }}</small></span>
+        <span class="ps-detail">{{ row.code }}{% if row.status == 'LOCKED' %}<small>Bị khóa</small>{% endif %}</span>
+      {% endif %}
+    </a>
+  {% endfor %}
+{% endmacro %}

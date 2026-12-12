@@ -28,7 +28,7 @@
 
 ## Module (đã chốt 20/11/2026)
 
-Dự án là modular monolith gồm 9 module. Một module dùng chung một tên cho: thư mục UC ở đây, schema PostgreSQL, `TableGroup` trong [data_model_v2.dbml](../entity-model/data_model_v2.dbml) và package code `app/modules/<module>/`. `shipping` và `reporting` không có bảng riêng.
+Dự án là modular monolith gồm 10 module. Một module dùng chung một tên cho: thư mục UC ở đây, schema PostgreSQL, `TableGroup` trong [data_model_v2.dbml](../entity-model/data_model_v2.dbml) và package code `app/modules/<module>/`. `shipping`, `reporting` và `search` không có bảng riêng.
 
 | Module | BR | Phạm vi | Bảng (schema cùng tên) |
 |---|---|---|---|
@@ -41,6 +41,7 @@ Dự án là modular monolith gồm 9 module. Một module dùng chung một tê
 | [inventory](inventory/) | BR-005 | Nhà cung cấp, phiếu nhập, tồn kho, giá vốn | supplier, goods_receipt, goods_receipt_detail (tồn kho, giá vốn lưu ở `catalog.variant`, đọc/ghi qua facade catalog — 06/12/2026) |
 | [shipping](shipping/) | BR-006 | Bàn giao vận chuyển, trang giả lập vận chuyển | (không có — đổi trạng thái đơn qua service của ordering) |
 | [reporting](reporting/) | BR-007, BR-002 | Dashboard; tác vụ tổng hợp bán chạy cho trang chủ (đã chốt 22/11/2026, UC-09; catalog phụ trách hiển thị) | (không có — đọc qua service của module khác) |
+| [search](search/) | BR-001, BR-002, BR-003 | Tìm kiếm toàn cục theo vai trò qua facade, không có bảng riêng |
 
 Module giao tiếp qua service công khai; không đọc / ghi bảng hoặc gọi repository của module khác (AGENTS.md).
 
@@ -88,6 +89,7 @@ Module giao tiếp qua service công khai; không đọc / ghi bảng hoặc g�
 | [UC-38](shopping/UC-38-manage-wishlist.md) | Quản lý danh sách yêu thích | shopping | BR-002 | Khách hàng |
 | [UC-39](inventory/UC-39-view-stock.md) | Xem tồn kho | inventory | BR-005 | Nhân viên |
 | [UC-40](shipping/UC-40-hand-over-to-shipping.md) | Bàn giao đơn cho vận chuyển | shipping | BR-006 | Nhân viên |
+| [UC-41](search/UC-41-portal-global-search.md) | Tìm kiếm toàn cục trên portal | search | BR-001, BR-002, BR-003 | Nhân viên, Admin |
 
 ## Trạng thái đơn dùng chung (đã chốt 15/11/2026, cập nhật 20/11/2026)
 
@@ -204,7 +206,7 @@ Chưa xử lý ──(UC-23 xác nhận)──► Đã xác nhận ──(UC-40 
 Bản hiện hành: [data_model_v2.dbml](../entity-model/data_model_v2.dbml) — review ERD vẽ tay theo BR, changelog và câu hỏi mở ở cuối file.
 ## Tổng hợp giả định `[GD]`
 
-Mỗi dòng là một giả định đang có trong mục *Notes* của UC, chờ developer xác nhận hoặc sửa. Cách chia 9 module ở trên đã được developer chốt (20/11/2026).
+Mỗi dòng là một giả định đang có trong mục *Notes* của UC, chờ developer xác nhận hoặc sửa. Chín module ban đầu được chốt ngày 20/11/2026. Module search được bổ sung ngày 12/12/2026.
 
 | UC | Giả định |
 |---|---|

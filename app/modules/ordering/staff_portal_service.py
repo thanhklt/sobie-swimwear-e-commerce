@@ -858,3 +858,14 @@ async def get_staff_invoice(session_factory, order_code: str):
             _payment_status_label(payment_status) if payment_status else "—"
         ),
     }
+
+
+async def search_staff_orders(db, q: str, limit: int) -> tuple[list[dict], int]:
+    if not q.lstrip("#").strip():
+        return [], 0
+    rows = await repository.list_staff_orders(db, q=q, limit=limit)
+    total = await repository.count_staff_orders(db, q=q)
+    for row in rows:
+        status = row["order_status"]
+        row["status_label"] = STAFF_ORDER_STATUS_LABELS.get(status, status)
+    return rows, total

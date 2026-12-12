@@ -1,15 +1,17 @@
 {% from "_storefront/icons.html" import icon %}
-  <aside class="portal-sidebar" id="side-bar">
-    <div class="sidebar-brand">
-      <a class="brand" href="{{ request.url_for('root').path }}" aria-label="Sobie — Trang chủ">SOBIE<span>SWIMWEAR</span></a>
+<aside class="sidebar" id="side-bar">
+  <a class="brand" href="{{ request.url_for('portal_home').path }}" aria-label="Sobie Swimwear, tổng quan Admin">SOBIE</a>
+  <nav class="portal-nav" aria-label="Điều hướng quản trị">
+    <div class="portal-primary">
+      <a class="portal-item" href="{{ request.url_for('portal_home').path }}" {% if request.url.path.endswith('/portal') %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('home') }}</span>Tổng quan</a>
     </div>
-    <details class="portal-menu" open>
-      <summary>{{ icon('user') }} Điều hướng quản lý</summary>
-      <nav aria-label="Quản trị">
-        <a href="{{ request.url_for('admin_accounts').path }}" {% if '/accounts' in request.url.path %}aria-current="page"{% endif %}>{{ icon('user') }} Tài khoản</a>
-        <button class="admin-role-placeholder" type="button" disabled>{{ icon('lock') }}<span>Vai trò<small>Chưa triển khai</small></span></button>
-        <a href="{{ request.url_for('portal_password_form').path }}" {% if request.url.path.endswith('/password') %}aria-current="page"{% endif %}>{{ icon('lock') }} Đổi mật khẩu</a>
-      </nav>
-    </details>
-    <div class="admin-identity">{{ icon('user') }}<span>Admin</span></div>
-  </aside>
+    <section class="portal-group" aria-labelledby="admin-accounts">
+      <h2 id="admin-accounts">Quản trị tài khoản</h2>
+      <ul>
+        <li><a class="portal-item" href="{{ request.url_for('admin_accounts').path }}" {% if '/accounts' in request.url.path %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('user') }}</span>Tài khoản</a></li>
+        <li><a class="portal-item" href="{{ request.url_for('admin_roles').path }}" {% if request.url.path.endswith('/roles') %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('shield') }}</span>Vai trò</a></li>
+      </ul>
+    </section>
+  </nav>
+  <div class="sidebar-footer admin-sidebar-identity"><span class="admin-sidebar-avatar" aria-hidden="true">AD</span><span>Quản trị viên<small>Admin</small></span></div>
+</aside>

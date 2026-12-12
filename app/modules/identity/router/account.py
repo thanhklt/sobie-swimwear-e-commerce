@@ -58,13 +58,19 @@ async def _get_account(account_service: AccountService, key: UUID, *, customers_
 def _account_form(request: Request, *, title: str, account: dict, values: dict, roles=(),
                   creating: bool = False, email_readonly: bool = False,
                   error: AccountFormError | None = None) -> Response:
-    return _protected_page(request, "identity/_partials/account_form.html", {
+    modal = creating and request.headers.get("HX-Request") == "true"
+    template = "identity/_partials/account_form_fields.html" if modal else "identity/_partials/account_form.html"
+    response = _protected_page(request, template, {
         "title": title, "account": account, "values": values, "fields": PROFILE_FIELDS,
         "roles": roles, "labels": _ROLE_LABELS, "creating": creating,
         "email_readonly": email_readonly,
         "saved": request.method == "GET" and error is None and request.query_params.get("saved") == "1",
         "error": error,
+        "modal": modal,
     }, 400 if error else 200)
+    if creating:
+        response.headers["Vary"] = "HX-Request"
+    return response
 
 
 def _customer_profile_page(

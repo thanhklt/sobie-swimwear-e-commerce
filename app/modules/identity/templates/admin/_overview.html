@@ -1,0 +1,93 @@
+{% from "_storefront/icons.html" import icon %}
+{% macro number(value) %}{{ '{:,}'.format(value).replace(',', '.') }}{% endmacro %}
+{% set role_items = [('customer', 'Khách hàng', 'user'), ('employee', 'Nhân viên', 'briefcase'), ('admin', 'Admin', 'shield')] %}
+<div class="admin-overview">
+  <div class="overview-heading">
+    <h1 id="identity-title">Tổng quan Admin</h1>
+    <a class="button button-primary" href="{{ request.url_for('new_account_form').path }}" data-account-create aria-haspopup="dialog"
+       hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
+       hx-swap="innerHTML" hx-sync="#account-create-content:replace" hx-push-url="false">{{ icon('plus') }} Tạo tài khoản</a>
+  </div>
+
+  <section class="overview-metrics" aria-label="Thống kê tài khoản">
+    <div class="overview-metric">
+      <span class="overview-metric-icon">{{ icon('users') }}</span>
+      <div><h2>Tổng tài khoản</h2><strong>{{ number(overview.total) }}</strong></div>
+    </div>
+    {% for role, label, symbol in role_items %}
+      <div class="overview-metric">
+        <span class="overview-metric-icon">{{ icon(symbol) }}</span>
+        <div><h2>{{ label }}</h2><strong>{{ number(overview.roles[role]) }}</strong></div>
+      </div>
+    {% endfor %}
+  </section>
+
+  <div class="overview-charts">
+    <section class="overview-panel overview-distribution" aria-labelledby="distribution-title">
+      <h2 id="distribution-title">Phân bố tài khoản</h2>
+      <dl class="overview-bars">
+        {% for role, label, symbol in role_items %}
+          <div class="overview-bar-row">
+            <dt>{{ label }}</dt>
+            <dd>
+              <span class="overview-bar-track" aria-hidden="true"><span class="overview-bar overview-bar--{{ role }}" style="width: {{ overview.roles[role] * 100 / overview.total if overview.total else 0 }}%"></span></span>
+              <strong>{{ number(overview.roles[role]) }}</strong>
+            </dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </section>
+    <section class="overview-panel" aria-labelledby="status-title">
+      <h2 id="status-title">Trạng thái tài khoản</h2>
+      <div class="overview-status">
+        <div class="overview-donut" aria-hidden="true">
+          <svg viewBox="0 0 160 160" fill="none">
+            <circle cx="80" cy="80" r="66" stroke="{{ 'var(--ink)' if overview.total else 'var(--line)' }}" stroke-width="22"/>
+            {% if overview.locked %}<circle cx="80" cy="80" r="66" pathLength="100" stroke="var(--lime)" stroke-width="22" stroke-dasharray="{{ overview.locked * 100 / overview.total }} 100" transform="rotate(-90 80 80)"/>{% endif %}
+          </svg>
+          <div class="overview-donut-label"><strong>{{ number(overview.total) }}</strong><span>Tổng tài khoản</span></div>
+        </div>
+        <dl class="overview-status-legend">
+          <div><dt><span class="overview-swatch overview-swatch--active" aria-hidden="true"></span>Hoạt động</dt><dd>{{ number(overview.active) }}</dd></div>
+          <div><dt><span class="overview-swatch overview-swatch--locked" aria-hidden="true"></span>Đã khóa</dt><dd>{{ number(overview.locked) }}</dd></div>
+        </dl>
+      </div>
+    </section>
+  </div>
+
+  <section class="overview-panel overview-recent" aria-labelledby="recent-title">
+    <div class="overview-section-heading">
+      <h2 id="recent-title">Tài khoản mới tạo</h2>
+      <a href="{{ request.url_for('admin_accounts').path }}">Xem tất cả {{ icon('arrow') }}</a>
+    </div>
+    <nav class="overview-tabs" aria-label="Lọc tài khoản mới theo vai trò">
+      {% for role, label in [('all', 'Tất cả'), ('customer', 'Khách hàng'), ('employee', 'Nhân viên'), ('admin', 'Admin')] %}
+        <a href="{{ request.url_for('portal_home').path }}?role={{ role }}" {% if overview_role == role %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% if overview.accounts %}
+      <div class="table-scroll" role="region" aria-label="Tài khoản mới tạo" tabindex="0">
+        <table class="overview-table">
+          <caption class="sr-only">Tài khoản mới nhất — {{ 'Tất cả vai trò' if overview_role == 'all' else labels[overview_role] }}</caption>
+          <thead><tr><th scope="col">Mã tài khoản</th><th scope="col">Họ tên</th><th scope="col">Email</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Ngày tạo</th><th scope="col"><span class="sr-only">Chi tiết</span></th></tr></thead>
+          <tbody>
+            {% for account in overview.accounts %}
+              {% set edit_url = request.url_for('admin_accounts').path ~ '?selected=' ~ account.key %}
+              <tr data-recent-role="{{ account.role }}">
+                <th scope="row"><a class="overview-code" href="{{ edit_url }}">{{ account.code }}</a></th>
+                <td><a class="overview-name" href="{{ edit_url }}"><span class="overview-avatar overview-avatar--{{ account.role }}" aria-hidden="true">{% for part in (account.name or account.email).split()[-2:] %}{{ part[0] | upper }}{% endfor %}</span><span>{{ account.name or 'Chưa cập nhật' }}</span></a></td>
+                <td class="overview-email" title="{{ account.email }}">{{ account.email }}</td>
+                <td><span class="overview-role overview-role--{{ account.role }}">{{ labels[account.role] }}</span></td>
+                <td><span class="overview-account-status {{ 'is-active' if account.status == 'ACTIVE' else 'is-locked' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Đã khóa' }}</span></td>
+                <td>{{ (account.created_at | vntime).split(' ')[0] }}</td>
+                <td><a class="overview-open" href="{{ edit_url }}" aria-label="Xem tài khoản {{ account.code }}">{{ icon('arrow') }}</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="overview-empty" role="status">{{ 'Chưa có tài khoản nào.' if overview_role == 'all' else 'Chưa có tài khoản ' ~ (labels[overview_role] | lower) ~ '.' }}</p>
+    {% endif %}
+  </section>
+</div>

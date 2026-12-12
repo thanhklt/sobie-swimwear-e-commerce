@@ -3,6 +3,10 @@
 {% set active_nav = 'overview' %}
 {% set report_navigation = portal_role == 'employee' %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}
+{% block head %}
+  {{ super() }}
+  {% if portal_role == 'admin' %}<link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin-overview.css').path }}">{% endif %}
+{% endblock %}
 {% block portal_content %}
   {% if portal_role == 'employee' %}
   {# htmx-setup.js mặc định thay #main-content bằng phản hồi 404; lần tự nạp dashboard thì giữ khung chờ và báo lỗi. #}
@@ -26,6 +30,9 @@
   {% endif %}
 {% endblock %}
 {% block account_content %}
+  {% if portal_role == 'admin' %}
+  {% include "identity/admin/_overview.html" %}
+  {% else %}
   <h1 id="identity-title">Tổng quan {{ role_label }}</h1>
   <p>Tab tổng quan đang được triển khai.</p>
   <nav aria-label="Portal {{ role_label }}">
@@ -40,4 +47,5 @@
     {% endif %}
     <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
   </nav>
+  {% endif %}
 {% endblock %}

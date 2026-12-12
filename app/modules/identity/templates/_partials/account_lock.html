@@ -6,13 +6,19 @@
 {% endif %}
 {% if request.state.auth_session.role.value == "admin" or account.role == "customer" %}
   <details>
-    <summary aria-label="{{ action }} tài khoản {{ account.code }}">{{ action }}{% if not from_account_list %} tài khoản{% endif %}</summary>
+    <summary aria-label="{{ action }} tài khoản {{ account.code }}">{% if master_detail | default(false) %}{{ icon('lock') }}{% endif %}{{ action }}{% if not from_account_list or master_detail | default(false) %} tài khoản{% endif %}</summary>
     <form method="post" action="{{ request.url_for('unlock_account' if is_locked else 'lock_account', account_key=account.key).path }}">
       {% if from_account_list %}
         <input type="hidden" name="source" value="accounts">
         <input type="hidden" name="group" value="{{ group }}">
         <input type="hidden" name="q" value="{{ q }}">
         <input type="hidden" name="page" value="{{ page }}">
+        {% if master_detail | default(false) %}
+          <input type="hidden" name="view" value="accounts">
+          <input type="hidden" name="role_filter" value="{{ role_filter }}">
+          <input type="hidden" name="status" value="{{ status_filter }}">
+          <input type="hidden" name="sort" value="{{ sort }}">
+        {% endif %}
       {% endif %}
       <p>Xác nhận {{ action | lower }} tài khoản {{ account.code }}?</p>
       <button type="submit" name="confirm" value="yes">Xác nhận</button>

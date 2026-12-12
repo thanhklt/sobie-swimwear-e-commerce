@@ -22,19 +22,54 @@ class AdminAccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
+    async def list_roles(self) -> list[dict[str, str]]:
+        async with self.session_factory() as db:
+            roles = await self.accounts.list_roles(db)
+            return [{"code": role.role_code, "name": role.role_name} for role in roles]
+
     async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int,
-                              status: AccountStatus | None = None):
+                              status: AccountStatus | None = None, sort: str = "code"):
         size = 20
         async with self.session_factory() as db:
             rows = await self.accounts.list_accounts(
-                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1, status=status,
+                db, roles=roles, search=search, offset=(page - 1) * size, limit=size + 1, status=status, sort=sort,
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
+
+    async def account_page(self, *, key: UUID, roles: tuple[Role, ...], search: str,
+                           status: AccountStatus | None, sort: str) -> int | None:
+        async with self.session_factory() as db:
+            position = await self.accounts.account_position(
+                db, key=key, roles=roles, search=search, status=status, sort=sort,
+            )
+            return (position - 1) // 20 + 1 if position is not None else None
+
+    async def count_accounts(self, *, roles: tuple[Role, ...], search: str,
+                             status: AccountStatus | None = None) -> int:
+        async with self.session_factory() as db:
+            return await self.accounts.count_accounts(db, roles=roles, search=search, status=status)
 
     async def account_status_summary(self, *, roles: tuple[Role, ...]) -> dict[str, int]:
         async with self.session_factory() as db:
             total, active, locked = await self.accounts.account_status_counts(db, roles=roles)
             return {"total": total, "active": active, "locked": locked}
+
+    async def account_overview(self, *, role: Role | None) -> dict:
+        async with self.session_factory() as db:
+            counts = {
+                item.value: await self.accounts.account_status_counts(db, roles=(item,))
+                for item in Role
+            }
+            rows = await self.accounts.recent_accounts(db, role=role, limit=4)
+            return {
+                "total": sum(item[0] for item in counts.values()),
+                "active": sum(item[1] for item in counts.values()),
+                "locked": sum(item[2] for item in counts.values()),
+                "roles": {key: item[0] for key, item in counts.items()},
+                "accounts": [public_account(account, Role(code)) | {
+                    "created_at": account.account_created_at,
+                } for account, code in rows],
+            }
 
     async def create_managed_account(self, actor: AuthenticatedSession, fields: dict[str, str], password: str) -> None:
         role = self._submitted_role(fields.get("role", ""))

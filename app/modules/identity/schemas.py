@@ -16,6 +16,14 @@ class AccountListQuery(BaseModel):
     group: AccountGroup = "all"
     q: str = ""
     page: int = 1
+    role_filter: Literal["all", "customer", "employee", "admin", "internal"] = "all"
+    status: AccountStatusFilter = "all"
+    sort: Literal["name_asc", "name_desc"] = "name_asc"
+    selected: UUID | None = None
+
+
+class AdminOverviewQuery(BaseModel):
+    role: Literal["all", "customer", "employee", "admin"] = "all"
 
 
 class EmployeeAccountListQuery(BaseModel):

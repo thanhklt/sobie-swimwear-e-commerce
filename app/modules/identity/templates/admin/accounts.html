@@ -1,109 +1,74 @@
-{% extends "identity/_layouts/account.html" if customers_only else "identity/_layouts/admin.html" %}
-{% block title %}Quản lý tài khoản · Sobie{% endblock %}
+{% extends "identity/_layouts/admin.html" %}
+{% from "_storefront/icons.html" import icon %}
+{% block title %}Tài khoản · Sobie{% endblock %}
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin-accounts.css').path }}">
+  <script defer src="{{ request.url_for('static_js', path='/admin-accounts.js').path }}"></script>
+{% endblock %}
 {% block account_content %}
-{% if customers_only %}
-  <h1 id="identity-title">Quản lý khách hàng</h1>
-  {% if notice == 'created' %}<p role="status">Tạo tài khoản thành công.</p>{% endif %}
-  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  <nav>
-    <a href="{{ request.url_for('portal_password_form').path }}">Đổi mật khẩu</a>
-    {% include "identity/_partials/logout.html" %}
-  </nav>
-  <form method="get" class="identity-form">
-    <label for="q">Họ tên, email hoặc số điện thoại</label>
-    <input id="q" name="q" value="{{ q }}">
-    <button type="submit">Tìm tài khoản</button>
-  </form>
-  {% if accounts %}
-    <ul>
-      {% for account in accounts %}
-        <li>
-          <a href="{{ request.url_for('employee_customer', account_key=account.key).path }}">
-            {{ account.name or account.email }}
-          </a>
-          <span>{{ account.email }} · {{ account.phone_number or "—" }} · {{ labels[account.role] }} · {{ "Hoạt động" if account.status == "ACTIVE" else "Bị khóa" }}</span>
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <p>Không tìm thấy tài khoản.</p>
-  {% endif %}
-  {% if page > 1 %}<a href="?q={{ q | urlencode }}&amp;page={{ page-1 }}">Trang trước</a>{% endif %}
-  {% if has_next %}<a href="?q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau</a>{% endif %}
-{% else %}
-  {% set groups = {'all': 'Tất cả', 'employees': 'Nhân viên & Admin', 'customers': 'Khách hàng'} %}
-  {% set group_label = groups[group] %}
-  <div class="page-heading">
-    <div>
-      <h1 id="identity-title">Quản lý tài khoản</h1>
-      <p class="muted">Tra cứu thông tin và quản lý trạng thái tài khoản.</p>
-    </div>
-    <a class="button" href="{{ request.url_for('new_account_form').path }}">Tạo tài khoản {{ icon('arrow') }}</a>
+<div class="portal-accounts admin-accounts">
+  <div class="accounts-heading">
+    <h1 id="identity-title">Tài khoản</h1>
+    <a class="md-btn md-btn--lime" href="{{ request.url_for('new_account_form').path }}" data-account-create aria-haspopup="dialog"
+       hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
+       hx-swap="innerHTML" hx-sync="#account-create-content:replace" hx-push-url="false">{{ icon('plus') }} Tạo tài khoản</a>
   </div>
-  {% if notice == 'created' %}<p class="success" role="status">Tạo tài khoản thành công.</p>{% endif %}
-  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-  {% if request.query_params.get('lock') == 'locked' %}<p class="success" role="status">Đã khóa tài khoản.</p>{% endif %}
-  {% if request.query_params.get('lock') == 'unlocked' %}<p class="success" role="status">Đã mở khóa tài khoản.</p>{% endif %}
-  <nav class="account-groups" aria-label="Nhóm tài khoản">
-    {% for key, label in groups.items() %}
-      <a href="?group={{ key }}" {% if group == key %}aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  <form method="get" class="filters" role="search" aria-label="Tìm tài khoản {{ group_label | lower }}">
-    <input type="hidden" name="group" value="{{ group }}">
-    <label for="q">Tìm {{ 'tài khoản' if group == 'all' else group_label | lower }}
-      <input type="search" id="q" name="q" value="{{ q }}" maxlength="255" placeholder="Họ tên, email hoặc số điện thoại">
-    </label>
-    <button type="submit">{{ icon('search') }} Tìm kiếm</button>
-    {% if q %}<a href="?group={{ group }}">Xóa tìm kiếm</a>{% endif %}
+  <p class="notice" role="status" data-create-success tabindex="-1" {% if notice != 'created' %}hidden{% endif %}>{% if notice == 'created' %}Tạo tài khoản thành công.{% endif %}</p>
+  <form method="get" action="{{ request.url_for('admin_accounts').path }}" class="accounts-filters" role="search" aria-label="Lọc tài khoản">
+    <label class="sr-only" for="accounts-search">Họ tên, email hoặc số điện thoại</label>
+    <input type="search" id="accounts-search" name="q" value="{{ q }}" maxlength="255" placeholder="Tìm họ tên, email hoặc số điện thoại...">
+    <label class="sr-only" for="accounts-role">Vai trò</label>
+    <select id="accounts-role" name="role_filter">
+      <option value="all" {% if role_filter == 'all' %}selected{% endif %}>Tất cả vai trò</option>
+      {% for role, label in labels.items() %}<option value="{{ role }}" {% if role_filter == role %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      {% if role_filter == 'internal' %}<option value="internal" selected>Nhân viên &amp; Admin</option>{% endif %}
+    </select>
+    <label class="sr-only" for="accounts-status">Trạng thái</label>
+    <select id="accounts-status" name="status">
+      {% for key, label in [('all', 'Tất cả trạng thái'), ('active', 'Hoạt động'), ('locked', 'Bị khóa')] %}<option value="{{ key }}" {% if status_filter == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label class="sr-only" for="accounts-sort">Sắp xếp theo tên</label>
+    <select id="accounts-sort" name="sort"><option value="name_asc" {% if sort == 'name_asc' %}selected{% endif %}>Tên A–Z</option><option value="name_desc" {% if sort == 'name_desc' %}selected{% endif %}>Tên Z–A</option></select>
+    <button class="md-btn accounts-search-submit" type="submit">Tìm kiếm</button>
+    <a class="md-btn" href="{{ request.url_for('admin_accounts').path }}">Đặt lại</a>
   </form>
-  <div class="account-list-heading">
-    <h2>{{ group_label }}</h2>
-    <p class="muted">{{ accounts | length }} tài khoản trên trang {{ page }}</p>
+  <div class="account-master-detail">
+    <section class="account-list-panel" aria-labelledby="accounts-list-title">
+      <div class="account-panel-heading"><h2 id="accounts-list-title">Danh sách tài khoản</h2><span class="muted">{{ total }} tài khoản</span></div>
+      {% if accounts %}
+        <div class="account-list-scroll" role="region" aria-label="Danh sách tài khoản" tabindex="0">
+          <table class="account-picker">
+            <caption class="sr-only">Danh sách tài khoản, trang {{ page }}</caption>
+            <thead><tr><th scope="col">Họ tên</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th></tr></thead>
+            <tbody>
+            {% for account in accounts %}
+              {% set is_selected = selected_account and account.key == selected_account.key %}
+              <tr data-account-row class="{{ 'is-selected' if is_selected }}">
+                <th scope="row"><a href="{{ account.select_url }}" {% if is_selected %}aria-current="true"{% endif %}>{{ account.name or account.email }}</a><span class="picker-contact">{{ account.email }}</span><span class="picker-phone">{{ account.phone_number or '—' }}</span></th>
+                <td><span class="account-role-badge">{{ labels[account.role] }}</span></td>
+                <td><span class="account-status {{ 'is-active' if account.status == 'ACTIVE' else 'is-locked' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<div class="empty-state"><h2>Không tìm thấy tài khoản</h2><p class="muted">Thử thay đổi từ khóa hoặc bộ lọc.</p></div>{% endif %}
+      {% if page > 1 or has_next %}
+      <nav class="account-pagination" aria-label="Phân trang tài khoản">
+        {% if page > 1 %}<a href="{{ previous_url }}" aria-label="Trang trước">{{ icon('chevron') }}</a>{% else %}<button type="button" disabled aria-label="Trang trước">{{ icon('chevron') }}</button>{% endif %}
+        {% for number, url in page_links %}<a href="{{ url }}" {% if number == page %}aria-current="page"{% endif %}>{{ number }}</a>{% endfor %}
+        {% if has_next %}<a href="{{ next_url }}" aria-label="Trang sau">{{ icon('chevron') }}</a>{% else %}<button type="button" disabled aria-label="Trang sau">{{ icon('chevron') }}</button>{% endif %}
+      </nav>
+      {% endif %}
+    </section>
+    <section class="account-detail-panel" aria-labelledby="account-detail-title" aria-live="polite">
+      {% if saved %}<p class="notice" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}
+      {% if error and not error.field %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+      {% if request.query_params.get('lock') == 'locked' %}<p class="notice" role="status">Đã khóa tài khoản.</p>{% endif %}
+      {% if request.query_params.get('lock') == 'unlocked' %}<p class="notice" role="status">Đã mở khóa tài khoản.</p>{% endif %}
+      {% if selected_account %}{% include "identity/admin/_account_detail.html" %}{% else %}<div class="empty-state"><h2 id="account-detail-title">Chi tiết tài khoản</h2><p class="muted">Chọn tài khoản để xem thông tin.</p></div>{% endif %}
+    </section>
   </div>
-  {% if accounts %}
-    <p class="account-table-hint muted">Cuộn ngang để xem đầy đủ thông tin và thao tác.</p>
-    <div class="table-scroll" role="region" aria-label="Danh sách {{ group_label | lower }}" tabindex="0">
-      <table class="account-table">
-        <caption class="sr-only">Danh sách tài khoản {{ group_label | lower }} — trang {{ page }}</caption>
-        <thead><tr>
-          <th scope="col">Họ tên / Mã tài khoản</th><th scope="col">Email</th><th scope="col">Số điện thoại</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th>
-        </tr></thead>
-        <tbody>
-          {% for account in accounts %}
-            <tr data-account-row>
-              <th scope="row">
-                <a href="{{ request.url_for('edit_account_form', account_key=account.key).path }}">{{ account.name or account.email }}</a>
-                <small class="muted account-code">{{ account.code }}</small>
-              </th>
-              <td class="account-email">{{ account.email }}</td>
-              <td>{{ account.phone_number or '—' }}</td>
-              <td>{{ labels[account.role] }}</td>
-              <td><span class="status-badge {{ 'active' if account.status == 'ACTIVE' else 'inactive' }}">{{ 'Hoạt động' if account.status == 'ACTIVE' else 'Bị khóa' }}</span></td>
-              <td>
-                <div class="account-actions">
-                  <a class="account-edit" href="{{ request.url_for('edit_account_form', account_key=account.key).path }}" aria-label="Sửa tài khoản {{ account.name or account.email }}">{{ icon('edit') }} Sửa</a>
-                  {% with from_account_list = true %}{% include "identity/_partials/account_lock.html" %}{% endwith %}
-                </div>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="empty-state">
-      <h2>{{ 'Không tìm thấy tài khoản' if q else ('Chưa có tài khoản' if group == 'all' else 'Chưa có tài khoản ' ~ (group_label | lower)) }}</h2>
-      <p>{{ 'Thử tìm bằng họ tên, email hoặc số điện thoại khác.' if q else 'Tài khoản mới sẽ xuất hiện trong danh sách này.' }}</p>
-      {% if q %}<a class="button button-secondary" href="?group={{ group }}">Xóa tìm kiếm</a>{% endif %}
-    </div>
-  {% endif %}
-  {% if page > 1 or has_next %}
-    <nav aria-label="Phân trang">
-      {% if page > 1 %}<a href="?group={{ group }}&amp;q={{ q | urlencode }}&amp;page={{ page-1 }}">Trang trước</a>{% endif %}
-      <span>Trang {{ page }}</span>
-      {% if has_next %}<a href="?group={{ group }}&amp;q={{ q | urlencode }}&amp;page={{ page+1 }}">Trang sau</a>{% endif %}
-    </nav>
-  {% endif %}
-{% endif %}
+</div>
 {% endblock %}

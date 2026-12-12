@@ -7,11 +7,16 @@ from sqlalchemy import case, func, or_, update
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.modules.identity import models
+
 from ..models import IdentityAccount, IdentityRole
 from ..schemas import Account, AccountStatus, Role
 
 
 class AccountRepository:
+    async def list_roles(self, db: AsyncSession):
+        return (await db.exec(select(models.IdentityRole).order_by(models.IdentityRole.role_code))).all()
+
     async def find_account(self, db: AsyncSession, *, email: str | None = None,
                            google_sub: str | None = None, account_key: UUID | None = None,
                            phone: str | None = None,
@@ -75,12 +80,34 @@ class AccountRepository:
             ))
         return conditions
 
+    def _accounts_ordering(self, sort: str):
+        name = func.lower(func.coalesce(IdentityAccount.account_name, IdentityAccount.account_email)).collate("vi-x-icu")
+        ordering = name.desc() if sort == "name_desc" else name.asc() if sort == "name_asc" else IdentityAccount.account_id
+        return ordering, IdentityAccount.account_id
+
+    async def account_position(self, db: AsyncSession, *, key: UUID, roles: tuple[Role, ...], search: str,
+                               status: AccountStatus | None, sort: str) -> int | None:
+        ranked = select(
+            IdentityAccount.account_key,
+            func.row_number().over(order_by=self._accounts_ordering(sort)).label("position"),
+        ).join(IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key).where(
+            *self._accounts_filter(roles, search, status)
+        ).subquery()
+        return (await db.exec(select(ranked.c.position).where(ranked.c.account_key == key))).one_or_none()
+
     async def list_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str, offset: int, limit: int,
-                            status: AccountStatus | None = None):
+                            status: AccountStatus | None = None, sort: str = "code"):
         query = select(IdentityAccount, IdentityRole.role_code).join(
             IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
         ).where(*self._accounts_filter(roles, search, status))
-        return (await db.exec(query.order_by(IdentityAccount.account_id).offset(offset).limit(limit))).all()
+        return (await db.exec(query.order_by(*self._accounts_ordering(sort)).offset(offset).limit(limit))).all()
+
+    async def count_accounts(self, db: AsyncSession, *, roles: tuple[Role, ...], search: str,
+                             status: AccountStatus | None = None) -> int:
+        query = select(func.count()).select_from(models.IdentityAccount).join(
+            models.IdentityRole, models.IdentityRole.role_key == models.IdentityAccount.account_role_key
+        ).where(*self._accounts_filter(roles, search, status))
+        return int((await db.exec(query)).one())
 
     async def account_status_counts(self, db: AsyncSession, *, roles: tuple[Role, ...]) -> tuple[int, int, int]:
         active_col = func.coalesce(func.sum(case((IdentityAccount.account_status == "ACTIVE", 1), else_=0)), 0)
@@ -90,6 +117,16 @@ class AccountRepository:
         ).where(IdentityRole.role_code.in_(roles))
         total, active, locked = (await db.exec(query)).one()
         return int(total), int(active), int(locked)
+
+    async def recent_accounts(self, db: AsyncSession, *, role: Role | None, limit: int):
+        query = select(models.IdentityAccount, models.IdentityRole.role_code).join(
+            models.IdentityRole, models.IdentityRole.role_key == models.IdentityAccount.account_role_key
+        )
+        if role is not None:
+            query = query.where(models.IdentityRole.role_code == role)
+        return (await db.exec(query.order_by(
+            models.IdentityAccount.account_created_at.desc(), models.IdentityAccount.account_key.desc()
+        ).limit(limit))).all()
 
     async def role_key(self, db: AsyncSession, role: Role, *, lock: bool = False) -> UUID:
         query = select(IdentityRole.role_key).where(IdentityRole.role_code == role)

@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 
@@ -45,37 +45,63 @@ def test_uc08_ac1_ac3_ac4_admin_toggles_status_from_account_list(world, group):
     world.seed_member("admin@example.com", role="admin", phone="0901000001")
     key = world.seed_member("customer@example.com")
     admin = signed_in(world, "admin@example.com", portal=True)
-    page = f"{PORTAL}/accounts?group={group}&q=customer%40example.com&page=1"
+    path = f"{PORTAL}/accounts"
+    filters = {"group": group, "q": "customer@example.com", "page": "1",
+               "role_filter": "customer", "sort": "name_desc"}
+    page = f"{path}?{urlencode(filters)}"
     lock_path = f"{PORTAL}/accounts/{key}/lock"
     unlock_path = f"{PORTAL}/accounts/{key}/unlock"
-    fields = {"source": "accounts", "group": group, "q": "customer@example.com", "page": "1"}
+    fields = filters | {"source": "accounts", "view": "accounts", "status": "all"}
 
     listing = admin.get(page)
-    assert f'action="{lock_path}"' in listing.text
-    assert 'name="source" value="accounts"' in listing.text
-    assert f'name="group" value="{group}"' in listing.text
-    assert 'type="hidden" name="q" value="customer@example.com"' in listing.text
-    assert 'type="hidden" name="page" value="1"' in listing.text
-    cancelled = lock(admin, page, key, confirm="no", **fields)
-    assert cancelled.status_code == 303
-    assert cancelled.headers["location"] == page
-    assert f'action="{lock_path}"' in admin.get(page).text
+    assert f'action="{lock_path}"' not in listing.text
+    selected = f"{page}&selected={key}"
+    assert f'href="{selected.replace("&", "&amp;")}"' in listing.text
+    detail = admin.get(selected)
 
-    locked = lock(admin, page, key, **fields)
-    assert locked.status_code == 303
-    destination = urlparse(locked.headers["location"])
-    assert destination.path == f"{PORTAL}/accounts"
-    assert parse_qs(destination.query) == {"group": [group], "q": ["customer@example.com"], "page": ["1"], "lock": ["locked"]}
-    listing = admin.get(locked.headers["location"])
-    assert listing.text.count("Đã khóa tài khoản") == 1
-    assert f'action="{unlock_path}"' in listing.text
+    for action, confirm, result in (("lock", "no", None), ("lock", "yes", "locked"),
+                                    ("unlock", "yes", "unlocked")):
+        action_path = lock_path if action == "lock" else unlock_path
+        assert f'action="{action_path}"' in detail.text
+        for name, value in fields.items():
+            assert f'type="hidden" name="{name}" value="{value}"' in detail.text
+        response = post_from_page(admin, detail, action_path, confirm=confirm, **fields)
+        assert response.status_code == 303
+        destination = urlparse(response.headers["location"])
+        expected = filters | {"status": "all", "selected": str(key)}
+        if result:
+            expected["lock"] = result
+        assert destination.path == path
+        assert parse_qs(destination.query) == {name: [value] for name, value in expected.items()}
+        detail = admin.get(response.headers["location"])
+        assert detail.status_code == 200
+        assert 'class="is-selected"' in detail.text
+        assert detail.text.count("Đã khóa tài khoản") == int(result == "locked")
+        assert detail.text.count("Đã mở khóa tài khoản") == int(result == "unlocked")
+    assert f'action="{lock_path}"' in detail.text
 
-    unlocked = lock(admin, page, key, action="unlock", **fields)
-    assert unlocked.status_code == 303
-    assert unlocked.headers["location"] == f"{page}&lock=unlocked"
-    listing = admin.get(unlocked.headers["location"])
-    assert listing.text.count("Đã mở khóa tài khoản") == 1
-    assert f'action="{lock_path}"' in listing.text
+
+@pytest.mark.parametrize("status,action", [("active", "lock"), ("locked", "unlock")])
+def test_uc08_ac1_ac3_last_filtered_page_returns_to_remaining_accounts(world, status, action):
+    world.seed_member("admin@example.com", role="admin", phone="0901000001")
+    admin = signed_in(world, "admin@example.com", portal=True)
+    for i in range(21):
+        key = world.seed_member(f"customer{i}@example.com", status=status.upper(), password=False,
+                                google_sub=f"customer-{i}")
+    filters = {"group": "all", "q": "", "role_filter": "customer", "status": status,
+               "sort": "name_asc", "page": "2"}
+    path = f"{PORTAL}/accounts"
+    listing = admin.get(path, params=filters | {"selected": str(key)})
+    assert listing.text.count("data-account-row") == 1
+    assert 'class="is-selected"' in listing.text
+    response = post_from_page(admin, listing, f"{path}/{key}/{action}", source="accounts",
+                              view="accounts", confirm="yes", **filters)
+    assert response.status_code == 303
+    updated = admin.get(response.headers["location"])
+    assert updated.status_code == 200
+    assert updated.text.count("data-account-row") == 20
+    assert "Danh sách tài khoản, trang 1" in updated.text
+    assert "Không tìm thấy tài khoản" not in updated.text
 
 
 def test_uc08_ac2_admin_lock_revokes_employee_portal_session(world):

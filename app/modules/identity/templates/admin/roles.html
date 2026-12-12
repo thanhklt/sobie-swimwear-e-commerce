@@ -1,0 +1,55 @@
+{% extends "identity/_layouts/admin.html" %}
+{% from "_storefront/icons.html" import icon %}
+{% block title %}Vai trò · Sobie{% endblock %}
+{% block head %}
+  {{ super() }}
+  <script defer src="{{ request.url_for('static_js', path='/admin-roles.js').path }}"></script>
+{% endblock %}
+{% block account_content %}
+<div class="portal-accounts roles-page" data-role-list>
+  <div class="portal-accounts__head">
+    <h1 id="identity-title">Vai trò</h1>
+    <button class="md-btn" type="button" disabled aria-describedby="role-actions-note">{{ icon('plus') }} Thêm vai trò</button>
+  </div>
+  <p class="sr-only" id="role-actions-note">Chưa hỗ trợ thêm, sửa hoặc khóa vai trò.</p>
+  <div class="roles-toolbar">
+    <label class="roles-search" for="role-search">
+      <span class="sr-only">Tìm theo tên hoặc mã vai trò</span>
+      {{ icon('search') }}
+      <input id="role-search" type="search" maxlength="255" placeholder="Tìm theo tên hoặc mã vai trò..." aria-controls="roles-table">
+    </label>
+    <label class="roles-sort" for="role-sort">
+      <span>Sắp xếp</span>
+      <span class="roles-sort-control">
+        {{ icon('sort') }}
+        <select id="role-sort" aria-controls="roles-table">
+          <option value="asc">Tên vai trò: A–Z</option>
+          <option value="desc">Tên vai trò: Z–A</option>
+        </select>
+        <span class="roles-sort-chevron">{{ icon('chevron') }}</span>
+      </span>
+    </label>
+  </div>
+  <div class="md-table-card">
+      <div class="table-scroll" role="region" aria-label="Danh sách vai trò" tabindex="0" data-role-table {% if not roles %}hidden{% endif %}>
+        <table class="md-table roles-table" id="roles-table">
+          <caption class="sr-only">Danh sách vai trò hệ thống</caption>
+          <thead><tr><th scope="col">Tên vai trò</th><th scope="col">Mã vai trò</th><th scope="col">Thao tác</th></tr></thead>
+          <tbody>
+            {% for role in roles %}
+              <tr data-role-row data-role-name="{{ role.name }}" data-role-code="{{ role.code }}">
+                <th scope="row">{{ role.name }}</th>
+                <td><code>{{ role.code }}</code></td>
+                <td><div class="role-actions">
+                  <button class="md-btn md-btn--sm" type="button" disabled aria-label="Sửa vai trò {{ role.name }}" aria-describedby="role-actions-note">{{ icon('edit') }} Sửa</button>
+                  <button class="md-btn md-btn--sm" type="button" disabled aria-label="Khóa vai trò {{ role.name }}" aria-describedby="role-actions-note">{{ icon('lock') }} Khóa</button>
+                </div></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    <p class="empty-state roles-empty" role="status" data-role-empty {% if roles %}hidden{% endif %}>Chưa có vai trò.</p>
+  </div>
+</div>
+{% endblock %}

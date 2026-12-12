@@ -134,4 +134,17 @@ Nền: `refactor/code_structure` @ `dc0e290` (giai đoạn 1–4 xong, script c�
 
 ## Kết quả
 
-_Chưa thực thi._
+Thực thi 12–13/12/2026 bằng Codex `gpt-6.3-astra` effort `low`, tier `priority`, tuần tự; Claude kiểm chứng ngoài sandbox sau mỗi job.
+
+| Job | Nội dung | Commit |
+|---|---|---|
+| — | Luật SESSION, CLASS vào `check_structure.py` và AGENTS.md | `5a5d5c1` |
+| 5.0 | `app.state.session_factory` + `SessionFactoryDep`; gom 3 cách lấy session; `EmailService` thành hàm | `c4239f9` |
+| 5a | catalog: `services/` 8 file theo UC, `repository/` theo nhóm bảng, bỏ `app.state.catalog` | `b0a83e5` |
+| 5b | identity: `services/` 5 file, `repository/` hàm cấp module, bỏ `app.state.identity` và `build_identity_services` | xem `git log` |
+
+- `check_structure.py` toàn dự án 0 vi phạm, kể cả SESSION và CLASS.
+- Sau mỗi job: test ordering, shopping, promotion, shipping, inventory, reporting (DB `uc37_test`), search, catalog, identity: 630 passed, 3 skipped, chỉ còn lỗi baseline (1 fail UC-18 AC-21, 2 error UC-14 AC-35, 6 error UC-03 môi trường).
+- App dev: trang catalog, identity (đăng nhập, đăng xuất hai cổng), portal đều 200, log không lỗi.
+- Claude sửa thêm: khôi phục 3 file `docs/plans/` mà Codex sửa câu chữ để `git grep` rỗng (job 5.0); sửa 2 docstring tiếng Việt hỏng mã hóa (job 5a).
+- `[GD]` từ Codex: thêm `default_session()` trong `app/database/dependencies.py` cho nhánh facade quick add khi không có `db`; `repository/_queries.py` chứa biểu thức SQL dùng chung; facade identity nhận thêm tham số session factory (middleware truyền vào); hàm phân trang nội bộ identity đổi tên `search_accounts_page`.

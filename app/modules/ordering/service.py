@@ -145,6 +145,18 @@ async def get_variant_revenues(
     return await repository.get_variant_revenues(db, starts_at, ends_before)
 
 
+async def get_customer_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID, int]:
+    return await repository.get_customer_revenues(db, starts_at, ends_before)
+
+
+async def get_staff_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID | None, int]:
+    return await repository.get_staff_revenues(db, starts_at, ends_before)
+
+
 async def preview_checkout(session_factory, account_key):
     async with session_factory() as db:
         return await shopping_facade.get_checkout_items(db, account_key)

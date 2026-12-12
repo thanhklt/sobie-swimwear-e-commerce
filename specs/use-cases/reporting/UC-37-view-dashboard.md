@@ -154,10 +154,12 @@ Then: Q1 hiển thị 5 cột theo doanh thu Q1 giảm dần (sản phẩm thứ
 ### AC-16: Xuất Excel bảng Thống kê
 
 Given: năm 2026 có đơn giao thành công.
-When: Nhân viên xem năm 2026 và bấm **Xuất Excel**.
-Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý `thong-ke-2026.xlsx`. Trình duyệt khác tải file theo cài đặt tải xuống.
-And: file gồm một sheet có bảng thu–chi 3 năm và bảng Top 10 với mã sản phẩm, Q1–Q4, Tổng cộng và dòng Tổng doanh thu trong kỳ. Các ô tiền là số nguyên VND trùng số trên trang.
+When: Nhân viên chọn bộ lọc trên trang Thống kê (`year`, `group_by`, `limit`, `period_type`, và `month_count`/`start_month` nếu theo tháng) rồi bấm **Xuất Excel**.
+Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý phản ánh bộ lọc đang xem (ví dụ `thong-ke-2026-san-pham-theo-quy-top10.xlsx` hoặc `thong-ke-2026-nhan-vien-T4-T12-top20.xlsx`). Trình duyệt khác tải file theo cài đặt tải xuống.
+And: file gồm một sheet có viền bảng rõ ràng gồm bảng thu–chi 3 năm và bảng doanh thu đúng theo bộ lọc đang xem (`Hạng`, cột mã `Mã SP`/`Mã NV`/`Mã KH`, cột tên đối tượng, các cột quý/tháng + `Tổng cộng` hoặc `Doanh thu YYYY` + `Tỷ trọng` dạng text khi chọn `Theo năm`, và dòng tổng cuối bảng). Các ô tiền là số nguyên VND dùng định dạng `#,##0 "đ"`, không có cột `Đơn vị` riêng.
 And: Khách hàng và Admin bị từ chối như AC-8.
+
+And: Excel theo năm giữ nguyên tỷ trọng và các dòng tổng như AC-18. Tiền là số nguyên, tỷ trọng là văn bản.
 
 ### AC-17: Tooltip số tiền chính xác
 
@@ -165,6 +167,14 @@ Given: biểu đồ so sánh theo năm và biểu đồ Top 5 sản phẩm theo 
 When: Nhân viên rê chuột, focus bằng bàn phím hoặc chạm vào một cột.
 Then: tooltip hiện ngay chỉ số hoặc tên sản phẩm và số tiền đầy đủ dạng `1.900.000 ₫`, kể cả lợi nhuận âm.
 And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
+
+### AC-18: Tổng năm độc lập với số dòng hiển thị
+
+Given: Nhân viên xem Theo năm theo sản phẩm, nhân viên phụ trách hoặc khách hàng.
+When: Chuyển giữa Top 10, Top 20 và Tất cả.
+Then: Tổng năm và biểu đồ Top 5 cùng phần còn lại luôn bao gồm toàn bộ dữ liệu. Tỷ trọng mỗi dòng bằng doanh thu dòng chia tổng năm, làm tròn một chữ số thập phân.
+And: Nếu còn đối tượng ngoài bảng, thêm Tổng Top N trước tổng năm. Tính tỷ trọng Top N từ tổng tiền của các dòng hiển thị chia tổng năm.
+And: Không có dữ liệu thì hiển thị trạng thái trống. Khi có dòng nhưng tổng năm bằng 0, hiện “—” cho tỷ trọng và không vẽ biểu đồ tròn.
 
 ## Dependencies
 - **Upstream UC:** UC-19, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36; UC-20 (giai đoạn 2)
@@ -207,3 +217,4 @@ And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
 - v13 (2026-12-10): thêm biểu đồ Top 5 sản phẩm theo từng quý trên Thống kê (issue #59).
 - v14 (2026-12-10): thêm xuất Excel hai bảng Thống kê và tooltip số tiền chính xác trên hai biểu đồ (AC-16, AC-17).
 - v15 (2026-12-11): rút dashboard còn hai tab, bỏ thẻ và khung tồn kho thấp, tra cứu tồn qua UC-39.
+- v16 (2026-12-11): cập nhật xuất Excel Thống kê theo bộ lọc hiện tại (`group_by`, `limit`, `period_type`, `month_count`, `start_month`), giữ cột Mã, định dạng `#,##0 "đ"` bỏ cột `Đơn vị`, tên file theo bộ lọc.

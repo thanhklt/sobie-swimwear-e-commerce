@@ -17,7 +17,7 @@
   --pm-amber-ink: #8f5708;
   --pm-green-bg: #eaf4e3;
   --pm-green-ink: #2c551c;
-  --pm-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --pm-display: "Bahnschrift Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
   --pm-body: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--pm-ink);
   font: 400 14px/1.55 var(--pm-body);
@@ -53,7 +53,9 @@ label[hidden],
 
 .promo-head__title h1 {
   margin: 0;
-  font: 800 clamp(32px, 3.6vw, 42px)/1.06 var(--pm-display);
+  font: 900 clamp(34px, 4vw, 44px)/1.05 var(--pm-display);
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
   color: var(--pm-navy);
 }
 
@@ -1311,6 +1313,12 @@ label[hidden],
   }
   .detail-column {
     position: static;
+  }
+}
+
+@media (min-width: 1024px) {
+  .promo-head__title h1 {
+    font-size: 40px;
   }
 }
 

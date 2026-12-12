@@ -33,6 +33,7 @@ def _delivered_orders_cte(starts_at: datetime, ends_before: datetime):
     return (
         select(
             models.Order.order_key,
+            models.Order.order_account_key,
             (models.Order.order_total_price - models.Order.order_shipping_fee).label("revenue"),
         )
         .where(models.Order.order_status == "DELIVERED", delivered_in_period)
@@ -120,6 +121,51 @@ async def get_variant_revenues(
     )
     result = await db.exec(statement)
     return {variant_key: int(amount) for variant_key, amount in result}
+
+
+async def get_customer_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID, int]:
+    """Tổng doanh thu đơn DELIVERED theo tài khoản khách hàng."""
+    delivered = _delivered_orders_cte(starts_at, ends_before)
+    statement = (
+        select(
+            delivered.c.order_account_key,
+            func.sum(delivered.c.revenue),
+        )
+        .group_by(delivered.c.order_account_key)
+    )
+    result = await db.exec(statement)
+    return {account_key: int(amount) for account_key, amount in result}
+
+
+async def get_staff_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID | None, int]:
+    """Tổng doanh thu đơn DELIVERED theo nhân viên thao tác gần nhất trong lịch sử đơn."""
+    delivered = _delivered_orders_cte(starts_at, ends_before)
+    latest_employee = (
+        select(models.OrderStatusHistory.order_status_history_changed_by_key)
+        .where(
+            models.OrderStatusHistory.order_status_history_order_key == delivered.c.order_key,
+            models.OrderStatusHistory.order_status_history_source == "EMPLOYEE",
+            models.OrderStatusHistory.order_status_history_changed_by_key.is_not(None),
+        )
+        .order_by(models.OrderStatusHistory.order_status_history_changed_time.desc())
+        .limit(1)
+        .correlate(delivered)
+        .scalar_subquery()
+    )
+    attributed = select(
+        latest_employee.label("staff_key"),
+        delivered.c.revenue.label("revenue"),
+    ).cte("attributed_staff_orders")
+    statement = (
+        select(attributed.c.staff_key, func.sum(attributed.c.revenue))
+        .group_by(attributed.c.staff_key)
+    )
+    result = await db.exec(statement)
+    return {staff_key: int(amount) for staff_key, amount in result}
 
 
 async def delivered_variant_sales(db: AsyncSession, since: datetime):

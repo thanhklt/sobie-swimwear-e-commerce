@@ -7,8 +7,8 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.products
     participant DB as PostgreSQL
     Client->>Session: GET /portal/catalog/products
     Session->>Route: Xác thực portal_session và chuyển yêu cầu

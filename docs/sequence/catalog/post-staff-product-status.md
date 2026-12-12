@@ -7,8 +7,8 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.products
     participant DB as PostgreSQL
     participant Redis
     Client->>Session: POST /portal/catalog/products/{product_key}/status

@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from sqlmodel import func, select
 
-from app.main import app
+from app.modules.catalog.services import taxonomy as service
 from app.modules.catalog import cache, models
 
 
@@ -172,7 +172,8 @@ def test_uc17_ac4_rejects_blank_name(pr25, monkeypatch):
         "selected_category": None, "page": 1, "product_q": "", "product_status": "all",
         "creation_products": [], "creation_categories": [], "creation_collections": [],
     })
-    monkeypatch.setitem(app.state._state, "catalog", SimpleNamespace(create_taxonomy=save, get_taxonomy_page=load))
+    monkeypatch.setattr(service, "create_taxonomy", save)
+    monkeypatch.setattr(service, "get_taxonomy_page", load)
     client = pr25.staff_client()
     for value in ("", "   "):
         response = client.post(CATEGORIES, data={"name": value}, headers=pr25.origin)
@@ -321,7 +322,7 @@ def test_uc17_ac13_deletes_only_collection_and_its_links(
 @pytest.mark.parametrize("kind", ["categories", "collections"])
 # UC-17 AC-23: Thêm sản phẩm đồng thời với xóa danh mục hoặc bộ sưu tập
 def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first, kind):
-    from app.modules.catalog.repository import CatalogRepository
+    from app.modules.catalog.repository import taxonomy as catalog_repository
     from app.modules.catalog.errors import CatalogError
     from app.modules.catalog.schemas import ConfirmForm, TaxonomyProductsForm
 
@@ -335,39 +336,38 @@ def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first,
     assert taxonomy.add(kept, product, collection=is_collection).status_code == 303
 
     async def exercise():
-        service = app.state.catalog
         operations = {
-            "add": service.add_taxonomy_products(kind, key, TaxonomyProductsForm(product_key=[product.key])),
-            "delete": service.delete_taxonomy(kind, key, ConfirmForm(confirm="yes")),
+            "add": service.add_taxonomy_products(pr25.sessions, kind, key, TaxonomyProductsForm(product_key=[product.key])),
+            "delete": service.delete_taxonomy(pr25.sessions, kind, key, ConfirmForm(confirm="yes")),
         }
         written, release = asyncio.Event(), asyncio.Event()
         waiter_pid = asyncio.get_running_loop().create_future()
         write_method = ("create_product_collections" if is_collection else "update_products_category") if first == "add" else "delete_a_taxonomy"
-        write = getattr(CatalogRepository, write_method)
-        find = CatalogRepository.read_a_taxonomy
-        lock_scope = CatalogRepository.create_a_catalog_lock
+        write = getattr(catalog_repository, write_method)
+        find = catalog_repository.read_a_taxonomy
+        lock_scope = catalog_repository.create_a_catalog_lock
 
-        async def hold_commit(repo, db, *args):
-            result = await write(repo, db, *args)
+        async def hold_commit(db, *args):
+            result = await write(db, *args)
             written.set()
             await release.wait()
             return result
 
-        async def record_waiter(repo, db, kind, item_key, **kwargs):
+        async def record_waiter(db, kind, item_key, **kwargs):
             if asyncio.current_task() is waiting:
                 waiter_pid.set_result((await db.exec(select(func.pg_backend_pid()))).one())
-            return await find(repo, db, kind, item_key, **kwargs)
+            return await find(db, kind, item_key, **kwargs)
 
-        monkeypatch.setattr(CatalogRepository, write_method, hold_commit)
-        async def record_scope(repo, db, scope):
+        monkeypatch.setattr(catalog_repository, write_method, hold_commit)
+        async def record_scope(db, scope):
             if asyncio.current_task() is waiting:
                 waiter_pid.set_result((await db.exec(select(func.pg_backend_pid()))).one())
-            return await lock_scope(repo, db, scope)
+            return await lock_scope(db, scope)
 
         if is_collection:
-            monkeypatch.setattr(CatalogRepository, "read_a_taxonomy", record_waiter)
+            monkeypatch.setattr(catalog_repository, "read_a_taxonomy", record_waiter)
         else:
-            monkeypatch.setattr(CatalogRepository, "create_a_catalog_lock", record_scope)
+            monkeypatch.setattr(catalog_repository, "create_a_catalog_lock", record_scope)
         waiting = None
         leading = asyncio.create_task(operations.pop(first))
         try:

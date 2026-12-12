@@ -7,8 +7,10 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.products
+    participant VariantsRepo as catalog.repository.variants
+    participant TaxonomyRepo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     participant R2 as Cloudflare R2
@@ -37,7 +39,7 @@ sequenceDiagram
     Route->>Service: create_product(body)
     Service->>Service: Kiểm tra các tệp JPEG, PNG hoặc WebP tối đa 5 MB
     Service->>Service: Mở transaction
-    Service->>Repo: Khóa giao dịch danh mục, đọc loại size và tập size
+    Service->>TaxonomyRepo: Khóa giao dịch danh mục, đọc loại size và tập size
     Service->>Service: Kiểm tra size hoặc tự chọn Free size, yêu cầu đủ giá
     break Thiếu giá của size đã chọn
         Service-->>Route: CatalogError 400 với lỗi của từng ô giá thiếu
@@ -47,8 +49,8 @@ sequenceDiagram
     Repo->>DB: pg_advisory_xact_lock và SELECT
     Service->>Repo: create_a_product với category_key và kiểm tra SKU
     Repo->>DB: INSERT sản phẩm và SELECT SKU đang tồn tại
-    Service->>Repo: create_variants
-    Repo->>DB: INSERT một variant cho mỗi size với SKU mã SP-size và variant_sell_price
+    Service->>VariantsRepo: create_variants
+    VariantsRepo->>DB: INSERT một variant cho mỗi size với SKU mã SP-size và variant_sell_price
     opt Có ảnh tải lên
         Service->>R2: PUT dưới product-image/{product_id}/{uuid_hex}.{đuôi}
         Service->>Repo: Lưu URL công khai theo thứ tự tệp trong danh sách xem trước, ảnh đầu là ảnh đại diện

@@ -6,8 +6,8 @@ UC-17 luồng 2d.1. Ngăn chọn tải lại fragment khi nhập tên hoặc mã
 sequenceDiagram
     actor NV as Nhân viên
     participant R as catalog.routers.portal_taxonomy
-    participant S as catalog.service
-    participant P as catalog.repository
+    participant S as catalog.services.taxonomy
+    participant P as catalog.repository.taxonomy
     participant DB as PostgreSQL
     NV->>R: GET candidates với q và category_key qua htmx
     R->>R: Kiểm tra phiên Nhân viên và tham số

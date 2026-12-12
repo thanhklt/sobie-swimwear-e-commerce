@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 
 from app.database.dependencies import get_session_factory
-from app.modules.catalog import service as catalog_service
+from app.modules.catalog.services import lookups as catalog_service
 from app.modules.promotion import errors as promotion_errors
 from app.modules.promotion.repository import promotions as promotion_repository
 from app.modules.promotion.services import _common as promotion_common
@@ -330,7 +330,7 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
 
     async def check():
         from app.modules.promotion.repository import promotions as repository
-        from app.modules.catalog import repository as catalog_repository
+        from app.modules.catalog.repository import products as catalog_repository
         from app.database.engine import engine, session_factory
 
         class RollbackCheck(Exception):
@@ -381,7 +381,7 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
     from fastapi.testclient import TestClient
     from app.main import app
     from app.modules.promotion.routers import _portal as promotion_router
-    from app.modules.catalog import service as catalog_service
+    from app.modules.catalog.services import lookups as catalog_service
 
     async def rows(_db, *_args):
         return []
@@ -421,7 +421,7 @@ def test_promotion_list_optional_date_filters_do_not_return_422(query, monkeypat
     from fastapi.testclient import TestClient
     from app.main import app
     from app.modules.promotion.routers import _portal as promotion_router
-    from app.modules.catalog import service as catalog_service
+    from app.modules.catalog.services import lookups as catalog_service
 
     async def rows(_db, *_args):
         return []
@@ -449,7 +449,7 @@ def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
     from app.modules.promotion.routers import _portal as promotion_router
-    from app.modules.catalog import service as catalog_service
+    from app.modules.catalog.services import lookups as catalog_service
 
     async def rows(_db, *_args):
         return [{
@@ -746,7 +746,7 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
     from fastapi.testclient import TestClient
     from app.main import app
     from app.modules.catalog import facade as catalog_facade
-    from app.modules.catalog import service as catalog_service
+    from app.modules.catalog.services import lookups as catalog_service
     from app.modules.promotion.routers import _portal as promotion_router
 
     prod_key = uuid4()

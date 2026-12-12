@@ -10,12 +10,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import register_validation_page
 from app.modules.catalog import schemas
 from app.modules.catalog.errors import CatalogError
-from app.modules.catalog.service import CatalogService
+from app.modules.catalog.services import taxonomy as taxonomy_service
 
-from ._dependencies import _CatalogServiceDep
 from ._portal import _CatalogStaffRoute, _STAFF_HEADERS, _StaffRequest, _employee, _page, _render, _submit
 
 router = APIRouter(
@@ -44,10 +44,10 @@ def _taxonomy_url(request: Request, kind: schemas.TaxonomyKind, query: schemas.T
 
 
 async def _taxonomy_page(
-    request: Request, catalog: CatalogService, kind: schemas.TaxonomyKind,
+    request: Request, session_factory: SessionFactoryDep, kind: schemas.TaxonomyKind,
     query: schemas.TaxonomyListQuery, *, required_key: UUID | None = None,
 ) -> dict[str, Any]:
-    context = await catalog.get_taxonomy_page(kind, query, required_key=required_key)
+    context = await taxonomy_service.get_taxonomy_page(session_factory, kind, query, required_key=required_key)
     selected = context.get("selected_item", context.get("selected_category"))
     changes = {_taxonomy_selection_param(kind): selected["key"] if selected else None, "page": context.get("page", 1)}
     if kind == "collections":
@@ -63,9 +63,9 @@ async def _taxonomy_page(
 # UC-17 Quản lý danh mục và bộ sưu tập — Bước 2 và luồng 2a/2c, xem hai khung danh mục và bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
-    query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    return await _page(request, "portal/taxonomy/taxonomy", _taxonomy_page(request, catalog, params.kind, query))
+    return await _page(request, "portal/taxonomy/taxonomy", _taxonomy_page(request, session_factory, params.kind, query))
 
 
 @router.post("/{kind}")
@@ -73,20 +73,20 @@ async def staff_taxonomy(
 async def staff_taxonomy_create(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
-    query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
     model = schemas.CategoryCreateForm if params.kind == "categories" else schemas.CollectionCreateForm
 
     async def save(body: schemas.TaxonomyNameForm) -> schemas.TaxonomyListQuery:
-        key = await catalog.create_taxonomy(params.kind, body)
+        key = await taxonomy_service.create_taxonomy(session_factory, params.kind, body)
         if params.kind == "collections":
-            return await catalog.get_created_collection_query(key, query)
+            return await taxonomy_service.get_created_collection_query(session_factory, key, query)
         return query.model_copy(update={"category_key": key, "page": 1})
 
     return await _submit(
         submission, request, model, save,
         lambda current: _taxonomy_url(request, params.kind, current, page=1, created=1),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, query),
+        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, query),
         section="create", redirect_303=True,
         repeated=("product_key",) if params.kind == "collections" else (),
     )
@@ -96,7 +96,7 @@ async def staff_taxonomy_create(
 # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2b, lưu thứ tự trang chủ và giữ trạng thái hai khung (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_collection_home_order(
     submission: Annotated[schemas.StaffSubmission, Form()],
-    request: Request, query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    request: Request, query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
     feedback = {"saved": "1"}
     try:
@@ -107,7 +107,7 @@ async def staff_collection_home_order(
             raise request.form_error
         form = submission.form_data()
         body = schemas.CollectionHomeOrderForm.model_validate({"collection_key": form.getlist("collection_key")})
-        await catalog.set_collection_home_order(body.collection_key)
+        await taxonomy_service.set_collection_home_order(session_factory, body.collection_key)
     except ValidationError as exc:
         kinds = {error["type"] for error in exc.errors()}
         code = "too_many" if "too_long" in kinds else "duplicate" if "catalog_collection_home_duplicate" in kinds else "invalid"
@@ -127,17 +127,17 @@ async def staff_collection_home_order(
 async def staff_taxonomy_edit(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
-    query: Annotated[schemas.TaxonomyEditQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyEditQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
     if query.source == "detail":
-        current = catalog.get_taxonomy_detail(params.kind, params.key, query)
+        current = taxonomy_service.get_taxonomy_detail(params.kind, params.key, query)
     else:
         current = query.model_copy(update={_taxonomy_selection_param(params.kind): params.key})
     model = schemas.CategoryEditForm if params.kind == "categories" else schemas.CollectionForm
     return await _submit(
-        submission, request, model, partial(catalog.rename_taxonomy, params.kind, params.key),
+        submission, request, model, partial(taxonomy_service.rename_taxonomy, session_factory, params.kind, params.key),
         lambda _: _taxonomy_url(request, params.kind, current, saved=1),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current),
+        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, current),
         section="edit", item_key=params.key,
     )
 
@@ -147,14 +147,14 @@ async def staff_taxonomy_edit(
 async def staff_taxonomy_delete(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
-    query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
     selection = _taxonomy_selection_param(params.kind)
     current = query.model_copy(update={selection: params.key})
     return await _submit(
-        submission, request, schemas.ConfirmForm, partial(catalog.delete_taxonomy, params.kind, params.key),
+        submission, request, schemas.ConfirmForm, partial(taxonomy_service.delete_taxonomy, session_factory, params.kind, params.key),
         lambda _: _taxonomy_url(request, params.kind, query, **{selection: None, "page": 1, "deleted": 1}),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current),
+        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, current),
         section="delete", item_key=params.key,
     )
 
@@ -163,9 +163,9 @@ async def staff_taxonomy_delete(
 # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2c, chuyển URL chi tiết cũ về trang hai khung (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_detail(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
-    query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    current = catalog.get_taxonomy_detail(params.kind, params.key, query)
+    current = taxonomy_service.get_taxonomy_detail(params.kind, params.key, query)
     destination = _taxonomy_url(request, params.kind, current, page=query.page)
     return RedirectResponse(destination, status_code=303, headers=_STAFF_HEADERS)
 
@@ -174,10 +174,10 @@ async def staff_taxonomy_detail(
 # UC-17 Quản lý danh mục và bộ sưu tập — Luồng 2d, tải ứng viên chuyển danh mục hoặc thêm vào bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
 async def staff_taxonomy_candidates(
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
-    query: Annotated[schemas.TaxonomyCandidatesQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyCandidatesQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
     try:
-        return _render(request, "portal/taxonomy/_taxonomy_candidates", await catalog.get_taxonomy_candidates(params.kind, params.key, query))
+        return _render(request, "portal/taxonomy/_taxonomy_candidates", await taxonomy_service.get_taxonomy_candidates(session_factory, params.kind, params.key, query))
     except CatalogError as exc:
         return _render(request, "portal/taxonomy/_taxonomy_candidates", {"message": exc.message}, exc.status)
 
@@ -185,11 +185,11 @@ async def staff_taxonomy_candidates(
 async def _submit_membership(
     submission: schemas.StaffSubmission,
     request: Request, params: schemas.TaxonomyItemParams, query: schemas.TaxonomyListQuery,
-    catalog: CatalogService, *, remove: bool,
+    session_factory: SessionFactoryDep, *, remove: bool,
 ) -> Response:
     save = (
-        partial(catalog.remove_taxonomy_products, params.key)
-        if remove else partial(catalog.add_taxonomy_products, params.kind, params.key)
+        partial(taxonomy_service.remove_taxonomy_products, session_factory, params.key)
+        if remove else partial(taxonomy_service.add_taxonomy_products, session_factory, params.kind, params.key)
     )
     model = schemas.TaxonomyProductsRemoveForm if remove else schemas.TaxonomyProductsForm
     feedback = "removed" if remove else "added"
@@ -199,7 +199,7 @@ async def _submit_membership(
     return await _submit(
         submission, request, model, save,
         lambda count: _taxonomy_url(request, params.kind, current, **{feedback: count}),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, catalog, params.kind, current, required_key=required_key),
+        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, current, required_key=required_key),
         section="membership", repeated=("product_key",),
         missing_destination=(
             _taxonomy_url(request, params.kind, query, category_key=None, page=1, missing=1) if required_key else None
@@ -212,9 +212,9 @@ async def _submit_membership(
 async def staff_taxonomy_products_add(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.TaxonomyItemParams, Path()],
-    query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    return await _submit_membership(submission, request, params, query, catalog, remove=False)
+    return await _submit_membership(submission, request, params, query, session_factory, remove=False)
 
 
 @router.post("/collections/{key}/products/remove")
@@ -222,10 +222,10 @@ async def staff_taxonomy_products_add(
 async def staff_taxonomy_products_remove(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.CollectionKeyParams, Path()],
-    query: Annotated[schemas.TaxonomyListQuery, Query()], catalog: _CatalogServiceDep,
+    query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
     item = schemas.TaxonomyItemParams(kind="collections", key=params.key)
-    return await _submit_membership(submission, request, item, query, catalog, remove=True)
+    return await _submit_membership(submission, request, item, query, session_factory, remove=True)
 
 
 for _route_name in (

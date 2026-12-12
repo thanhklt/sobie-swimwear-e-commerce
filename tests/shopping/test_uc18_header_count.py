@@ -15,7 +15,8 @@ from playwright.sync_api import Error, expect, sync_playwright
 
 from app.main import app
 from app.modules.catalog.schemas import HomePage, ProductDetail
-from app.modules.catalog.service import CatalogService
+from app.modules.catalog.services import home, product_detail
+from app.modules.catalog.repository import taxonomy, storefront
 from app.modules.identity.facade import AccountFormError, AuthenticatedSession, Role
 from app.modules.ordering.services import checkout, customer_orders
 from app.modules.shopping.repository import carts as cart_repository
@@ -38,10 +39,6 @@ ORDERS = "/account/orders"
 
 @pytest.fixture
 def storefront_app(monkeypatch):
-    @asynccontextmanager
-    async def session_factory():
-        yield object()
-
     repo = SimpleNamespace(
         read_taxonomies=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Kính bơi"}]),
         read_collections_for_staff=AsyncMock(return_value=[
@@ -54,16 +51,18 @@ def storefront_app(monkeypatch):
         read_products_for_storefront=AsyncMock(return_value=[]),
         read_taxonomies_for_navigation=AsyncMock(return_value=()),
     )
-    catalog = CatalogService(session_factory, repository=repo)
+    monkeypatch.setattr(taxonomy, "read_taxonomies", repo.read_taxonomies)
+    monkeypatch.setattr(taxonomy, "read_collections_for_staff", repo.read_collections_for_staff)
+    monkeypatch.setattr(storefront, "read_products_for_storefront", repo.read_products_for_storefront)
+    monkeypatch.setattr(storefront, "read_taxonomies_for_navigation", repo.read_taxonomies_for_navigation)
     product = ProductDetail(
         key=uuid4(), product_id="SP-0001", name="Sản phẩm kiểm thử", description=None,
         category_key=CATALOG_KEY, category="Kính bơi", gender="Nữ", traits=(), images=(),
         variants=(), minimum_price=None, maximum_price=None, related=(),
         size_guide=None, accessory_editorial=None,
     )
-    monkeypatch.setattr(catalog, "get_home_page", AsyncMock(return_value=HomePage()))
-    monkeypatch.setattr(catalog, "get_product_detail", AsyncMock(return_value=product))
-    monkeypatch.setitem(app.state._state, "catalog", catalog)
+    monkeypatch.setattr(home, "get_home_page", AsyncMock(return_value=HomePage()))
+    monkeypatch.setattr(product_detail, "get_product_detail", AsyncMock(return_value=product))
     return app
 
 

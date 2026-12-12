@@ -12,7 +12,7 @@ sequenceDiagram
   participant Service as shopping.services.wishlists
   participant Repo as shopping.repository.wishlists
   participant Catalog as catalog.facade
-  participant CatalogService as catalog.service
+  participant CatalogLookups as catalog.services.lookups
   participant Promo as promotion.facade → service
   participant DB as PostgreSQL
   participant Redis
@@ -46,10 +46,10 @@ sequenceDiagram
       Service->>Service: Tính giá sau giảm và làm tròn ROUND_HALF_UP
       opt Có mục đang bán và còn hàng
         Service->>Catalog: quick_add_options(product_ids, db=db)
-        Catalog->>CatalogService: quick_add_options(product_ids, db=db)
-        CatalogService->>Redis: GET catalog:products
-        Note over CatalogService,Redis: Thiếu key, thiếu variants hoặc Redis lỗi thì dựng lại như GET tìm kiếm
-        CatalogService-->>Catalog: Tùy chọn theo product_id
+        Catalog->>CatalogLookups: quick_add_options(product_ids, db=db)
+        CatalogLookups->>Redis: GET catalog:products
+        Note over CatalogLookups,Redis: Thiếu key, thiếu variants hoặc Redis lỗi thì dựng lại như GET tìm kiếm
+        CatalogLookups-->>Catalog: Tùy chọn theo product_id
         Catalog-->>Service: Tùy chọn thêm nhanh
       end
     end

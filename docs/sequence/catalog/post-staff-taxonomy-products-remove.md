@@ -6,8 +6,8 @@ UC-17 luồng 2e. Gỡ một hoặc nhiều liên kết đã xác nhận. Chỉ 
 sequenceDiagram
     actor NV as Nhân viên
     participant R as catalog.routers.portal_taxonomy
-    participant S as catalog.service
-    participant P as catalog.repository
+    participant S as catalog.services.taxonomy
+    participant P as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     NV->>R: POST product_key và confirm=yes

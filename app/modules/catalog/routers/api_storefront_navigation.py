@@ -3,17 +3,19 @@ from urllib.parse import urlunsplit
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.catalog import schemas
+from app.modules.catalog.services import browse as browse_service
 
-from ._dependencies import _CatalogServiceDep, _NO_STORE
+from ._headers import _NO_STORE
 
 router = APIRouter(prefix="/api/v1/storefront/catalog/navigation", tags=["catalog:storefront"])
 
 
 @router.get("")
 # UC-10 Xem sản phẩm theo danh mục — Bước 1, tải danh mục theo tên cho menu (specs/use-cases/catalog/UC-10-browse-category.md)
-async def storefront_navigation(request: Request, catalog: _CatalogServiceDep) -> JSONResponse:
-    groups = await catalog.get_navigation_groups()
+async def storefront_navigation(request: Request, session_factory: SessionFactoryDep) -> JSONResponse:
+    groups = await browse_service.get_navigation_groups(session_factory)
     menus: dict[str, list[dict[str, str]]] = {"danh-muc": [], "bo-suu-tap": []}
     search_url = request.url_for("storefront_search")
     for group in groups:

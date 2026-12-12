@@ -9,8 +9,9 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_taxonomy
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.taxonomy
+    participant Repo as catalog.repository.taxonomy
+    participant ProductsRepo as catalog.repository.products
     participant DB as PostgreSQL
     Note over Client: Đổi ô Sắp xếp tự gửi form GET cùng từ khóa. Bỏ lọc khôi phục mặc định của loại mục.
     Client->>Session: GET /portal/catalog/taxonomy/{kind} với tham số lọc
@@ -49,8 +50,8 @@ sequenceDiagram
         end
         Service->>Repo: read_taxonomies(db, categories) cho các bộ lọc danh mục
         Repo->>DB: SELECT mọi danh mục và loại size
-        Service->>Repo: read_products(db, sort=name_asc, staff=True) cho popup tạo
-        Repo->>DB: SELECT sản phẩm mọi trạng thái, ảnh và danh mục đang liên kết
+        Service->>ProductsRepo: read_products(db, sort=name_asc, staff=True) cho popup tạo
+        ProductsRepo->>DB: SELECT sản phẩm mọi trạng thái, ảnh và danh mục đang liên kết
         opt Có sản phẩm
             Service->>Repo: read_products_taxonomies(db, collections, product_keys)
             Repo->>DB: SELECT các liên kết product_collection

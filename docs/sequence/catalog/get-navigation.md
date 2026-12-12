@@ -8,8 +8,8 @@ Trường `url` của nhóm `danh-muc` dẫn đến `/products?category=<tên>`.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as catalog.routers.api_storefront_navigation
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.browse
+    participant Repo as catalog.repository.storefront
     participant DB as PostgreSQL
     participant Redis
     Browser->>Route: GET /api/v1/storefront/catalog/navigation

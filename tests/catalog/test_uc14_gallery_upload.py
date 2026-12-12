@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config.settings import Config
 from app.modules.catalog import cache, gallery_storage
-from app.modules.catalog.repository import CatalogRepository
+from app.modules.catalog.repository import products as catalog_repository
 
 PRODUCTS = "/portal/catalog/products"
 R2_URL = "https://images.sobie.test"
@@ -222,12 +222,12 @@ def test_uc14_ac35_cleans_new_objects_after_failure(pr25, r2, monkeypatch, failu
     if failure == "r2":
         r2.fail_on = 2
     else:
-        replace = CatalogRepository.update_galleries
-        async def fail_after_write(repo, db, product_key, rows):
-            await replace(repo, db, product_key, rows)
+        replace = catalog_repository.update_galleries
+        async def fail_after_write(db, product_key, rows):
+            await replace(db, product_key, rows)
             await db.flush()
             raise SQLAlchemyError("Gallery write failed")
-        monkeypatch.setattr(CatalogRepository, "update_galleries", fail_after_write)
+        monkeypatch.setattr(catalog_repository, "update_galleries", fail_after_write)
 
     response = pr25.staff_client().post(
         f"{PRODUCTS}/{product.key}/gallery", headers=pr25.origin,

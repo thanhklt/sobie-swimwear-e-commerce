@@ -6,8 +6,9 @@ UC-17 luồng 2d. Form gửi một hoặc nhiều giá trị `product_key`. Số
 sequenceDiagram
     actor NV as Nhân viên
     participant R as catalog.routers.portal_taxonomy
-    participant S as catalog.service
-    participant P as catalog.repository
+    participant S as catalog.services.taxonomy
+    participant P as catalog.repository.taxonomy
+    participant VariantsRepo as catalog.repository.variants
     participant DB as PostgreSQL
     participant Redis
     NV->>R: POST danh sách product_key
@@ -26,8 +27,8 @@ sequenceDiagram
                 S-->>R: CatalogError 409
                 R-->>NV: HTML 409, báo chỉ chuyển được sản phẩm thuộc danh mục cùng loại size
             end
-            S->>P: Đọc size của tất cả biến thể trong lô
-            P->>DB: SELECT DISTINCT size_name
+            S->>VariantsRepo: Đọc size của tất cả biến thể trong lô
+            VariantsRepo->>DB: SELECT DISTINCT size_name
             S->>S: Kiểm tra size theo loại đích, rollback và trả 409 khi không tương thích
             S->>P: Chuyển các sản phẩm hợp lệ
             P->>DB: UPDATE product_category_key RETURNING khóa sản phẩm

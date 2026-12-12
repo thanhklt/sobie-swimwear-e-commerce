@@ -6,7 +6,7 @@ UC-17 luồng 2c. Liên kết chi tiết cũ của Danh mục và Bộ sưu tậ
 sequenceDiagram
     actor NV as Nhân viên
     participant R as catalog.routers.portal_taxonomy
-    participant S as catalog.service
+    participant S as catalog.services.taxonomy
     NV->>R: GET chi tiết với q và page
     R->>R: Kiểm tra phiên Nhân viên, loại mục và UUID
     R->>S: get_taxonomy_detail(kind, key, query)

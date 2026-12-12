@@ -190,7 +190,8 @@ def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
     monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(
         side_effect=lambda token, portal: sessions.get((token, portal)),
     ))
-    monkeypatch.setattr(app.state.catalog, "get_product_detail", AsyncMock(return_value=None))
+    from app.modules.catalog.services import product_detail
+    monkeypatch.setattr(product_detail, "get_product_detail", AsyncMock(return_value=None))
     monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
     counts = AsyncMock(return_value={"cart_count": 2, "wishlist_count": 0})
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)

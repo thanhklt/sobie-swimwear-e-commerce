@@ -7,7 +7,7 @@ sequenceDiagram
     actor Client as Trình duyệt
     participant Route as catalog.routers.storefront_pages
     participant ShoppingFacade as shopping.facade
-    participant Service as catalog.service
+    participant Service as catalog.services.info_pages
     participant SizeData as _hard_code_value.py
     participant Template as Jinja
     Client->>Route: GET /pages/size-guide

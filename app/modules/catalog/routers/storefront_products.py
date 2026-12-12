@@ -11,12 +11,14 @@ from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.catalog import schemas
 from app.modules.catalog.errors import CatalogError
 from app.modules.catalog.schemas import ProductDetailParams
+from app.modules.catalog.services import browse as browse_service
+from app.modules.catalog.services import product_detail as product_detail_service
 from app.modules.identity import facade as identity_facade
 from app.modules.identity.facade import Role
 from app.modules.shopping import facade as shopping_facade
 from app.shared.web.rendering import templates
 
-from ._dependencies import _CatalogServiceDep, _CATALOG_CACHE, _NO_STORE
+from ._headers import _CATALOG_CACHE, _NO_STORE
 from ._validation import _field_errors
 
 _PRODUCT_NOT_FOUND = ("Không tìm thấy sản phẩm", "Sản phẩm đã ngừng bán hoặc không tồn tại.")
@@ -61,11 +63,10 @@ router = APIRouter(prefix="/products", tags=["catalog:storefront"])
 )
 # UC-12 Xem chi tiết sản phẩm — Main 1–2; 2a, 2b, 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
 async def storefront_product_detail(
-    session_factory: SessionFactoryDep,
-    request: Request, params: Annotated[ProductDetailParams, Path()], catalog: _CatalogServiceDep,
+    request: Request, params: Annotated[ProductDetailParams, Path()], session_factory: SessionFactoryDep,
 ) -> Response:
     product_id = params.product_id
-    product = await catalog.get_product_detail(product_id)
+    product = await product_detail_service.get_product_detail(session_factory, product_id)
     if product is None:
         return await render_not_found_page(request, *_PRODUCT_NOT_FOUND)
 
@@ -117,9 +118,9 @@ router.route_class = CatalogStorefrontRoute
 # UC-11 Tìm kiếm sản phẩm — Tìm theo từ khóa, lọc theo tên hoặc hạng tuần, sắp xếp và phân trang (specs/use-cases/catalog/UC-11-search-products.md)
 # UC-10 Xem sản phẩm theo danh mục — Duyệt danh mục và bộ sưu tập qua query (specs/use-cases/catalog/UC-10-browse-category.md)
 async def storefront_search(
-    request: Request, query: Annotated[schemas.SearchQuery, Query()], catalog: _CatalogServiceDep,
+    request: Request, query: Annotated[schemas.SearchQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    context = await catalog.search_products(query)
+    context = await browse_service.search_products(session_factory, query)
     return templates.TemplateResponse(
         request, "catalog/storefront/products/search.html", context, headers=_CATALOG_CACHE,
     )

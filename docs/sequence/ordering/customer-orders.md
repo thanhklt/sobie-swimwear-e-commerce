@@ -14,8 +14,8 @@ sequenceDiagram
   participant Service as ordering.services.customer_orders
   participant Repo as ordering.repository.orders
   participant Catalog as catalog.facade
-  participant CatalogService as catalog.service
-  participant CatalogRepo as catalog.repository
+  participant CatalogLookups as catalog.services.lookups
+  participant CatalogRepo as catalog.repository.variants
   participant DB
 
   Browser->>Router: GET /account/orders?status=&page=&q=&days=
@@ -37,8 +37,8 @@ sequenceDiagram
     Service->>Service: Tính ngưỡng UTC now − N × 24 giờ nếu chọn khoảng ngày
     opt Có từ khóa
       Service->>Catalog: find_variant_keys_by_product_name(q)
-      Catalog->>CatalogService: find_variant_keys_by_product_name(q)
-      CatalogService->>CatalogRepo: Tìm biến thể theo tên sản phẩm
+      Catalog->>CatalogLookups: find_variant_keys_by_product_name(q)
+      CatalogLookups->>CatalogRepo: Tìm biến thể theo tên sản phẩm
       CatalogRepo->>DB: Đọc khóa biến thể khớp tên trong catalog
       Catalog-->>Service: Danh sách khóa biến thể
     end
@@ -168,7 +168,7 @@ sequenceDiagram
   participant Shopping as shopping.facade → services
   participant Config as app.config.settings
   participant Catalog as catalog.facade
-  participant CatalogRepo as catalog.repository
+  participant CatalogRepo as catalog.repository.variants
   participant Identity as identity.facade
   participant Promotion as promotion.facade → service
   participant Repo as ordering.repository.orders

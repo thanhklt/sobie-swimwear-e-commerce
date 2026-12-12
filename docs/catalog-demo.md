@@ -60,4 +60,4 @@ Sơ đồ C03 và C05–C20 nằm tại [docs/sequence/catalog](sequence/catalog
 
 Không có giả định nghiệp vụ mới cần chốt. Các giới hạn tích hợp ở trên xuất phát từ quyết định bỏ phần ngoài catalog. Không thêm test tự động theo yêu cầu; kiểm tra import/template và gọi thử HTTP với PostgreSQL tách biệt.
 
-Trang chủ dùng dữ liệu mẫu và tạo liên kết lọc theo tên giới tính. Trang tìm kiếm dùng `CatalogService` và `CatalogRepository` để đọc PostgreSQL.
+Trang chủ dùng dữ liệu mẫu và tạo liên kết lọc theo tên giới tính. Trang tìm kiếm dùng `catalog.services.browse` và `catalog.repository.storefront` để đọc PostgreSQL.

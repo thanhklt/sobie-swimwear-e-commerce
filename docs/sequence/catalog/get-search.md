@@ -17,9 +17,11 @@ sequenceDiagram
     participant Shopping as shopping.facade → services
     participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Route as catalog.routers.storefront_products
-    participant Service as catalog.service
+    participant Service as catalog.services.browse
     participant Reporting as reporting.facade
-    participant Repo as catalog.repository
+    participant Repo as catalog.repository.storefront
+    participant VariantsRepo as catalog.repository.variants
+    participant TaxonomyRepo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     Client->>Route: GET /products (category và collection có thể lặp)
@@ -41,10 +43,10 @@ sequenceDiagram
         Reporting-->>Service: Top 15 từ Redis hoặc tính qua DB
         Service->>Repo: read_products_for_home(db, 10, product_ids)
         Repo->>DB: Lọc sản phẩm và biến thể hợp lệ rồi cắt 10 theo hạng
-        Service->>Repo: Đọc phân loại và tìm trong tối đa 10 sản phẩm
-        Repo->>DB: Lọc và sắp xếp bằng SQL theo tiêu chí nhận được
-        Service->>Repo: read_variants_stock(db, variant_keys)
-        Repo->>DB: SELECT variant_quantity FROM catalog.variant
+        Service->>TaxonomyRepo: Đọc phân loại và tìm trong tối đa 10 sản phẩm
+        TaxonomyRepo->>DB: Lọc và sắp xếp bằng SQL theo tiêu chí nhận được
+        Service->>VariantsRepo: read_variants_stock(db, variant_keys)
+        VariantsRepo->>DB: SELECT variant_quantity FROM catalog.variant
         Service->>Service: Dựng thẻ với giá sau giảm và tồn hiện tại
         opt Có sản phẩm bán chạy hợp lệ
         Service->>Redis: GET catalog:products (cùng luồng dựng lại bên dưới)
@@ -60,9 +62,9 @@ sequenceDiagram
 else Tìm kiếm thông thường
     Service->>Redis: GET catalog:taxa
     opt Thiếu key, payload hỏng hoặc GET lỗi
-        Service->>Repo: Đọc phân loại, banner và nhóm điều hướng
-        Repo->>DB: SELECT theo từng tập
-        Repo-->>Service: Phân loại vừa đọc
+        Service->>TaxonomyRepo: Đọc phân loại, banner và nhóm điều hướng
+        TaxonomyRepo->>DB: SELECT theo từng tập
+        TaxonomyRepo-->>Service: Phân loại vừa đọc
         Service->>Redis: SET catalog:taxa EX 3600
     end
     Service->>Service: Chuẩn hóa tên phân loại và bỏ qua tên lạ
@@ -71,8 +73,8 @@ else Tìm kiếm thông thường
             Service->>Repo: Dựng toàn bộ danh sách sản phẩm đang bán hợp lệ
             Repo->>DB: SELECT tập sản phẩm, biến thể hợp lệ theo thứ tự size, giá, ảnh, danh mục và bộ sưu tập
             Repo-->>Service: Danh sách vừa đọc
-            Service->>Repo: read_variants_stock(db, variant_keys)
-            Repo->>DB: SELECT variant_quantity FROM catalog.variant
+            Service->>VariantsRepo: read_variants_stock(db, variant_keys)
+            VariantsRepo->>DB: SELECT variant_quantity FROM catalog.variant
             Service->>Service: Bổ sung khuyến mãi và tồn hiện tại
             Service->>Redis: SET catalog:products gồm categories và variants EX 3600
         end

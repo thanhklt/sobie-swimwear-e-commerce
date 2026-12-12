@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
-from app.main import app
-from app.modules.catalog import cache, models, service
+from app.modules.catalog import cache, models
+from app.modules.catalog.services import taxonomy as service
 
 
 COLLECTIONS = "/portal/catalog/taxonomy/collections"
@@ -141,7 +141,8 @@ def test_uc17_ac31_creation_requires_banner_and_keeps_name(pr25, monkeypatch):
         create_taxonomy=AsyncMock(),
         get_taxonomy_page=AsyncMock(return_value={"kind": "collections", "items": [], "home_collections": [], "q": ""}),
     )
-    monkeypatch.setitem(app.state._state, "catalog", catalog)
+    monkeypatch.setattr(service, "create_taxonomy", catalog.create_taxonomy)
+    monkeypatch.setattr(service, "get_taxonomy_page", catalog.get_taxonomy_page)
     response = pr25.staff_client().post(
         COLLECTIONS, headers=pr25.origin, data={"name": "Bộ sưu tập mới"},
     )
@@ -201,7 +202,7 @@ def test_uc17_ac55_creates_collection_with_products(pr25, monkeypatch, tmp_path,
 # UC-17 AC-56: Lỗi liên kết rollback bộ sưu tập và dọn banner mới
 @pytest.mark.parametrize("missing_product", [False, True])
 def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path, missing_product):
-    from app.modules.catalog.repository import CatalogRepository
+    from app.modules.catalog.repository import taxonomy as catalog_repository
 
     monkeypatch.setattr(service, "_BANNER_DIR", tmp_path)
     product = pr25.product()
@@ -209,13 +210,13 @@ def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path,
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     if not missing_product:
-        original = CatalogRepository.create_product_collections
+        original = catalog_repository.create_product_collections
 
-        async def fail_after_insert(repo, db, key, keys):
-            await original(repo, db, key, keys)
+        async def fail_after_insert(db, key, keys):
+            await original(db, key, keys)
             raise SQLAlchemyError("Simulated membership write failure")
 
-        monkeypatch.setattr(CatalogRepository, "create_product_collections", fail_after_insert)
+        monkeypatch.setattr(catalog_repository, "create_product_collections", fail_after_insert)
     response = pr25.staff_client().post(
         COLLECTIONS, headers=pr25.origin,
         data={"name": name, "banner_description": "Mô tả giữ lại", "product_key": [str(product.key), str(uuid4())] if missing_product else [str(product.key)]},

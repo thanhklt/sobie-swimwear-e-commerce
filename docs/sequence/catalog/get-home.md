@@ -14,8 +14,10 @@ sequenceDiagram
     participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Main as catalog.routers.storefront_home.root
     participant Router as catalog.routers.storefront_home
-    participant Service as catalog.service
-    participant CatalogRepo as catalog.repository
+    participant Service as catalog.services.home
+    participant CatalogRepo as catalog.repository.storefront
+    participant VariantsRepo as catalog.repository.variants
+    participant TaxonomyRepo as catalog.repository.taxonomy
     participant Reporting as reporting.facade
     participant Promotion as promotion.facade
     participant DB as PostgreSQL
@@ -45,19 +47,19 @@ sequenceDiagram
             Service->>CatalogRepo: Dựng toàn bộ danh sách đang bán hợp lệ
             CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh, danh mục của từng sản phẩm và các bộ sưu tập
             Service->>Promotion: Lấy giảm giá theo sản phẩm
-            Service->>CatalogRepo: read_variants_stock(db, variant_keys)
-            CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
+            Service->>VariantsRepo: read_variants_stock(db, variant_keys)
+            VariantsRepo->>DB: SELECT variant_quantity FROM catalog.variant
             Service->>Redis: SET catalog:products gồm categories và variants EX 3600
         end
         Service->>Promotion: product_promotions_for_products(db, keys bán chạy)
-        Service->>CatalogRepo: read_variants_stock(db, variant_keys bán chạy)
-        CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
+        Service->>VariantsRepo: read_variants_stock(db, variant_keys bán chạy)
+        VariantsRepo->>DB: SELECT variant_quantity FROM catalog.variant
         Service->>Service: Xếp còn hàng trước, giữ hạng trong mỗi nhóm rồi lấy 4 thẻ Bán chạy
         Service->>Service: Xếp còn hàng trước rồi theo ngày tạo và mã, lấy 8 thẻ Hàng mới
         Service->>Service: Tra tùy chọn thêm nhanh theo product_id cho cả hai khối từ danh sách catalog:products
         Service->>Redis: GET catalog:taxa
         opt Thiếu key, payload hỏng hoặc GET lỗi
-            Service->>CatalogRepo: Tải phân loại, banner và nhóm điều hướng từ PostgreSQL
+            Service->>TaxonomyRepo: Tải phân loại, banner và nhóm điều hướng từ PostgreSQL
             Service->>Redis: SET catalog:taxa EX 3600
         end
         Service->>Service: Chỉ lấy bộ có home_order_no, xếp theo vị trí từ 1 đến 5; ẩn khối nếu rỗng

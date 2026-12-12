@@ -43,7 +43,6 @@ def disable_storefront_redis(monkeypatch):
 @pytest.fixture
 def pr25(monkeypatch):
     from app.main import app
-    from app.modules.catalog.service import CatalogService
     from app.modules.identity.service import build_identity_services
 
     dsn = os.environ.get("UC01_TEST_DATABASE_URL")
@@ -56,7 +55,6 @@ def pr25(monkeypatch):
         engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://"), poolclass=NullPool)
         cleanup.callback(lambda: runner.run(engine.dispose()))
         sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-        monkeypatch.setitem(app.state._state, "catalog", CatalogService(sessions))
         monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
 
         class PasswordAttempts:

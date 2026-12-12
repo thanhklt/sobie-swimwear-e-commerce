@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.catalog import cache
-from app.modules.catalog.service import CatalogService, WishlistProduct
+from app.modules.catalog.services.lookups import WishlistProduct
+from app.modules.catalog.repository import products, taxonomy, storefront as storefront_repository, variants
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.promotion.services import discounts as promotion_service
 from app.modules.shopping.repository import wishlists as wishlist_repository
@@ -36,8 +37,6 @@ def storefront(monkeypatch):
     ))}
     redis = SimpleNamespace(get=AsyncMock(side_effect=payloads.get))
     monkeypatch.setattr(cache, "get_redis", lambda: redis)
-    repo = SimpleNamespace()
-    monkeypatch.setitem(app.state._state, "catalog", CatalogService(sessions, repository=repo))
     monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
 
     def product(*sizes):
@@ -55,7 +54,7 @@ def storefront(monkeypatch):
         return row
 
     with TestClient(app, base_url="https://testserver") as client:
-        yield client, product, repo
+        yield client, product
 
 
 def _option_tags(html):
@@ -64,7 +63,7 @@ def _option_tags(html):
 
 # UC-18 AC-18: Khung thêm nhanh hiển thị size theo thứ tự và khóa size hết hàng
 def test_uc18_ac18_card_quick_add_lists_sizes(storefront):
-    client, product, _ = storefront
+    client, product = storefront
     row = product(("S", True), ("M", False), ("XL", True))
     response = client.get(SEARCH, headers=HTML | {"HX-Request": "true"})
     assert response.status_code == 200
@@ -80,7 +79,7 @@ def test_uc18_ac18_card_quick_add_lists_sizes(storefront):
 # UC-18 AC-19: Một biến thể bán được hiển thị một nút thêm vào giỏ hàng
 @pytest.mark.parametrize("size", ["OSFA", "35L"])
 def test_uc18_ac19_single_variant_single_button(storefront, size):
-    client, product, _ = storefront
+    client, product = storefront
     product((size, True))
     response = client.get(SEARCH, headers=HTML)
     assert response.status_code == 200
@@ -94,7 +93,7 @@ def test_uc18_ac19_single_variant_single_button(storefront, size):
 
 # UC-18 AC-20: Thẻ hết hàng không hiển thị khung thêm nhanh
 def test_uc18_ac20_sold_out_card_hides_quick_add(storefront):
-    client, product, _ = storefront
+    client, product = storefront
     product(("S", False), ("M", False))
     response = client.get(SEARCH, headers=HTML)
     assert response.status_code == 200
@@ -104,21 +103,21 @@ def test_uc18_ac20_sold_out_card_hides_quick_add(storefront):
 
 # UC-18 AC-21: Thẻ yêu thích và thẻ sản phẩm liên quan dùng chung khung thêm nhanh
 def test_uc18_ac21_quick_add_on_wishlist_and_related(storefront, monkeypatch):
-    client, product, repo = storefront
+    client, product = storefront
     row = product(("M", True), ("L", False))
     parent = SimpleNamespace(
         product_key=uuid4(), product_id="SP-0001", product_name="Đồ bơi khác", product_description=None,
         gender_name=row.gender.name,
         product_gender_key=row.gender.key,
     )
-    repo.read_a_product = AsyncMock(return_value=parent)
-    repo.read_products_taxonomies = AsyncMock(return_value={parent.product_key: [row.categories[0].model_dump()]})
-    repo.read_galleries_for_product = AsyncMock(return_value=())
-    repo.read_variants_for_product = AsyncMock(return_value=[])
-    repo.read_products_related = AsyncMock(return_value=[
+    monkeypatch.setattr(products, "read_a_product", AsyncMock(return_value=parent))
+    monkeypatch.setattr(taxonomy, "read_products_taxonomies", AsyncMock(return_value={parent.product_key: [row.categories[0].model_dump()]}))
+    monkeypatch.setattr(products, "read_galleries_for_product", AsyncMock(return_value=()))
+    monkeypatch.setattr(variants, "read_variants_for_product", AsyncMock(return_value=[]))
+    monkeypatch.setattr(storefront_repository, "read_products_related", AsyncMock(return_value=[
         SimpleNamespace(product_id=row.product_id, product_name=row.product_name, gallery_url=None,
                         minimum_price=row.min_price),
-    ])
+    ]))
 
     customer = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=customer))

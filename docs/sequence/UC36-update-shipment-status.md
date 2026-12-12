@@ -12,7 +12,7 @@ sequenceDiagram
     participant O as Ordering Service
     participant I as inventory.facade
     participant C as catalog.facade
-    participant CR as catalog.repository
+    participant CR as catalog.repository.variants
     participant P as Ordering Repository
     participant DB as PostgreSQL
     participant Redis

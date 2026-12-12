@@ -26,9 +26,11 @@ sequenceDiagram
     participant ShoppingFacade as shopping.facade
     participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Route as catalog.routers.storefront_products
-    participant Service as catalog.service
+    participant Service as catalog.services.product_detail
     participant SizeData as _hard_code_value.py
-    participant Repo as catalog.repository
+    participant Repo as catalog.repository.products
+    participant VariantsRepo as catalog.repository.variants
+    participant StorefrontRepo as catalog.repository.storefront
     participant Promotion as promotion.facade
     participant Shopping as shopping.facade → services
     participant DB as PostgreSQL
@@ -67,17 +69,17 @@ sequenceDiagram
     else Sản phẩm ACTIVE
         Service->>Repo: Đọc ảnh và biến thể
         Repo->>DB: Đọc bảng Catalog
-        Service->>Repo: read_variants_stock(variant_keys)
-        Repo->>DB: SELECT variant_quantity FROM catalog.variant
+        Service->>VariantsRepo: read_variants_stock(variant_keys)
+        VariantsRepo->>DB: SELECT variant_quantity FROM catalog.variant
         opt Có biến thể giá dương
             Service->>Promotion: product_promotions_for_products(product_key)
             Service->>Service: Tính giá giảm từng size và khoảng giá bằng ROUND_HALF_UP, kể cả size ACTIVE đã hết hàng
         end
-        Service->>Repo: read_products_related(product_key, gender_key)
-        Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể có giá
-        Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và chung danh mục, rồi cùng giới tính còn lại
-        DB-->>Repo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
-        Repo-->>Service: Các dòng dữ liệu cho thẻ đề xuất
+        Service->>StorefrontRepo: read_products_related(product_key, gender_key)
+        StorefrontRepo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể có giá
+        Note over StorefrontRepo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và chung danh mục, rồi cùng giới tính còn lại
+        DB-->>StorefrontRepo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
+        StorefrontRepo-->>Service: Các dòng dữ liệu cho thẻ đề xuất
         opt Có sản phẩm liên quan
             Service->>Redis: GET catalog:products
             Note over Service,Redis: Thiếu key, thiếu variants hoặc Redis lỗi thì dựng lại như GET tìm kiếm

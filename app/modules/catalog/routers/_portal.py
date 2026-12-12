@@ -18,7 +18,7 @@ from app.error.exceptions import SessionAccessError
 from app.error.handlers import request_validation_error
 from app.modules.catalog import schemas
 from app.modules.catalog.errors import CatalogError
-from app.modules.catalog.service import NOTICE
+from app.modules.catalog.services._common import NOTICE
 from app.modules.identity.facade import Role
 from app.security.session import require_roles
 from app.shared.web.rendering import templates

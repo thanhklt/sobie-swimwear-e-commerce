@@ -9,8 +9,9 @@ from redis.exceptions import RedisError
 from sqlmodel import select
 
 from app.main import app
-from app.modules.catalog import cache, models, service as catalog_service
-from app.modules.catalog.service import CatalogService
+from app.modules.catalog import cache, models
+from app.modules.catalog.services import products, taxonomy as catalog_service
+from app.database.dependencies import get_session_factory
 from app.modules.reporting import facade as reporting
 from app.modules.reporting.schemas import TopSeller
 
@@ -66,7 +67,7 @@ def test_uc11_ac14_search_reads_product_list_from_cache(redis, monkeypatch, hx):
     redis.data[cache.TAXA] = cache.TAXONOMIES.dump_json(cache.Taxa(
         categories=[category], genders=[gender], sizes=[size], collections=[], navigation=(),
     ))
-    monkeypatch.setitem(app.state._state, "catalog", CatalogService(session, repository=object()))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: session)
     headers = HTML | ({"HX-Request": "true"} if hx else {})
     with TestClient(app, base_url="https://testserver") as client:
         response = client.get(SEARCH, params={"q": "bikini"}, headers=headers)
@@ -79,7 +80,7 @@ def test_uc11_ac14_search_reads_product_list_from_cache(redis, monkeypatch, hx):
 # UC-11 AC-27: Nhân viên thay đổi sản phẩm làm mới danh sách cache
 def test_uc11_ac27_staff_change_deletes_cache(pr25, redis, monkeypatch):
     # Mô phỏng kiểm tra phiếu nhập chưa triển khai: sản phẩm chưa có phiếu CONFIRMED.
-    monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
+    monkeypatch.setattr(products, "_require_editable", AsyncMock())
     product = pr25.product(variants=(("M", 300_000, 1),))
     gender = pr25.sql("""
         SELECT product_gender_key FROM catalog.product WHERE product_key = $1
@@ -117,7 +118,7 @@ def test_uc11_ac28_redis_down_falls_back_to_db(pr25, redis, monkeypatch, caplog,
 # UC-14 AC-26: Xử lý lỗi xóa key Redis sau khi commit DB thành công
 def test_uc14_ac26_delete_failure_preserves_committed_status(pr25, redis, monkeypatch, caplog):
     # Mô phỏng sản phẩm chưa có phiếu CONFIRMED trong phần kiểm tra chưa triển khai.
-    monkeypatch.setattr(CatalogService, "_require_editable", AsyncMock())
+    monkeypatch.setattr(products, "_require_editable", AsyncMock())
     product = pr25.product(variants=(("M", 300_000, 1),))
     monkeypatch.setattr(reporting, "get_top_sellers", AsyncMock(
         return_value=[TopSeller(product_id=product.id, quantity=10)],

@@ -15,7 +15,6 @@ from app.database.engine import engine, session_factory
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.routers import router as catalog_router
-from app.modules.catalog.service import CatalogService
 from app.modules.identity.routers import router as identity_router
 from app.modules.identity.service import build_identity_services
 from app.modules.inventory.routers import router as inventory_router
@@ -83,7 +82,6 @@ app.state.identity = build_identity_services(
     session_factory, redis=get_redis, send_email=notification_facade.send_email
 )
 app.state.session_factory = session_factory
-app.state.catalog = CatalogService(session_factory)
 app.add_middleware(
     SessionMiddleware,
     api_prefix=API_PREFIX,

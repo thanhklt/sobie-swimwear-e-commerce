@@ -7,8 +7,8 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     Client->>Session: GET /portal/catalog/products/new
     Session->>Route: Xác thực portal_session và chuyển yêu cầu
@@ -35,8 +35,9 @@ UC-14 bước 3. Form tạo gọi HTMX khi đổi `category_key` và thay toàn 
 sequenceDiagram
     actor NV as Nhân viên
     participant Route as catalog.routers.portal_products
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.taxonomy
+    participant VariantsRepo as catalog.repository.variants
     participant DB as PostgreSQL
     NV->>Route: GET /portal/catalog/products/new/sizes?category_key=UUID
     Route->>Route: Kiểm tra phiên Nhân viên và query
@@ -44,8 +45,8 @@ sequenceDiagram
     opt Đã chọn danh mục
         Service->>Repo: Đọc danh mục và loại size
         Repo->>DB: SELECT category theo khóa
-        Service->>Repo: Đọc các size có tên thuộc SIZES_BY_TYPE
-        Repo->>DB: SELECT size WHERE size_name IN tập size hợp lệ
+        Service->>VariantsRepo: Đọc các size có tên thuộc SIZES_BY_TYPE
+        VariantsRepo->>DB: SELECT size WHERE size_name IN tập size hợp lệ
     end
     Service-->>Route: Loại size và các lựa chọn theo thứ tự chuẩn
     Route-->>NV: HTML fragment với ô giá cho từng size, ô giá bắt buộc cho Free size hoặc lời nhắc chọn danh mục

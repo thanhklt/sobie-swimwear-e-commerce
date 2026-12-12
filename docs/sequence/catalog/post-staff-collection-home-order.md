@@ -10,8 +10,8 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_taxonomy
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.taxonomy
+    participant Repo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     Client->>Session: POST danh sách collection_key theo thứ tự, kèm query hai khung

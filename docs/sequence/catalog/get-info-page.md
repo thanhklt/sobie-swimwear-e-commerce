@@ -13,7 +13,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Router as catalog.routers.storefront_pages
     participant Route as catalog.routers.storefront_pages
-    participant Service as catalog.service
+    participant Service as catalog.services.info_pages
     participant Error as Handler 404
     participant Identity as identity.facade
     participant Template as Jinja

@@ -7,8 +7,10 @@ sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
-    participant Service as catalog.service
-    participant Repo as catalog.repository
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.variants
+    participant TaxonomyRepo as catalog.repository.taxonomy
+    participant ProductsRepo as catalog.repository.products
     participant DB as PostgreSQL
     Client->>Session: POST /portal/catalog/products/{product_key}/variants
     break Origin thiếu hoặc không hợp lệ
@@ -30,12 +32,12 @@ sequenceDiagram
     Route->>Service: create_variants(product_key, size_key và mọi giá gửi lên)
     Service->>Service: Mở transaction
     opt Có size được tick
-        Service->>Repo: Khóa phạm vi danh mục
+        Service->>TaxonomyRepo: Khóa phạm vi danh mục
     end
-    Service->>Repo: Khóa sản phẩm và đọc biến thể hiện có
-    Repo->>DB: SELECT catalog.product FOR UPDATE, SELECT catalog.variant
+    Service->>ProductsRepo: Khóa sản phẩm và đọc biến thể hiện có
+    ProductsRepo->>DB: SELECT catalog.product FOR UPDATE, SELECT catalog.variant
     opt Có size được tick
-        Service->>Repo: Đọc loại size của danh mục và các size hợp lệ
+        Service->>TaxonomyRepo: Đọc loại size của danh mục và các size hợp lệ
         Service->>Service: Kiểm tra size đã chọn thuộc loại size
     end
     Service->>Service: Xác định size mới và kiểm tra giá của size mới hoặc size đã có

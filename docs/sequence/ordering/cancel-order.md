@@ -11,7 +11,7 @@ sequenceDiagram
     participant Service as ordering.services.cancellation
     participant Repo as ordering.repository.orders
     participant Inventory as inventory.facade
-    participant CatalogRepo as catalog.repository
+    participant CatalogRepo as catalog.repository.variants
     participant Promotion as promotion.facade
     participant Catalog as catalog.facade
     participant DB as PostgreSQL

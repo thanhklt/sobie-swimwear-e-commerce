@@ -1050,12 +1050,22 @@ async def active_product_key(db, product_id: str):
 
 
 async def active_products_for_promotion(db):
+    cover = (
+        select(models.Gallery.gallery_url)
+        .where(models.Gallery.gallery_product_key == models.Product.product_key)
+        .order_by(models.Gallery.gallery_order_no, models.Gallery.gallery_key)
+        .limit(1)
+        .scalar_subquery()
+    )
     products_stmt = (
         select(
             models.Product.product_key,
             models.Product.product_id,
             models.Product.product_name,
+            models.Category.category_name,
+            cover,
         )
+        .outerjoin(models.Category, models.Category.category_key == models.Product.product_category_key)
         .where(models.Product.product_status == "ACTIVE")
         .order_by(models.Product.product_name, models.Product.product_id)
     )
@@ -1063,15 +1073,25 @@ async def active_products_for_promotion(db):
     if not rows:
         return []
     prices_by_key = await CatalogRepository().find_product_variant_prices(
-        db, [product_key for product_key, _, _ in rows],
+        db, [row[0] for row in rows],
     )
+    membership = models.ProductCollection
+    collections = select(
+        membership.product_collection_product_key, models.Collection.collection_name,
+    ).join(models.Collection, models.Collection.collection_key == membership.product_collection_collection_key)
+    names = {}
+    for key, name in await db.exec(collections):
+        names.setdefault(key, []).append(name)
     items = []
-    for product_key, product_id, product_name in rows:
+    for product_key, product_id, product_name, category, image_url in rows:
         size_prices = prices_by_key.get(product_key, [])
         prices = [item["price"] for item in size_prices]
         items.append({
             "product_id": product_id,
             "product_name": product_name,
+            "category": category or "",
+            "collections": names.get(product_key, []),
+            "image_url": image_url,
             "min_price": min(prices, default=None),
             "max_price": max(prices, default=None),
             "size_prices": size_prices,

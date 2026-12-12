@@ -31,6 +31,12 @@ class PromotionValidationError(ValueError):
         self.field = field
 
 
+class ProductConflicts(PromotionValidationError):
+    def __init__(self, conflicts: dict[str, str]):
+        super().__init__("product_id", "Sản phẩm không còn áp dụng được: " + ", ".join(conflicts))
+        self.conflicts = conflicts
+
+
 class PromotionValidationErrors(PromotionValidationError):
     """Nhiều lỗi kiểm tra theo từng trường trên form tạo khuyến mãi."""
 
@@ -356,6 +362,43 @@ async def list_promotions(db, promotion_type: str | None = None, now: datetime |
 
 
 # UC-28 Quản lý khuyến mãi theo sản phẩm — Tạo khuyến mãi và xóa cache sau commit (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
+async def product_batch(db, form: dict[str, Any], *, save: bool) -> list[dict[str, Any]]:
+    """UC-28: kiểm tra toàn bộ lựa chọn trước khi ghi từng chương trình độc lập."""
+    ids = [value.strip().upper() for value in form["product_ids"]]
+    if form.get("promotion_type") != "PRODUCT" or not ids:
+        raise PromotionValidationError("product_id", "Vui lòng chọn sản phẩm.")
+    if len(set(ids)) != len(ids):
+        raise PromotionValidationError("product_id", "Danh sách có sản phẩm trùng lặp.")
+    items = [_normalise_promotion_form({**form, "product_id": pid}) for pid in ids]
+    async with transaction(db):
+        if save:
+            await repository.acquire_promotion_lock(db)
+        conflicts = {}
+        for item in items:
+            try:
+                await _validate_promotion_references(db, item)
+            except PromotionValidationError as exc:
+                conflicts[item["product_id"]] = str(exc)
+        if conflicts:
+            raise ProductConflicts(conflicts)
+        if save:
+            for item in items:
+                await repository.create_promotion(db, item)
+        else:
+            prices = await catalog.get_product_variant_prices(db, [item["product_key"] for item in items])
+            return [
+                {
+                    "product_id": item["product_id"],
+                    **_build_product_price_details(
+                        prices.get(item["product_key"], ()), item["discount_percentage"],
+                    ),
+                }
+                for item in items
+            ]
+    await catalog.invalidate_product_list()
+    return []
+
+
 # UC-30 Quản lý voucher — Tạo voucher và chọn thứ tự trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def create_promotion(db, form: dict[str, Any]):
     data = _normalise_promotion_form(form)

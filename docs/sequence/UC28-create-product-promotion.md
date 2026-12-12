@@ -1,5 +1,7 @@
 # UC-28 — Tạo khuyến mãi sản phẩm
 
+## Gửi một mã sản phẩm theo giao thức cũ
+
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
@@ -40,5 +42,49 @@ sequenceDiagram
             DB-->>R: KM-xxxx
             R-->>NV: HTTP 303 /admin/promotions
         end
+    end
+```
+
+## Chọn một hoặc nhiều sản phẩm trên giao diện
+
+```mermaid
+sequenceDiagram
+    actor NV as Nhân viên
+    participant R as Route Promotion
+    participant S as Promotion Service
+    participant C as Catalog Facade
+    participant P as Promotion Repository
+    participant D as PostgreSQL
+    NV->>R: POST /admin/promotions/validate (product_batch, product_id lặp, mức giảm)
+    R->>S: product_batch(save=False) sau kiểm tra phiên và Origin
+    S->>S: Kiểm tra danh sách, trùng mã và mức giảm
+    loop Từng sản phẩm
+        S->>C: active_product_key
+        S->>P: product_has_active_promotion
+    end
+    S->>C: get_product_variant_prices cho toàn bộ lựa chọn
+    S-->>R: Giá gốc và giá sau giảm ROUND_HALF_UP từng size
+    R-->>NV: 200 products, 409 conflicts hoặc 422 errors
+    NV->>NV: Xem giá và tiền tiết kiệm theo size, quay lại hoặc tiếp tục xác nhận
+    opt Đóng khi đã chọn sản phẩm
+        NV->>NV: Tiếp tục chỉnh sửa hoặc hủy lựa chọn mà không gửi yêu cầu tạo
+    end
+    NV->>R: POST /admin/promotions/create
+    R->>S: product_batch(save=True) sau kiểm tra phiên và Origin
+    S->>P: acquire_promotion_lock trong một giao dịch
+    S->>C: Kiểm tra lại từng sản phẩm đang bán
+    S->>P: Kiểm tra lại xung đột
+    loop Một chương trình mỗi sản phẩm
+        S->>P: create_promotion
+        P->>D: INSERT promotion và product_promotion
+    end
+    alt Lỗi bất kỳ
+        S->>D: Rollback toàn bộ
+        R-->>NV: JSON 409 và danh sách mã xung đột hoặc 422 nếu sai dữ liệu (303 với form HTML)
+        NV->>NV: Giữ popup và mức giảm, bỏ chọn mã xung đột, xem lại các mã còn lại
+    else Thành công
+        S->>D: Commit
+        S->>C: invalidate_product_list một lần
+        R-->>NV: JSON 200 chứa URL về tab sản phẩm kèm số chương trình (303 với form HTML)
     end
 ```

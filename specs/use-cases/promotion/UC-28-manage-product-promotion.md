@@ -18,11 +18,11 @@ Nhân viên mở màn hình quản lý khuyến mãi theo sản phẩm để t�
 
 ## Main Flow
 1. Nhân viên chọn "Tạo khuyến mãi theo sản phẩm".
-2. Nhân viên nhập phần trăm giảm và chọn **một** sản phẩm được áp dụng. Không có ngày bắt đầu, ngày kết thúc.
-3. Hệ thống kiểm tra dữ liệu hợp lệ và sản phẩm được chọn chưa thuộc khuyến mãi theo sản phẩm nào khác chưa kết thúc.
+2. Nhân viên nhập mức giảm chung và chọn một hoặc nhiều sản phẩm. Có thể tìm theo mã hoặc tên, lọc theo danh mục và bộ sưu tập, chọn tất cả sản phẩm hợp lệ đang lọc. Không có ngày bắt đầu, ngày kết thúc.
+3. Hệ thống kiểm tra tất cả sản phẩm đang bán, không trùng và chưa thuộc khuyến mãi đang bật. Nhân viên xem giá sau giảm theo size rồi bấm “Tiếp tục”.
 4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: phần trăm giảm, sản phẩm, kèm lưu ý "Khuyến mãi có hiệu lực ngay khi xác nhận; đã tạo thì không thể sửa, chỉ có thể kết thúc".
 5. Nhân viên bấm "Xác nhận".
-6. Hệ thống lưu khuyến mãi với loại PRODUCT, trạng thái bật và commit. Sau commit, gửi `DEL catalog:products`. Khuyến mãi có hiệu lực ngay. Không lưu thời điểm tạo hay kết thúc.
+6. Hệ thống kiểm tra lại toàn bộ lựa chọn và tạo một chương trình PRODUCT đang bật cho từng sản phẩm trong cùng giao dịch. Nếu có lỗi, không lưu chương trình nào. Sau commit, gửi `DEL catalog:products`. Khuyến mãi có hiệu lực ngay. Không lưu thời điểm tạo hay kết thúc.
 7. Từ lúc tạo cho đến khi Nhân viên kết thúc chương trình, giá sau giảm = giá bán theo size × (100% − phần trăm giảm), làm tròn `ROUND_HALF_UP` về số nguyên VND; giá này được hiển thị trên trang chi tiết sản phẩm (UC-12) và dùng khi tính tiền đơn (UC-31).
 
 ## Alternative Flows
@@ -101,6 +101,23 @@ Given: sản phẩm A size S giá 199.999đ, khuyến mãi giảm 15%
 When: hệ thống tính giá sau giảm
 Then: giá sau giảm = 169.999đ (169.999,15 làm tròn `ROUND_HALF_UP`)
 
+### AC-11: Tạo nhiều chương trình với cùng mức giảm
+Given: A và B đang bán, chưa có khuyến mãi, size M của A giá 199.999đ
+When: Nhân viên chọn A và B, nhập 15%, xem trước và xác nhận một lần
+Then: Giá xem trước của A là 169.999đ, hệ thống chỉ tạo sau xác nhận và cấp hai mã riêng
+And: Kết thúc chương trình của A không làm ngừng chương trình của B
+
+And: Danh sách có ảnh đại diện hoặc ảnh thay thế. Bước xem giá hiển thị số tiền tiết kiệm bằng giá gốc trừ giá sau giảm đã làm tròn theo từng size. Thanh thao tác giữ số sản phẩm đã chọn và mức giảm khi cuộn.
+And: Khi đóng popup đã chọn sản phẩm, hệ thống hỏi lại. Tiếp tục chỉnh sửa giữ nguyên dữ liệu, còn xác nhận hủy xóa lựa chọn và không tạo chương trình.
+
+### AC-12: Lựa chọn và xung đột
+Given: Nhân viên chọn sản phẩm qua nhiều bộ lọc
+When: Đổi bộ lọc hoặc quay lại từ bước xem giá
+Then: Giữ các lựa chọn, không cho chọn sản phẩm đang giảm giá
+And: “Chỉ hiện đã chọn” cho phép kiểm tra toàn bộ lựa chọn, tắt để trở lại bộ lọc trước đó.
+And: Khi có xung đột, giữ popup và mức giảm, đánh dấu và bỏ chọn các sản phẩm xung đột, giữ các sản phẩm hợp lệ để xác nhận lại.
+And: Nếu danh sách trống, trùng mã, sản phẩm không còn bán hoặc vừa có khuyến mãi, báo lỗi và không lưu bất kỳ chương trình nào
+
 ## Dependencies
 - **Upstream UC:** UC-02, UC-14, UC-16
 - **Downstream UC:** UC-12, UC-31, UC-37
@@ -139,3 +156,4 @@ Then: giá sau giảm = 169.999đ (169.999,15 làm tròn `ROUND_HALF_UP`)
 - v9 (2026-11-23): bỏ nhãn giả định ở E1 vì ngưỡng phần trăm đã được chốt bằng CHECK constraint trong database
 - v10 (2026-11-24): bỏ yêu cầu ghi thời điểm tạo ở bước 6 — đồng bộ data model v2 (Q30): hệ thống không lưu thời điểm tạo / kết thúc khuyến mãi sản phẩm
 - v11 (2026-12-03): xóa cache danh sách sản phẩm sau khi commit tạo hoặc kết thúc khuyến mãi PRODUCT.
+- v12 (2026-12-12): Tạo theo nhóm với một mức giảm chung, mỗi mã vẫn gắn một sản phẩm.

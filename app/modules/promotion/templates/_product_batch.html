@@ -1,0 +1,45 @@
+<section id="batch-picker" hidden>
+  <input type="hidden" name="product_batch" value="1" disabled>
+  <div class="batch-line">
+    <strong>Sản phẩm áp dụng <span class="batch-tag" id="batch-count" aria-live="polite"></span></strong>
+    <label class="batch-only"><input type="checkbox" id="batch-only"> Chỉ hiện đã chọn</label>
+    <button type="button" id="batch-clear" class="text-action-btn">Bỏ chọn tất cả</button>
+  </div>
+  <div class="batch-filters">
+    <input type="search" aria-label="Tìm sản phẩm" placeholder="Tìm theo tên hoặc mã sản phẩm…">
+    <select aria-label="Danh mục"><option value="">Tất cả danh mục</option></select>
+    <select aria-label="Bộ sưu tập"><option value="">Tất cả bộ sưu tập</option></select>
+  </div>
+  <p class="batch-note warn" id="batch-conflicts" role="alert" hidden></p>
+  <div class="batch-scroll">
+    <table>
+      <thead><tr><th><input type="checkbox" id="batch-all" aria-label="Chọn tất cả sản phẩm đang lọc"></th><th>Sản phẩm</th><th>Danh mục</th><th>Giá gốc</th><th>Trạng thái</th></tr></thead>
+      <tbody>
+        {% for product in products %}
+          {% set promo = active_promotions.get(product.product_id) %}
+          <tr data-category="{{ product.get('category','') }}" data-collections='{{ product.get("collections",[]) | tojson }}'>
+            <td><input type="checkbox" name="product_id" id="pick-{{ loop.index }}" value="{{ product.product_id }}" disabled {% if promo %}data-blocked{% endif %}></td>
+            <td>
+              <label class="batch-product" for="pick-{{ loop.index }}">
+                <img src="{{ product.get('image_url') or '/static/images/products/placeholder.svg' }}"
+                     alt="" width="48" height="56" loading="lazy" referrerpolicy="no-referrer">
+                <span><span class="batch-name">{{ product.product_name }}</span><small>{{ product.product_id }}</small></span>
+              </label>
+            </td>
+            <td>{{ product.get('category') or '—' }}</td>
+            <td>{% if product.get('min_price') is not none %}{{ product.min_price | vnd }}{% if product.get('max_price') and product.max_price != product.min_price %} – {{ product.max_price | vnd }}{% endif %}{% else %}Chưa có giá bán{% endif %}</td>
+            <td>{% if promo %}<span class="batch-tag warn">Đang giảm {{ promo.discount_percentage }}%</span><small>{{ promo.promotion_id }}</small>{% else %}<span class="batch-tag">Có thể chọn</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        <tr id="batch-empty" hidden><td colspan="5">Không tìm thấy sản phẩm phù hợp.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="batch-note warn" id="batch-warning" hidden></p>
+  <span class="field-error" role="alert" data-error-for="product_id" hidden></span>
+</section>
+<section id="batch-review" hidden>
+  <div class="batch-line"><strong id="batch-summary"></strong><button type="button" class="text-action-btn" id="batch-edit">Thay đổi lựa chọn</button></div>
+  <div class="batch-scroll"><table><thead></thead><tbody></tbody></table></div>
+  <p class="batch-note" id="batch-info"></p>
+</section>

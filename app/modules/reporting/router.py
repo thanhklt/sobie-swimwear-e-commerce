@@ -13,6 +13,7 @@ from app.modules.identity.facade import Role, SessionPortal
 from app.modules.reporting import excel_export, service
 from app.modules.reporting.schemas import REPORTING_TIME_ZONE, PeriodStatistics, ReportPeriod
 from app.security.session import STAFF_REPORTING_PREFIX, require_roles
+from app.shared import formatting
 from app.shared.web.rendering import templates
 
 router = APIRouter(prefix=STAFF_REPORTING_PREFIX)
@@ -152,7 +153,7 @@ async def dashboard(
             if is_htmx and not is_page_swap:
                 return templates.TemplateResponse(
                     request,
-                    "reporting/reporting/_date_error.html",
+                    "reporting/_date_error.html",
                     {"date_error": date_error},
                     status_code=400,
                     headers=_HEADERS
@@ -166,11 +167,11 @@ async def dashboard(
                 period = current_month
 
     if is_page_swap:
-        template_name = "reporting/reporting/_dashboard_page.html"
+        template_name = "reporting/_dashboard_page.html"
     elif is_htmx:
-        template_name = "reporting/reporting/_dashboard.html"
+        template_name = "reporting/_dashboard.html"
     else:
-        template_name = "reporting/reporting/dashboard.html"
+        template_name = "reporting/dashboard.html"
 
     return templates.TemplateResponse(
         request,
@@ -220,11 +221,11 @@ def _format_millions(amount: int) -> str:
 
 
 def _format_vnd(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".") + " ₫"
+    return formatting.vnd_report(amount)
 
 
 def _format_amount(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".")
+    return formatting.group_thousands(amount)
 
 
 _AXIS_NICE_FACTORS = (
@@ -465,7 +466,7 @@ async def statistics(
         if is_htmx and not is_page_swap:
             return templates.TemplateResponse(
                 request,
-                "reporting/reporting/_date_error.html",
+                "reporting/_date_error.html",
                 {"date_error": year_error},
                 status_code=400,
                 headers=_HEADERS
@@ -622,11 +623,11 @@ async def statistics(
     section_title = _SECTION_TITLES[period_stats.group_by]
 
     if is_page_swap:
-        template_name = "reporting/reporting/_statistics_page.html"
+        template_name = "reporting/_statistics_page.html"
     elif is_htmx:
-        template_name = "reporting/reporting/_statistics.html"
+        template_name = "reporting/_statistics.html"
     else:
-        template_name = "reporting/reporting/statistics.html"
+        template_name = "reporting/statistics.html"
 
     return templates.TemplateResponse(
         request,

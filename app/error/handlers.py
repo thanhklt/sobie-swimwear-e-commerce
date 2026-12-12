@@ -98,7 +98,7 @@ async def render_not_found_page(request: Request, title: str, message: str) -> R
         await identity_facade.load_account_summary(request)
     return templates.TemplateResponse(
         request,
-        "_storefront/not_found_fragment.html" if is_htmx else "storefront_not_found.html",
+        "components/not_found_fragment.html" if is_htmx else "storefront_not_found.html",
         {"title": title, "message": message, "is_htmx": is_htmx},
         status_code=404,
         headers=headers,
@@ -130,7 +130,7 @@ async def unmatched_page_not_found(request: Request, exc: HTTPException) -> Resp
         await shopping_facade.load_header_counts(request)
         await identity_facade.load_account_summary(request)
 
-    template = "_storefront/not_found_fragment.html" if is_htmx else "storefront_not_found.html"
+    template = "components/not_found_fragment.html" if is_htmx else "storefront_not_found.html"
     return templates.TemplateResponse(
         request,
         template,

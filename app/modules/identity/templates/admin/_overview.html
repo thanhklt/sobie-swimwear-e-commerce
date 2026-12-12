@@ -1,4 +1,4 @@
-{% from "_storefront/icons.html" import icon %}
+{% from "components/icons.html" import icon %}
 {% macro number(value) %}{{ '{:,}'.format(value).replace(',', '.') }}{% endmacro %}
 {% set role_items = [('customer', 'Khách hàng', 'user'), ('employee', 'Nhân viên', 'briefcase'), ('admin', 'Admin', 'shield')] %}
 <div class="admin-overview">

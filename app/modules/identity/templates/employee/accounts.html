@@ -1,4 +1,4 @@
-{% extends "identity/_layouts/portal.html" %}
+{% extends "layouts/portal.html" %}
 {% set is_customers = group == 'customers' %}
 {% set page_title = 'Khách hàng' if is_customers else 'Nhân viên' %}
 {% set detail_route = 'employee_customer' if is_customers else 'employee_account' %}

@@ -19,7 +19,7 @@ from app.modules.catalog import facade as catalog
 from app.modules.catalog.facade import get_cart_variants, get_product_key, get_wishlist_products
 from app.modules.promotion import facade as promotion_facade
 from app.modules.shopping import repository
-from app.utils import discounted_price
+from app.shared.money import discounted_price
 
 _WISHLIST_PAGE_SIZE = 12
 

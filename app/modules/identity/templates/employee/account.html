@@ -1,4 +1,4 @@
-{% extends "identity/_layouts/portal.html" %}
+{% extends "layouts/portal.html" %}
 {% set is_customer = group == 'customers' %}
 {% block title %}Hồ sơ {{ 'khách hàng' if is_customer else 'nhân viên' }} · Sobie{% endblock %}
 {% block account_content %}

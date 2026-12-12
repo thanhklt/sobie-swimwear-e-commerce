@@ -13,6 +13,7 @@ from app.modules.catalog import facade as catalog_facade
 from app.modules.identity import facade as identity_facade
 from app.modules.ordering import repository
 from app.modules.ordering import service as ordering_service
+from app.shared import formatting
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,7 @@ _HISTORY_SOURCE_LABELS = {
 
 
 def _vnd(amount) -> str:
-    return f"{int(amount):,}".replace(",", ".") + " đ"
+    return formatting.vnd_portal(amount)
 
 
 def _staff_now() -> datetime:

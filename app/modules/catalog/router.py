@@ -55,6 +55,16 @@ async def storefront_home(request: Request, catalog: CatalogService) -> Response
     )
 
 
+@router.get(
+    "/", name="root",
+    dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
+)
+async def root(request: Request, catalog: CatalogServiceDep):
+    if "text/html" in request.headers.get("accept", ""):
+        return await storefront_home(request, catalog)
+    return JSONResponse({"message": "Welcome to the Sobie Swimwear E-commerce API"}, headers={"Vary": "Accept"})
+
+
 @router.get("/api/v1/catalog/navigation")
 # UC-10 Xem sản phẩm theo danh mục — Bước 1, tải danh mục theo tên cho menu (specs/use-cases/catalog/UC-10-browse-category.md)
 async def storefront_navigation(request: Request, catalog: CatalogServiceDep) -> JSONResponse:

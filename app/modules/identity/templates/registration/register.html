@@ -1,8 +1,8 @@
 {% extends "identity/_layouts/storefront_auth.html" %}
 {% from "identity/_partials/auth_fields.html" import password_toggles %}
-{% from "identity/_partials/icons.html" import eye %}
-{% from "identity/_partials/icons.html" import google %}
-{% from "_storefront/icons.html" import icon %}
+{% from "components/auth_icons.html" import eye %}
+{% from "components/auth_icons.html" import google %}
+{% from "components/icons.html" import icon %}
 {% block title %}Đăng ký tài khoản · Sobie{% endblock %}
 {% block auth_content %}
   {% set step = {"email": 1, "otp": 2, "password": 3}[result.stage] %}

@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 
 from app.database.transaction import transaction
-from app.modules.shopping.facade import initialize_customer_shopping
+# Import module (không import tên hàm) để tránh vòng import identity ↔ shopping lúc nạp.
+from app.modules.shopping import facade as shopping_facade
 
 from ..repository import AccountRepository, ChallengeStore
 from ..schemas import RegistrationResult
@@ -183,5 +184,5 @@ async def create_customer(
         google_sub=google_sub,
         created_at=created_at,
     )
-    await initialize_customer_shopping(db, account_key=account_key)
+    await shopping_facade.initialize_customer_shopping(db, account_key=account_key)
     return account_key

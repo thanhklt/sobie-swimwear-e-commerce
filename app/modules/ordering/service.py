@@ -33,7 +33,7 @@ from app.modules.ordering import repository
 from app.modules.promotion import facade as promotion_facade
 from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo
 from app.modules.shopping import facade as shopping_facade
-from app.utils import discounted_price
+from app.shared.money import discounted_price
 
 
 logger = logging.getLogger(__name__)

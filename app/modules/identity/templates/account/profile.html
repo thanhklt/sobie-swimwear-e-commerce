@@ -1,5 +1,5 @@
-{% extends "storefront.html" %}
-{% from "_storefront/icons.html" import icon %}
+{% extends "layouts/storefront.html" %}
+{% from "components/icons.html" import icon %}
 
 {% block title %}{{ "Chỉnh sửa hồ sơ tài khoản" if editing else "Hồ sơ tài khoản" }} · Sobie{% endblock %}
 
@@ -48,7 +48,7 @@
 
       <div class="profile-layout">
         {% set account_current = "profile" %}
-        {% include "_customer/sidebar.html" %}
+        {% include "components/customer_sidebar.html" %}
 
         <div class="profile-content">
           {% if saved %}<p class="profile-status" role="status">Đã lưu thông tin tài khoản.</p>{% endif %}

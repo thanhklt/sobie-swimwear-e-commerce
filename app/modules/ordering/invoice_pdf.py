@@ -8,13 +8,15 @@ from pathlib import Path
 from fpdf import FPDF
 from fpdf.enums import MethodReturnValue, XPos, YPos
 
+from app.shared import formatting
+
 _FONT_DIR = Path(__file__).resolve().parents[2] / "static" / "fonts"
 _FONT_REGULAR = _FONT_DIR / "DejaVuSans.ttf"
 _FONT_BOLD = _FONT_DIR / "DejaVuSans-Bold.ttf"
 
 
 def _vnd(amount: int) -> str:
-    return f"{int(amount):,} đ".replace(",", ".")
+    return formatting.vnd_portal(amount)
 
 
 def _discount_vnd(amount: int) -> str:

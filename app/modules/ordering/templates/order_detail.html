@@ -1,6 +1,6 @@
-{% extends "storefront.html" %}
-{% from "_storefront/icons.html" import icon %}
-{% from "_storefront/order_icons.html" import order_icon %}
+{% extends "layouts/storefront.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/order_icons.html" import order_icon %}
 {% from "ordering/_order_totals.html" import order_totals %}
 
 {% from "ordering/_partials/discounted_unit_price.html" import discounted_unit_price %}
@@ -48,7 +48,7 @@
 
     <div class="profile-layout">
       {% set account_current = "orders" %}
-      {% include "_customer/sidebar.html" %}
+      {% include "components/customer_sidebar.html" %}
 
       <div class="profile-content orders-page" style="padding:0;max-width:none">
         <div class="order-detail-head">

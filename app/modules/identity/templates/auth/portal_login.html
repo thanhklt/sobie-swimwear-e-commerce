@@ -1,5 +1,5 @@
-{% extends "base.html" %}
-{% from "_storefront/icons.html" import icon %}
+{% extends "layouts/base.html" %}
+{% from "components/icons.html" import icon %}
 {% from "identity/_partials/auth_fields.html" import credentials, login_notices, password_toggles %}
 {# Biểu mẫu dùng chung với storefront. Portal xác thực Origin khi nhận POST. #}
 
@@ -46,7 +46,7 @@
 
   {# Các liên kết storefront mở trang đầy đủ vì portal không có đích HTMX của cửa hàng. #}
   <div hx-disable>
-    {% include "_storefront/footer.html" %}
+    {% include "components/storefront_footer.html" %}
   </div>
   {{ password_toggles() }}
 {% endblock %}

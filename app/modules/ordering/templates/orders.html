@@ -1,7 +1,7 @@
-{% extends "storefront.html" %}
-{% from "_storefront/icons.html" import icon %}
-{% from "_storefront/order_icons.html" import order_icon %}
-{% from "_storefront/pagination.html" import pagination %}
+{% extends "layouts/storefront.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/order_icons.html" import order_icon %}
+{% from "components/pagination.html" import pagination %}
 
 {% block title %}Đơn hàng của tôi · Sobie{% endblock %}
 
@@ -55,7 +55,7 @@
 
     <div class="profile-layout">
       {% set account_current = "orders" %}
-      {% include "_customer/sidebar.html" %}
+      {% include "components/customer_sidebar.html" %}
 
       <div class="profile-content orders-page" style="padding:0;max-width:none">
         {% set orders_url = request.url_for('customer_orders').path %}

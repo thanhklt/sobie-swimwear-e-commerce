@@ -16,7 +16,7 @@ import pytest
 from app.modules.catalog import service as catalog_service
 from app.modules.promotion import service as promotion_service
 from app.modules.shopping import service as shopping_service
-from app.utils import discounted_price, percent_of
+from app.shared.money import discounted_price, percent_of
 
 
 def test_uc28_ac10_round_half_up_product_price():

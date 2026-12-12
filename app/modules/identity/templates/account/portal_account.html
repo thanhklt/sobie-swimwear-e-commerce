@@ -1,6 +1,6 @@
 {% set portal_role = request.state.auth_session.role.value %}
-{% extends 'identity/_layouts/admin.html' if portal_role == 'admin' else 'identity/_layouts/portal.html' %}
-{% from '_storefront/icons.html' import icon %}
+{% extends 'layouts/admin.html' if portal_role == 'admin' else 'layouts/portal.html' %}
+{% from 'components/icons.html' import icon %}
 {% block title %}Tài khoản của tôi · Sobie{% endblock %}
 {% block head %}
   {{ super() }}

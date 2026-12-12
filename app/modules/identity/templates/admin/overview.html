@@ -1,5 +1,5 @@
 {% set portal_role = request.state.auth_session.role.value if request.state.auth_portal.value == 'portal' else 'customer' %}
-{% extends {'admin': 'identity/_layouts/admin.html', 'employee': 'reporting/reporting/_layout.html'}.get(portal_role, 'identity/_layouts/account.html') %}
+{% extends {'admin': 'layouts/admin.html', 'employee': 'reporting/_public/layout.html'}.get(portal_role, 'identity/_layouts/account.html') %}
 {% set active_nav = 'overview' %}
 {% set report_navigation = portal_role == 'employee' %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}

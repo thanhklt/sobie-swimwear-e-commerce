@@ -1,6 +1,6 @@
-{% extends "storefront.html" %}
-{% from "_storefront/icons.html" import icon %}
-{% from "catalog/_partials/quick_add.html" import quick_add %}
+{% extends "layouts/storefront.html" %}
+{% from "components/icons.html" import icon %}
+{% from "catalog/_public/quick_add.html" import quick_add %}
 
 {% block title %}Sản phẩm yêu thích · Sobie{% endblock %}
 
@@ -28,7 +28,7 @@
 
       <div class="profile-layout">
         {% set account_current = "wishlist" %}
-        {% include "_customer/sidebar.html" %}
+        {% include "components/customer_sidebar.html" %}
 
         <div class="profile-content catalog-listing" data-wishlist-page>
           <p class="profile-form-error" role="alert" data-wishlist-error hidden>Không thể bỏ yêu thích. Vui lòng thử lại.</p>

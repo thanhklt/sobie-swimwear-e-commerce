@@ -16,7 +16,8 @@ from pydantic import ValidationError
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog
 from app.modules.promotion import repository, schemas
-from app.utils import discounted_price, percent_of
+from app.shared import formatting
+from app.shared.money import discounted_price, percent_of
 
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 _MAX_THRESHOLD_PRICE = 999_999_999_999
@@ -58,7 +59,7 @@ def _as_utc(local_date: date, *, next_day: bool = False) -> datetime:
 
 
 def _format_vnd_plain(amount: int) -> str:
-    return f"{amount:,}".replace(",", ".") + "đ"
+    return formatting.vnd_plain(amount)
 
 
 def _format_percent_vi(value: Decimal) -> str:

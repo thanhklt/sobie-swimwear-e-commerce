@@ -42,7 +42,7 @@ from app.modules.catalog.schemas import (
     VariantSummary,
 )
 from app.modules.inventory import facade as inventory
-from app.utils import discounted_price
+from app.shared.money import discounted_price
 
 NOTICE = "Demo catalog: chưa tích hợp tồn kho, khuyến mãi, bán chạy, giỏ hàng và yêu thích."
 _logger = logging.getLogger(__name__)

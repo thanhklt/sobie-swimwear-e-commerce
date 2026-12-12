@@ -1,5 +1,5 @@
 {% set portal_role = request.state.auth_session.role.value if request.state.auth_portal.value == 'portal' else 'customer' %}
-{% extends {'admin': 'identity/_layouts/admin.html', 'employee': 'identity/_layouts/portal.html'}.get(portal_role, 'identity/_layouts/account.html') %}
+{% extends {'admin': 'layouts/admin.html', 'employee': 'layouts/portal.html'}.get(portal_role, 'identity/_layouts/account.html') %}
 {% set active_nav = 'customers' %}
 {% block title %}{{ title }} · Sobie{% endblock %}
 {% block account_content %}
@@ -18,6 +18,6 @@
     {% endif %}
   {% else %}
     {% if account.has_password %}<a href="{{ request.url_for('customer_password_form').path }}">Đổi mật khẩu</a>{% endif %}
-    {% include "identity/_partials/logout.html" %}
+    {% include "components/logout.html" %}
   {% endif %}
 {% endblock %}

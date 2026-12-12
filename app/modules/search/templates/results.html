@@ -1,4 +1,4 @@
-{% extends 'identity/_layouts/admin.html' if request.state.auth_session.role.value == 'admin' else 'identity/_layouts/portal.html' %}
+{% extends 'layouts/admin.html' if request.state.auth_session.role.value == 'admin' else 'layouts/portal.html' %}
 {% from "search/_rows.html" import rows with context %}
 {% block title %}Tìm kiếm · Sobie{% endblock %}
 {% block account_content %}

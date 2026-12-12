@@ -7,7 +7,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database.transaction import transaction
 from app.error.exceptions import SessionAccessError
-from app.modules.shopping.facade import initialize_customer_shopping
+# Import module (không import tên hàm) để tránh vòng import identity ↔ shopping lúc nạp.
+from app.modules.shopping import facade as shopping_facade
 
 from ..models import IdentityAccount
 from ..repository import AccountRepository, SessionRepository
@@ -91,7 +92,7 @@ class AdminAccountService:
                 )
                 key = await self.accounts.save_account(db, account)
                 if role == Role.CUSTOMER:
-                    await initialize_customer_shopping(db, account_key=key)
+                    await shopping_facade.initialize_customer_shopping(db, account_key=key)
         except IntegrityError as exc:
             map_account_integrity_error(exc)
 

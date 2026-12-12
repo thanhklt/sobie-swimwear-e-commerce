@@ -12,7 +12,7 @@ from app.main import app
 from app.modules.catalog import cache
 from app.modules.catalog.service import CatalogService, WishlistProduct
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion.services import discounts as promotion_service
 from app.modules.shopping import service as shopping
 
 

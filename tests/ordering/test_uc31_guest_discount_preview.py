@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering.services import checkout
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion.repository import promotions as promotion_repository
 from app.modules.shopping import service as shopping
 
 
@@ -52,10 +52,10 @@ def test_uc31_guest_discount_matches_customer(monkeypatch, code, discount, notic
     monkeypatch.setattr(shopping, "_cart_lines", guest_cart)
     monkeypatch.setattr(shopping, "get_checkout_items", customer_cart)
     monkeypatch.setattr(checkout.identity_service, "account_checkout_profile", profile)
-    monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", AsyncMock(
+    monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", AsyncMock(
         return_value=[{"promotion_key": uuid4(), "promotion_id": "KM-0001", "discount_percentage": Decimal("6")}],
     ))
-    monkeypatch.setattr(promotion_service.repository, "find_code_promotion", AsyncMock(
+    monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", AsyncMock(
         return_value=voucher if code == "SUMMER10" else None,
     ))
     with TestClient(app, base_url=ORIGIN) as client:

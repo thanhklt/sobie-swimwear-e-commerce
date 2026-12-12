@@ -2,14 +2,24 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 PromotionType = Literal["PRODUCT", "ORDER", "CODE"]
 PromotionStatus = Literal["ENABLED", "DISABLED"]
 PromotionDisplayStatus = Literal["Sắp diễn ra", "Đang hiệu lực", "Đã kết thúc"]
+
+
+def _form_text(value: object) -> str | None:
+    """Ô form không phải chuỗi (ví dụ file tải lên) coi như không gửi giá trị, thay vì trả 422."""
+    return value if isinstance(value, str) else None
+
+
+# Mọi giá trị của một ô form theo thứ tự gửi. Danh sách giữ đúng cách đọc cũ bằng parse_qs:
+# lấy giá trị đầu tiên và phân biệt ô gửi rỗng ([""]) với ô không gửi ([]).
+FormValues = list[Annotated[str | None, BeforeValidator(_form_text)]]
 
 
 class HomeOrderForm(BaseModel):
@@ -91,7 +101,7 @@ class PromotionView(BaseModel):
 
 
 class PromotionListQuery(BaseModel):
-    """Tham số lọc và sắp xếp danh sách tại GET /admin/promotions."""
+    """Tham số lọc và sắp xếp danh sách tại GET /portal/promotion/promotions."""
 
     kind: str = Field(default="", max_length=20)
     q: str = Field(default="", max_length=100)
@@ -147,3 +157,104 @@ class DiscountQuote(BaseModel):
     notice: str | None = None
     voucher_error: bool = False
     requires_reconfirm: bool | None = None
+
+
+class PromotionForm(BaseModel):
+    """Form tạo / kiểm tra khuyến mãi: POST /portal/promotion/promotions/new và
+    POST /api/v1/portal/promotion/promotions/validate (UC-28, UC-29, UC-30)."""
+
+    promotion_type: FormValues = []
+    discount_percentage: FormValues = []
+    product_id: FormValues = []
+    product_batch: FormValues = []
+    threshold_price: FormValues = []
+    quantity: FormValues = []
+    code: FormValues = []
+    start_date: FormValues = []
+    end_date: FormValues = []
+    home_order_no: FormValues = []
+
+    def service_form(self) -> dict[str, Any]:
+        """Giá trị đầu của từng ô đã gửi; thêm `product_ids` khi gửi theo nhóm hoặc nhiều mã sản phẩm."""
+        form: dict[str, Any] = {name: values[0] for name, values in self if values}
+        if self.product_batch or len(self.product_id) > 1:
+            form["product_ids"] = list(self.product_id)
+        return form
+
+
+class PromotionEndForm(BaseModel):
+    """Form kết thúc khuyến mãi: `return_to` là URL danh sách đang xem để quay về."""
+
+    return_to: FormValues = []
+
+    def return_to_value(self) -> str | None:
+        return self.return_to[0] if self.return_to else None
+
+
+class VoucherHomeOrderForm(BaseModel):
+    """Form đặt hoặc gỡ thứ tự trang chủ của một voucher (UC-30 AC-12)."""
+
+    home_order_no: FormValues = []
+    return_to: FormValues = []
+
+    def home_order_no_value(self) -> str | None:
+        """Giá trị đầu của `home_order_no`; ném KeyError khi form không gửi ô này."""
+        if not self.home_order_no:
+            raise KeyError("home_order_no")
+        return self.home_order_no[0]
+
+
+class HomeVoucherOrderForm(BaseModel):
+    """Form lưu hàng loạt thứ tự voucher trên trang chủ (UC-30 AC-12)."""
+
+    promotion_id: FormValues = []
+    home_order_version: FormValues = []
+    return_to: FormValues = []
+
+    def expected_version(self) -> str | None:
+        return self.home_order_version[0] if self.home_order_version else ""
+
+
+class PromotionList(BaseModel):
+    """JSON của GET /portal/promotion/promotions khi `Accept: application/json`.
+
+    `home_order_version` chỉ có ở tab voucher (kind=CODE); dump với `exclude_unset=True`.
+    """
+
+    promotions: list[dict[str, Any]]
+    home_order_version: str | None = None
+
+
+class PromotionRedirect(BaseModel):
+    """JSON trả về khi tạo khuyến mãi theo nhóm sản phẩm thành công."""
+
+    redirect: str
+
+
+class PromotionConflicts(BaseModel):
+    """Mã sản phẩm không còn áp dụng được → lý do (HTTP 409)."""
+
+    conflicts: dict[str, str]
+
+
+class PromotionFieldErrors(BaseModel):
+    """Lỗi theo từng trường của form tạo khuyến mãi; `_form` là lỗi chung."""
+
+    errors: dict[str, str]
+
+
+class PromotionBatchPreview(BaseModel):
+    """Kết quả kiểm tra tạo theo nhóm: giá gốc và giá sau giảm theo size của từng sản phẩm."""
+
+    valid: bool
+    products: list[dict[str, Any]]
+
+
+class PromotionValidation(BaseModel):
+    """Kết quả kiểm tra trước popup xác nhận; `price_summary` chỉ có với khuyến mãi sản phẩm hợp lệ.
+
+    Dump với `exclude_unset=True`.
+    """
+
+    valid: bool
+    price_summary: dict[str, Any] | None = None

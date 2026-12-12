@@ -19,13 +19,13 @@ if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 
-async def acquire_promotion_lock(db: AsyncSession) -> None:
+async def create_a_promotion_lock(db: AsyncSession) -> None:
     """Tuần tự hóa kiểm tra sản phẩm / mã voucher và cấp phát mã KM-xxxx trong transaction."""
     await db.exec(select(func.pg_advisory_xact_lock(64213, 1)))
 
 
 async def _next_promotion_id(db: AsyncSession) -> str:
-    await acquire_promotion_lock(db)
+    await create_a_promotion_lock(db)
     next_expr = (
         func.coalesce(
             func.max(cast(func.substr(models.Promotion.promotion_id, 4), Integer)),
@@ -39,7 +39,7 @@ async def _next_promotion_id(db: AsyncSession) -> str:
     return f"KM-{next_no:04d}"
 
 
-async def create_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
+async def create_a_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str, Any]:
     promotion_id = await _next_promotion_id(db)
     row = models.Promotion(
         promotion_id=promotion_id,
@@ -153,7 +153,7 @@ def _subtype_queries():
     return {"PRODUCT": product_query, "ORDER": order_query, "CODE": code_query}
 
 
-async def list_promotions(db: AsyncSession, promotion_type: str | None = None) -> list[dict[str, Any]]:
+async def read_promotions(db: AsyncSession, promotion_type: str | None = None) -> list[dict[str, Any]]:
     queries = _subtype_queries()
     if promotion_type in queries:
         statement = queries[promotion_type].order_by(
@@ -170,7 +170,7 @@ async def list_promotions(db: AsyncSession, promotion_type: str | None = None) -
     return [dict(row) for row in result.mappings().all()]
 
 
-async def home_vouchers(db: AsyncSession, now: Any):
+async def read_code_promotions_for_home(db: AsyncSession, now: Any):
     query = (
         select(
             models.CodePromotion.code_promotion_code,
@@ -195,7 +195,7 @@ async def home_vouchers(db: AsyncSession, now: Any):
     return (await db.exec(query)).all()
 
 
-async def set_voucher_home_order(db: AsyncSession, promotion_id: str, home_order_no: int | None) -> bool:
+async def update_a_promotion_home_order_no(db: AsyncSession, promotion_id: str, home_order_no: int | None) -> bool:
     statement = (
         update(models.Promotion)
         .where(
@@ -208,7 +208,7 @@ async def set_voucher_home_order(db: AsyncSession, promotion_id: str, home_order
     return (await db.exec(statement)).first() is not None
 
 
-async def list_pinned_voucher_orders(db: AsyncSession) -> list[tuple[str, int]]:
+async def read_promotion_home_orders(db: AsyncSession) -> list[tuple[str, int]]:
     statement = select(
         models.Promotion.promotion_id,
         models.Promotion.promotion_home_order_no,
@@ -220,7 +220,7 @@ async def list_pinned_voucher_orders(db: AsyncSession) -> list[tuple[str, int]]:
     return [(promotion_id, order) for promotion_id, order in rows if order is not None]
 
 
-async def replace_voucher_home_orders(db: AsyncSession, ordered_promotion_ids: list[str]) -> bool:
+async def update_promotions_home_order_no(db: AsyncSession, ordered_promotion_ids: list[str]) -> bool:
     """Cập nhật nguyên tử thứ tự hiển thị trang chủ 1..N cho các voucher được chọn."""
     if ordered_promotion_ids:
         existing_stmt = select(models.Promotion.promotion_id).where(
@@ -251,7 +251,7 @@ async def replace_voucher_home_orders(db: AsyncSession, ordered_promotion_ids: l
     return True
 
 
-async def product_has_active_promotion(db: AsyncSession, product_key: UUID) -> bool:
+async def read_a_product_promotion_exists_for_product(db: AsyncSession, product_key: UUID) -> bool:
     statement = (
         select(models.ProductPromotion.promotion_key)
         .where(
@@ -264,7 +264,7 @@ async def product_has_active_promotion(db: AsyncSession, product_key: UUID) -> b
     return result.first() is not None
 
 
-async def code_promotion_exists(db: AsyncSession, code: str) -> bool:
+async def read_a_code_promotion_exists(db: AsyncSession, code: str) -> bool:
     statement = (
         select(models.CodePromotion.promotion_key)
         .where(func.lower(models.CodePromotion.code_promotion_code) == code.strip().lower())
@@ -274,7 +274,7 @@ async def code_promotion_exists(db: AsyncSession, code: str) -> bool:
     return result.first() is not None
 
 
-async def end_promotion(db: AsyncSession, promotion_id: str) -> str | None:
+async def update_a_promotion_to_disabled(db: AsyncSession, promotion_id: str) -> str | None:
     statement = (
         update(models.Promotion)
         .where(
@@ -288,7 +288,7 @@ async def end_promotion(db: AsyncSession, promotion_id: str) -> str | None:
     return row[0] if row is not None else None
 
 
-async def product_promotion_for_product(db: AsyncSession, product_key: UUID) -> dict[str, Any] | None:
+async def read_a_promotion_for_product(db: AsyncSession, product_key: UUID) -> dict[str, Any] | None:
     statement = (
         select(models.Promotion, models.ProductPromotion)
         .join(
@@ -313,7 +313,7 @@ async def product_promotion_for_product(db: AsyncSession, product_key: UUID) -> 
     }
 
 
-async def product_promotions_for_products(
+async def read_promotions_for_products(
     db: AsyncSession, product_keys: Iterable[UUID],
 ) -> dict[UUID, dict[str, Any]]:
     keys = list(product_keys)
@@ -342,14 +342,14 @@ async def product_promotions_for_products(
     }
 
 
-async def product_promotion_discount(db: AsyncSession, promotion_key: Any) -> Decimal | None:
+async def read_a_product_promotion_discount(db: AsyncSession, promotion_key: Any) -> Decimal | None:
     statement = select(models.ProductPromotion).where(models.ProductPromotion.promotion_key == promotion_key)
     result = await db.exec(statement)
     row = result.one_or_none()
     return Decimal(row.product_promotion_discount_percentage) if row else None
 
 
-async def find_eligible_order_promotions(db: AsyncSession, subtotal: int, now: Any) -> list[dict[str, Any]]:
+async def read_promotions_eligible_for_order(db: AsyncSession, subtotal: int, now: Any) -> list[dict[str, Any]]:
     statement = (
         select(models.Promotion, models.OrderPromotion)
         .join(
@@ -378,7 +378,7 @@ async def find_eligible_order_promotions(db: AsyncSession, subtotal: int, now: A
     ]
 
 
-async def find_code_promotion(db: AsyncSession, code: str) -> dict[str, Any] | None:
+async def read_a_promotion_by_code(db: AsyncSession, code: str) -> dict[str, Any] | None:
     statement = (
         select(models.Promotion, models.CodePromotion)
         .join(
@@ -406,7 +406,7 @@ async def find_code_promotion(db: AsyncSession, code: str) -> dict[str, Any] | N
     }
 
 
-async def increment_used(db: AsyncSession, promotion_key: Any) -> Literal["CONSUMED", "EXHAUSTED"] | None:
+async def update_a_promotion_used_amount_increment(db: AsyncSession, promotion_key: Any) -> Literal["CONSUMED", "EXHAUSTED"] | None:
     """Atomic consume — required for concurrent checkout (UC-31 AC-10)."""
     statement = (
         update(models.Promotion)
@@ -424,7 +424,7 @@ async def increment_used(db: AsyncSession, promotion_key: Any) -> Literal["CONSU
     return "EXHAUSTED" if row[0] == row[1] else "CONSUMED"
 
 
-async def decrement_used(db: AsyncSession, promotion_key: Any) -> None:
+async def update_a_promotion_used_amount_decrement(db: AsyncSession, promotion_key: Any) -> None:
     """Atomic refund — keep used_amount non-negative on cancel."""
     statement = (
         update(models.Promotion)

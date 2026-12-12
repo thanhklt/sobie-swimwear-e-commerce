@@ -13,7 +13,7 @@ from app.modules.ordering import errors
 from app.modules.ordering.repository import orders as ordering_repository
 from app.modules.ordering.services import cancellation as cancel_svc
 from app.modules.ordering.services import customer_orders
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion.services import discounts as promotion_service
 
 
 def _sf(db=None):

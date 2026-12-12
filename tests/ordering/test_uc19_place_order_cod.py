@@ -15,7 +15,8 @@ from app.config.settings import Config
 from app.modules.ordering import errors
 from app.modules.ordering.services import checkout as checkout_service
 from app.modules.ordering.services import customer_orders
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion.repository import promotions as promotion_repository
+from app.modules.promotion.services import discounts as promotion_service
 from app.modules.shopping import service as shopping_service
 
 
@@ -35,7 +36,6 @@ _SHIPPING = {
 def checkout(monkeypatch):
     catalog = checkout_service.catalog_facade
     order_repository = checkout_service.order_repository
-    promotion_repository = promotion_service.repository
     transaction_outcomes = []
 
     @asynccontextmanager
@@ -110,9 +110,9 @@ def checkout(monkeypatch):
         return True
 
     eligible_order_promotions = AsyncMock(return_value=[order_promotion])
-    monkeypatch.setattr(promotion_repository, "find_eligible_order_promotions", eligible_order_promotions)
-    monkeypatch.setattr(promotion_repository, "find_code_promotion", AsyncMock(return_value=voucher))
-    monkeypatch.setattr(promotion_repository, "increment_used", increment_used)
+    monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", eligible_order_promotions)
+    monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", AsyncMock(return_value=voucher))
+    monkeypatch.setattr(promotion_repository, "update_a_promotion_used_amount_increment", increment_used)
     consume = AsyncMock(wraps=promotion_service.consume_promotion)
     monkeypatch.setattr(promotion_service, "consume_promotion", consume)
     product_promotions = AsyncMock(return_value={})

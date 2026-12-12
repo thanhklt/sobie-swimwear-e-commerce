@@ -48,10 +48,10 @@
     <section class="toolbar-card" aria-label="Bộ lọc và tìm kiếm khuyến mãi">
       <div class="toolbar-card__top">
         <div class="filter-pills" role="navigation" aria-label="Lọc theo loại khuyến mãi">
-          <a class="filter-pill {{ 'is-active' if not kind }}" href="/admin/promotions">Tất cả</a>
-          <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="/admin/promotions?kind=PRODUCT">Theo sản phẩm</a>
-          <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="/admin/promotions?kind=ORDER">Theo hóa đơn</a>
-          <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="/admin/promotions?kind=CODE">Voucher</a>
+          <a class="filter-pill {{ 'is-active' if not kind }}" href="{{ request.url_for('promotion_admin').path }}">Tất cả</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="{{ request.url_for('promotion_admin').path }}?kind=PRODUCT">Theo sản phẩm</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="{{ request.url_for('promotion_admin').path }}?kind=ORDER">Theo hóa đơn</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="{{ request.url_for('promotion_admin').path }}?kind=CODE">Voucher</a>
         </div>
         <span class="promo-summary-line">
           <strong>{{ promotions | length }}</strong> chương trình
@@ -62,7 +62,7 @@
         </span>
       </div>
 
-      <form method="get" action="/admin/promotions" class="filter-bar" id="filter-form">
+      <form method="get" action="{{ request.url_for('promotion_admin').path }}" class="filter-bar" id="filter-form">
         <input type="hidden" name="kind" id="filter-kind" value="{{ kind }}">
 
         <label class="filter-field filter-field--search">Tìm kiếm
@@ -119,7 +119,7 @@
         <div class="filter-bar__actions">
           <button type="submit" class="btn btn--navy">Áp dụng</button>
           {% if has_active_filters is defined and has_active_filters %}
-            <a class="filter-reset-link" href="{{ '/admin/promotions?kind=' ~ kind if kind else '/admin/promotions' }}">Đặt lại</a>
+            <a class="filter-reset-link" href="{{ request.url_for('promotion_admin').path ~ ('?kind=' ~ kind if kind else '') }}">Đặt lại</a>
           {% endif %}
         </div>
       </form>
@@ -230,7 +230,7 @@
                 {% if p.status != 'Đã kết thúc' %}
                   <form
                     method="post"
-                    action="/admin/promotions/{{ p.promotion_id }}/end"
+                    action="{{ request.url_for('promotion_end', promotion_id=p.promotion_id).path }}"
                     class="end-promo-form"
                     data-promo-id="{{ p.promotion_id }}"
                     data-promo-type="{{ p.promotion_type }}"
@@ -489,7 +489,7 @@
           <button type="button" id="create-close" class="modal-close" aria-label="Đóng hộp thoại">×</button>
         </div>
         <div class="modal-box__body">
-          <form class="create-form" method="post" action="/admin/promotions/create" id="create-promotion" novalidate>
+          <form class="create-form" method="post" action="{{ request.url_for('promotion_create').path }}" id="create-promotion" novalidate>
             <div class="batch-steps" hidden><span>Chọn sản phẩm</span><span>Xem giá sau giảm</span><span>Xác nhận</span></div>
             <div class="create-section">
               <div class="create-section__head">
@@ -580,7 +580,7 @@
               </div>
             </div>
 
-            {% include "promotion/_product_batch.html" %}
+            {% include "promotion/portal/promotions/_product_batch.html" %}
             <p id="create-rule-hint" class="create-rule-hint">
               Khuyến mãi theo sản phẩm có hiệu lực ngay khi xác nhận và không giới hạn số lượt sử dụng.
             </p>
@@ -883,7 +883,7 @@
       if (kind.value === 'PRODUCT') { await batch.submit(showFieldErrors); return; }
       const fields = new FormData(form);
       try {
-        const response = await fetch('/admin/promotions/validate', {
+        const response = await fetch('{{ request.url_for('promotion_validate').path }}', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(fields),
@@ -1210,7 +1210,7 @@
         pinnedList.innerHTML = '<li class="home-empty-hint">Đang tải danh sách voucher…</li>';
         availList.innerHTML = '';
         try {
-          const res = await fetch('/admin/promotions?kind=CODE&sort=home_asc', {
+          const res = await fetch('{{ request.url_for('promotion_admin').path }}?kind=CODE&sort=home_asc', {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
           });

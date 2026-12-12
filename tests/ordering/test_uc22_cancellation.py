@@ -15,7 +15,7 @@ from sqlalchemy import func
 from sqlmodel import select
 
 from app.modules.ordering.services import cancellation as cancellation_service
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion.services import discounts as promotion_service
 
 
 @pytest.fixture

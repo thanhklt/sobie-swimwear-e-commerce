@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter
 
-from app.modules.promotion.router import router as _router_0
+from . import api_portal_promotions, portal_promotions
 
 router = APIRouter()
-router.include_router(_router_0)
+for sub in (portal_promotions, api_portal_promotions):
+    router.include_router(sub.router)

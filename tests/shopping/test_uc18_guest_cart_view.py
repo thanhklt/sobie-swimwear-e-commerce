@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion.repository import promotions as promotion_repository
 from app.modules.shopping import service
 
 
@@ -47,7 +47,7 @@ def cart(monkeypatch):
         side_effect=lambda db, keys: {key: variants[key] for key in keys if key in variants},
     ))
     monkeypatch.setattr(service.catalog, "get_stock", AsyncMock(return_value=stock))
-    monkeypatch.setattr(promotion_service.repository, "product_promotions_for_products", AsyncMock(
+    monkeypatch.setattr(promotion_repository, "read_promotions_for_products", AsyncMock(
         return_value=promotions,
     ))
     monkeypatch.setattr(service.repository, "cart_quantities", AsyncMock(return_value={small: 1, medium: 2}))

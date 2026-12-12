@@ -14,7 +14,10 @@ from uuid import uuid4
 import pytest
 
 from app.modules.catalog import service as catalog_service
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion import errors as promotion_errors
+from app.modules.promotion.repository import promotions as promotion_repository
+from app.modules.promotion.services import _common as promotion_common
+from app.modules.promotion.services import discounts, listing, management
 from app.modules.shopping import service as shopping_service
 from app.shared.money import discounted_price, percent_of
 
@@ -27,7 +30,7 @@ def test_uc28_ac4_product_promotion_is_immediately_active():
     row = {"promotion_status": "ENABLED", "promotion_start_date": None,
            "promotion_end_date": None, "promotion_used_amount": 0,
            "promotion_quantity": None}
-    assert promotion_service.display_status(row) == "Đang hiệu lực"
+    assert listing.display_status(row) == "Đang hiệu lực"
 
 
 def test_uc28_ac1_product_price_uses_active_product_promotion(monkeypatch):
@@ -38,8 +41,8 @@ def test_uc28_ac1_product_price_uses_active_product_promotion(monkeypatch):
         assert product_id == "product-key"
         return {"discount_percentage": Decimal("10"), "promotion_id": "KM-0001"}
     monkeypatch.setattr(catalog_service, "active_product_key", product_key)
-    monkeypatch.setattr(promotion_service.repository, "product_promotion_for_product", promotion)
-    assert asyncio.run(promotion_service.product_price(object(), "SP-0001", 300_000)) == (270_000, "KM-0001")
+    monkeypatch.setattr(promotion_repository, "read_a_promotion_for_product", promotion)
+    assert asyncio.run(discounts.product_price(object(), "SP-0001", 300_000)) == (270_000, "KM-0001")
 
 
 @pytest.mark.parametrize("form", [
@@ -49,7 +52,7 @@ def test_uc28_ac1_product_price_uses_active_product_promotion(monkeypatch):
 ])
 def test_uc28_ac5_invalid_product_promotion_is_rejected_before_save(form):
     with pytest.raises(ValueError):
-        asyncio.run(promotion_service.create_promotion(object(), form))
+        asyncio.run(management.create_promotion(object(), form))
 
 
 def test_uc29_ac4_invalid_schedule_is_rejected_before_save():
@@ -58,7 +61,7 @@ def test_uc29_ac4_invalid_schedule_is_rejected_before_save():
             "start_date": datetime(2026, 11, 25).date(),
             "end_date": datetime(2026, 11, 20).date()}
     with pytest.raises(ValueError):
-        asyncio.run(promotion_service.create_promotion(object(), form))
+        asyncio.run(management.create_promotion(object(), form))
 
 
 def test_uc29_ac10_status_uses_enabled_and_time_window():
@@ -67,8 +70,8 @@ def test_uc29_ac10_status_uses_enabled_and_time_window():
                 "promotion_end_date": now + timedelta(days=10), "promotion_used_amount": 0,
                 "promotion_quantity": 10}
     stopped = {**upcoming, "promotion_status": "DISABLED"}
-    assert promotion_service.display_status(upcoming, now) == "Sắp diễn ra"
-    assert promotion_service.display_status(stopped, now) == "Đã kết thúc"
+    assert listing.display_status(upcoming, now) == "Sắp diễn ra"
+    assert listing.display_status(stopped, now) == "Đã kết thúc"
 
 
 def test_uc29_uc30_ac11_end_of_selected_day_asia_ho_chi_minh():
@@ -77,20 +80,20 @@ def test_uc29_uc30_ac11_end_of_selected_day_asia_ho_chi_minh():
     from datetime import date
 
     local = ZoneInfo("Asia/Ho_Chi_Minh")
-    end_bound = promotion_service._as_utc(date(2026, 11, 20), next_day=True)
+    end_bound = promotion_common._as_utc(date(2026, 11, 20), next_day=True)
     assert end_bound == datetime(2026, 11, 20, 17, 0, tzinfo=UTC)  # 00:00 21/11 ICT
 
     just_before = datetime(2026, 11, 20, 16, 59, 59, tzinfo=UTC)  # 23:59:59 20/11 ICT
     at_boundary = end_bound
     row = {
         "promotion_status": "ENABLED",
-        "promotion_start_date": promotion_service._as_utc(date(2026, 11, 1)),
+        "promotion_start_date": promotion_common._as_utc(date(2026, 11, 1)),
         "promotion_end_date": end_bound,
         "promotion_used_amount": 0,
         "promotion_quantity": 10,
     }
-    assert promotion_service.display_status(row, just_before) == "Đang hiệu lực"
-    assert promotion_service.display_status(row, at_boundary) == "Đã kết thúc"
+    assert listing.display_status(row, just_before) == "Đang hiệu lực"
+    assert listing.display_status(row, at_boundary) == "Đã kết thúc"
     assert just_before.astimezone(local).date().isoformat() == "2026-11-20"
     assert at_boundary.astimezone(local).date().isoformat() == "2026-11-21"
 
@@ -129,7 +132,7 @@ def product_promotion_cart(monkeypatch):
     monkeypatch.setattr(shopping_service.repository, "cart_quantities", cart_quantities)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service.catalog, "get_stock", stock)
-    monkeypatch.setattr(promotion_service.repository, "product_promotions_for_products", product_promotions)
+    monkeypatch.setattr(promotion_repository, "read_promotions_for_products", product_promotions)
     return account_key, promotion_key
 
 
@@ -168,7 +171,7 @@ def test_uc31_ac5_product_promotion_with_order_discount(monkeypatch, product_pro
         }]
 
     monkeypatch.setattr(checkout.identity_service, "account_checkout_profile", profile)
-    monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", eligible)
+    monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", eligible)
 
     quote = asyncio.run(checkout.build_checkout_quote(session_factory, account_key))
 
@@ -195,9 +198,9 @@ def test_uc31_ac2_ac3_ac4_select_larger_discount_and_prefer_voucher_on_tie(monke
                     "promotion_end_date": now + timedelta(days=1),
                     "threshold_price": 0, "discount_percentage": Decimal(voucher_percent)}
 
-        monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", eligible)
-        monkeypatch.setattr(promotion_service.repository, "find_code_promotion", voucher)
-        return await promotion_service.quote_order_discount(object(), 500_000, voucher_code="SUMMER10")
+        monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", eligible)
+        monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", voucher)
+        return await discounts.quote_order_discount(object(), 500_000, voucher_code="SUMMER10")
 
     assert asyncio.run(quote("6", "10"))["selected_source"] == "CODE"
     assert asyncio.run(quote("10", "6"))["selected_source"] == "ORDER"
@@ -207,9 +210,9 @@ def test_uc31_ac2_ac3_ac4_select_larger_discount_and_prefer_voucher_on_tie(monke
 def test_uc31_ac10_reconfirm_when_only_source_changes():
     previous = {"selected_discount": 40_000, "selected_source": "CODE", "selected_promotion_id": "KM-0002"}
     current = {"selected_discount": 40_000, "selected_source": "ORDER", "selected_promotion_id": "KM-0001"}
-    assert promotion_service.quote_requires_reconfirm(previous, current) is True
+    assert discounts.quote_requires_reconfirm(previous, current) is True
     same = {"selected_discount": 40_000, "selected_source": "CODE", "selected_promotion_id": "KM-0002"}
-    assert promotion_service.quote_requires_reconfirm(previous, same) is False
+    assert discounts.quote_requires_reconfirm(previous, same) is False
 
 
 # UC-31 AC-10: Hết lượt ngay lúc xác nhận
@@ -253,12 +256,12 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     order_promotion = {
         "promotion_key": "order-promotion-key", "promotion_id": "KM-0002", "discount_percentage": Decimal("10"),
     }
-    promotions = promotion_service.repository
-    monkeypatch.setattr(promotions, "product_promotions_for_products", AsyncMock(return_value={}))
-    monkeypatch.setattr(promotions, "find_eligible_order_promotions", AsyncMock(return_value=[order_promotion]))
-    monkeypatch.setattr(promotions, "find_code_promotion", AsyncMock(return_value=voucher))
+    promotions = promotion_repository
+    monkeypatch.setattr(promotions, "read_promotions_for_products", AsyncMock(return_value={}))
+    monkeypatch.setattr(promotions, "read_promotions_eligible_for_order", AsyncMock(return_value=[order_promotion]))
+    monkeypatch.setattr(promotions, "read_a_promotion_by_code", AsyncMock(return_value=voucher))
     increment_used = AsyncMock(return_value=False)
-    monkeypatch.setattr(promotions, "increment_used", increment_used)
+    monkeypatch.setattr(promotions, "update_a_promotion_used_amount_increment", increment_used)
 
     monkeypatch.setattr(shopping_service, "get_checkout_items", AsyncMock(return_value=[{
         "variant_key": "variant-key", "quantity": 1, "original_unit_price": 400_000, "line_total": 400_000,
@@ -295,9 +298,9 @@ def test_uc31_invalid_voucher_still_keeps_best_order_promotion(monkeypatch):
     async def no_voucher(_db, _code):
         return None
 
-    monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", eligible)
-    monkeypatch.setattr(promotion_service.repository, "find_code_promotion", no_voucher)
-    quote = asyncio.run(promotion_service.quote_order_discount(
+    monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", eligible)
+    monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", no_voucher)
+    quote = asyncio.run(discounts.quote_order_discount(
         object(), 500_000, voucher_code="KM-0001",
     ))
     assert quote["selected_source"] == "ORDER"
@@ -312,9 +315,9 @@ def test_uc31_ac11_refund_applies_to_order_and_voucher(monkeypatch):
     async def decrement(_db, key):
         calls.append(key)
 
-    monkeypatch.setattr(promotion_service.repository, "decrement_used", decrement)
-    asyncio.run(promotion_service.refund_promotion(object(), "order-promo-key"))
-    asyncio.run(promotion_service.refund_promotion(object(), "voucher-promo-key"))
+    monkeypatch.setattr(promotion_repository, "update_a_promotion_used_amount_decrement", decrement)
+    asyncio.run(discounts.refund_promotion(object(), "order-promo-key"))
+    asyncio.run(discounts.refund_promotion(object(), "voucher-promo-key"))
     assert calls == ["order-promo-key", "voucher-promo-key"]
 
 
@@ -324,7 +327,7 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
         pytest.skip("Set DATABASE_URL to run the PostgreSQL integration check.")
 
     async def check():
-        from app.modules.promotion import repository
+        from app.modules.promotion.repository import promotions as repository
         from app.modules.catalog import repository as catalog_repository
         from app.database.engine import engine, session_factory
 
@@ -335,29 +338,29 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
             try:
                 async with db.begin():
                     now = datetime.now(UTC)
-                    product = await repository.create_promotion(db, {
+                    product = await repository.create_a_promotion(db, {
                         "promotion_type": "PRODUCT", "discount_percentage": Decimal("10"),
                         "product_key": (await catalog_repository.read_a_product_active_key(db, "SP-0002")), "quantity": None,
                         "start_date": None, "end_date": None,
                     })
-                    order = await repository.create_promotion(db, {
+                    order = await repository.create_a_promotion(db, {
                         "promotion_type": "ORDER", "discount_percentage": Decimal("8"),
                         "threshold_price": 0, "quantity": 3,
                         "start_date": now - timedelta(days=1), "end_date": now + timedelta(days=1),
                     })
-                    voucher = await repository.create_promotion(db, {
+                    voucher = await repository.create_a_promotion(db, {
                         "promotion_type": "CODE", "discount_percentage": Decimal("9"),
                         "threshold_price": 0, "quantity": 3,
                         "start_date": now - timedelta(days=1), "end_date": now + timedelta(days=1),
                         "code": "UC30-SMOKE",
                     })
-                    rows = await repository.list_promotions(db)
+                    rows = await repository.read_promotions(db)
                     assert {row["promotion_type"] for row in rows} >= {"PRODUCT", "ORDER", "CODE"}
-                    assert await repository.product_has_active_promotion(db, product["product_key"])
-                    assert await repository.find_code_promotion(db, "uc30-smoke") is not None
-                    eligible = await repository.find_eligible_order_promotions(db, 100_000, now)
+                    assert await repository.read_a_product_promotion_exists_for_product(db, product["product_key"])
+                    assert await repository.read_a_promotion_by_code(db, "uc30-smoke") is not None
+                    eligible = await repository.read_promotions_eligible_for_order(db, 100_000, now)
                     assert any(row["promotion_key"] == order["promotion_key"] for row in eligible)
-                    quote = await promotion_service.quote_order_discount(
+                    quote = await discounts.quote_order_discount(
                         db, 100_000, voucher_code="KM-0001", now=now,
                     )
                     assert quote["selected_source"] == "ORDER"
@@ -375,7 +378,7 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
 def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.promotion import router as promotion_router
+    from app.modules.promotion.routers import _portal as promotion_router
     from app.modules.catalog import service as catalog_service
 
     async def rows(_db, *_args):
@@ -385,14 +388,14 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
     async def fake_db():
         yield object()
 
-    monkeypatch.setattr(promotion_service, "list_promotions", rows)
+    monkeypatch.setattr(listing, "list_promotions", rows)
     monkeypatch.setattr(catalog_service, "active_products_for_promotion", products)
-    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[promotion_router._db] = fake_db
     try:
-        response = TestClient(app).get("/admin/promotions")
+        response = TestClient(app).get("/portal/promotion/promotions")
     finally:
-        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._employee_only, None)
         app.dependency_overrides.pop(promotion_router._db, None)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
@@ -415,7 +418,7 @@ def test_uc28_29_30_ac2_admin_template_has_confirmation_and_no_edit(monkeypatch)
 def test_promotion_list_optional_date_filters_do_not_return_422(query, monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.promotion import router as promotion_router
+    from app.modules.promotion.routers import _portal as promotion_router
     from app.modules.catalog import service as catalog_service
 
     async def rows(_db, *_args):
@@ -425,14 +428,14 @@ def test_promotion_list_optional_date_filters_do_not_return_422(query, monkeypat
     async def fake_db():
         yield object()
 
-    monkeypatch.setattr(promotion_service, "list_promotions", rows)
+    monkeypatch.setattr(listing, "list_promotions", rows)
     monkeypatch.setattr(catalog_service, "active_products_for_promotion", products)
-    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[promotion_router._db] = fake_db
     try:
-        response = TestClient(app).get("/admin/promotions" + query)
+        response = TestClient(app).get("/portal/promotion/promotions" + query)
     finally:
-        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._employee_only, None)
         app.dependency_overrides.pop(promotion_router._db, None)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
@@ -443,7 +446,7 @@ def test_promotion_list_optional_date_filters_do_not_return_422(query, monkeypat
 def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.promotion import router as promotion_router
+    from app.modules.promotion.routers import _portal as promotion_router
     from app.modules.catalog import service as catalog_service
 
     async def rows(_db, *_args):
@@ -467,14 +470,14 @@ def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
     async def fake_db():
         yield object()
 
-    monkeypatch.setattr(promotion_service, "list_promotions", rows)
+    monkeypatch.setattr(listing, "list_promotions", rows)
     monkeypatch.setattr(catalog_service, "active_products_for_promotion", products)
-    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[promotion_router._db] = fake_db
     try:
-        response = TestClient(app).get("/admin/promotions")
+        response = TestClient(app).get("/portal/promotion/promotions")
     finally:
-        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._employee_only, None)
         app.dependency_overrides.pop(promotion_router._db, None)
     assert response.status_code == 200
     assert "HE2026" in response.text
@@ -487,16 +490,16 @@ def test_uc28_ac6_product_already_in_active_promotion_is_rejected(monkeypatch):
     async def fake_tx(_db):
         yield
 
-    monkeypatch.setattr(promotion_service, "transaction", fake_tx)
-    monkeypatch.setattr(promotion_service.repository, "acquire_promotion_lock", AsyncMock())
+    monkeypatch.setattr(management, "transaction", fake_tx)
+    monkeypatch.setattr(promotion_repository, "create_a_promotion_lock", AsyncMock())
     monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value="prod-key"))
-    monkeypatch.setattr(promotion_service.repository, "product_has_active_promotion", AsyncMock(return_value=True))
+    monkeypatch.setattr(promotion_repository, "read_a_product_promotion_exists_for_product", AsyncMock(return_value=True))
     create_repo = AsyncMock()
-    monkeypatch.setattr(promotion_service.repository, "create_promotion", create_repo)
+    monkeypatch.setattr(promotion_repository, "create_a_promotion", create_repo)
 
-    with pytest.raises(promotion_service.PromotionValidationError) as exc_info:
+    with pytest.raises(promotion_errors.PromotionValidationError) as exc_info:
         asyncio.run(
-            promotion_service.create_promotion(
+            management.create_promotion(
                 object(),
                 {"promotion_type": "PRODUCT", "discount_percentage": "10", "product_id": "SP-0001"},
             )
@@ -510,16 +513,16 @@ def test_uc28_ac6_product_already_in_active_promotion_is_rejected(monkeypatch):
 def test_uc29_ac4_uc30_ac5_validate_returns_all_field_errors():
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.promotion import router as promotion_router
+    from app.modules.promotion.routers import _portal as promotion_router
 
     async def fake_db():
         yield object()
 
-    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[promotion_router._db] = fake_db
     try:
         response = TestClient(app).post(
-            "/admin/promotions/validate",
+            "/api/v1/portal/promotion/promotions/validate",
             headers={"Origin": "http://testserver"},
             data={
                 "promotion_type": "CODE",
@@ -532,7 +535,7 @@ def test_uc29_ac4_uc30_ac5_validate_returns_all_field_errors():
             },
         )
     finally:
-        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._employee_only, None)
         app.dependency_overrides.pop(promotion_router._db, None)
 
     assert response.status_code == 422
@@ -545,7 +548,7 @@ def test_uc29_ac9_uc30_ac9_date_range_intersection_filter(monkeypatch):
     from datetime import date
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.promotion import router as promotion_router
+    from app.modules.promotion.routers import _portal as promotion_router
 
     def _row(pid: str, code: str, s_day: int, s_month: int, e_day: int, e_month: int):
         return {
@@ -558,8 +561,8 @@ def test_uc29_ac9_uc30_ac9_date_range_intersection_filter(monkeypatch):
             "used_amount": 0,
             "quantity": 10,
             "is_exhausted": False,
-            "start_date": datetime(2026, s_month, s_day, tzinfo=promotion_service.LOCAL_TZ),
-            "end_date": datetime(2026, e_month, e_day, tzinfo=promotion_service.LOCAL_TZ),
+            "start_date": datetime(2026, s_month, s_day, tzinfo=promotion_common._LOCAL_TZ),
+            "end_date": datetime(2026, e_month, e_day, tzinfo=promotion_common._LOCAL_TZ),
             "status": "Đang hiệu lực",
         }
 
@@ -568,7 +571,7 @@ def test_uc29_ac9_uc30_ac9_date_range_intersection_filter(monkeypatch):
         _row("KM-0002", "B2", 20, 11, 30, 11),
         _row("KM-0003", "C3", 5, 12, 31, 12),
     ]
-    filtered = promotion_service.filter_promotions_by_date(sample_rows, date(2026, 11, 5), date(2026, 11, 25))
+    filtered = listing.filter_promotions_by_date(sample_rows, date(2026, 11, 5), date(2026, 11, 25))
     assert [r["code"] for r in filtered] == ["A1", "B2"]
 
     async def rows(_db, *_args):
@@ -577,14 +580,14 @@ def test_uc29_ac9_uc30_ac9_date_range_intersection_filter(monkeypatch):
     async def fake_db():
         yield object()
 
-    monkeypatch.setattr(promotion_service, "list_promotions", rows)
-    monkeypatch.setattr(promotion_service, "list_selectable_products", AsyncMock(return_value=[]))
-    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    monkeypatch.setattr(listing, "list_promotions", rows)
+    monkeypatch.setattr(listing, "list_selectable_products", AsyncMock(return_value=[]))
+    app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[promotion_router._db] = fake_db
     try:
-        res = TestClient(app).get("/admin/promotions?kind=CODE&date_from=2026-11-05&date_to=2026-11-25")
+        res = TestClient(app).get("/portal/promotion/promotions?kind=CODE&date_from=2026-11-05&date_to=2026-11-25")
     finally:
-        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._employee_only, None)
         app.dependency_overrides.pop(promotion_router._db, None)
 
     assert res.status_code == 200
@@ -599,14 +602,14 @@ def test_uc30_ac1_ac4_voucher_code_keeps_case_and_rejects_case_insensitive_dupli
         yield
 
     db = object()
-    monkeypatch.setattr(promotion_service, "transaction", fake_tx)
-    monkeypatch.setattr(promotion_service.repository, "acquire_promotion_lock", AsyncMock())
+    monkeypatch.setattr(management, "transaction", fake_tx)
+    monkeypatch.setattr(promotion_repository, "create_a_promotion_lock", AsyncMock())
     code_exists = AsyncMock(return_value=False)
-    monkeypatch.setattr(promotion_service.repository, "code_promotion_exists", code_exists)
+    monkeypatch.setattr(promotion_repository, "read_a_code_promotion_exists", code_exists)
     create_repo = AsyncMock(side_effect=lambda _db, data: {
         "promotion_id": "KM-0005", "promotion_used_amount": 0, **data,
     })
-    monkeypatch.setattr(promotion_service.repository, "create_promotion", create_repo)
+    monkeypatch.setattr(promotion_repository, "create_a_promotion", create_repo)
 
     form = {
         "promotion_type": "CODE",
@@ -617,31 +620,31 @@ def test_uc30_ac1_ac4_voucher_code_keeps_case_and_rejects_case_insensitive_dupli
         "start_date": "2026-11-01",
         "end_date": "2026-11-30",
     }
-    saved = asyncio.run(promotion_service.create_promotion(db, form))
+    saved = asyncio.run(management.create_promotion(db, form))
     assert saved["code"] == "Summer10"
     assert saved["promotion_used_amount"] == 0
     code_exists.assert_awaited_once_with(db, "Summer10")
 
     code_exists.side_effect = lambda _db, code: code.lower() == saved["code"].lower()
     duplicate = {**form, "code": "SUMMER10"}
-    with pytest.raises(promotion_service.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
-        asyncio.run(promotion_service.validate_promotion(db, duplicate))
+    with pytest.raises(promotion_errors.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
+        asyncio.run(management.validate_promotion(db, duplicate))
     assert exc_info.value.field == "code"
     code_exists.assert_awaited_with(db, "SUMMER10")
 
-    with pytest.raises(promotion_service.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
-        asyncio.run(promotion_service.create_promotion(db, duplicate))
+    with pytest.raises(promotion_errors.PromotionValidationError, match="Mã voucher đã tồn tại") as exc_info:
+        asyncio.run(management.create_promotion(db, duplicate))
     assert exc_info.value.field == "code"
     create_repo.assert_awaited_once()
 
 
 # UC-31 3a: Không nhập voucher (hoặc chỉ nhập khoảng trắng) và không có khuyến mãi hóa đơn -> mức giảm = 0
 def test_uc31_3a_whitespace_voucher_treated_as_empty(monkeypatch):
-    monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", AsyncMock(return_value=[]))
     find_code = AsyncMock()
-    monkeypatch.setattr(promotion_service.repository, "find_code_promotion", find_code)
+    monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", find_code)
 
-    quote = asyncio.run(promotion_service.quote_order_discount(object(), 200_000, voucher_code="   "))
+    quote = asyncio.run(discounts.quote_order_discount(object(), 200_000, voucher_code="   "))
     assert quote["selected_discount"] == 0
     assert quote["voucher_error"] is False
     assert quote["notice"] is None
@@ -652,8 +655,8 @@ def test_uc31_3a_whitespace_voucher_treated_as_empty(monkeypatch):
 def test_uc31_ac3_ac6_ac7_ac8_voucher_notices_and_order_beats_voucher(monkeypatch):
     now = datetime(2026, 11, 20, 12, tzinfo=UTC)
     monkeypatch.setattr(
-        promotion_service.repository,
-        "find_eligible_order_promotions",
+        promotion_repository,
+        "read_promotions_eligible_for_order",
         AsyncMock(return_value=[{"promotion_key": "ok", "promotion_id": "KM-0009", "discount_percentage": Decimal("20")}]),
     )
 
@@ -729,8 +732,8 @@ def test_uc31_ac3_ac6_ac7_ac8_voucher_notices_and_order_beats_voucher(monkeypatc
         ),
     ]
     for voucher_row, expected_notice, expected_error in cases:
-        monkeypatch.setattr(promotion_service.repository, "find_code_promotion", AsyncMock(return_value=voucher_row))
-        quote = asyncio.run(promotion_service.quote_order_discount(object(), 300_000, voucher_code="TEST", now=now))
+        monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", AsyncMock(return_value=voucher_row))
+        quote = asyncio.run(discounts.quote_order_discount(object(), 300_000, voucher_code="TEST", now=now))
         assert quote["notice"] == expected_notice
         assert quote["voucher_error"] is expected_error
         assert quote["selected_source"] == "ORDER"
@@ -742,7 +745,7 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
     from app.main import app
     from app.modules.catalog import facade as catalog_facade
     from app.modules.catalog import service as catalog_service
-    from app.modules.promotion import router as promotion_router
+    from app.modules.promotion.routers import _portal as promotion_router
 
     prod_key = uuid4()
 
@@ -769,8 +772,9 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
     async def fake_db():
         yield object()
 
-    monkeypatch.setattr(promotion_service, "transaction", fake_tx)
-    monkeypatch.setattr(promotion_service.repository, "list_promotions", repo_rows)
+    monkeypatch.setattr(listing, "transaction", fake_tx)
+    monkeypatch.setattr(management, "transaction", fake_tx)
+    monkeypatch.setattr(promotion_repository, "read_promotions", repo_rows)
     monkeypatch.setattr(
         catalog_facade,
         "get_products_by_keys",
@@ -793,20 +797,20 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
         }]),
     )
     monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value=prod_key))
-    monkeypatch.setattr(promotion_service.repository, "product_has_active_promotion", AsyncMock(return_value=False))
+    monkeypatch.setattr(promotion_repository, "read_a_product_promotion_exists_for_product", AsyncMock(return_value=False))
 
-    app.dependency_overrides[promotion_router.employee_only] = lambda: object()
+    app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[promotion_router._db] = fake_db
     try:
         client = TestClient(app)
-        res_page = client.get("/admin/promotions")
+        res_page = client.get("/portal/promotion/promotions")
         res_val = client.post(
-            "/admin/promotions/validate",
+            "/api/v1/portal/promotion/promotions/validate",
             headers={"Origin": "http://testserver"},
             data={"promotion_type": "PRODUCT", "product_id": "SP-0002", "discount_percentage": "15"},
         )
     finally:
-        app.dependency_overrides.pop(promotion_router.employee_only, None)
+        app.dependency_overrides.pop(promotion_router._employee_only, None)
         app.dependency_overrides.pop(promotion_router._db, None)
 
     assert res_page.status_code == 200

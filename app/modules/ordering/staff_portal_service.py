@@ -341,6 +341,7 @@ def _staff_actions(status: str) -> dict[str, bool]:
     }
 
 
+# UC-23 Xác nhận đơn hàng — Danh sách/lọc đơn main–sub: AC-6, AC-9–AC-24 (specs/use-cases/ordering/UC-23-confirm-order.md)
 async def list_staff_orders(
     session_factory,
     *,
@@ -521,6 +522,7 @@ def empty_staff_invoices_page(filters: dict[str, str]) -> dict:
     }
 
 
+# UC-23 Xác nhận đơn hàng — Chi tiết đơn đang chọn: AC-24 (specs/use-cases/ordering/UC-23-confirm-order.md)
 async def get_staff_order(session_factory, order_code: str):
     code = order_code.strip().upper()
     async with session_factory() as db, transaction(db):
@@ -616,11 +618,13 @@ async def get_staff_order(session_factory, order_code: str):
     }
 
 
+# UC-23 Xác nhận đơn hàng — Kiểm tra đơn tồn tại khi mở URL selected (specs/use-cases/ordering/UC-23-confirm-order.md)
 async def staff_order_exists(session_factory, order_code: str) -> bool:
     async with session_factory() as db:
         return await repository.order_status_by_code(db, order_code.strip().upper()) is not None
 
 
+# UC-23 Xác nhận đơn hàng — Main Flow xác nhận: AC-1, AC-3–AC-5, AC-7–AC-8 (specs/use-cases/ordering/UC-23-confirm-order.md)
 async def confirm_order(session_factory, order_code: str, employee_key):
     code = order_code.strip().upper()
     async with session_factory() as db, transaction(db):
@@ -643,12 +647,14 @@ async def confirm_order(session_factory, order_code: str, employee_key):
     return "CONFIRMED"
 
 
+# UC-40 Bàn giao đơn cho vận chuyển — Từ chi tiết đơn UC-23 (specs/use-cases/shipping/UC-40-hand-over-to-shipping.md)
 async def handoff_order(session_factory, order_code: str, employee_key) -> bool:
-    """UC-40 từ chi tiết đơn: giữ NV trên trang đơn sau bàn giao."""
+    """Giữ NV trên trang đơn sau bàn giao."""
     async with session_factory() as db:
         return await ordering_service.handoff_order(db, order_code, employee_key)
 
 
+# UC-27 Xem hóa đơn — Danh sách/lọc hóa đơn NV: AC-3, AC-6–AC-10 (specs/use-cases/ordering/UC-27-view-invoice.md)
 async def list_staff_invoices(
     session_factory,
     *,
@@ -800,6 +806,7 @@ async def list_staff_invoices(
     }
 
 
+# UC-27 Xem hóa đơn — Chi tiết hóa đơn NV: AC-3–AC-5 (specs/use-cases/ordering/UC-27-view-invoice.md)
 async def get_staff_invoice(session_factory, order_code: str):
     code = order_code.strip().upper()
     async with session_factory() as db, transaction(db):

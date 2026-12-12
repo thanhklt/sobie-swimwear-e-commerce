@@ -85,6 +85,7 @@ def _draft(receipt: dict) -> None:
         raise InventoryError("Phiếu không còn ở trạng thái Nháp", status_code=409)
 
 
+# UC-32 Quản lý nhà cung cấp — Danh sách và tìm kiếm (specs/use-cases/inventory/UC-32-manage-suppliers.md)
 async def list_suppliers(*, q: str = "", page: int = 1) -> dict:
     offset = _page(page)
     async with _database() as db:
@@ -92,11 +93,13 @@ async def list_suppliers(*, q: str = "", page: int = 1) -> dict:
         return dict(suppliers=suppliers, total=total, page=page, page_size=PAGE_SIZE, q=q.strip())
 
 
+# UC-32 Quản lý nhà cung cấp — Xem chi tiết (specs/use-cases/inventory/UC-32-manage-suppliers.md)
 async def get_supplier(supplier_key: UUID) -> dict:
     async with _database() as db:
         return await _supplier(db, supplier_key)
 
 
+# UC-32 Quản lý nhà cung cấp — Tạo hoặc cập nhật (specs/use-cases/inventory/UC-32-manage-suppliers.md)
 async def save_supplier(data: SupplierInput, *, supplier_key: UUID | None = None) -> dict:
     async with _database() as db:
         if supplier_key is None:
@@ -105,6 +108,7 @@ async def save_supplier(data: SupplierInput, *, supplier_key: UUID | None = None
         return await repository.update_supplier(db, supplier_key, **data.model_dump())
 
 
+# UC-32 Quản lý nhà cung cấp — Ngừng hợp tác (specs/use-cases/inventory/UC-32-manage-suppliers.md)
 async def deactivate_supplier(supplier_key: UUID) -> None:
     async with _database() as db:
         supplier = await _supplier(db, supplier_key, lock=True)
@@ -113,6 +117,7 @@ async def deactivate_supplier(supplier_key: UUID) -> None:
         await repository.deactivate_supplier(db, supplier_key)
 
 
+# UC-32 Quản lý nhà cung cấp — Xóa khi chưa có phiếu nhập (specs/use-cases/inventory/UC-32-manage-suppliers.md)
 async def delete_supplier(supplier_key: UUID) -> None:
     async with _database() as db:
         await _supplier(db, supplier_key, lock=True)
@@ -121,6 +126,7 @@ async def delete_supplier(supplier_key: UUID) -> None:
         await repository.delete_supplier(db, supplier_key)
 
 
+# UC-33 Lập phiếu nhập — Danh sách phiếu (specs/use-cases/inventory/UC-33-create-goods-receipt.md)
 async def list_receipts(*, status: str | None = None, supplier_key: UUID | None = None, page: int = 1) -> dict:
     offset = _page(page)
     if status is not None and status not in {item.value for item in ReceiptStatus}:
@@ -140,11 +146,13 @@ async def _form_data(db) -> dict:
     return dict(suppliers=await repository.active_suppliers(db), variants=variants)
 
 
+# UC-33 Lập phiếu nhập — Dữ liệu form tạo/sửa (specs/use-cases/inventory/UC-33-create-goods-receipt.md)
 async def receipt_form_data() -> dict:
     async with _database() as db:
         return await _form_data(db)
 
 
+# UC-33 Lập phiếu nhập — Xem chi tiết phiếu (specs/use-cases/inventory/UC-33-create-goods-receipt.md)
 async def get_receipt(receipt_key: UUID) -> dict:
     async with _database() as db:
         receipt = await _receipt(db, receipt_key)
@@ -157,6 +165,7 @@ async def get_receipt(receipt_key: UUID) -> dict:
         return dict(receipt=receipt, lines=lines, **(await _form_data(db)))
 
 
+# UC-33 Lập phiếu nhập — Tạo hoặc cập nhật phiếu nháp (specs/use-cases/inventory/UC-33-create-goods-receipt.md)
 async def save_receipt(data: ReceiptInput, account_key: UUID, *, receipt_key: UUID | None = None) -> dict:
     async with _database() as db:
         if receipt_key is not None:
@@ -181,6 +190,7 @@ async def save_receipt(data: ReceiptInput, account_key: UUID, *, receipt_key: UU
         return await _receipt(db, receipt_key)
 
 
+# UC-33 Lập phiếu nhập — Hủy phiếu nháp (specs/use-cases/inventory/UC-33-create-goods-receipt.md)
 async def cancel_receipt(receipt_key: UUID) -> None:
     async with _database() as db:
         _draft(await _receipt(db, receipt_key, lock=True))
@@ -257,6 +267,7 @@ async def restore_failed_delivery_stock(db, variant_lines) -> bool:
     return stock_restored
 
 
+# UC-37 Xem dashboard — Tổng tiền nhập trong kỳ báo cáo (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def get_purchase_totals(
     db: AsyncSession, starts_at: datetime, ends_before: datetime
 ) -> list[PurchaseTotal]:

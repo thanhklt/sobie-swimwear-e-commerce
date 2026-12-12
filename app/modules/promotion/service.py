@@ -138,7 +138,9 @@ async def list_selectable_products(db) -> list[dict[str, Any]]:
     return await catalog.active_products_for_promotion(db)
 
 
-# UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
+# UC-28 Quản lý khuyến mãi theo sản phẩm — Danh sách KM (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
+# UC-29 Quản lý khuyến mãi theo giá trị hóa đơn — Danh sách KM đơn (specs/use-cases/promotion/UC-29-manage-order-promotion.md)
+# UC-30 Quản lý voucher — Danh sách + thứ tự trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def list_promotions(db, promotion_type: str | None = None, now: datetime | None = None):
     now = now or datetime.now(UTC)
     async with transaction(db):
@@ -493,11 +495,12 @@ async def product_promotion_discount(db, promotion_key) -> Decimal | None:
     return await repository.product_promotion_discount(db, promotion_key)
 
 
+# UC-31 Tính mức giảm cho đơn hàng — Báo giá giảm giá (specs/use-cases/promotion/UC-31-calculate-order-discount.md)
 async def quote_order_discount(
     db, subtotal: int, *, voucher_code: str | None = None,
     product_lines: Iterable[tuple[int, int, Decimal]] = (), now: datetime | None = None,
 ) -> dict[str, Any]:
-    """UC-31: subtotal đầu vào đã cộng giá sau khuyến mãi sản phẩm.
+    """Subtotal đầu vào đã cộng giá sau khuyến mãi sản phẩm.
 
     product_lines gồm (giá gốc, số lượng, phần trăm giảm) để trả tổng tiền giảm sản phẩm.
     Gọi từ ordering trong transaction cùng tạo đơn và tăng lượt.
@@ -582,6 +585,7 @@ def quote_requires_reconfirm(previous: dict[str, Any], current: dict[str, Any]) 
     )
 
 
+# UC-31 Tính mức giảm cho đơn hàng — Xác nhận quote lúc đặt hàng (specs/use-cases/promotion/UC-31-calculate-order-discount.md)
 async def confirm_order_discount(
     db, subtotal: int, *, voucher_code: str | None = None,
     previous_quote: dict[str, Any] | None = None,

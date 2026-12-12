@@ -139,6 +139,7 @@ async def get_sales_stats(
     return await repository.get_sales_stats(db, starts_at, ends_before)
 
 
+# UC-37 Xem dashboard — Thống kê doanh thu theo variant/quý: AC-12–AC-15 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def get_variant_revenues(
     db: AsyncSession, starts_at: datetime, ends_before: datetime
 ) -> dict[UUID, int]:
@@ -167,6 +168,8 @@ def _quote_token(account_key, lines, discount, shipping_fee: int, voucher_code: 
     return hmac.digest(Config.SECRET_KEY.encode(), ("checkout-quote:" + payload).encode(), "sha256").hex()
 
 
+# UC-19 Đặt hàng COD / UC-20 Đặt hàng QR — Báo giá checkout trước khi đặt (specs/use-cases/ordering/UC-19-place-order-cod.md)
+# UC-31 Tính mức giảm cho đơn hàng — Ghép quote khuyến mãi (specs/use-cases/promotion/UC-31-calculate-order-discount.md)
 async def build_checkout_quote(
     session_factory, account_key, *, voucher_code: str | None = None,
     guest_quantities: dict[UUID, int] | None = None,
@@ -431,6 +434,7 @@ async def _place_order(
     return order
 
 
+# UC-19 Đặt hàng thanh toán COD (specs/use-cases/ordering/UC-19-place-order-cod.md)
 async def place_cod_order(
     session_factory, *, account_key, shipping: dict, voucher_code: str | None = None,
     previous_quote: dict | None = None,
@@ -445,6 +449,7 @@ async def place_cod_order(
     )
 
 
+# UC-20 Đặt hàng thanh toán chuyển khoản QR (specs/use-cases/ordering/UC-20-place-order-qr.md)
 async def place_qr_order(
     session_factory, *, account_key, shipping: dict, voucher_code: str | None = None,
     previous_quote: dict | None = None,
@@ -541,6 +546,7 @@ def net_line_amounts(row: dict) -> dict:
     }
 
 
+# UC-21 Theo dõi đơn hàng — Chi tiết đơn của khách (specs/use-cases/ordering/UC-21-track-order.md)
 async def get_customer_order(session_factory, account_key, order_code: str):
     code = order_code.strip().upper()
     async with session_factory() as db:
@@ -650,6 +656,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
     }
 
 
+# UC-36 Cập nhật trạng thái giao hàng — Nguồn danh sách đơn giả lập (specs/use-cases/shipping/UC-36-update-shipment-status.md)
 async def list_shipping_orders(db):
     async with transaction(db):
         rows = await repository.shipping_orders(db)
@@ -765,6 +772,7 @@ async def _build_invoice_snapshot(db, order: dict) -> dict:
     }
 
 
+# UC-26 Tự xuất hóa đơn — Claim job và tạo snapshot hóa đơn (specs/use-cases/ordering/UC-26-issue-invoice.md)
 async def process_pending_invoice(db, *, order_key: UUID | None = None) -> bool:
     """Claim one task and retain it for another attempt if issuing the invoice fails."""
     async with transaction(db):
@@ -786,8 +794,9 @@ async def process_pending_invoice(db, *, order_key: UUID | None = None) -> bool:
     return True
 
 
+# UC-40 Bàn giao đơn cho vận chuyển — E1/E2 trạng thái và đơn không tồn tại (specs/use-cases/shipping/UC-40-hand-over-to-shipping.md)
 async def handoff_order(db, order_code: str, employee_key) -> bool:
-    """UC-40: E2 LookupError khi không có đơn; E1 ValueError kèm trạng thái thực tế."""
+    """E2 LookupError khi không có đơn; E1 ValueError kèm trạng thái thực tế."""
     async with transaction(db):
         normalized_code = order_code.strip().upper()
         order_key = await repository.handoff_order(db, normalized_code, employee_key)
@@ -802,6 +811,7 @@ async def handoff_order(db, order_code: str, employee_key) -> bool:
         )
 
 
+# UC-40 Bàn giao đơn cho vận chuyển — Danh sách đơn Đã xác nhận (specs/use-cases/shipping/UC-40-hand-over-to-shipping.md)
 async def list_confirmed_orders(db):
     async with transaction(db):
         rows = await repository.confirmed_orders(db)

@@ -43,6 +43,7 @@ def _draw_table_header(pdf: FPDF, widths: tuple[int, ...]) -> None:
     pdf.set_font("Invoice", size=9)
 
 
+# UC-27 Xem hóa đơn — Xuất PDF hóa đơn cho nhân viên (specs/use-cases/ordering/UC-27-view-invoice.md)
 def build_invoice_pdf(invoice: dict) -> bytes:
     if not _FONT_REGULAR.is_file() or not _FONT_BOLD.is_file():
         raise RuntimeError("Thiếu font Unicode để xuất PDF hóa đơn.")

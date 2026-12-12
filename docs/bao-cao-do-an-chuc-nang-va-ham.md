@@ -79,6 +79,7 @@ dashboard (router)
 ```
 
 **Công thức tiền (để trả lời miệng):**
+
 - Doanh thu (revenue): từ đơn **Giao thành công**, lấy `order_total_price - order_shipping_fee`.
 - Lợi nhuận gộp dashboard: `revenue - cost_of_goods`.
 - Trang thống kê: tổng thu = revenue; tổng chi `[GD]` tạm = giá vốn; LN ròng = thu − chi.
@@ -187,22 +188,27 @@ Route NV: `app/modules/catalog/staff_router.py` (prefix `/api/v1/catalog/staff`)
 ## C. Script trả lời miệng (copy ngắn)
 
 ### “Chỉ ra hàm thống kê”
-> Module `reporting`, hàm **`get_quarterly_statistics`** trong `app/modules/reporting/service.py`.  
+
+> Module `reporting`, hàm `get_quarterly_statistics` trong `app/modules/reporting/service.py`.  
 > Route: `statistics` trong `reporting/router.py`.  
-> Số liệu tiền lấy từ **`get_sales_stats`** và **`get_variant_revenues`** ở module `ordering`.
+> Số liệu tiền lấy từ `get_sales_stats` và `get_variant_revenues` ở module `ordering`.
 
 ### “Tổng tiền / doanh thu tính ở đâu?”
-> Hàm **`get_sales_stats`** trong `ordering/service.py`, query thật ở `ordering/repository.py`.  
+
+> Hàm `get_sales_stats` trong `ordering/service.py`, query thật ở `ordering/repository.py`.  
 > Chỉ tính đơn **Giao thành công**; doanh thu = tổng tiền đơn trừ phí ship.
 
 ### “Dashboard khác thống kê thế nào?”
-> Dashboard: **`get_dashboard`** — theo khoảng ngày, có tồn thấp + tiền nhập.  
-> Thống kê: **`get_quarterly_statistics`** — theo năm/quý, biểu đồ thu-chi và top sản phẩm.
+
+> Dashboard: `get_dashboard` — theo khoảng ngày, có tồn thấp + tiền nhập.  
+> Thống kê: `get_quarterly_statistics` — theo năm/quý, biểu đồ thu-chi và top sản phẩm.
 
 ### “Xác nhận đơn nằm ở hàm nào?”
-> **`confirm_order`** trong `ordering/staff_portal_service.py`, gọi từ route `employee_confirm_order`.
+
+> `confirm_order` trong `ordering/staff_portal_service.py`, gọi từ route `employee_confirm_order`.
 
 ### “Kiến trúc gọi hàm thế nào?”
+
 > Route không gọi DB trực tiếp; luôn **Route → Service → Repository**. Module khác chỉ gọi qua **facade** khi cần.
 
 ---
@@ -219,4 +225,4 @@ identity | catalog | shopping | ordering | promotion
 
 ---
 
-*File bổ sung chi tiết portal NV: `docs/staff-function-map.md`.*
+*File bổ sung chi tiết portal NV:* `docs/staff-function-map.md`*.*

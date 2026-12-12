@@ -22,6 +22,7 @@ class AdminAccountService:
         self.sessions = sessions
         self.session_factory = session_factory
 
+    # UC-07 Sửa tài khoản / portal NV — Tìm và phân trang danh sách TK (specs/use-cases/identity/UC-07-edit-account.md)
     async def search_accounts(self, *, roles: tuple[Role, ...], search: str, page: int,
                               status: AccountStatus | None = None):
         size = 20
@@ -31,11 +32,13 @@ class AdminAccountService:
             )
             return [public_account(account, Role(role)) for account, role in rows[:size]], len(rows) > size
 
+    # UC-07 Sửa tài khoản — Thống kê ACTIVE/LOCKED trên danh sách (specs/use-cases/identity/UC-07-edit-account.md)
     async def account_status_summary(self, *, roles: tuple[Role, ...]) -> dict[str, int]:
         async with self.session_factory() as db:
             total, active, locked = await self.accounts.account_status_counts(db, roles=roles)
             return {"total": total, "active": active, "locked": locked}
 
+    # UC-06 Admin tạo tài khoản (mọi vai trò) (specs/use-cases/identity/UC-06-create-account.md)
     async def create_managed_account(self, actor: AuthenticatedSession, fields: dict[str, str], password: str) -> None:
         role = self._submitted_role(fields.get("role", ""))
         values = _rules.validate_profile(fields, role, creating=True)
@@ -60,6 +63,7 @@ class AdminAccountService:
         except IntegrityError as exc:
             map_account_integrity_error(exc)
 
+    # UC-07 Sửa tài khoản — Admin/NV cập nhật hồ sơ quản trị (specs/use-cases/identity/UC-07-edit-account.md)
     async def edit_managed_account(self, actor: AuthenticatedSession, key: UUID, fields: dict[str, str]) -> bool:
         try:
             async with self.session_factory() as db, transaction(db):
@@ -93,6 +97,7 @@ class AdminAccountService:
         except IntegrityError as exc:
             map_account_integrity_error(exc)
 
+    # UC-08 Khóa và mở khóa tài khoản (specs/use-cases/identity/UC-08-lock-unlock-account.md)
     async def set_account_lock(self, actor: AuthenticatedSession, key: UUID, *, locked: bool) -> None:
         async with self.session_factory() as db, transaction(db):
             admin_key = await self.accounts.role_key(db, Role.ADMIN, lock=True)

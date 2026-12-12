@@ -274,7 +274,7 @@ label[hidden],
 
 .promo-table {
   width: 100%;
-  min-width: 740px;
+  min-width: 580px;
   margin: 0;
   border-collapse: collapse;
   font-size: 13.5px;
@@ -298,6 +298,19 @@ label[hidden],
   vertical-align: middle;
   min-width: 0;
 }
+
+@media (max-width: 1550px) {
+  .promo-table thead th, .promo-table tbody td { padding-inline: 6px; }
+  .promo-table .col-chevron { display: none; }
+  .promo-table .status-chip, .promo-table .home-pos-badge { padding-inline: 5px; }
+  .promo-table .target-price { max-width: 132px; overflow-wrap: anywhere; }
+}
+.promo-table .voucher-pill, .promo-table .target-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.promo-date-cell span + br + span { color: var(--pm-muted); }
 
 .promo-table tbody tr:last-child td {
   border-bottom: 0;
@@ -613,58 +626,6 @@ label[hidden],
   font-size: 13px;
   font-weight: 700;
   color: var(--pm-green-ink);
-}
-
-.create-price-preview {
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid #e4dfc2;
-  background: var(--pm-cream);
-  display: grid;
-  gap: 10px;
-}
-
-.create-price-preview__summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.create-price-preview__orig {
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--pm-muted);
-}
-
-.create-price-preview__val {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--pm-navy);
-}
-
-.create-price-preview__sale {
-  display: block;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--pm-green-ink);
-}
-
-.create-price-preview__sizes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.create-size-pill {
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: #ffffff;
-  border: 1px solid var(--pm-line);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--pm-ink);
 }
 
 .detail-meta-row {
@@ -1344,7 +1305,7 @@ label[hidden],
   font-weight: 600;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1279px) {
   .master-detail {
     grid-template-columns: 1fr;
   }

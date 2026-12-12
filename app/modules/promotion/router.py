@@ -1,6 +1,6 @@
 """Các endpoint UC-28, UC-29, UC-30 (quản trị khuyến mãi); chỉ gọi promotion.service."""
 
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Path as PathParam, Query, Request
@@ -92,9 +92,12 @@ def _safe_return_url(raw: str | None) -> str:
     return f"/admin/promotions?{urlencode(clean_params)}" if clean_params else "/admin/promotions"
 
 
-def _raw_form(request_body: bytes) -> dict[str, str]:
+def _raw_form(request_body: bytes) -> dict[str, Any]:
     raw = parse_qs(request_body.decode("utf-8"), keep_blank_values=True)
-    return {key: values[0] for key, values in raw.items()}
+    form: dict[str, Any] = {key: values[0] for key, values in raw.items() if key != "product_ids"}
+    if "product_batch" in raw or len(raw.get("product_id", [])) > 1:
+        form["product_ids"] = raw.get("product_id", [])
+    return form
 
 
 @router.get("", response_class=HTMLResponse, name="promotion_admin")
@@ -120,7 +123,10 @@ async def promotion_admin(
     error = date_error or (query.error or None)
     notice = (query.notice or "").strip() or None
 
-    all_rows = await service.list_promotions(db, valid_kind)
+    # The picker also needs active product promotions when opened from the voucher/order tabs.
+    fetch_kind = valid_kind if _wants_json(request) or valid_kind == "PRODUCT" else None
+    unfiltered_rows = await service.list_promotions(db, fetch_kind)
+    all_rows = [r for r in unfiltered_rows if not valid_kind or r["promotion_type"] == valid_kind]
     products = await service.list_selectable_products(db)
     product_names = {
         str(p["product_id"]): str(p["product_name"])
@@ -151,7 +157,12 @@ async def promotion_admin(
         or list_filters["home"]
         or list_filters["sort"]
     )
+    active_promotions = {
+        row["product_id"]: row for row in unfiltered_rows
+        if row.get("product_id") and row["status"] == "Đang hiệu lực"
+    }
     return templates.TemplateResponse(request, "promotion/promotions.html", {
+        "active_promotions": active_promotions,
         "promotions": rows,
         "total_before_subfilters": len(all_rows),
         "kind": valid_kind or "",
@@ -191,20 +202,36 @@ async def promotion_create(
     except UnicodeDecodeError:
         return RedirectResponse(_error_url("Dữ liệu gửi lên không hợp lệ."), status_code=303, headers=_NO_STORE)
     try:
+        if "product_ids" in form:
+            await service.product_batch(db, form, save=True)
+            notice = quote(f"Đã tạo {len(form['product_ids'])} chương trình khuyến mãi.")
+            destination = f"/admin/promotions?kind=PRODUCT&notice={notice}"
+            if _wants_json(request):
+                return JSONResponse({"redirect": destination}, headers=_NO_STORE)
+            return RedirectResponse(destination, status_code=303, headers=_NO_STORE)
         await service.create_promotion(db, form)
     except service.PromotionValidationError as exc:
+        if _wants_json(request):
+            if isinstance(exc, service.ProductConflicts):
+                return JSONResponse({"conflicts": exc.conflicts}, status_code=409, headers=_NO_STORE)
+            return JSONResponse({"errors": {exc.field: str(exc)}}, status_code=422, headers=_NO_STORE)
         return RedirectResponse(
             _error_url(str(exc), exc.field, form.get("promotion_type")),
             status_code=303,
             headers=_NO_STORE,
         )
     except IntegrityError:
+        if _wants_json(request):
+            return JSONResponse({"errors": {"product_id": "Dữ liệu đã thay đổi. Hãy kiểm tra lại lựa chọn."}},
+                                status_code=409, headers=_NO_STORE)
         return RedirectResponse(
             _error_url("Khuyến mãi bị trùng sản phẩm hoặc mã voucher.", None, form.get("promotion_type")),
             status_code=303,
             headers=_NO_STORE,
         )
     except (ValueError, KeyError, ArithmeticError) as exc:
+        if _wants_json(request):
+            return JSONResponse({"errors": {"product_id": "Không thể lưu khuyến mãi."}}, status_code=422, headers=_NO_STORE)
         return RedirectResponse(
             _error_url(str(exc) or "Không thể lưu khuyến mãi.", None, form.get("promotion_type")),
             status_code=303,
@@ -226,7 +253,12 @@ async def promotion_validate(
     except UnicodeDecodeError:
         return JSONResponse({"errors": {"_form": "Dữ liệu gửi lên không hợp lệ."}}, status_code=400, headers=_NO_STORE)
     try:
+        if "product_ids" in form:
+            previews = await service.product_batch(db, form, save=False)
+            return JSONResponse({"valid": True, "products": previews}, headers=_NO_STORE)
         validated = await service.validate_promotion(db, form)
+    except service.ProductConflicts as exc:
+        return JSONResponse({"conflicts": exc.conflicts}, status_code=409, headers=_NO_STORE)
     except service.PromotionValidationErrors as exc:
         return JSONResponse({"errors": exc.errors}, status_code=422, headers=_NO_STORE)
     except service.PromotionValidationError as exc:

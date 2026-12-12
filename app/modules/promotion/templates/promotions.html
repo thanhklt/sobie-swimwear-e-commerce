@@ -3,8 +3,9 @@
 {% block title %}Quản lý khuyến mãi · Sobie{% endblock %}
 {% block head %}
   {{ super() }}
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion.css').path }}?v=20261212e">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion.css').path }}?v=batch-2">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/promotion-admin.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion-batch.css').path }}?v=3">
 {% endblock %}
 {% block account_content %}
   {% set active_count = promotions | selectattr('status', 'equalto', 'Đang hiệu lực') | list | length %}
@@ -135,8 +136,7 @@
               <th scope="col">Loại</th>
               <th scope="col">Đối tượng</th>
               <th scope="col">Giảm</th>
-              <th scope="col">Ngày bắt đầu</th>
-              <th scope="col">Ngày kết thúc</th>
+              <th scope="col">Thời gian</th>
               <th scope="col">Trang chủ</th>
               <th scope="col">Trạng thái</th>
               <th scope="col" class="col-chevron" aria-hidden="true"></th>
@@ -178,15 +178,9 @@
                 </td>
                 <td><span class="pct-badge">-{{ pct_clean }}%</span></td>
                 <td class="promo-date-cell">
-                  {% if start_dt %}
-                    {{ start_dt.strftime('%d/%m/%Y') }}
-                  {% else %}
-                    <span class="target-muted">—</span>
-                  {% endif %}
-                </td>
-                <td class="promo-date-cell">
-                  {% if end_dt %}
-                    {{ end_dt.strftime('%d/%m/%Y') }}
+                  {% if start_dt and end_dt %}
+                    <span aria-label="Từ ngày">{{ start_dt.strftime('%d/%m/%Y') }}</span><br>
+                    <span aria-label="Đến ngày">{{ end_dt.strftime('%d/%m/%Y') }}</span>
                   {% else %}
                     <span class="target-muted">—</span>
                   {% endif %}
@@ -209,7 +203,7 @@
               </tr>
             {% else %}
               <tr>
-                <td colspan="9" class="empty-table-cell">Chưa có chương trình khuyến mãi phù hợp với bộ lọc hiện tại.</td>
+                <td colspan="8" class="empty-table-cell">Chưa có chương trình khuyến mãi phù hợp với bộ lọc hiện tại.</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -497,6 +491,7 @@
         </div>
         <div class="modal-box__body">
           <form class="create-form" method="post" action="/admin/promotions/create" id="create-promotion" novalidate>
+            <div class="batch-steps" hidden><span>Chọn sản phẩm</span><span>Xem giá sau giảm</span><span>Xác nhận</span></div>
             <div class="create-section">
               <div class="create-section__head">
                 <span class="create-section__title">Loại chương trình</span>
@@ -528,9 +523,9 @@
                 <span class="create-section__title">Mức giảm &amp; Đối tượng áp dụng</span>
               </div>
               <div class="form-grid">
-                <label class="form-span-2">
+                <div class="form-span-2 discount-field">
                   <span class="field-head">
-                    <span>Phần trăm giảm</span>
+                    <label for="discount-input">Phần trăm giảm</label>
                     <span class="pct-presets" aria-label="Chọn nhanh phần trăm giảm">
                       {% for preset in [5, 10, 15, 20, 30] %}
                         <button type="button" class="pct-preset-btn" data-pct-preset="{{ preset }}">{{ preset }}%</button>
@@ -538,26 +533,11 @@
                     </span>
                   </span>
                   <span class="input-affix">
-                    <input name="discount_percentage" type="number" min="0.01" max="99.99" step="0.01" required placeholder="VD: 15">
+                    <input id="discount-input" name="discount_percentage" type="number" min="0.01" max="99.99" step="0.01" required placeholder="VD: 15">
                     <span class="input-affix__unit" aria-hidden="true">%</span>
                   </span>
                   <span class="field-error" data-error-for="discount_percentage" hidden></span>
-                </label>
-
-                <label data-for="PRODUCT" class="form-span-2">Sản phẩm áp dụng
-                  <select name="product_id" id="create-product-id">
-                    <option value="">Chọn sản phẩm đang bán…</option>
-                    {% for product in products %}
-                      <option
-                        value="{{ product.product_id }}"
-                        data-product-label="{{ product.product_id }} — {{ product.product_name }}"
-                        data-prices='{{ product.get("size_prices", []) | tojson }}'
-                      >{{ product.product_id }} — {{ product.product_name }}{% if product.get('min_price') is not none %} · {{ product.min_price | vnd }}{% if product.get('max_price') is not none and product.max_price != product.min_price %} – {{ product.max_price | vnd }}{% endif %}{% endif %}</option>
-                    {% endfor %}
-                  </select>
-                  <span class="field-error" data-error-for="product_id" hidden></span>
-                </label>
-                <div id="create-price-preview" class="create-price-preview form-span-2" hidden></div>
+                </div>
 
                 <label data-for="CODE">Mã voucher
                   <input name="code" maxlength="50" placeholder="VD: HE2026" class="input-code" autocomplete="off">
@@ -601,11 +581,13 @@
               </div>
             </div>
 
+            {% include "promotion/_product_batch.html" %}
             <p id="create-rule-hint" class="create-rule-hint">
               Khuyến mãi theo sản phẩm có hiệu lực ngay khi xác nhận và không giới hạn số lượt sử dụng.
             </p>
 
             <div class="modal-actions modal-actions--create">
+              <strong id="batch-total" hidden></strong>
               <button type="button" id="create-cancel" class="btn btn--outline">Hủy</button>
               <button type="submit" class="btn btn--lime">Lưu chương trình →</button>
             </div>
@@ -613,6 +595,15 @@
         </div>
       </div>
     </div>
+
+    <dialog id="batch-discard" aria-labelledby="discard-title" aria-describedby="discard-text">
+      <h3 id="discard-title">Hủy tạo khuyến mãi?</h3>
+      <p id="discard-text"><strong id="discard-summary"></strong> Nếu đóng bây giờ, các lựa chọn này sẽ bị xóa. Chưa có chương trình nào được tạo.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn--end" id="discard-yes">Hủy và đóng</button>
+        <button type="button" class="btn btn--lime" id="discard-no" autofocus>Tiếp tục chỉnh sửa</button>
+      </div>
+    </dialog>
 
     <!-- POPUP XÁC NHẬN TẠO CHƯƠNG TRÌNH -->
     <div id="confirm-modal" class="modal-backdrop modal-backdrop--top" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
@@ -651,6 +642,7 @@
   </div>
 {% endblock %}
 {% block portal_scripts %}
+  <script src="{{ request.url_for('static_js', path='promotion-batch.js').path }}?v=3"></script>
   <script>
     // Dọn query notice/error sau khi hiển thị
     (() => {
@@ -700,120 +692,26 @@
     const filterStatus = document.querySelector('#filter-status');
     const filterSort = document.querySelector('#filter-sort');
     const form = document.querySelector('#create-promotion');
-    const productSelect = document.querySelector('#create-product-id');
+    const batch = setupProductBatch(form, hideCreateModal);
     const discountInput = form.elements.namedItem('discount_percentage');
-    const pricePreviewBox = document.querySelector('#create-price-preview');
-
     function formatVndSymbol(value) {
       return `${new Intl.NumberFormat('vi-VN').format(Number(value) || 0)}₫`;
     }
 
-    function parseDiscountBps(rawValue) {
-      const cleaned = String(rawValue || '').trim();
-      const match = /^(\d{1,2})(?:\.(\d{1,2}))?$/.exec(cleaned);
-      if (!match) return null;
-      const bps = BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0'));
-      if (bps <= 0n || bps >= 10000n) return null;
-      return { bps, display: cleaned };
-    }
-
-    function calcDiscountedVnd(amount, pctBps) {
-      const keepBps = 10000n - pctBps;
-      return Number((BigInt(amount) * keepBps + 5000n) / 10000n);
-    }
-
-    function formatRangeVnd(values) {
-      const min = Math.min(...values);
-      const max = Math.max(...values);
-      return min === max ? formatVndSymbol(min) : `${formatVndSymbol(min)} – ${formatVndSymbol(max)}`;
-    }
-
-    function syncProductPricePreview() {
-      if (!pricePreviewBox) return;
-      if (kind.value !== 'PRODUCT') {
-        pricePreviewBox.hidden = true;
-        pricePreviewBox.replaceChildren();
-        return;
-      }
-      pricePreviewBox.hidden = false;
-      pricePreviewBox.replaceChildren();
-      const selected = productSelect?.selectedOptions?.[0];
-      if (!selected || !selected.value) {
-        const hint = document.createElement('p');
-        hint.className = 'hint';
-        hint.textContent = 'Chọn sản phẩm và nhập phần trăm giảm để xem giá gốc và giá sau giảm.';
-        pricePreviewBox.append(hint);
-        return;
-      }
-      let sizePrices = [];
-      try {
-        sizePrices = JSON.parse(selected.dataset.prices || '[]');
-      } catch (_err) {
-        sizePrices = [];
-      }
-      if (!sizePrices.length) {
-        const empty = document.createElement('p');
-        empty.className = 'hint';
-        empty.textContent = 'Sản phẩm này chưa có biến thể có giá niêm yết.';
-        pricePreviewBox.append(empty);
-        return;
-      }
-
-      const pct = parseDiscountBps(discountInput?.value);
-      const originals = sizePrices.map((item) => Number(item.price));
-      const summary = document.createElement('div');
-      summary.className = 'create-price-preview__summary';
-
-      const origBlock = document.createElement('div');
-      const origLabel = document.createElement('span');
-      origLabel.className = 'detail-label';
-      origLabel.textContent = 'Giá gốc';
-      const origVal = pct ? document.createElement('del') : document.createElement('strong');
-      origVal.className = pct ? 'create-price-preview__orig' : 'create-price-preview__val';
-      origVal.textContent = formatRangeVnd(originals);
-      origBlock.append(origLabel, origVal);
-
-      const saleBlock = document.createElement('div');
-      const saleLabel = document.createElement('span');
-      saleLabel.className = 'detail-label';
-      saleLabel.textContent = pct ? `Giá sau giảm (-${pct.display}%)` : 'Giá sau giảm';
-      const saleVal = document.createElement('strong');
-      if (pct) {
-        const discounted = originals.map((price) => calcDiscountedVnd(price, pct.bps));
-        saleVal.className = 'create-price-preview__sale';
-        saleVal.textContent = formatRangeVnd(discounted);
-      } else {
-        saleVal.className = 'hint';
-        saleVal.textContent = 'Nhập % giảm để tính';
-      }
-      saleBlock.append(saleLabel, saleVal);
-      summary.append(origBlock, saleBlock);
-      pricePreviewBox.append(summary);
-
-      const sizeRow = document.createElement('div');
-      sizeRow.className = 'create-price-preview__sizes';
-      for (const item of sizePrices) {
-        const chip = document.createElement('span');
-        chip.className = 'create-size-pill';
-        const priceNum = Number(item.price);
-        if (pct) {
-          const saleNum = calcDiscountedVnd(priceNum, pct.bps);
-          chip.textContent = `${item.size}: ${formatVndSymbol(priceNum)} → ${formatVndSymbol(saleNum)}`;
-        } else {
-          chip.textContent = `${item.size}: ${formatVndSymbol(priceNum)}`;
-        }
-        sizeRow.append(chip);
-      }
-      pricePreviewBox.append(sizeRow);
-    }
-
     function openCreateModal() {
       createModal.hidden = false;
+      batch.reset();
       discountInput?.focus();
     }
 
     function closeCreateModal() {
+      if (form.closest('.modal-box').inert) return;
+      if (!batch.confirmDiscard()) hideCreateModal();
+    }
+
+    function hideCreateModal() {
       createModal.hidden = true;
+      openCreateBtn?.focus();
     }
 
     openCreateBtn?.addEventListener('click', openCreateModal);
@@ -862,7 +760,7 @@
     const pctPresetBtns = document.querySelectorAll('[data-pct-preset]');
     const kindMeta = {
       PRODUCT: {
-        subtitle: 'Giảm trực tiếp trên giá bán của một sản phẩm.',
+        subtitle: 'Áp dụng một mức giảm cho một hoặc nhiều sản phẩm.',
         rule: 'Khuyến mãi theo sản phẩm có hiệu lực ngay khi xác nhận và không giới hạn lượt. Đã tạo không thể sửa, chỉ có thể kết thúc.',
       },
       ORDER: {
@@ -895,7 +793,7 @@
         control.disabled=!show;
         if (!show) control.value = '';
       }
-      syncProductPricePreview();
+      batch.reset();
     }
 
     kindCards.forEach((card) => {
@@ -949,8 +847,7 @@
     }
 
     kind.addEventListener('change', syncFields);
-    productSelect?.addEventListener('change', syncProductPricePreview);
-    discountInput?.addEventListener('input', syncProductPricePreview);
+
     syncFields();
     syncFilterControls();
 
@@ -984,6 +881,7 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       clearFieldErrors();
+      if (kind.value === 'PRODUCT') { await batch.submit(showFieldErrors); return; }
       const fields = new FormData(form);
       try {
         const response = await fetch('/admin/promotions/validate', {
@@ -1011,27 +909,12 @@
           CODE: 'Điều kiện áp dụng đã tạo thì không thể sửa; voucher có thể đổi riêng thứ tự trang chủ.',
         };
         const type = fields.get('promotion_type');
-        const productOpt = form.elements.namedItem('product_id').selectedOptions[0];
-        const target = type === 'PRODUCT'
-          ? `Sản phẩm: ${productOpt?.dataset?.productLabel || productOpt?.textContent || ''}`
-          : type === 'CODE'
-            ? `Mã voucher: ${String(fields.get('code') || '').trim()}`
-            : 'Áp dụng theo giá trị hóa đơn';
-        let priceLines = '';
-        if (type === 'PRODUCT' && result.price_summary?.has_prices) {
-          priceLines = `\nGiá gốc: ${result.price_summary.original_range}\nGiá sau giảm: ${result.price_summary.discounted_range}`;
-          const sizes = result.price_summary.sizes || [];
-          if (new Set(sizes.map((s) => s.original)).size > 1) {
-            priceLines += `\nTheo size: ${sizes.map((s) => `${s.size} (${s.original} → ${s.discounted})`).join(' | ')}`;
-          }
-        }
-        const rules = type === 'PRODUCT'
-          ? 'Hiệu lực: Ngay lập tức khi xác nhận'
-          : `Đơn tối thiểu: ${formatMoneyVi(fields.get('threshold_price'))}\nSố lượt tối đa: ${fields.get('quantity')}\nThời gian hiệu lực: ${formatDateVi(fields.get('start_date'))} – ${formatDateVi(fields.get('end_date'))}`;
-        const homeOrder = type === 'CODE'
-          ? `\nThứ tự trên trang chủ: ${fields.get('home_order_no') || 'Không hiển thị'}`
-          : '';
-        confirmSummary.textContent = `Loại: ${labels[type]}\n${target}\nPhần trăm giảm: ${fields.get('discount_percentage')}%${priceLines}\n${rules}${homeOrder}`;
+        const target = type === 'CODE'
+          ? `Mã voucher: ${String(fields.get('code') || '').trim()}`
+          : 'Áp dụng theo giá trị hóa đơn';
+        const rules = `Đơn tối thiểu: ${formatMoneyVi(fields.get('threshold_price'))}\nSố lượt tối đa: ${fields.get('quantity')}\nThời gian hiệu lực: ${formatDateVi(fields.get('start_date'))} – ${formatDateVi(fields.get('end_date'))}`;
+        const homeOrder = type === 'CODE' ? `\nThứ tự trên trang chủ: ${fields.get('home_order_no') || 'Không hiển thị'}` : '';
+        confirmSummary.textContent = `Loại: ${labels[type]}\n${target}\nPhần trăm giảm: ${fields.get('discount_percentage')}%\n${rules}${homeOrder}`;
         confirmNote.textContent = notes[type] || notes.ORDER;
         confirmModal.hidden = false;
       } catch (_error) {
@@ -1367,10 +1250,10 @@
       searchInput?.addEventListener('input', renderLists);
 
       document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || document.querySelector('#batch-discard').open) return;
         if (!confirmModal.hidden) { confirmModal.hidden = true; return; }
         if (!endModal.hidden) { endModal.hidden = true; pendingEndForm = null; return; }
-        if (!createModal.hidden) { closeCreateModal(); return; }
+        if (!createModal.hidden) { e.preventDefault(); closeCreateModal(); return; }
         if (!modal.hidden) { closeHomeOrderModal(); }
       });
     })();

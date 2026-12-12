@@ -8,8 +8,8 @@ Chính sách và FAQ chỉ giới thiệu thanh toán QR khi `QR_PAYMENT_ENABLED
 sequenceDiagram
     actor Client as Trình duyệt
     participant ShoppingFacade as shopping.facade
-    participant Shopping as shopping.service
-    participant ShoppingRepo as shopping.repository
+    participant Shopping as shopping.facade → services
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant DB as PostgreSQL
     participant Router as catalog.routers.storefront_pages
     participant Route as catalog.routers.storefront_pages

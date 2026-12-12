@@ -183,4 +183,41 @@ poetry run pytest -q -p no:cacheprovider tests                      # một lầ
 - Chạy tuần tự nên làm thẳng trên `refactor/code_structure` với DB `uc01test`; bỏ worktree và 8 DB nhân bản (GD-E1, GD-E2 không còn cần). Hai vấn đề môi trường ở trên tự hết.
 - Commit ordering của sub-agent đã cherry-pick vào nhánh: `d851460`.
 - Mỗi job được sửa luôn tham chiếu tới module của mình ở module khác (URL, import, đích monkeypatch), vì chạy tuần tự không còn xung đột; giai đoạn 4 chỉ còn dọn phần chung.
+- Từ job 3, dev đổi model sang `-m gpt-6.2-sol -c model_reasoning_effort="high" -c service_tier="priority"` ("sol 6.2 high fast mode"). Job 0–2 chạy bằng `gpt-6.3-astra` effort `low`.
 - Thứ tự job: 0 tham chiếu chéo của ordering → 1 catalog → 2 identity → 3 inventory → 4 promotion → 5 reporting → 6 shopping → 7 search, shipping, notification. Sau mỗi job Claude chạy lại kiểm chứng (script, import, **chỉ test của các module có file bị đổi** — dev yêu cầu, không chạy toàn bộ) rồi commit.
+
+### Giai đoạn 3 — 7 module (12/12/2026) — xong
+| Job | Module | Thực thi | Commit trên `refactor/code_structure` |
+|---|---|---|---|
+| 0 | tham chiếu chéo ordering | Codex `gpt-6.3-astra` low | `20a2282` |
+| 1 | catalog | Codex `gpt-6.3-astra` low | `b80469d` |
+| 2 | identity | Codex `gpt-6.3-astra` low | `53e1cdb` |
+| 3 | inventory | Codex `gpt-6.2-sol` high | `3a5f6b1` |
+| 4 | promotion | sub-agent Claude, worktree, `uc01test_promotion` | `6d3bab5` (cherry-pick `00b9e25`) |
+| 5 | reporting | Codex `gpt-6.3-astra` low (dev chọn) | `353e5cc` |
+| 6 | shopping | sub-agent Claude (phiên tách), worktree | `7f5fa2a` (cherry-pick `c3d5c52`) |
+| 7 | search, shipping, notification | sub-agent Claude (phiên tách), worktree | `409cf33` (cherry-pick `a3accb1`) |
+
+- Mỗi job Claude kiểm chứng lại ngoài sandbox: script cấu trúc, `import app.main`, test các module có file đổi (so baseline), soát assert (mọi dòng assert đổi chỉ là URL hoặc tên module).
+- Gộp job 4, 6, 7: 6 file test xung đột, đều ở khối import (giữ cả hai phía).
+- Sau khi gộp: `check_structure.py` toàn dự án **0 vi phạm** (đầu giai đoạn 1: 328); test promotion, shopping, ordering, search, shipping, identity, catalog: 535 passed, chỉ còn lỗi baseline.
+- Lần đầu chạy được 37 test reporting (trước luôn skip): tạo DB trống `uc37_test`, đặt `REPORTING_TEST_DATABASE_URL`; 37/37 pass.
+
+### Giai đoạn 4 — tích hợp (12/12/2026)
+- `SessionMiddleware` chỉ còn quy tắc contract B: `/portal`, `/api/v1/portal` dùng cookie portal; bỏ `STAFF_REPORTING_PREFIX`, prefix identity/catalog cũ và `LEGACY_PORTAL_PREFIXES` trong `main.py`.
+- Tài liệu: `docs/catalog-demo.md`, `docs/api_contract_identity_v1.md` đổi URL theo bảng contract; UC-02 1f đổi `/api/v1/catalog/search` → `/products` (code đã kiểm theo `name=`); 21 participant `shopping.service`/`shopping.repository`/`inventory.service` trong sequence của module khác đổi theo cấu trúc mới. `docs/DECISION.md` và changelog trong specs giữ nguyên (lịch sử).
+- Test identity, catalog, ordering, inventory, promotion, search, reporting sau khi gọn middleware (Claude chạy): 581 passed, 2 skipped, 8 errors baseline (6 UC-03, 2 UC-14 AC-35).
+- App dev: 39 URL công khai, khách hàng và portal (Nhân viên) theo URL mới đều 200; URL cũ trả 404; 467 link trên 9 trang không còn URL cũ; log server không lỗi.
+
+### Việc còn lại và câu hỏi mở `[GD]`
+- **Giai đoạn 5** (chưa làm): `CatalogService`, `CatalogRepository` và các service class của identity sang hàm cấp module (GD-A, GD-E5).
+- **[GD]** Tên file trang chưa thống nhất: ordering `list.html`/`detail.html`/`page.html`, catalog `products.html`/`home.html`/`product_detail.html`. Thống nhất theo ordering?
+- **[GD]** Tên router JSON: ordering `api_storefront.py`, promotion `api_portal_promotions.py`, shopping `api_carts.py`/`api_wishlists.py`. Chọn một mẫu.
+- **[GD]** `ORDER_STATUS_LABELS` còn hai bản (`ordering/errors.py`, `reporting/services/dashboard.py`); ordering đặt nhãn trong `errors.py`. Đề xuất: ordering xuất qua facade, reporting dùng lại.
+- **[GD]** shopping (và vài chỗ catalog) vẫn dùng SQL thuần `text(...)`, trái AGENTS §3; shopping chưa có ORM cho `cart`, `cart_item`, `cart_merge`.
+- **[GD]** promotion: nhánh lỗi giải mã UTF-8 của body thô không còn (Starlette đọc form theo latin-1); multipart nay được parse đúng; JSON danh sách giữ `discount_percentage` dạng số.
+- **[GD]** ordering: tham số lạ trên URL `next` không còn giữ; ô form không phải chuỗi coi như không gửi; file phụ `_*.py` trong routers/services/repository.
+- **[GD]** Layout `shared/layouts/admin.html` còn hộp thoại tạo tài khoản và `identity_css /admin.css` của identity; chưa gộp 2 bộ icon.
+- Dev cần đổi `GOOGLE_REDIRECT_URI` (`.env`, Google Console) sang `/login/google/callback`.
+- Dọn môi trường: 8 DB `uc01test_<module>` và 4 worktree của sub-agent (`.claude/worktrees/agent-*`) còn giữ; `uc37_test` nên giữ để chạy test reporting.
+

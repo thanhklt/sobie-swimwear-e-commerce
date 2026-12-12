@@ -10,7 +10,7 @@ sequenceDiagram
     participant R as ordering.routers.portal_orders
     participant S as ordering.services.cancellation
     participant P as ordering.repository.orders
-    participant K as inventory.service
+    participant K as inventory.facade → services
     participant M as promotion.facade
     participant DB as PostgreSQL
     NV->>R: POST lý do hủy (+ next)

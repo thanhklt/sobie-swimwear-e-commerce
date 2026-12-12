@@ -10,8 +10,8 @@ Khi mở menu Sản phẩm hoặc Bộ sưu tập, trình duyệt gọi [API đi
 sequenceDiagram
     actor Browser as Trình duyệt
     participant ShoppingFacade as shopping.facade
-    participant Shopping as shopping.service
-    participant ShoppingRepo as shopping.repository
+    participant Shopping as shopping.facade → services
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Main as catalog.routers.storefront_home.root
     participant Router as catalog.routers.storefront_home
     participant Service as catalog.service

@@ -5,8 +5,8 @@
 ```mermaid
 sequenceDiagram
   participant ShoppingFacade as shopping.facade
-  participant Shopping as shopping.service
-  participant ShoppingRepo as shopping.repository
+  participant Shopping as shopping.facade → services
+  participant ShoppingRepo as shopping.repository.carts + wishlists
   participant Browser
   participant Router as ordering.routers.storefront_orders
   participant Identity as identity.facade
@@ -109,8 +109,8 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant ShoppingFacade as shopping.facade
-  participant Shopping as shopping.service
-  participant ShoppingRepo as shopping.repository
+  participant Shopping as shopping.facade → services
+  participant ShoppingRepo as shopping.repository.carts + wishlists
   participant Browser
   participant Router as ordering.routers.storefront_orders
   participant Identity as identity.facade
@@ -161,11 +161,11 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant ShoppingFacade as shopping.facade
-  participant ShoppingRepo as shopping.repository
+  participant ShoppingRepo as shopping.repository.carts + wishlists
   participant Browser
   participant Router as ordering.routers.storefront_checkout
   participant Service as ordering.services.checkout
-  participant Shopping as shopping.service
+  participant Shopping as shopping.facade → services
   participant Config as app.config.settings
   participant Catalog as catalog.facade
   participant CatalogRepo as catalog.repository

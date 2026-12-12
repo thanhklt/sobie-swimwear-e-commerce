@@ -14,8 +14,8 @@ Tiêu đề và breadcrumb cố định "Tìm kiếm nâng cao" và `Trang chủ
 sequenceDiagram
     actor Client as Trình duyệt
     participant ShoppingFacade as shopping.facade
-    participant Shopping as shopping.service
-    participant ShoppingRepo as shopping.repository
+    participant Shopping as shopping.facade → services
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Route as catalog.routers.storefront_products
     participant Service as catalog.service
     participant Reporting as reporting.facade

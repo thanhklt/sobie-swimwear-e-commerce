@@ -35,8 +35,6 @@ from app.shared.web.rendering import register_templates, templates
 version = "v1"
 # Route máy gọi máy không có Origin (trang giả lập vận chuyển).
 SIMULATOR_STATUS_PATH = "/api/v1/internal/shipping/status"
-# Prefix portal cũ, chỉ giữ tới khi mọi module chuyển sang /portal (docs/plans/restructure-execution.md giai đoạn 4).
-LEGACY_PORTAL_PREFIXES = ("/admin",)
 API_PREFIX = f"/api/{version}"
 OPENAPI_TAGS = [
     {"name": "identity:registration", "description": "UC-01 Đăng ký tài khoản (email OTP, Google)."},
@@ -91,7 +89,6 @@ app.add_middleware(
     api_prefix=API_PREFIX,
     origin_exempt_paths={SIMULATOR_STATUS_PATH},
     public_path_prefixes=("/static/",),
-    portal_path_prefixes=LEGACY_PORTAL_PREFIXES,
 )
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"

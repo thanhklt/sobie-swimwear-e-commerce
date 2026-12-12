@@ -7,10 +7,10 @@ sequenceDiagram
     actor Browser as Trình duyệt
     participant Config as app.config.settings
     participant ShoppingFacade as shopping.facade
-    participant ShoppingRepo as shopping.repository
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Route as ordering.routers.storefront_checkout và middleware
     participant Service as ordering.services.checkout
-    participant Shopping as shopping.service
+    participant Shopping as shopping.facade → services
     participant Identity as Identity facade
     participant Repo as Shopping repository
     participant DB as PostgreSQL

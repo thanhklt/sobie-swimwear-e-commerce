@@ -6,8 +6,8 @@ UC-04 · Xem hồ sơ của mình. Thêm `?edit=1` để mở chế độ Sửa.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant ShoppingFacade as shopping.facade
-    participant Shopping as shopping.service
-    participant ShoppingRepo as shopping.repository
+    participant Shopping as shopping.facade → services
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant DB as PostgreSQL
     participant Route as identity.routers.storefront_profile
     participant Identity as identity.facade

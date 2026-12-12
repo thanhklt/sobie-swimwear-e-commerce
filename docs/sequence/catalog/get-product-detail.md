@@ -24,13 +24,13 @@ Khi người dùng cuộn qua phần chọn mua, trang hiện khung mua hàng n�
 sequenceDiagram
     actor Browser as Trình duyệt
     participant ShoppingFacade as shopping.facade
-    participant ShoppingRepo as shopping.repository
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant Route as catalog.routers.storefront_products
     participant Service as catalog.service
     participant SizeData as _hard_code_value.py
     participant Repo as catalog.repository
     participant Promotion as promotion.facade
-    participant Shopping as shopping.service
+    participant Shopping as shopping.facade → services
     participant DB as PostgreSQL
     participant Redis
     participant Error as Handler 404

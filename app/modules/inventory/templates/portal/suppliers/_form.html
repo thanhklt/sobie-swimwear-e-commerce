@@ -1,0 +1,12 @@
+  {% set supplier = supplier or {} %}{% set form = form or {} %}
+  <div class="page-heading"><div><h1 id="inventory-heading">{{ 'Sửa' if supplier.supplier_key else 'Thêm' }} nhà cung cấp</h1></div></div>
+  <form class="form-panel" method="post" action="{{ prefix }}/suppliers/{{ (supplier.supplier_key|string + '/edit') if supplier.supplier_key else 'new' }}">
+    <div class="panel-heading"><h2>Thông tin nhà cung cấp</h2><p>Các trường có dấu <span class="required">*</span> là bắt buộc.</p></div>
+    <div class="form-grid">
+      {{ input_field('name','Tên nhà cung cấp',form.get('name',supplier.get('supplier_name','')),errors,true) }}
+      {{ input_field('phone_number','Số điện thoại',form.get('phone_number',supplier.get('supplier_phone_number','')),errors,true,'tel',20) }}
+      {{ input_field('email','Email',form.get('email',supplier.get('supplier_email') or ''),errors,false,'email') }}
+      {{ input_field('address','Địa chỉ',form.get('address',supplier.get('supplier_address') or ''),errors) }}
+    </div>
+    <div class="form-actions"><button class="button button-primary" type="submit">Lưu thông tin</button><a class="button button-secondary" href="{{ prefix }}/suppliers">Quay lại</a></div>
+  </form>

@@ -1,18 +1,18 @@
-# N02 — GET /api/v1/inventory/staff/suppliers/new
+# N02 — GET /portal/inventory/suppliers/new
 
 Coverage: UC-32 AC-1,2. Authority: Inventory Todoist endpoint N02 and specs/use-cases/inventory/.
 
-Full pages render `inventory/page.html` in the shared employee portal (`active_nav=suppliers`). HTMX responses render `inventory/content.html`.
+Full pages render `inventory/portal/_page.html` in the shared employee portal (`active_nav=suppliers`). HTMX responses render `inventory/portal/_content.html`.
 
 ```mermaid
 sequenceDiagram
     actor Staff
-    participant Web as Session middleware / Inventory route
+    participant Web as Session middleware / inventory.routers.portal_suppliers
     participant Identity as Identity public service
-    participant Service as Inventory service
-    participant Repo as Inventory repository
+    participant Service as inventory.services.suppliers
+    participant Repo as inventory.repository.suppliers
     participant DB as PostgreSQL
-    Staff->>Web: GET /api/v1/inventory/staff/suppliers/new
+    Staff->>Web: GET /portal/inventory/suppliers/new
     Web->>Identity: authenticate portal_session and renew valid session
     Identity-->>Web: current account and role
     Web->>Web: require EMPLOYEE (Admin/Customer denied)

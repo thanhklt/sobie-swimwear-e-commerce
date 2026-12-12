@@ -36,7 +36,7 @@
   </section>
   <section class="receipt-detail-pane" aria-labelledby="receipt-detail-heading">
     {% if view in ['receipt_form','receipt_detail'] %}
-      {% include 'inventory/_receipt_detail.html' %}
+      {% include 'inventory/portal/goods_receipts/_receipt_detail.html' %}
     {% else %}
       <div class="receipt-pane-heading"><h2 id="receipt-detail-heading">Chi tiết phiếu nhập</h2></div>
       <div class="empty-state">{{ icon('receipts') }}<strong>Chọn phiếu nhập để xem chi tiết</strong><p>Chọn mã phiếu trong danh sách bên trái hoặc lập phiếu nhập mới.</p></div>

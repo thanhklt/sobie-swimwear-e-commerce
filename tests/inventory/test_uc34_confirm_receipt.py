@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.main import app
 from app.modules.catalog import facade
-from app.modules.inventory import repository
+from app.modules.inventory.repository import goods_receipts as receipt_repository
 
 
 def stock(inventory, variant_key):
@@ -81,7 +81,7 @@ def test_uc34_ac6_database_failure_rolls_back_stock_and_draft(inventory, monkeyp
     async def unexpected_cache_call():
         pytest.fail("A rolled-back receipt must not invalidate the cache")
 
-    monkeypatch.setattr(repository, "set_receipt_status", fail)
+    monkeypatch.setattr(receipt_repository, "update_a_goods_receipt_to_confirmed", fail)
     monkeypatch.setattr(facade, "bump_catalog_version", unexpected_cache_call)
     result = client.post(receipt_path + "/confirm", data={"confirm": "yes"}, headers=inventory.origin)
     assert result.status_code == 503

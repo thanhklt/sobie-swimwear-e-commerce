@@ -36,7 +36,7 @@ version = "v1"
 # Route máy gọi máy không có Origin (trang giả lập vận chuyển).
 SIMULATOR_STATUS_PATH = "/api/v1/internal/shipping/status"
 # Prefix portal cũ, chỉ giữ tới khi mọi module chuyển sang /portal (docs/plans/restructure-execution.md giai đoạn 4).
-LEGACY_PORTAL_PREFIXES = ("/admin", "/api/v1/inventory/staff")
+LEGACY_PORTAL_PREFIXES = ("/admin",)
 API_PREFIX = f"/api/{version}"
 OPENAPI_TAGS = [
     {"name": "identity:registration", "description": "UC-01 Đăng ký tài khoản (email OTP, Google)."},

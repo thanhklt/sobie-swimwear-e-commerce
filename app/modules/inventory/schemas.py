@@ -5,13 +5,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Literal
+from itertools import zip_longest
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import (
     AfterValidator,
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     EmailStr,
     Field,
     TypeAdapter,
@@ -19,6 +21,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from starlette.datastructures import FormData
+
+from app.modules.inventory.errors import InventoryError
 
 _MAX_INT4 = 2_147_483_647
 _MAX_NUMERIC_12 = 999_999_999_999
@@ -86,6 +91,50 @@ StrictNonNegativeVnd = Annotated[
     BeforeValidator(_parse_strict_int),
     Field(ge=0, le=_MAX_NUMERIC_12),
 ]
+FormText = Annotated[str | None, BeforeValidator(lambda value: value if isinstance(value, str) else None)]
+
+
+def _uuid(value: str, label: str) -> UUID:
+    try:
+        return UUID(value)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise InventoryError(f"{label} không hợp lệ") from exc
+
+
+class SupplierPath(BaseModel):
+    supplier_key: str
+
+    def key(self) -> UUID:
+        return _uuid(self.supplier_key, "Nhà cung cấp")
+
+
+class ReceiptPath(BaseModel):
+    receipt_key: str
+
+    def key(self) -> UUID:
+        return _uuid(self.receipt_key, "Phiếu nhập")
+
+
+class _PageQuery(BaseModel):
+    page: str = "1"
+
+    def page_number(self) -> int:
+        raw = self.page
+        if len(raw) > 10 or not raw.isascii() or not raw.isdecimal() or not 1 <= int(raw) <= _MAX_INT4:
+            raise InventoryError("Trang không hợp lệ")
+        return int(raw)
+
+
+class SupplierListQuery(_PageQuery):
+    q: str = ""
+
+
+class ReceiptListQuery(_PageQuery):
+    status: str | None = None
+    supplier_key: str | None = None
+
+    def supplier_filter(self) -> UUID | None:
+        return _uuid(self.supplier_key, "Nhà cung cấp") if self.supplier_key else None
 
 
 class ReceiptStatus(StrEnum):
@@ -157,6 +206,56 @@ class ReceiptInput(BaseModel):
         if sum(line.total_price for line in lines) > _MAX_NUMERIC_12:
             raise ValueError(f"Receipt total must be <= {_MAX_NUMERIC_12}")
         return lines
+
+
+class SupplierForm(BaseModel):
+    name: FormText = ""
+    phone_number: FormText = ""
+    email: FormText = ""
+    address: FormText = ""
+
+    def to_input(self) -> SupplierInput:
+        return SupplierInput.model_validate(self.model_dump())
+
+
+class ReceiptForm(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    supplier_key: FormText = ""
+    variant_key: list[FormText] = []
+    quantity: list[FormText] = []
+    unit_price: list[FormText] = []
+
+    _line_fields: ClassVar = ("variant_key", "quantity", "unit_price")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _collect_lines(cls, form):
+        if isinstance(form, FormData):
+            return dict(form) | {field: form.getlist(field) for field in cls._line_fields if field in form}
+        return form
+
+    def rows(self) -> list[dict]:
+        return [
+            dict(zip(self._line_fields, values))
+            for values in zip_longest(self.variant_key, self.quantity, self.unit_price, fillvalue="")
+        ]
+
+    def to_input(self, lines: list[dict]) -> ReceiptInput:
+        if len({len(self.variant_key), len(self.quantity), len(self.unit_price)}) != 1:
+            raise InventoryError(
+                "Dữ liệu các dòng không đầy đủ",
+                field_errors={"lines": "Mỗi dòng phải có biến thể, số lượng và giá nhập"},
+            )
+        return ReceiptInput(supplier_key=self.supplier_key, lines=lines)
+
+
+class ConfirmationForm(BaseModel):
+    confirm: FormText = None
+
+    def require_confirmation(self) -> None:
+        if self.confirm != "yes":
+            raise InventoryError("Vui lòng xác nhận thao tác")
 
 
 @dataclass(frozen=True, slots=True)

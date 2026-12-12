@@ -92,7 +92,8 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
     employee_dashboard, monkeypatch, stock, incoming, unit_cost, expected_cost
 ):
     from app.database.engine import session_factory
-    from app.modules.inventory import service as inventory
+    from app.modules.inventory.errors import InventoryError
+    from app.modules.inventory.services import goods_receipts as inventory
     from app.modules.ordering.services import checkout as ordering
     from unittest.mock import AsyncMock
 
@@ -109,7 +110,7 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
 
     async def receive_and_sell():
         await inventory.confirm_receipt(first_receipt)
-        with pytest.raises(inventory.InventoryError, match="Nháp"):
+        with pytest.raises(InventoryError, match="Nháp"):
             await inventory.confirm_receipt(first_receipt)
         quote = await ordering.build_checkout_quote(session_factory, account)
         assert (quote["subtotal"], quote["discount_amount"], quote["selected_source"]) == (300_000, 0, "NONE")

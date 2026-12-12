@@ -1,17 +1,17 @@
-# N15 — GET /api/v1/inventory/staff/stock
+# N15 — GET /portal/inventory/stock
 
 Coverage: UC-39 AC-1–24. Authority: Inventory Todoist endpoint N15 and specs/use-cases/inventory/.
 
-Full pages render `inventory/page.html` in the shared employee portal (`active_nav=stock`). HTMX responses render `inventory/content.html`.
+Full pages render `inventory/portal/_page.html` in the shared employee portal (`active_nav=stock`). HTMX responses render `inventory/portal/_content.html`.
 
 ```mermaid
 sequenceDiagram
     actor Staff
-    participant Web as Session middleware / Inventory route
+    participant Web as Session middleware / inventory.routers.portal_stock
     participant Identity as Identity public service
-    participant Service as Inventory service
+    participant Service as inventory.services.stock
     participant DB as PostgreSQL
-    Staff->>Web: GET /api/v1/inventory/staff/stock (automatic form submit on category/sort/low-stock change)
+    Staff->>Web: GET /portal/inventory/stock (automatic form submit on category/sort/low-stock change)
     Web->>Identity: authenticate portal_session and renew valid session
     Identity-->>Web: current account and role
     Web->>Web: require EMPLOYEE (Admin/Customer denied)

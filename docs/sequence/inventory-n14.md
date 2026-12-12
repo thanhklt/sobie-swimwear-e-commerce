@@ -1,23 +1,23 @@
-# N14 — POST /api/v1/inventory/staff/goods-receipts/{receipt_key}/confirm
+# N14 — POST /portal/inventory/goods-receipts/{receipt_key}/confirm
 
 Coverage: UC-34 AC-1–18. Authority: Inventory Todoist endpoint N14 and specs/use-cases/inventory/.
 
 ```mermaid
 sequenceDiagram
     actor Staff
-    participant Web as Session middleware / Inventory route
+    participant Web as Session middleware / inventory.routers.portal_goods_receipts
     participant Identity as Identity public service
-    participant Service as Inventory service
-    participant Repo as Inventory repository
+    participant Service as inventory.services.goods_receipts
+    participant Repo as inventory.repository.goods_receipts
     participant DB as PostgreSQL
-    Staff->>Web: POST /api/v1/inventory/staff/goods-receipts/{receipt_key}/confirm
+    Staff->>Web: POST /portal/inventory/goods-receipts/{receipt_key}/confirm
     Web->>Identity: authenticate portal_session and renew valid session
     Identity-->>Web: current account and role
     Web->>Web: require EMPLOYEE (Admin/Customer denied)
     Web->>Web: require same Origin; parse and validate form
     Web->>Service: confirm_receipt(receipt_key)
     Service->>DB: BEGIN (shared transaction)
-    Service->>Repo: get_receipt(lock=True); recheck DRAFT; receipt_lines
+    Service->>Repo: read_a_goods_receipt_for_update; recheck DRAFT; read_goods_receipt_details
     Repo->>DB: SELECT receipt FOR UPDATE; reread details
     participant Catalog as Catalog facade
     participant CatalogRepo as Catalog repository
@@ -32,7 +32,7 @@ sequenceDiagram
         Catalog->>CatalogRepo: update quantity and cost
         CatalogRepo->>DB: UPDATE variant_quantity and variant_cost_price
     end
-    Service->>Repo: set_receipt_status(CONFIRMED)
+    Service->>Repo: update_a_goods_receipt_to_confirmed
     Repo->>DB: UPDATE inventory.goods_receipt
     Service->>DB: COMMIT all changes
     participant Redis

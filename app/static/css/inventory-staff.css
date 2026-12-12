@@ -23,9 +23,9 @@
 .inventory-content .breadcrumb [aria-current] { color:var(--text-primary); font-weight:500; }
 
 .inventory-content .page-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:20px; margin-bottom:28px; }
-.inventory-content h1 { margin:0; font:800 36px/1.2 var(--font-display); letter-spacing:-.02em; overflow-wrap:anywhere; }
+.inventory-content h1 { margin:0; font:900 36px/1.15 var(--font-display); letter-spacing:-.04em; text-transform:uppercase; overflow-wrap:anywhere; }
 .inventory-content .page-description { color:var(--text-secondary); margin:10px 0 0; max-width:68ch; font-size:14px; }
-.inventory-content h2 { margin:0; font-size:17px; font-weight:700; line-height:1.4; }
+.inventory-content h2 { margin:0; font-family:var(--font-display); font-size:20px; font-weight:800; letter-spacing:-.02em; line-height:1.3; }
 .inventory-content p { max-width:72ch; }
 .inventory-content .button { min-height:44px; padding:10px 16px; display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid transparent; border-radius:6px; font-size:14px; font-weight:600; text-decoration:none; line-height:1.5; transition:background-color .15s,color .15s,border-color .15s; }
 .inventory-content .button-primary { background:var(--brand-lime); color:var(--brand-ink); font-weight:700; }
@@ -130,7 +130,7 @@
 .inventory-content.receipt-content { --receipt-teal:#0f766e; container:receipts / inline-size; }
 .receipt-content .breadcrumb { margin-bottom:12px; }
 .inventory-content.receipt-content>.page-heading { gap:12px; margin-bottom:14px; }
-.inventory-content.receipt-content h1 { font:700 26px/1.3 var(--font-body); letter-spacing:0; }
+.inventory-content.receipt-content h1 { font:900 32px/1.15 var(--font-display); letter-spacing:-.04em; text-transform:uppercase; }
 .inventory-content.receipt-content .button { min-height:34px; padding:6px 12px; font-size:13px; }
 .inventory-content.receipt-content .receipt-filters { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto auto; gap:10px; padding:12px; margin:0 0 14px; border:1px solid var(--border); border-radius:10px; background:var(--surface); box-shadow:0 1px 2px #0b202b08; }
 .inventory-content .receipt-filters .form-field { min-width:0; }
@@ -139,9 +139,9 @@
 .inventory-content .receipt-list-pane, .inventory-content .receipt-detail-pane { min-width:0; padding:12px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
 .inventory-content .receipt-detail-pane { position:sticky; top:12px; max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain; }
 .inventory-content .receipt-pane-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:0; margin:0 0 10px; border:0; }
-.inventory-content .receipt-pane-heading h2 { margin:0; font:600 16px/1.4 var(--font-body); letter-spacing:0; }
+.inventory-content .receipt-pane-heading h2 { margin:0; font:800 19px/1.3 var(--font-display); letter-spacing:-.02em; }
 .inventory-content .receipt-detail-pane>.receipt-pane-heading { justify-content:flex-start; align-items:center; }
-.inventory-content .receipt-detail-pane>.receipt-pane-heading h2 { font-size:18px; font-weight:700; }
+.inventory-content .receipt-detail-pane>.receipt-pane-heading h2 { font-size:21px; font-weight:800; }
 .inventory-content .receipt-pane-heading .result-count { margin:0; font-size:12px; }
 .inventory-content .receipt-code, .inventory-content .receipt-list-region .id-link { color:var(--receipt-teal); }
 .inventory-content .receipt-list-region { border:0; border-radius:0; }
@@ -227,6 +227,9 @@
   .inventory-content .receipt-list-region .receipt-status-column { width:84px; }
 }
 @media(max-width:1199px) { .inventory-content .row-actions { flex-wrap:wrap; } .inventory-content .receipt-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(min-width:1024px) {
+  .inventory-content h1, .inventory-content.receipt-content h1 { font-size:40px; }
+}
 @media(max-width:1023px) {
 
   .inventory-content h1 { font-size:32px; }

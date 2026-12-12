@@ -10,7 +10,7 @@
 <div class="staff-content">
 {% include "catalog/staff/_feedback.html" %}
 <div class="page-heading">
-  <div><p class="eyebrow">QUẢN LÝ CỬA HÀNG</p><h1 id="staff-heading">Sản phẩm</h1></div>
+  <div><h1 id="staff-heading">Sản phẩm</h1></div>
   <a class="button button-primary" href="{{ request.url_for('staff_product_new').path }}"><span aria-hidden="true">+</span> Thêm sản phẩm</a>
 </div>
 <form class="filters" method="get" action="{{ request.url_for('staff_products').path }}">

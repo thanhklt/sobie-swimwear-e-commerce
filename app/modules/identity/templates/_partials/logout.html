@@ -1,3 +1,6 @@
+{% if logout_icon | default(false) %}{% from "identity/_partials/icons.html" import logout as logout_svg %}{% endif %}
 <form method="post" action="{{ request.url_for('portal_logout' if request.state.auth_portal.value == 'portal' else 'storefront_logout').path }}">
-  <button type="submit"{% if logout_button_class | default('') %} class="{{ logout_button_class }}"{% endif %}>Đăng xuất</button>
+  <button type="submit"{% if logout_button_class | default('') %} class="{{ logout_button_class }}"{% endif %}{% if logout_icon | default(false) %} aria-label="Đăng xuất" data-tooltip="Đăng xuất"{% endif %}>
+    {%- if logout_icon | default(false) -%}{{ logout_svg() }}{%- else -%}Đăng xuất{%- endif -%}
+  </button>
 </form>

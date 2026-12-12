@@ -20,6 +20,7 @@ sequenceDiagram
     alt HX-Request true
         Route-->>Browser: Thành công 200 HX-Redirect về danh sách theo nhóm, hoặc 400 fragment form có lỗi
         Browser->>Browser: HTMX chuyển về danh sách hoặc thay nội dung popup khi lỗi 400
+        Note over Browser: Nếu tạo thành công khi đang sửa hồ sơ chưa lưu, chặn chuyển trang, báo thành công và chỉ tải lại danh sách theo bộ lọc hiện tại. Giữ nguyên bản nháp.
     else Biểu mẫu thông thường
         Route-->>Browser: Thành công 303 về danh sách theo nhóm, hoặc 400 trang form có lỗi
     end

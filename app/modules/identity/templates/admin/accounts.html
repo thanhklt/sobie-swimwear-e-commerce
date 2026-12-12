@@ -14,7 +14,7 @@
        hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
        hx-swap="innerHTML" hx-sync="#account-create-content:replace" hx-push-url="false">{{ icon('plus') }} Tạo tài khoản</a>
   </div>
-  {% if notice == 'created' %}<p class="notice" role="status">Tạo tài khoản thành công.</p>{% endif %}
+  <p class="notice" role="status" data-create-success tabindex="-1" {% if notice != 'created' %}hidden{% endif %}>{% if notice == 'created' %}Tạo tài khoản thành công.{% endif %}</p>
   <form method="get" action="{{ request.url_for('admin_accounts').path }}" class="accounts-filters" role="search" aria-label="Lọc tài khoản">
     <label class="sr-only" for="accounts-search">Họ tên, email hoặc số điện thoại</label>
     <input type="search" id="accounts-search" name="q" value="{{ q }}" maxlength="255" placeholder="Tìm họ tên, email hoặc số điện thoại...">

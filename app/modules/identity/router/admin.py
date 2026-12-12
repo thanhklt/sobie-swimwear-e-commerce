@@ -69,10 +69,12 @@ async def _account_list(
         page = await admin_service.account_page(
             key=query.selected, roles=roles, search=q, status=status, sort=query.sort,
         ) or page
+    total = await admin_service.count_accounts(roles=roles, search=q, status=status)
+    pages = (total + 19) // 20
+    page = min(page, max(1, pages))
     accounts, has_next = await admin_service.search_accounts(
         roles=roles, search=q, page=page, status=status, sort=query.sort,
     )
-    total = await admin_service.count_accounts(roles=roles, search=q, status=status)
     params: dict[str, str | int] = {"group": query.group, "q": q, "page": page}
     for field, default in (("role_filter", "all"), ("status", "all"), ("sort", "name_asc")):
         value = getattr(query, field)
@@ -85,7 +87,6 @@ async def _account_list(
     if query.selected is not None and selected is None:
         selected = await account_service.get_account_details(query.selected)
     selected_url = list_url + "?" + urlencode(params | {"selected": str(selected["key"])}) if selected else list_url
-    pages = (total + 19) // 20
     return _protected_page(request, "identity/admin/accounts.html", {
         "accounts": accounts, "has_next": has_next, "page": page, "q": q,
         "labels": _ROLE_LABELS, "group": query.group, "total": total,

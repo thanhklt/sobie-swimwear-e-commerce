@@ -18,16 +18,17 @@ sequenceDiagram
         DB-->>Service: Vị trí tài khoản hoặc không thuộc kết quả lọc
         Service-->>Route: Trang chứa tài khoản (20 dòng/trang) nếu có
     end
+    Route->>Service: count_accounts(roles, search, status)
+    Service->>Repository: count_accounts(roles, search, status)
+    Repository->>DB: Đếm cùng điều kiện lọc
+    DB-->>Route: Tổng số tài khoản phù hợp
+    Route->>Route: Giới hạn trang theo tổng mới, về trang 1 nếu không còn kết quả
     Route->>Service: search_accounts(roles, search, page, status, sort)
     Service->>Repository: list_accounts(roles, search, offset, limit, status, sort)
     Repository->>DB: Lọc vai trò/trạng thái, tìm theo họ tên/email/số điện thoại, sắp tên A–Z hoặc Z–A theo vi-x-icu, phân trang 20 dòng
     DB-->>Repository: Tài khoản thuộc nhóm đã chọn, gồm cả Admin trong nhóm nội bộ
     Repository-->>Service: Các dòng và vai trò
     Service-->>Route: Tài khoản và has_next
-    Route->>Service: count_accounts(roles, search, status)
-    Service->>Repository: count_accounts(roles, search, status)
-    Repository->>DB: Đếm cùng điều kiện lọc
-    DB-->>Route: Tổng số tài khoản phù hợp
     opt selected không thuộc trang hiện tại
         Route->>Service: AccountService.get_account_details(selected)
         Service->>Repository: account_record(selected)

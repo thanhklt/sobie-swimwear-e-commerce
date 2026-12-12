@@ -96,12 +96,36 @@
     }
   }
 
-  page.querySelectorAll("[data-account-row]").forEach(row => {
-    row.addEventListener("click", event => {
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      selectAccount(event.target.closest("a") || row.querySelector("a"));
-    });
+  const list = page.querySelector(".account-list-panel");
+  list.addEventListener("click", event => {
+    const row = event.target.closest("[data-account-row]");
+    if (!row || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    selectAccount(row.querySelector("a"));
+  });
+
+  // Giữ nguyên form sửa khi popup tạo thành công và còn bản nháp.
+  document.addEventListener("htmx:beforeOnLoad", async event => {
+    const { target, xhr } = event.detail;
+    if (target?.id !== "account-create-content" || !isDirty() || xhr.status !== 200) return;
+    const redirect = xhr.getResponseHeader("HX-Redirect");
+    if (!redirect || new URL(redirect, location.href).searchParams.get("notice") !== "created") return;
+    event.preventDefault();
+    const notice = page.querySelector("[data-create-success]");
+    notice.hidden = false;
+    notice.textContent = "Tạo tài khoản thành công. Các thay đổi trong hồ sơ vẫn chưa được lưu.";
+    notice.focus();
+    const url = location.href;
+    try {
+      const response = await fetch(url);
+      if (!response.ok || response.redirected) throw new Error();
+      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      const updated = doc.querySelector(".account-list-panel");
+      if (!updated) throw new Error();
+      if (location.href === url) list.replaceChildren(...updated.childNodes);
+    } catch {
+      notice.textContent += " Chưa tải lại được danh sách.";
+    }
   });
   bindEditor();
   window.addEventListener("beforeunload", event => {

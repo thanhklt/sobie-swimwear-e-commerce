@@ -181,7 +181,7 @@ def test_uc13_ac8_viewing_does_not_change_business_data(pr25):
 # UC-13 AC-10: Trang 404 dùng chung
 def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
     from app.modules.identity.facade import AuthenticatedSession, Role, SessionPortal
-    from app.modules.shopping import service as shopping_service
+    from app.modules.shopping.services import header_counts as shopping_service
 
     app = client.app
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)

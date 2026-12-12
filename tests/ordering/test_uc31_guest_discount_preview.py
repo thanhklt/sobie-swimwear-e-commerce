@@ -12,7 +12,7 @@ from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering.services import checkout
 from app.modules.promotion.repository import promotions as promotion_repository
-from app.modules.shopping import service as shopping
+from app.modules.shopping.services import carts as shopping
 
 
 PREVIEW = "/api/v1/storefront/ordering/discount-preview"

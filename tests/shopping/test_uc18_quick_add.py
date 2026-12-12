@@ -13,7 +13,9 @@ from app.modules.catalog import cache
 from app.modules.catalog.service import CatalogService, WishlistProduct
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.promotion.services import discounts as promotion_service
-from app.modules.shopping import service as shopping
+from app.modules.shopping.repository import wishlists as wishlist_repository
+from app.modules.shopping.services import header_counts
+from app.modules.shopping.services import wishlists as shopping
 
 
 SEARCH = "/products"
@@ -122,9 +124,9 @@ def test_uc18_ac21_quick_add_on_wishlist_and_related(storefront, monkeypatch):
     monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value={
         "name": "Khách kiểm thử", "email": "customer@example.com",
     }))
-    monkeypatch.setattr(shopping, "get_header_counts", AsyncMock(return_value={"cart_count": 0, "wishlist_count": 1}))
+    monkeypatch.setattr(header_counts, "get_header_counts", AsyncMock(return_value={"cart_count": 0, "wishlist_count": 1}))
     monkeypatch.setattr(shopping, "is_product_liked", AsyncMock(return_value=False))
-    monkeypatch.setattr(shopping.repository, "list_wishlist_product_keys", AsyncMock(return_value=[row.product_key]))
+    monkeypatch.setattr(wishlist_repository, "read_wishlist_item_product_keys", AsyncMock(return_value=[row.product_key]))
     monkeypatch.setattr(shopping, "get_wishlist_products", AsyncMock(return_value={
         row.product_key: WishlistProduct(row.product_id, row.product_name, None, "AVAILABLE", row.min_price),
     }))

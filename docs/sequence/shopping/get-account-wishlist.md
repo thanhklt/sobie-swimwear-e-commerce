@@ -5,12 +5,12 @@ UC-38 · Xem danh sách yêu thích theo tài khoản, 12 sản phẩm mỗi tra
 ```mermaid
 sequenceDiagram
   actor Browser as Trình duyệt
-  participant Router as shopping.router
+  participant Router as shopping.routers.storefront_wishlists
   participant Header as shopping.facade
   participant Identity as identity.facade
   participant Account as AccountService
-  participant Service as shopping.service
-  participant Repo as shopping.repository
+  participant Service as shopping.services.wishlists
+  participant Repo as shopping.repository.wishlists
   participant Catalog as catalog.facade
   participant CatalogService as catalog.service
   participant Promo as promotion.facade → service
@@ -21,7 +21,7 @@ sequenceDiagram
   Note over Router: Trang thiếu hoặc không hợp lệ về 1; trang vượt giới hạn về trang cuối
   Router->>Header: load_header_counts(request)
   opt Phiên Khách hàng, Accept có text/html và không phải HTMX
-    Header->>Service: get_header_counts(account_key)
+    Header->>Service: header_counts.get_header_counts(account_key)
     Service->>Repo: Đọc giỏ và đếm mục yêu thích
   end
   Router->>Identity: load_account_summary(request)
@@ -36,7 +36,7 @@ sequenceDiagram
     Router-->>Browser: 403
   else Phiên Khách hàng
     Router->>Service: get_wishlist_page(account_key, page)
-    Service->>Repo: list_wishlist_product_keys(account_key, newest_first=True)
+    Service->>Repo: read_wishlist_item_product_keys(account_key, newest_first=True)
     Repo->>DB: Đọc khóa sản phẩm theo wishlist_item_added_at DESC, wishlist_item_product_key ASC
     Service->>Service: Giới hạn số trang yêu cầu và lấy tối đa 12 khóa
     opt Trang có sản phẩm
@@ -54,9 +54,9 @@ sequenceDiagram
       end
     end
     Service-->>Router: items, total, page, pages
-    Router-->>Browser: 200 HTML wishlist.html có quick_add.html cho mục có tùy chọn, Cache-Control no-store
+    Router-->>Browser: 200 HTML shopping/storefront/wishlists/list.html có quick_add.html cho mục có tùy chọn, Cache-Control no-store
     opt Khách hàng bấm bỏ tim
-      Browser->>Router: DELETE /api/v1/shopping/wishlist/items/{product_id}
+      Browser->>Router: DELETE /api/v1/storefront/shopping/wishlist/items/{product_id}
       Router->>Service: unlike_product(account_key, product_id)
       Service-->>Router: liked=false và wishlist_count
       Router-->>Browser: 200 JSON

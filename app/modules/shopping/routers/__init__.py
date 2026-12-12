@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter
 
-from app.modules.shopping.router import router as _router_0
+from . import api_carts, api_wishlists, storefront_wishlists
 
 router = APIRouter()
-router.include_router(_router_0)
+for sub in (api_carts, storefront_wishlists, api_wishlists):
+    router.include_router(sub.router)

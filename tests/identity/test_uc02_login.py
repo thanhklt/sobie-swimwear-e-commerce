@@ -11,7 +11,7 @@ from identity_support import google, login, post, signed_in
 LOGIN = "/login"
 PORTAL_LOGIN = "/portal/identity/login"
 CHECKOUT = "/checkout"
-MERGE = "/api/v1/shopping/cart/merge"
+MERGE = "/api/v1/storefront/shopping/cart/merge"
 
 
 @pytest.mark.parametrize("role, portal, by_phone", [

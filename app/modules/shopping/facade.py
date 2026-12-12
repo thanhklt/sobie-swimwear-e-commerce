@@ -8,7 +8,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.modules.identity.facade import Role
 
-from . import service
+from .services import carts, customer_setup, header_counts, wishlists
 
 __all__ = (
     "get_checkout_items",
@@ -24,37 +24,37 @@ __all__ = (
 
 
 async def initialize_customer_shopping(db: AsyncSession, *, account_key: UUID) -> None:
-    await service.initialize_customer_shopping(db, account_key=account_key)
+    await customer_setup.initialize_customer_shopping(db, account_key=account_key)
 
 
 async def is_product_liked(session_factory, account_key: UUID, product_key: UUID) -> bool:
-    return await service.is_product_liked(session_factory, account_key, product_key)
+    return await wishlists.is_product_liked(session_factory, account_key, product_key)
 
 
 async def get_checkout_items(db: AsyncSession, account_key: UUID):
-    return await service.get_checkout_items(db, account_key)
+    return await carts.get_checkout_items(db, account_key)
 
 
 async def get_guest_cart_items(db: AsyncSession, quantities: dict[UUID, int]):
-    return await service._cart_lines(db, quantities)
+    return await carts._cart_lines(db, quantities)
 
 
 def normalize_guest_quantities(items: Iterable[tuple[UUID, int]]) -> dict[UUID, int]:
-    return service.normalize_guest_quantities(items)
+    return carts.normalize_guest_quantities(items)
 
 
 async def list_cart_variant_quantities(
     db: AsyncSession, account_key: UUID, *, for_update: bool = False,
 ) -> dict[UUID, int]:
-    return await service.list_cart_variant_quantities(db, account_key, for_update=for_update)
+    return await carts.list_cart_variant_quantities(db, account_key, for_update=for_update)
 
 
 async def remove_ordered_variants(db: AsyncSession, account_key: UUID, variant_keys: Iterable[UUID]) -> None:
-    await service.remove_ordered_variants(db, account_key, variant_keys)
+    await carts.remove_ordered_variants(db, account_key, variant_keys)
 
 
 def summarize_cart_lines(lines: list[dict]) -> dict:
-    return service.summarize_cart_lines(lines)
+    return carts.summarize_cart_lines(lines)
 
 
 async def load_header_counts(request: Request) -> None:
@@ -69,6 +69,6 @@ async def load_header_counts(request: Request) -> None:
         and "text/html" in request.headers.get("Accept", "").lower()
         and request.headers.get("HX-Request") != "true"
     ):
-        request.state.header_counts = await service.get_header_counts(
+        request.state.header_counts = await header_counts.get_header_counts(
             request.app.state.shopping_session_factory, actor.account_key,
         )

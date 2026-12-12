@@ -25,7 +25,7 @@ def world(monkeypatch):
     from app.modules.identity.repository import AccountRepository, SessionRepository
     from app.modules.identity.service import _otp_flow, _rules, build_identity_services
     from app.modules.identity.facade import AuthenticatedSession, Role
-    from app.modules.shopping import repository as shopping
+    from app.modules.shopping.repository import carts as shopping_carts, wishlists as shopping_wishlists
 
     dsn = os.environ["UC01_TEST_DATABASE_URL"]
     if urlparse(dsn).path != "/uc01test":
@@ -144,7 +144,9 @@ def world(monkeypatch):
     # Patch Starlette State's backing mapping so pytest restores the original value.
     monkeypatch.setitem(app.state._state, "identity", identity)
 
-    for method_name, failure_name in (("insert_cart", "cart"), ("insert_wishlist", "wishlist")):
+    for shopping, method_name, failure_name in (
+        (shopping_carts, "create_a_cart", "cart"), (shopping_wishlists, "create_a_wishlist", "wishlist"),
+    ):
         original = getattr(shopping, method_name)
 
         def wrapper_factory(fn, point):

@@ -17,7 +17,8 @@ from app.modules.ordering.services import checkout as checkout_service
 from app.modules.ordering.services import customer_orders
 from app.modules.promotion.repository import promotions as promotion_repository
 from app.modules.promotion.services import discounts as promotion_service
-from app.modules.shopping import service as shopping_service
+from app.modules.shopping.repository import carts as cart_repository
+from app.modules.shopping.services import carts as shopping_service
 
 
 _ACCOUNT_KEY = "customer-key"
@@ -66,8 +67,8 @@ def checkout(monkeypatch):
     monkeypatch.setattr(checkout_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={_VARIANT_KEY: 1}))
-    monkeypatch.setattr(shopping_service.repository, "lock_cart", AsyncMock(return_value="cart-key"))
-    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: 1}))
+    monkeypatch.setattr(cart_repository, "read_a_cart_for_update", AsyncMock(return_value="cart-key"))
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value={_VARIANT_KEY: 1}))
     monkeypatch.setattr(shopping_service, "remove_ordered_variants", AsyncMock())
     monkeypatch.setattr(checkout_service.identity_service, "account_checkout_profile", AsyncMock(return_value=_SHIPPING))
     monkeypatch.setattr(catalog, "lock_stock", AsyncMock(return_value={_VARIANT_KEY: {"quantity": 1}}))
@@ -186,7 +187,7 @@ def test_uc19_ac9_reconfirm_when_item_prices_change_with_same_subtotal(
     second_key = "second-variant"
     quantities = {_VARIANT_KEY: 1, second_key: 1}
     variants = {_VARIANT_KEY: checkout.variant, second_key: second_variant}
-    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value=quantities))
     monkeypatch.setattr(checkout_service, "get_cart_variants", AsyncMock(return_value=variants))
     monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
     monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value=quantities))
@@ -454,7 +455,7 @@ def test_uc19_ac7_checkout_requires_complete_recipient(checkout, checkout_browse
 def test_uc19_ac5_blocks_checkout_with_insufficient_stock(
     checkout, checkout_browser, monkeypatch, quantity, stock, reason,
 ):
-    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value={_VARIANT_KEY: quantity}))
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value={_VARIANT_KEY: quantity}))
     monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={_VARIANT_KEY: stock}))
     monkeypatch.setattr(checkout_service.catalog_facade, "lock_stock", AsyncMock(return_value={_VARIANT_KEY: {"quantity": stock}}))
 
@@ -552,7 +553,7 @@ def test_uc16_ac7_ac8_checkout_reconfirms_current_price_and_keeps_order_snapshot
     checkout_path = "/checkout"
 
     def add():
-        added = shopper.post("/api/v1/shopping/cart/items", headers=pr25.origin, json={
+        added = shopper.post("/api/v1/storefront/shopping/cart/items", headers=pr25.origin, json={
             "variant_key": str(variant_key), "quantity": 1,
         })
         assert added.status_code == 200, added.text
@@ -581,7 +582,7 @@ def test_uc16_ac7_ac8_checkout_reconfirms_current_price_and_keeps_order_snapshot
             f"sell_price_{size_key}": "350000",
         })
         assert saved.status_code == 303, saved.text
-        assert shopper.get("/api/v1/shopping/cart").json()["items"][0]["original_unit_price"] == 350_000
+        assert shopper.get("/api/v1/storefront/shopping/cart").json()["items"][0]["original_unit_price"] == 350_000
 
         stale = shopper.post(checkout_path + "/cod", headers=pr25.origin, data=_SHIPPING | old_quote)
         assert stale.status_code == 409, stale.text

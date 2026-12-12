@@ -75,7 +75,7 @@
 
   <div class="wishlist-drawer-root"
        data-wishlist-url="{{ request.url_for('wishlist_get').path }}"
-       data-wishlist-base="/api/v1/shopping/wishlist/items"
+       data-wishlist-base="/api/v1/storefront/shopping/wishlist/items"
        data-login-url="{{ request.url_for('storefront_login').path }}"
        data-is-customer="{{ '1' if request.state.auth_session and request.state.auth_session.role.value == 'customer' else '0' }}">
     <div class="cart-drawer-backdrop" id="wishlist-drawer-backdrop" hidden></div>

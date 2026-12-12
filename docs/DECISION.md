@@ -143,7 +143,7 @@ Ghi:  cập nhật DB → commit thành công → DEL key liên quan trong Redis
 | GD-1 | Ngăn giỏ của Khách hàng và khách vãng lai đều hiện nhãn "Hết hàng" theo UC-18 AC-7. Số lượng và tạm tính trong phản hồi xem giỏ chỉ tính dòng còn bán và còn hàng. |
 | GD-2 | Mỗi request xem giỏ hoặc xem trước giảm giá cho giỏ vãng lai nhận tối đa 100 dòng đầu vào. |
 | GD-3 | Cộng dồn số lượng của các `variant_key` trùng, với tổng tối đa 2.147.483.647 cho mỗi khóa. |
-| GD-4 | `POST /api/v1/shopping/cart/guest-view` dùng được với mọi loại phiên và chỉ đọc dữ liệu công khai. Giá và trạng thái lấy từ server. |
+| GD-4 | `POST /api/v1/storefront/shopping/cart/guest-view` dùng được với mọi loại phiên và chỉ đọc dữ liệu công khai. Giá và trạng thái lấy từ server. |
 | GD-5 | Ngăn giỏ vãng lai dùng chung giao diện với Khách hàng, gồm ô voucher và dòng giảm giá. Khi bấm "Thanh toán", khách đăng nhập hoặc tạo tài khoản rồi quay lại checkout. |
 | GD-6 | Báo giá ngăn giỏ và checkout chỉ cộng dòng `sellable and in_stock` vào tạm tính và tính giảm giá trên số đó. |
 
@@ -202,7 +202,7 @@ Giả định chờ dev duyệt:
 
 | Endpoint | Thay đổi | Đồng bộ Drive |
 |---|---|---|
-| `POST /api/v1/shopping/cart/items` | Lượt E thêm nguồn gọi từ thẻ sản phẩm với `quantity: 1`, dùng hợp đồng JSON hiện hành. API Contract v2.2 trên Drive vẫn mô tả S2 cho Khách với mảnh giỏ và chưa ghi `guest_quantity` hay phản hồi JSON cho khách vãng lai. | Chưa |
+| `POST /api/v1/storefront/shopping/cart/items` | Lượt E thêm nguồn gọi từ thẻ sản phẩm với `quantity: 1`, dùng hợp đồng JSON hiện hành. API Contract v2.2 trên Drive vẫn mô tả S2 cho Khách với mảnh giỏ và chưa ghi `guest_quantity` hay phản hồi JSON cho khách vãng lai. | Chưa |
 | `GET /account/wishlist` (name `customer_wishlist`) | Mới. Trang HTML "Sản phẩm yêu thích", query `page` (sai hoặc < 1 → 1, vượt số trang → trang cuối). Khách vãng lai → 303 tới đăng nhập kèm `return_url`; phiên không phải khách hàng → 403. | Chưa |
 | `GET /api/v1/catalog/search` (name `storefront_search`) | Trang danh sách sản phẩm duy nhất. Query: `q`, `category` và `collection` lặp theo tên, `group` theo slug nhóm phụ kiện, `gender` và `size` theo tên, `min_price`, `max_price`, `sort`, `page`, `exclude_accessories`, `best_sellers=week`. Với bán chạy, giới hạn 10 sản phẩm hợp lệ theo hạng trước khi áp dụng các tiêu chí khác. "Xóa bộ lọc" trở về đường dẫn không tham số. Bỏ qua từng tên lạ hoặc slug lạ. Thay C02, C21 và C22. | Chưa |
 | `GET /api/v1/size-guide` (name `storefront_size_guide`) | Mới. Trang thông tin "Bảng size"; có header `HX-Request` → trả fragment, không có → trang đầy đủ (như các trang thông tin UC-13). | Chưa |

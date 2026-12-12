@@ -131,7 +131,7 @@ def pr25(monkeypatch):
                 sizes[label] = variant_key
             return SimpleNamespace(
                 id=product_id, key=key, name=name, description=description, sizes=sizes, category_key=category,
-                url=f"/products/{product_id}", wishlist_url=f"/api/v1/shopping/wishlist/items/{product_id}",
+                url=f"/products/{product_id}", wishlist_url=f"/api/v1/storefront/shopping/wishlist/items/{product_id}",
             )
 
         def customer():

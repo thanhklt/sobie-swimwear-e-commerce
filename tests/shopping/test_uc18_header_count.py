@@ -18,7 +18,11 @@ from app.modules.catalog.schemas import HomePage, ProductDetail
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import AccountFormError, AuthenticatedSession, Role
 from app.modules.ordering.services import checkout, customer_orders
-from app.modules.shopping import service as shopping_service
+from app.modules.shopping.repository import carts as cart_repository
+from app.modules.shopping.repository import wishlists as wishlist_repository
+from app.modules.shopping.services import carts as cart_service
+from app.modules.shopping.services import header_counts as shopping_service
+from app.modules.shopping.services import wishlists as wishlist_service
 
 
 CATALOG_KEY = UUID("00000000-0000-0000-0000-000000000001")
@@ -71,7 +75,7 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
     counts = AsyncMock(return_value={"cart_count": 3, "wishlist_count": 0})
     monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", auth)
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
-    monkeypatch.setattr(shopping_service, "is_product_liked", AsyncMock(return_value=False))
+    monkeypatch.setattr(wishlist_service, "is_product_liked", AsyncMock(return_value=False))
     monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value={
         "name": "Khách kiểm thử", "email": "customer@example.com",
     }))
@@ -146,12 +150,12 @@ def test_uc18_ac15_cart_badge_excludes_sold_out_and_discontinued_lines(monkeypat
         key: SimpleNamespace(sellable=key != discontinued)
         for key in quantities
     }
-    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
-    monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
-    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value=quantities))
+    monkeypatch.setattr(cart_service, "get_cart_variants", AsyncMock(return_value=variants))
+    monkeypatch.setattr(cart_service.catalog, "get_stock", AsyncMock(return_value={
         medium: 2, large: 1, sold_out: 0, discontinued: 10,
     }))
-    monkeypatch.setattr(shopping_service.repository, "count_wishlist_items", AsyncMock(return_value=0))
+    monkeypatch.setattr(wishlist_repository, "read_a_wishlist_item_count", AsyncMock(return_value=0))
 
     assert asyncio.run(shopping_service.get_header_counts(session_factory, uuid4()))["cart_count"] == 3
 
@@ -225,8 +229,8 @@ def test_uc18_ac6_guest_cart_merges_on_storefront_landing(storefront_origin, sto
         requests.append(route.request.post_data)
         route.fulfill(json={"items": [{"status": "limited", "quantity": 1}]})
 
-    page.route("**/api/v1/shopping/cart/merge", merge)
-    page.route("**/api/v1/shopping/cart", lambda route: route.fulfill(json={"cart_count": 1, "items": []}))
+    page.route("**/api/v1/storefront/shopping/cart/merge", merge)
+    page.route("**/api/v1/storefront/shopping/cart", lambda route: route.fulfill(json={"cart_count": 1, "items": []}))
     page.goto(storefront_origin + CATEGORY)
     expect(page.locator("#cart-merge-status")).to_have_text("Một số sản phẩm đã được điều chỉnh theo tồn kho.")
     expect(page.locator("#cart-count")).to_have_text("1")

@@ -10,10 +10,11 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.promotion.repository import promotions as promotion_repository
-from app.modules.shopping import service
+from app.modules.shopping.repository import carts as cart_repository
+from app.modules.shopping.services import carts as service
 
 
-GUEST_VIEW = "/api/v1/shopping/cart/guest-view"
+GUEST_VIEW = "/api/v1/storefront/shopping/cart/guest-view"
 ORIGIN = {"Origin": "https://testserver"}
 
 
@@ -50,7 +51,7 @@ def cart(monkeypatch):
     monkeypatch.setattr(promotion_repository, "read_promotions_for_products", AsyncMock(
         return_value=promotions,
     ))
-    monkeypatch.setattr(service.repository, "cart_quantities", AsyncMock(return_value={small: 1, medium: 2}))
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value={small: 1, medium: 2}))
     return SimpleNamespace(
         small=small, medium=medium, product_key=product_key, variants=variants, stock=stock, promotions=promotions,
         items=[{"variant_key": str(small), "quantity": 1}, {"variant_key": str(medium), "quantity": 2}],
@@ -89,7 +90,7 @@ def test_uc18_ac7_out_of_stock_line_is_excluded(cart, monkeypatch, signed_in):
     with TestClient(app, base_url=ORIGIN["Origin"]) as client:
         if signed_in:
             client.cookies.set("storefront_session", "customer")
-            response = client.get("/api/v1/shopping/cart")
+            response = client.get("/api/v1/storefront/shopping/cart")
         else:
             response = client.post(GUEST_VIEW, headers=ORIGIN, json={"items": cart.items})
     assert response.status_code == 200

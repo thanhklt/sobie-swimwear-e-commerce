@@ -38,7 +38,7 @@ def test_uc38_ac1_like_product(pr25):
 def test_uc38_ac1_reject_unavailable_product(pr25, inactive):
     account = pr25.customer()
     product_id = pr25.product(status="INACTIVE").id if inactive else pr25.next_product_id()
-    url = f"/api/v1/shopping/wishlist/items/{product_id}"
+    url = f"/api/v1/storefront/shopping/wishlist/items/{product_id}"
     response = pr25.client(account).put(url, headers=pr25.origin)
     assert response.status_code == 404
     assert response.json() == {"message": "Không tìm thấy sản phẩm"}
@@ -61,7 +61,7 @@ def test_uc38_ac2_unlike_product_is_idempotent(pr25):
         assert response.json() == {"liked": False, "wishlist_count": 0}
         assert not pr25.wishlist(account, product)
     assert pr25.page_data(browser.get(product.url))["liked"] is False
-    missing_url = f"/api/v1/shopping/wishlist/items/{pr25.next_product_id()}"
+    missing_url = f"/api/v1/storefront/shopping/wishlist/items/{pr25.next_product_id()}"
     response = browser.delete(missing_url, headers=pr25.origin)
     assert response.status_code == 200
     assert response.json() == {"liked": False, "wishlist_count": 0}
@@ -113,7 +113,7 @@ def test_uc38_ac7_discontinued_product_stays_listed_and_can_be_unliked(pr25, sta
     product = pr25.product(status=status, variants=(("M", price, 5),))
     pr25.seed_like(account, product)
     browser = pr25.client(account)
-    wishlist = browser.get("/api/v1/shopping/wishlist")
+    wishlist = browser.get("/api/v1/storefront/shopping/wishlist")
     assert wishlist.status_code == 200
     assert wishlist.json()["wishlist_count"] == 1
     item, = wishlist.json()["items"]
@@ -156,7 +156,7 @@ def test_uc38_ac9_password_login_preserves_existing_like(pr25):
 def test_uc38_ac10_wishlist_badge_includes_unavailable_products(monkeypatch):
     from app.main import app
     from app.modules.identity.facade import AuthenticatedSession, Role
-    from app.modules.shopping import service as shopping_service
+    from app.modules.shopping.services import header_counts as shopping_service
 
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
@@ -184,7 +184,7 @@ def test_uc38_ac11_out_of_stock_product_can_be_opened_and_unliked(pr25):
     pr25.seed_like(account, available)
     browser = pr25.client(account)
 
-    response = browser.get("/api/v1/shopping/wishlist")
+    response = browser.get("/api/v1/storefront/shopping/wishlist")
     assert response.status_code == 200
     view = response.json()
     assert view["wishlist_count"] == 2

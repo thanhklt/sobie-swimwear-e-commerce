@@ -18,7 +18,8 @@ from app.modules.promotion import errors as promotion_errors
 from app.modules.promotion.repository import promotions as promotion_repository
 from app.modules.promotion.services import _common as promotion_common
 from app.modules.promotion.services import discounts, listing, management
-from app.modules.shopping import service as shopping_service
+from app.modules.shopping.repository import carts as cart_repository
+from app.modules.shopping.services import carts as shopping_service
 from app.shared.money import discounted_price, percent_of
 
 
@@ -129,7 +130,7 @@ def product_promotion_cart(monkeypatch):
             "discount_percentage": Decimal("10"),
         }}
 
-    monkeypatch.setattr(shopping_service.repository, "cart_quantities", cart_quantities)
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", cart_quantities)
     monkeypatch.setattr(shopping_service, "get_cart_variants", cart_variants)
     monkeypatch.setattr(shopping_service.catalog, "get_stock", stock)
     monkeypatch.setattr(promotion_repository, "read_promotions_for_products", product_promotions)

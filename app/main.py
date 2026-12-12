@@ -18,7 +18,6 @@ from app.modules.catalog.routers import router as catalog_router
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.routers import router as identity_router
 from app.modules.identity.service import build_identity_services
-from app.modules.inventory.router import PREFIX as INVENTORY_PORTAL_PREFIX
 from app.modules.inventory.routers import router as inventory_router
 from app.modules.notification import facade as notification_facade
 from app.modules.ordering.jobs import start_invoice_job
@@ -27,7 +26,6 @@ from app.modules.promotion.routers import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
 from app.modules.reporting.routers import router as reporting_router
 from app.modules.search.routers import router as search_router
-from app.modules.shipping.router import SIMULATOR_STATUS_PATH
 from app.modules.shipping.routers import router as shipping_router
 from app.modules.shopping.routers import router as shopping_router
 from app.redis.engine import close_redis, get_redis
@@ -35,6 +33,10 @@ from app.security.session import SessionMiddleware
 from app.shared.web.rendering import register_templates, templates
 
 version = "v1"
+# Route máy gọi máy không có Origin (trang giả lập vận chuyển).
+SIMULATOR_STATUS_PATH = "/api/v1/internal/shipping/status"
+# Prefix portal cũ, chỉ giữ tới khi mọi module chuyển sang /portal (docs/plans/restructure-execution.md giai đoạn 4).
+LEGACY_PORTAL_PREFIXES = ("/admin", "/api/v1/inventory/staff")
 API_PREFIX = f"/api/{version}"
 OPENAPI_TAGS = [
     {"name": "identity:registration", "description": "UC-01 Đăng ký tài khoản (email OTP, Google)."},
@@ -89,7 +91,7 @@ app.add_middleware(
     api_prefix=API_PREFIX,
     origin_exempt_paths={SIMULATOR_STATUS_PATH},
     public_path_prefixes=("/static/",),
-    portal_path_prefixes=("/admin", INVENTORY_PORTAL_PREFIX),
+    portal_path_prefixes=LEGACY_PORTAL_PREFIXES,
 )
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"

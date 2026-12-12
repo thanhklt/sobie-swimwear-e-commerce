@@ -18,9 +18,9 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
     return await service.update_shipping_status(db, order_code, action)
 
 
-async def list_confirmed_orders(db):
-    return await service.list_confirmed_orders(db)
+async def get_customer_revenues(db, starts_at: datetime, ends_before: datetime):
+    return await service.get_customer_revenues(db, starts_at, ends_before)
 
 
-async def handoff_order(db, order_code: str, employee_key) -> bool:
-    return await service.handoff_order(db, order_code, employee_key)
+async def get_staff_revenues(db, starts_at: datetime, ends_before: datetime):
+    return await service.get_staff_revenues(db, starts_at, ends_before)

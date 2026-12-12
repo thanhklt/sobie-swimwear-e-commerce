@@ -23,13 +23,13 @@ Nhân viên mở trang dashboard trong khu vực quản trị.
    2. **Lợi nhuận gộp:** doanh thu − giá vốn hàng bán (tổng số lượng bán × giá vốn) của cùng các đơn đó.
    3. **Số đơn theo trạng thái:** số đơn tạo trong kỳ theo từng trạng thái (Chưa xử lý, Đã xác nhận, Chờ lấy hàng, Đang giao, Giao thành công, Giao không thành công, Đã hủy).
    4. **Sản phẩm bán chạy:** tối đa 3 sản phẩm ở Tổng quan và tối đa 10 sản phẩm ở tab chi tiết, cùng xếp theo số lượng bán giảm dần của cùng nhóm đơn dùng để tính doanh thu. Tính cả đơn đã bán của sản phẩm hiện ngừng bán. Mỗi dòng hiển thị ảnh đại diện Catalog (`gallery_order_no = 1`) hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
-   5. **Tồn kho thấp:** các biến thể có tồn kho ≤ ngưỡng tồn kho thấp (hard-code) tại thời điểm xem. Mỗi SKU hiển thị ảnh đại diện của sản phẩm trong Catalog hoặc ảnh mặc định khi thiếu ảnh hay ảnh lỗi tải.
-   6. **Tiền nhập hàng theo nhà cung cấp:** tổng tiền các phiếu nhập có ngày tạo (`goods_receipt_created_date`) thuộc kỳ báo cáo theo múi giờ `Asia/Ho_Chi_Minh` và ở trạng thái "Đã xác nhận" tại thời điểm xem, nhóm theo nhà cung cấp. Xác nhận muộn có thể làm tăng số liệu kỳ cũ.
+   5. **Tiền nhập hàng theo nhà cung cấp:** tổng tiền các phiếu nhập có ngày tạo (`goods_receipt_created_date`) thuộc kỳ báo cáo theo múi giờ `Asia/Ho_Chi_Minh` và ở trạng thái "Đã xác nhận" tại thời điểm xem, nhóm theo nhà cung cấp. Xác nhận muộn có thể làm tăng số liệu kỳ cũ.
 4. Ngày giao thành công dùng để xác định kỳ báo cáo và thời gian hiển thị đều theo múi giờ `Asia/Ho_Chi_Minh`.
-5. Tổng quan hiển thị biểu đồ đơn theo trạng thái. Các tab **Sản phẩm bán chạy**, **Tồn kho thấp** và **Tiền nhập hàng** hiển thị bảng chi tiết. Tab **Tồn kho thấp** mở trực tiếp bảng tồn tại thời điểm xem.
+5. Dashboard có hai tab **Tổng quan** và **Sản phẩm bán chạy**. Tổng quan hiển thị ba thẻ **Doanh thu**, **Lợi nhuận gộp**, **Đơn tạo trong kỳ** và ba khung **Đơn theo trạng thái**, **Sản phẩm bán chạy**, **Tiền nhập theo nhà cung cấp**. Tab **Sản phẩm bán chạy** hiển thị bảng chi tiết theo kỳ đang chọn.
+6. Để tra cứu số lượng còn lại theo biến thể, Nhân viên mở màn **Tồn kho** ([UC-39](../inventory/UC-39-view-stock.md)) và chọn **Tồn kho thấp–cao**. Có thể bật **Chỉ xem tồn kho thấp** để lọc danh sách.
 
 ## Alternative Flows
-- **3a. Kỳ không có dữ liệu:** Nếu kỳ được chọn không có đơn nào được tạo, không có đơn nào giao thành công và không có phiếu nhập đủ điều kiện, doanh thu, lợi nhuận gộp và số đơn theo từng trạng thái đều bằng 0. Danh sách sản phẩm bán chạy và tiền nhập theo nhà cung cấp để trống. Danh sách tồn kho thấp vẫn hiển thị theo tồn kho tại thời điểm xem.
+- **3a. Kỳ không có dữ liệu:** Nếu kỳ được chọn không có đơn nào được tạo, không có đơn nào giao thành công và không có phiếu nhập đủ điều kiện, doanh thu, lợi nhuận gộp và số đơn theo từng trạng thái đều bằng 0. Danh sách sản phẩm bán chạy và tiền nhập theo nhà cung cấp để trống.
 
 ## Exceptions
 - **E1. Khoảng thời gian không hợp lệ:** thiếu một mốc, sai định dạng hoặc ngày bắt đầu lớn hơn hay bằng ngày kết thúc → endpoint trả HTTP 400, hệ thống báo lỗi và giữ kết quả kỳ trước nếu đã có.
@@ -71,11 +71,11 @@ Given: sản phẩm A trong Top 10 có ảnh thứ tự 1 và 2, sản phẩm B 
 When: Nhân viên xem danh sách sản phẩm bán chạy
 Then: dòng A hiển thị ảnh thứ tự 1, dòng B hiển thị ảnh mặc định. Tên, mã, số lượng và thứ hạng vẫn hiển thị đủ.
 
-### AC-4: Tồn kho thấp
-Given: ngưỡng tồn kho thấp là 5, biến thể X tồn 3 và có ảnh đại diện của sản phẩm, biến thể Y tồn 5 và chưa có ảnh, biến thể Z tồn 6
-When: Nhân viên xem dashboard
-Then: danh sách tồn kho thấp gồm X và Y, không có Z
-And: dòng X hiển thị ảnh đại diện, dòng Y hiển thị ảnh mặc định, mã SKU và số tồn vẫn hiển thị đủ
+### AC-4: Bố cục và phạm vi dashboard
+Given: Nhân viên đã đăng nhập và có biến thể tồn thấp
+When: Nhân viên mở Tổng quan bán hàng
+Then: thanh điều hướng có đúng hai tab **Tổng quan** và **Sản phẩm bán chạy**
+And: Tổng quan hiển thị đúng ba thẻ **Doanh thu**, **Lợi nhuận gộp**, **Đơn tạo trong kỳ** và ba khung **Đơn theo trạng thái**, **Sản phẩm bán chạy**, **Tiền nhập theo nhà cung cấp**
 
 ### AC-5: Tiền nhập hàng theo nhà cung cấp
 Given: nhà cung cấp X có 3 phiếu được tạo trong kỳ; tại thời điểm xem có 2 phiếu "Đã xác nhận" tổng 5.000.000đ và 1 phiếu "Nháp" 1.000.000đ
@@ -83,9 +83,9 @@ When: Nhân viên xem dashboard
 Then: tiền nhập của X = 5.000.000đ
 
 ### AC-6: Kỳ không có dữ liệu
-Given: Kỳ được chọn không có đơn nào được tạo, không có đơn nào giao thành công và không có phiếu nhập đủ điều kiện. Tại thời điểm xem, ngưỡng tồn kho thấp là 5, biến thể X còn 3 và biến thể Y còn 6.
+Given: Kỳ được chọn không có đơn nào được tạo, không có đơn nào giao thành công và không có phiếu nhập đủ điều kiện.
 When: Nhân viên xem dashboard của kỳ đó.
-Then: Doanh thu, lợi nhuận gộp và số đơn theo từng trạng thái đều bằng 0. Danh sách sản phẩm bán chạy và tiền nhập theo nhà cung cấp để trống. Danh sách tồn kho thấp chỉ hiển thị biến thể X.
+Then: Doanh thu, lợi nhuận gộp và số đơn theo từng trạng thái đều bằng 0. Danh sách sản phẩm bán chạy và tiền nhập theo nhà cung cấp để trống.
 
 ### AC-7: Khoảng thời gian không hợp lệ
 Given: Nhân viên đang xem kết quả dashboard của một kỳ hợp lệ.
@@ -154,10 +154,12 @@ Then: Q1 hiển thị 5 cột theo doanh thu Q1 giảm dần (sản phẩm thứ
 ### AC-16: Xuất Excel bảng Thống kê
 
 Given: năm 2026 có đơn giao thành công.
-When: Nhân viên xem năm 2026 và bấm **Xuất Excel**.
-Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý `thong-ke-2026.xlsx`. Trình duyệt khác tải file theo cài đặt tải xuống.
-And: file gồm một sheet có bảng thu–chi 3 năm và bảng Top 10 với mã sản phẩm, Q1–Q4, Tổng cộng và dòng Tổng doanh thu trong kỳ. Các ô tiền là số nguyên VND trùng số trên trang.
+When: Nhân viên chọn bộ lọc trên trang Thống kê (`year`, `group_by`, `limit`, `period_type`, và `month_count`/`start_month` nếu theo tháng) rồi bấm **Xuất Excel**.
+Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên gợi ý phản ánh bộ lọc đang xem (ví dụ `thong-ke-2026-san-pham-theo-quy-top10.xlsx` hoặc `thong-ke-2026-nhan-vien-T4-T12-top20.xlsx`). Trình duyệt khác tải file theo cài đặt tải xuống.
+And: file gồm một sheet có viền bảng rõ ràng gồm bảng thu–chi 3 năm và bảng doanh thu đúng theo bộ lọc đang xem (`Hạng`, cột mã `Mã SP`/`Mã NV`/`Mã KH`, cột tên đối tượng, các cột quý/tháng + `Tổng cộng` hoặc `Doanh thu YYYY` + `Tỷ trọng` dạng text khi chọn `Theo năm`, và dòng tổng cuối bảng). Các ô tiền là số nguyên VND dùng định dạng `#,##0 "đ"`, không có cột `Đơn vị` riêng.
 And: Khách hàng và Admin bị từ chối như AC-8.
+
+And: Excel theo năm giữ nguyên tỷ trọng và các dòng tổng như AC-18. Tiền là số nguyên, tỷ trọng là văn bản.
 
 ### AC-17: Tooltip số tiền chính xác
 
@@ -165,6 +167,14 @@ Given: biểu đồ so sánh theo năm và biểu đồ Top 5 sản phẩm theo 
 When: Nhân viên rê chuột, focus bằng bàn phím hoặc chạm vào một cột.
 Then: tooltip hiện ngay chỉ số hoặc tên sản phẩm và số tiền đầy đủ dạng `1.900.000 ₫`, kể cả lợi nhuận âm.
 And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
+
+### AC-18: Tổng năm độc lập với số dòng hiển thị
+
+Given: Nhân viên xem Theo năm theo sản phẩm, nhân viên phụ trách hoặc khách hàng.
+When: Chuyển giữa Top 10, Top 20 và Tất cả.
+Then: Tổng năm và biểu đồ Top 5 cùng phần còn lại luôn bao gồm toàn bộ dữ liệu. Tỷ trọng mỗi dòng bằng doanh thu dòng chia tổng năm, làm tròn một chữ số thập phân.
+And: Nếu còn đối tượng ngoài bảng, thêm Tổng Top N trước tổng năm. Tính tỷ trọng Top N từ tổng tiền của các dòng hiển thị chia tổng năm.
+And: Không có dữ liệu thì hiển thị trạng thái trống. Khi có dòng nhưng tổng năm bằng 0, hiện “—” cho tỷ trọng và không vẽ biểu đồ tròn.
 
 ## Dependencies
 - **Upstream UC:** UC-19, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36; UC-20 (giai đoạn 2)
@@ -187,7 +197,7 @@ And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
 - Doanh thu, lợi nhuận gộp và danh sách sản phẩm bán chạy được ghi nhận vào kỳ chứa ngày đơn chuyển sang "Giao thành công" (đã chốt 22/11/2026).
 - Doanh thu là tiền hàng sau giảm, không gồm phí vận chuyển. Tổng quan và tab chi tiết cùng xếp theo số lượng bán.
 - Trang chủ nhân viên hiển thị 3 sản phẩm đầu của Top 10.
-- Tồn kho thấp: tồn kho ≤ ngưỡng.
+- Tổng quan bán hàng có hai tab. Tra cứu số lượng theo biến thể ở màn Tồn kho của UC-39 (đã chốt 11/12/2026).
 
 - Tiền nhập hàng theo nhà cung cấp lọc theo ngày tạo phiếu, chỉ tính phiếu đã xác nhận tại thời điểm xem; số liệu kỳ cũ có thể tăng khi xác nhận muộn. Không bổ sung thời điểm xác nhận phiếu nhập (đã chốt 22/11/2026, UC-34).
 
@@ -206,3 +216,5 @@ And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
 - v12 (2026-12-02): chốt Top 3 Tổng quan, Top 10 tab chi tiết và các tiêu chí nghiệm thu Thống kê.
 - v13 (2026-12-10): thêm biểu đồ Top 5 sản phẩm theo từng quý trên Thống kê (issue #59).
 - v14 (2026-12-10): thêm xuất Excel hai bảng Thống kê và tooltip số tiền chính xác trên hai biểu đồ (AC-16, AC-17).
+- v15 (2026-12-11): rút dashboard còn hai tab, bỏ thẻ và khung tồn kho thấp, tra cứu tồn qua UC-39.
+- v16 (2026-12-11): cập nhật xuất Excel Thống kê theo bộ lọc hiện tại (`group_by`, `limit`, `period_type`, `month_count`, `start_month`), giữ cột Mã, định dạng `#,##0 "đ"` bỏ cột `Đơn vị`, tên file theo bộ lọc.

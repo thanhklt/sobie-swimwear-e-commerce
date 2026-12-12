@@ -2,7 +2,7 @@
 {% set is_customer = group == 'customers' %}
 {% block title %}Hồ sơ {{ 'khách hàng' if is_customer else 'nhân viên' }} · Sobie{% endblock %}
 {% block account_content %}
-  <div class="page-heading"><div><p class="eyebrow">{{ 'KHÁCH HÀNG' if is_customer else 'NHÂN VIÊN' }}</p><h1 id="identity-title">{{ account.name or account.email }}</h1><p class="muted">{{ account.code }}</p></div>
+  <div class="page-heading"><div><h1 id="identity-title">{{ account.name or account.email }}</h1><p class="muted">{{ account.code }}</p></div>
     <a class="button" href="{{ list_url }}">← Danh sách {{ 'khách hàng' if is_customer else 'nhân viên' }}</a>
   </div>
   {% if saved %}<p class="notice" role="status">Đã lưu thông tin khách hàng.</p>{% endif %}

@@ -23,7 +23,6 @@
           <li><a class="portal-item portal-sub" href="{{ request.url_for('staff_taxonomy', kind=kind).path }}"{% if active_nav == kind %} aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">▸</span>{{ label }}</a></li>
         {% endfor %}
         {{ portal_link('promotion_admin', 'promotions', '◇', 'Khuyến mãi') }}
-        {{ portal_link('shipping_handoff', 'shipping', '↗', 'Bàn giao vận chuyển') }}
       </ul>
     </section>
     <section class="portal-group" aria-labelledby="portal-receiving">

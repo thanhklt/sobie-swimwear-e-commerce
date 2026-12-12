@@ -2733,6 +2733,51 @@ UPDATE catalog.variant v
 SET variant_quantity = received.quantity, variant_cost_price = received.cost_price
 FROM received WHERE v.variant_key = received.variant_key;
 
+-- Bổ sung tồn kho đầu năm cho 20 sản phẩm phục vụ dữ liệu doanh thu đủ 12 tháng / 4 quý.
+CREATE TEMP TABLE sobie_seed_monthly_products (
+  slot_no int PRIMARY KEY,
+  variant_id varchar(60) NOT NULL UNIQUE
+) ON COMMIT DROP;
+
+INSERT INTO sobie_seed_monthly_products (slot_no, variant_id) VALUES
+  (1,  'SP-0102-L'), (2,  'SP-0004-L'), (3,  'SP-0048-S'), (4,  'SP-0038-S'), (5,  'SP-0024-S'),
+  (6,  'SP-0011-L'), (7,  'SP-0005-L'), (8,  'SP-0029-S'), (9,  'SP-0019-L'), (10, 'SP-0057-L'),
+  (11, 'SP-0080-L'), (12, 'SP-0049-L'), (13, 'SP-0055-L'), (14, 'SP-0017-L'), (15, 'SP-0056-L'),
+  (16, 'SP-0045-L'), (17, 'SP-0002-S'), (18, 'SP-0058-L'), (19, 'SP-0014-M'), (20, 'SP-0006-L');
+
+WITH monthly_stock AS (
+  SELECT v.variant_key, 48 AS quantity, round(v.variant_sell_price * 0.60, -3) AS unit_price
+  FROM sobie_seed_monthly_products mp
+  JOIN catalog.variant v ON v.variant_id = mp.variant_id
+), inserted_receipt AS (
+  INSERT INTO inventory.goods_receipt (
+    goods_receipt_id, goods_receipt_final_price, goods_receipt_status, goods_receipt_created_date,
+    goods_receipt_supplier_key, goods_receipt_account_key
+  )
+  SELECT 'PN-0007', sum(ms.quantity * ms.unit_price), 'CONFIRMED',
+         (date_trunc('year', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '1 day') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+         s.supplier_key, a.account_key
+  FROM monthly_stock ms
+  CROSS JOIN inventory.supplier s
+  CROSS JOIN identity.account a
+  WHERE s.supplier_id = 'NCC-0001' AND a.account_email = 'nhanvien123@gmail.com'
+  GROUP BY s.supplier_key, a.account_key
+  RETURNING goods_receipt_key
+), inserted_details AS (
+  INSERT INTO inventory.goods_receipt_detail (
+    goods_receipt_detail_goods_receipt_key, goods_receipt_detail_variant_key,
+    goods_receipt_detail_quantity, goods_receipt_detail_unit_price, goods_receipt_detail_total_price
+  )
+  SELECT ir.goods_receipt_key, ms.variant_key, ms.quantity, ms.unit_price, ms.quantity * ms.unit_price
+  FROM inserted_receipt ir
+  CROSS JOIN monthly_stock ms
+)
+UPDATE catalog.variant v
+SET variant_quantity = v.variant_quantity + ms.quantity,
+    variant_cost_price = coalesce(nullif(v.variant_cost_price, 0), ms.unit_price)
+FROM monthly_stock ms
+WHERE v.variant_key = ms.variant_key;
+
 INSERT INTO promotion.promotion (promotion_id, promotion_type, promotion_status)
 VALUES
   ('KM-0006', 'PRODUCT', 'ENABLED'), ('KM-0007', 'PRODUCT', 'ENABLED'),
@@ -2871,6 +2916,43 @@ INSERT INTO sobie_seed_order_lines VALUES
   ('S5D00022', 'SP-0008-L', 2), ('S5D00023', 'SP-0009-M', 1), ('S5D00024', 'SP-0029-S', 2),
   ('S5D00025', 'SP-0014-M', 1), ('S5D00026', 'SP-0017-M', 1), ('S5D00027', 'SP-0045-M', 2),
   ('S5D00028', 'SP-0048-L', 1), ('S5D00029', 'SP-0049-M', 1), ('S5D00030', 'SP-0002-L', 2);
+
+-- Phủ đủ 12 tháng của năm hiện tại cho cả 20 sản phẩm và toàn bộ 14 khách hàng có giao dịch năm 2026 để không có ô 0 nào.
+INSERT INTO sobie_seed_order_headers
+  (order_code, account_email, age_hours, order_status, payment_method, voucher_code)
+SELECT 'S6M' || lpad(m.month_no::text, 2, '0') || lpad(c.slot_no::text, 2, '0') || 'A',
+       CASE WHEN c.slot_no = 11 THEN 'khachhang123@gmail.com'
+            WHEN c.slot_no >= 12 THEN 'khachhang' || (c.slot_no - 10)::text || '@example.com'
+            ELSE 'khachhang' || (c.slot_no + 4)::text || '@example.com'
+       END,
+       ceil(extract(epoch FROM now() - dates.created_at) / 3600)::int,
+       'DELIVERED', 'COD', NULL
+FROM generate_series(1, 12) AS m(month_no)
+CROSS JOIN generate_series(1, 14) AS c(slot_no)
+CROSS JOIN LATERAL (
+  SELECT CASE
+    WHEN m.month_no = 12 THEN now() - (174 + c.slot_no) * interval '1 hour'
+    ELSE least(
+      now() - (174 + c.slot_no) * interval '1 hour',
+      (date_trunc('year', now() AT TIME ZONE 'Asia/Ho_Chi_Minh')
+        + make_interval(months => m.month_no - 1, days => 9 + (c.slot_no % 5), hours => 9))
+        AT TIME ZONE 'Asia/Ho_Chi_Minh'
+    )
+  END AS created_at
+) dates;
+
+INSERT INTO sobie_seed_order_lines (order_code, variant_id, quantity)
+SELECT 'S6M' || lpad(m.month_no::text, 2, '0') || lpad(c.slot_no::text, 2, '0') || 'A',
+       mp.variant_id,
+       CASE WHEN c.slot_no > 10 THEN 1
+            WHEN mp.slot_no <= 10 THEN 2 + ((m.month_no + mp.slot_no) % 2)
+            ELSE 1 + ((m.month_no + mp.slot_no) % 2)
+       END
+FROM generate_series(1, 12) AS m(month_no)
+CROSS JOIN generate_series(1, 14) AS c(slot_no)
+JOIN sobie_seed_monthly_products mp
+  ON (c.slot_no <= 10 AND mp.slot_no IN (c.slot_no, c.slot_no + 10))
+  OR (c.slot_no > 10 AND mp.slot_no = ((m.month_no + c.slot_no) % 20) + 1);
 
 CREATE TEMP TABLE sobie_seed_order_prices ON COMMIT DROP AS
 SELECT li.order_code, v.variant_key, li.quantity, v.variant_sell_price AS unit_price,

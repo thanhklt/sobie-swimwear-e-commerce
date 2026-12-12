@@ -27,23 +27,21 @@ sequenceDiagram
         Ordering->>DB: Đọc dữ liệu đơn
         DB-->>Ordering: Kết quả tổng hợp
         Ordering-->>Report: Doanh thu, giá vốn, số lượng và trạng thái
-        Report->>Catalog: get_low_stock(db, threshold=5)
-        Catalog->>DB: Đọc các dòng catalog.variant có variant_quantity <= 5
-        Catalog-->>Report: Số lượng theo biến thể tồn thấp
         Report->>Inventory: get_purchase_totals(kỳ) tính tiền nhập theo ngày lập
         Inventory->>DB: Đọc phiếu đã xác nhận trong kỳ
         Inventory-->>Report: Tiền nhập theo nhà cung cấp
-        Report->>Catalog: get_variants(ids) tra tên, mã sản phẩm và SKU cho mọi trạng thái
+        Report->>Catalog: get_variants(ids) tra tên và mã sản phẩm của các biến thể đã bán
         Catalog->>DB: Đọc sản phẩm và biến thể
         DB-->>Catalog: Thông tin biến thể
         Catalog-->>Report: Thông tin hiển thị
-        Report->>Catalog: get_product_thumbnails(mã sản phẩm Top 10 và tồn thấp)
+        Report->>Catalog: get_product_thumbnails(mã sản phẩm Top 10)
         Catalog->>DB: Đọc ảnh thứ tự 1 theo mã sản phẩm
         DB-->>Catalog: URL ảnh đại diện
         Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
-        Report-->>Route: Sáu chỉ số, gồm Top 10 theo số lượng; Tổng quan hiển thị ba dòng đầu
+        Report-->>Route: Doanh thu, lợi nhuận gộp, đơn theo trạng thái, Top 10 theo số lượng và tiền nhập
         alt Khoảng ngày hợp lệ hoặc dùng mặc định
             Route-->>Employee: HTTP 200, mảnh HTMX (#dashboard-results + OOB #period-filter), mảnh trang (#main-content + OOB sidebar), hoặc HTML đầy đủ, no-store
+            Note over Route,Employee: Hai tab Tổng quan và Sản phẩm bán chạy. Tổng quan có ba thẻ và ba khung, bảng bán chạy hiển thị ba dòng đầu.
         else Khoảng ngày sai trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, trang kèm lỗi và kết quả kỳ trước nếu có, no-store
         end

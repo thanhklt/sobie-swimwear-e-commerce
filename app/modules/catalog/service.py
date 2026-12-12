@@ -252,7 +252,7 @@ class CatalogService:
         return await self._repository.product_ids_for_variants(db, variant_keys)
 
     # UC-18–UC-20 — Tra thông tin biến thể và giá bán hiện tại cho giỏ hàng và đặt hàng.
-    # UC-37 Xem dashboard — AC-3, AC-4 và AC-6 (specs/use-cases/reporting/UC-37-view-dashboard.md)
+    # UC-37 Xem dashboard — AC-3 (specs/use-cases/reporting/UC-37-view-dashboard.md)
     async def get_variants(
         self, db: AsyncSession, variant_keys: set[UUID]
     ) -> dict[UUID, VariantSummary]:
@@ -647,21 +647,23 @@ class CatalogService:
                 items = await self._repository.list_taxonomy(db, kind, q)
             if required_key is not None:
                 await self._require_taxonomy_item(db, kind, required_key)
-            creation_categories = items if kind == "categories" and not q else await self._repository.list_taxonomy(db, "categories")
-            creation_products = await self._repository.search_products(db, {"sort": "name_asc"}, staff=True)
-            creation_collections = home_collections if kind == "collections" else await self._repository.list_taxonomy(db, "collections")
-            memberships = await self._repository.product_taxa(
-                db, "collections", [product["product_key"] for product in creation_products],
-            ) if creation_products else {}
-            for product in creation_products:
-                product["collections"] = memberships.get(product["product_key"], [])
+            categories = items if kind == "categories" and not q else await self._repository.list_taxonomy(db, "categories")
+            creation_products = []
+            if kind == "collections":
+                creation_products = await self._repository.search_products(db, {"sort": "name_asc"}, staff=True)
+                memberships = await self._repository.product_taxa(
+                    db, "collections", [product["product_key"] for product in creation_products],
+                ) if creation_products else {}
+                for product in creation_products:
+                    product["collections"] = memberships.get(product["product_key"], [])
             items = await self._sort_taxonomy_items(db, kind, items, sort)
             context = {
                 "kind": kind, "q": q, "sort": sort, "home_collections": home_collections,
-                "categories": creation_categories,
+                "categories": categories,
                 "size_types": SIZE_TYPES, "size_type_labels": SIZE_TYPE_LABELS,
-                "creation_products": creation_products, "creation_categories": creation_categories,
-                "creation_collections": creation_collections,
+                "creation_products": creation_products,
+                "creation_categories": categories if kind == "collections" else [],
+                "creation_collections": home_collections,
             }
             context.update(await self._taxonomy_panels(db, kind, items, query))
             return context
@@ -770,9 +772,10 @@ class CatalogService:
         self, kind: schemas.TaxonomyKind, item_key: UUID, query: schemas.TaxonomyCandidatesQuery,
     ) -> dict:
         async with self._read_session() as db:
-            await self._require_taxonomy_item(db, kind, item_key)
+            item = await self._require_taxonomy_item(db, kind, item_key)
             items, _ = await self._repository.search_taxonomy_products(
                 db, kind, item_key, q=query.q, candidates=True, category_key=query.category_key, limit=50,
+                size_type=item.category_size_type if kind == "categories" else None,
             )
         return {"kind": kind, "items": items}
 
@@ -809,7 +812,7 @@ class CatalogService:
         return removed
 
     async def _require_taxonomy_products(
-        self, db: AsyncSession, body: schemas.TaxonomyProductsForm | schemas.CategoryCreateForm | schemas.CollectionCreateForm,
+        self, db: AsyncSession, body: schemas.TaxonomyProductsForm | schemas.CollectionCreateForm,
     ) -> list[UUID]:
         keys = sorted(set(body.product_key))
         if await self._repository.count_products_by_keys(db, keys) != len(keys):
@@ -881,30 +884,28 @@ class CatalogService:
             return
         await _unlink_banner(image_url)
 
-    # UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–5, tạo danh mục có loại size hoặc tạo bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
+    # UC-17 Quản lý danh mục và bộ sưu tập — Bước 3–5, tạo danh mục rỗng hoặc tạo bộ sưu tập (specs/use-cases/catalog/UC-17-manage-taxonomy.md)
     async def create_taxonomy(self, kind: schemas.TaxonomyKind, body: schemas.TaxonomyNameForm) -> UUID:
         if kind == "collections" and (not isinstance(body, schemas.CollectionForm) or body.banner_image is None):
             raise schemas.CatalogError("Vui lòng chọn ảnh banner")
         async with self._taxonomy_write(kind, body) as (db, image_url):
             await self._require_unique_taxonomy_name(db, kind, body.name)
-            keys = []
-            if isinstance(body, (schemas.CategoryCreateForm, schemas.CollectionCreateForm)) and body.product_key:
-                keys = await self._require_taxonomy_products(db, body)
-            if kind == "collections" and isinstance(body, schemas.CollectionForm):
-                key = await self._repository.insert_collection(db, body.name, image_url, body.banner_description)
-            else:
+            if kind == "categories":
                 assert isinstance(body, schemas.CategoryCreateForm)
                 key = await self._repository.insert_category(db, body.name, body.size_type)
-            if keys:
-                try:
-                    if isinstance(body, schemas.CategoryCreateForm):
-                        await self._move_category_products(db, key, body.size_type, keys)
-                    else:
+            else:
+                assert isinstance(body, schemas.CollectionForm)
+                keys = []
+                if isinstance(body, schemas.CollectionCreateForm) and body.product_key:
+                    keys = await self._require_taxonomy_products(db, body)
+                key = await self._repository.insert_collection(db, body.name, image_url, body.banner_description)
+                if keys:
+                    try:
                         await self._repository.add_collection_products(db, key, keys)
-                except IntegrityError as exc:
-                    if getattr(exc.orig, "sqlstate", None) == "23503":
-                        raise schemas.CatalogError("Có sản phẩm không còn tồn tại, vui lòng tải lại danh sách", 404) from exc
-                    raise
+                    except IntegrityError as exc:
+                        if getattr(exc.orig, "sqlstate", None) == "23503":
+                            raise schemas.CatalogError("Có sản phẩm không còn tồn tại, vui lòng tải lại danh sách", 404) from exc
+                        raise
         await cache.invalidate(cache.TAXA, cache.PRODUCTS)
         return key
 
@@ -1257,6 +1258,10 @@ class CatalogService:
     async def _move_category_products(
         self, db: AsyncSession, category_key: UUID, size_type: schemas.SizeType, keys: list[UUID],
     ) -> int:
+        source_size_types = await self._repository.product_category_size_types(db, keys)
+        if source_size_types - {size_type}:
+            message = "Chỉ chuyển được sản phẩm thuộc danh mục cùng loại size"
+            raise schemas.CatalogError(message, 409, errors={"product_key": message})
         names = await self._repository.variant_size_names(db, product_keys=keys)
         self._check_size_type(size_type, names, field="product_key")
         return await self._repository.move_category_products(db, category_key, keys)
@@ -1536,10 +1541,6 @@ async def set_stock(
     db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int | Decimal,
 ) -> None:
     await repository.set_stock(db, variant_key, quantity=quantity, cost_price=cost_price)
-
-
-async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
-    return await repository.get_low_stock(db, threshold)
 
 
 async def active_product_key(db, product_id: str):

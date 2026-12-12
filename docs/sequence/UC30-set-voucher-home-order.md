@@ -19,6 +19,7 @@ sequenceDiagram
         S-->>R: PromotionValidationError
         R-->>NV: 303 về danh sách voucher kèm lỗi
     else Dữ liệu hợp lệ
+        S->>P: acquire_promotion_lock(db) trong transaction, dùng chung với lưu hàng loạt
         S->>P: set_voucher_home_order trong transaction
         P->>DB: UPDATE promotion_home_order_no WHERE id khớp và type = CODE
         alt Tìm thấy voucher
@@ -26,11 +27,11 @@ sequenceDiagram
             S->>DB: COMMIT
             S->>Cache: invalidate_home_vouchers()
             Cache->>Redis: DEL catalog:home_vouchers
-            R-->>NV: 303 về danh sách voucher
+            R-->>NV: 303 về return_to (hoặc /admin/promotions?kind=CODE) kèm thông báo
         else Mã không có hoặc không phải voucher
             DB-->>P: Không có dòng được cập nhật
             S-->>R: Rollback và báo lỗi
-            R-->>NV: 303 về danh sách voucher kèm lỗi
+            R-->>NV: 303 về return_to (hoặc danh sách voucher) kèm lỗi
         end
     end
     Note over S,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.

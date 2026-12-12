@@ -23,6 +23,6 @@ sequenceDiagram
             Service->>Data: Xóa phiên theo hash cookie và vai trò Nhân viên hoặc Admin
         end
         Note over Route,Data: Phiên hết hạn hoặc đã xóa vẫn trả cùng phản hồi
-        Route-->>Browser: 303 Location /, hết hạn portal_session, Cache-Control no-store
+        Route-->>Browser: 303 Location /api/v1/identity/portal/login, hết hạn portal_session, Cache-Control no-store
     end
 ```

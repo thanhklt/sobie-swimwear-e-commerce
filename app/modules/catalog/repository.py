@@ -513,7 +513,7 @@ class CatalogRepository:
     async def search_taxonomy_products(
         self, db: AsyncSession, kind: str, item_key: UUID, *, q: str, candidates: bool = False,
         category_key: UUID | None = None, page: int = 1, limit: int = 20,
-        status: str | None = None,
+        status: str | None = None, size_type: str | None = None,
     ) -> tuple[list[dict], int]:
         product, gallery = models.Product, models.Gallery
         if kind == "categories":
@@ -559,6 +559,8 @@ class CatalogRepository:
         query = query.join(
             models.Category, models.Category.category_key == product.product_category_key,
         ).add_columns(image.label("image"), models.Category.category_name)
+        if size_type is not None:
+            query = query.where(models.Category.category_size_type == size_type)
         return [dict(row) for row in (await db.exec(query)).mappings()], total
 
     async def count_products_by_keys(self, db: AsyncSession, keys: list[UUID]) -> int:
@@ -597,6 +599,16 @@ class CatalogRepository:
         size = models.Size
         query = select(size.size_key, size.size_name).where(size.size_name.in_(names))
         return dict((await db.exec(query)).all())
+
+    async def product_category_size_types(self, db: AsyncSession, keys: list[UUID]) -> set[str]:
+        category, product = models.Category, models.Product
+        query = (
+            select(category.category_size_type)
+            .join(product, product.product_category_key == category.category_key)
+            .where(product.product_key.in_(keys))
+            .distinct()
+        )
+        return set(await db.exec(query))
 
     async def variant_size_names(
         self, db: AsyncSession, *, product_keys: list[UUID] | None = None, category_key: UUID | None = None,
@@ -1023,12 +1035,6 @@ async def set_stock(
         update(variant).where(variant.variant_key == variant_key)
         .values(variant_quantity=quantity, variant_cost_price=cost_price)
     )
-
-
-async def get_low_stock(db: AsyncSession, threshold: int) -> dict[UUID, int]:
-    variant = models.Variant
-    query = select(variant.variant_key, variant.variant_quantity).where(variant.variant_quantity <= threshold)
-    return dict((await db.exec(query)).all())
 
 
 async def active_product_key(db, product_id: str):

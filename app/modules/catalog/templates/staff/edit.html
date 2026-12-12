@@ -19,12 +19,10 @@
 {% set product_path = request.url_for('staff_product_update', product_key=product.product_key).path if product else request.url_for('staff_product_create').path %}
 <div class="page-heading">
   <div>
-    <p class="eyebrow">CATALOG / SẢN PHẨM</p>
     <h1 id="staff-heading">{{ 'Chỉnh sửa sản phẩm' if product else 'Thêm sản phẩm' }}</h1>
-    <p class="muted">
-      {% if product %}<span class="identifier">{{ product.product_id }}</span> · {{ product.product_name }}
-      {% else %}Tạo sản phẩm mới và hoàn thiện thông tin trước khi mở bán.{% endif %}
-    </p>
+    {% if product %}
+    <p class="muted"><span class="identifier">{{ product.product_id }}</span> · {{ product.product_name }}</p>
+    {% endif %}
   </div>
   {% if product %}<a class="button button-secondary" href="{{ products_path }}">Về danh sách</a>{% endif %}
 </div>

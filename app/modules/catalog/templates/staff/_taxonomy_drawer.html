@@ -14,7 +14,7 @@
       <label class="sr-only" for="candidate-category">Lọc theo danh mục</label>
       <select id="candidate-category" name="category_key">
         <option value="">Tất cả danh mục</option>
-        {% for category in categories if is_collection or category.key != key %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}
+        {% for category in categories if is_collection or (category.key != key and category.size_type == selected_item.size_type) %}<option value="{{ category.key }}">{{ category.name }}</option>{% endfor %}
       </select>
     </form>
     <div class="taxonomy-selection" id="taxonomy-selection" aria-label="Sản phẩm đã chọn"></div>

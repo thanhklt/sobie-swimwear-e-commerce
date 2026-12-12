@@ -146,6 +146,18 @@ async def get_variant_revenues(
     return await repository.get_variant_revenues(db, starts_at, ends_before)
 
 
+async def get_customer_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID, int]:
+    return await repository.get_customer_revenues(db, starts_at, ends_before)
+
+
+async def get_staff_revenues(
+    db: AsyncSession, starts_at: datetime, ends_before: datetime
+) -> dict[UUID | None, int]:
+    return await repository.get_staff_revenues(db, starts_at, ends_before)
+
+
 async def preview_checkout(session_factory, account_key):
     async with session_factory() as db:
         return await shopping_facade.get_checkout_items(db, account_key)
@@ -809,8 +821,6 @@ async def handoff_order(db, order_code: str, employee_key) -> bool:
         raise ValueError(
             f"Đơn đang ở trạng thái «{label}»; chỉ bàn giao được khi đơn «Đã xác nhận»."
         )
-
-
 # UC-40 Bàn giao đơn cho vận chuyển — Danh sách đơn Đã xác nhận (specs/use-cases/shipping/UC-40-hand-over-to-shipping.md)
 async def list_confirmed_orders(db):
     async with transaction(db):

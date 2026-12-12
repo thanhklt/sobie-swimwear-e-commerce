@@ -32,6 +32,10 @@ sequenceDiagram
     alt Tab Danh mục
         Service->>Repo: list_taxonomy(db, categories, q)
         Repo->>DB: SELECT danh mục và loại size phù hợp với tên
+        opt Danh sách trái được lọc theo từ khóa
+            Service->>Repo: list_taxonomy(db, categories) cho bộ lọc của ngăn chuyển
+            Repo->>DB: SELECT mọi danh mục và loại size
+        end
         Service->>Repo: list_taxonomy_product_counts(db, categories)
         Repo->>DB: COUNT theo product_category_key trên catalog.product
         Service->>Service: Gắn tổng thành viên, lọc theo số lượng và sắp xếp
@@ -43,6 +47,15 @@ sequenceDiagram
             Service->>Repo: list_taxonomy(db, collections, q)
             Repo->>DB: SELECT các khóa bộ sưu tập có tên phù hợp
         end
+        Service->>Repo: list_taxonomy(db, categories) cho các bộ lọc danh mục
+        Repo->>DB: SELECT mọi danh mục và loại size
+        Service->>Repo: search_products(db, sort=name_asc, staff=True) cho popup tạo
+        Repo->>DB: SELECT sản phẩm mọi trạng thái, ảnh và danh mục đang liên kết
+        opt Có sản phẩm
+            Service->>Repo: product_taxa(db, collections, product_keys)
+            Repo->>DB: SELECT các liên kết product_collection
+        end
+        Note over Service: Popup dùng danh sách đầy đủ của danh mục và bộ sưu tập để lọc sản phẩm.
         Service->>Repo: list_taxonomy_product_counts(db, collections)
         Repo->>DB: COUNT liên kết theo bộ sưu tập trong product_collection
         Service->>Service: Gắn tổng thành viên, sắp xếp, lọc số lượng và Trang chủ trước khi chia trang 7 bộ
@@ -54,12 +67,8 @@ sequenceDiagram
         DB-->>Repo: Kết quả trang và tổng sau lọc
         Repo-->>Service: Sản phẩm và thông tin phân trang
     end
-    Service->>Repo: Nạp danh sách danh mục đầy đủ và search_products cho popup tạo
-    Repo->>DB: SELECT sản phẩm mọi trạng thái, ảnh và danh mục đang liên kết
-    Service->>Repo: Bộ sưu tập đầy đủ và product_taxa(db, collections, product_keys)
-    Repo->>DB: SELECT bộ sưu tập và các liên kết product_collection
-    Note over Client: Popup Danh mục yêu cầu loại size và cho chọn sản phẩm để chuyển. Popup Bộ sưu tập yêu cầu banner và cho nhập mô tả. Tìm tên/mã và lọc danh mục/bộ sưu tập chỉ thay các dòng hiển thị, giữ checkbox kể cả dòng ẩn.
-    Note over Client: Hai lựa chọn Chưa thuộc... kiểm tra danh sách liên kết rỗng của từng loại; chọn cả hai lấy giao các sản phẩm chưa được gắn. Gửi các product_key đang tick khi lưu.
+    Note over Client: Popup Danh mục chỉ có tên và loại size. Ngăn chuyển dùng danh mục khác cùng loại size làm bộ lọc.
+    Note over Client: Popup Bộ sưu tập có tên, banner, mô tả và danh sách sản phẩm. Tìm theo tên/mã, lọc theo danh mục, bộ sưu tập hoặc Chưa thuộc bộ sưu tập nào giữ checkbox, kể cả dòng ẩn.
     Service-->>Route: Dữ liệu của loại mục và popup tạo
     Route-->>Client: HTML 200, staff/taxonomy.html trong portal chung
     Note over Client: Bộ lọc hai khung độc lập. Đổi mục hoặc bộ lọc sản phẩm đưa khung phải về trang 1. Tiêu đề dùng số thành viên và chân bảng dùng tổng sau lọc.

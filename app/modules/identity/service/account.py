@@ -45,6 +45,19 @@ class AccountService:
         except IntegrityError as exc:
             map_account_integrity_error(exc)
 
+    # UC-07 Sửa tài khoản — 1c, E1, E2, E5 (specs/use-cases/identity/UC-07-edit-account.md)
+    async def update_own_portal_profile(self, actor: AuthenticatedSession, fields: dict[str, str]) -> dict[str, str]:
+        values = _rules.validate_profile(fields, actor.role, include_email=False)
+        try:
+            async with self.session_factory() as db, transaction(db):
+                account, _ = await active_actor(self.accounts, self.sessions, db, actor, (Role.EMPLOYEE, Role.ADMIN))
+                await check_contacts(self.accounts, db, values, actor.account_key)
+                account.sqlmodel_update(values)
+                await self.accounts.save_account(db, account)
+                return _rules.profile_values(account)
+        except IntegrityError as exc:
+            map_account_integrity_error(exc)
+
     async def change_password(
         self, actor: AuthenticatedSession, portal: SessionPortal, current: str, password: str, confirmation: str
     ) -> None:

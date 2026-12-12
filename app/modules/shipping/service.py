@@ -59,8 +59,6 @@ async def update_simulator_status(db, order_code: str, action: ShippingAction) -
         status_label=FAILED_DELIVERY_LABEL if new_status == "DELIVERY_FAILED" else status_label,
         is_terminal=is_terminal,
     )
-
-
 # UC-40 Bàn giao đơn cho vận chuyển — Danh sách đơn sẵn sàng bàn giao (specs/use-cases/shipping/UC-40-hand-over-to-shipping.md)
 async def list_orders_ready_for_handoff(db, *, q: str | None = None):
     """Return confirmed orders that employees can hand to a carrier."""

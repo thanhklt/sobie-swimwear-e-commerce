@@ -3,6 +3,7 @@
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -54,6 +55,20 @@ class ReportPeriod:
         )
         return tuple(cls(start, end).utc_bounds() for start, end in quarters)
 
+    @classmethod
+    def month_bounds(
+        cls, year: int, start_month: int, month_count: int,
+    ) -> tuple[tuple[int, datetime, datetime], ...]:
+        bounds = []
+        for offset in range(month_count):
+            month = start_month + offset
+            final_day = monthrange(year, month)[1]
+            starts_at, ends_before = cls(
+                date(year, month, 1), date(year, month, final_day),
+            ).utc_bounds()
+            bounds.append((month, starts_at, ends_before))
+        return tuple(bounds)
+
     def utc_bounds(self) -> tuple[datetime, datetime]:
         start = datetime.combine(self.start_date, time.min, REPORTING_TIME_ZONE)
         if self.end_date == date.max:
@@ -77,20 +92,11 @@ class TopProduct:
 
 
 @dataclass(frozen=True, slots=True)
-class LowStock:
-    sku: str
-    product_name: str
-    quantity: int
-    image_url: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class Dashboard:
     revenue: int
     gross_profit: int
     orders_by_status: dict[str, int]
     top_products: list[TopProduct]
-    low_stock: list[LowStock]
     purchase_totals: list[PurchaseTotal]
 
 
@@ -125,6 +131,53 @@ class QuarterlyStatistics:
     top_products: list[QuarterlyTopProduct]
     quarter_top_products: tuple[list[QuarterTopEntry], ...]
     quarter_totals: tuple[int, int, int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodColumn:
+    key: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodRevenueRow:
+    code: str
+    name: str
+    values: tuple[int, ...]
+    total: int
+    share_percent: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodChartGroup:
+    label: str
+    entries: list[QuarterTopEntry]
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodStatistics:
+    year: int
+    period_type: str
+    group_by: str
+    limit_value: str
+    month_count: int
+    start_month: int
+    annual_summaries: list[AnnualFinancialSummary]
+    columns: tuple[PeriodColumn, ...]
+    rows: list[PeriodRevenueRow]
+    column_totals: tuple[int, ...]
+    grand_total: int
+    chart_groups: tuple[PeriodChartGroup, ...]
+    total_matching_count: int
+    visible_total: int | None = None
+    visible_share: Decimal | None = None
+
+    def share_text(self, percent: Decimal | None) -> str:
+        return f"{percent}%" if self.grand_total and percent is not None else "—"
+
+    @property
+    def total_share_text(self) -> str:
+        return "100.0%" if self.grand_total else "—"
 
 
 # UC-09 — Một dòng trong bảng xếp hạng bán chạy cache ở Redis.

@@ -181,9 +181,16 @@
                  value="{{ quote.voucher_code }}" placeholder="Nhập mã voucher" autocomplete="off">
           <button type="submit" class="co-btn co-btn--ghost">Áp dụng</button>
         </div>
-        <p class="co-voucher__notice" id="checkout-voucher-notice" role="status"
-          {% if not quote.discount_notice and quote.discount_amount <= 0 %}hidden{% endif %}>
-          {{ quote.discount_notice or (quote.discount_label if quote.discount_amount > 0 else "") }}
+        {% set has_voucher_notice = quote.discount_notice or quote.discount_amount > 0 %}
+        {% set notice_cls = 'is-mixed' if (quote.discount_notice and quote.discount_amount > 0) else ('is-error' if quote.discount_notice else ('is-applied' if quote.discount_amount > 0 else '')) %}
+        <p class="co-voucher__notice{% if notice_cls %} {{ notice_cls }}{% endif %}" id="checkout-voucher-notice" role="status"
+          {% if not has_voucher_notice %}hidden{% endif %}>
+          {% if quote.discount_notice and quote.discount_amount > 0 %}
+            <span class="co-voucher__warn">{{ quote.discount_notice }}</span>
+            <span class="co-voucher__applied">{{ quote.discount_label }}</span>
+          {% else %}
+            {{ quote.discount_notice or (quote.discount_label if quote.discount_amount > 0 else "") }}
+          {% endif %}
         </p>
       </form>
 
@@ -295,7 +302,9 @@
       }
     });
 
-    const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+    // Khớp filter `vnd` (app/shared/web/rendering.py): "1.170.000₫", không có khoảng trắng.
+    const vndNumber = new Intl.NumberFormat("vi-VN");
+    const currency = { format: (amount) => vndNumber.format(amount) + "₫" };
     let applyingVoucher = false;
     let cartChanged = false;
     window.addEventListener("sobie:cart-changed", () => {
@@ -338,10 +347,32 @@
         document.getElementById("checkout-discount").textContent = "-" + currency.format(quote.discount_amount);
         document.getElementById("checkout-discount-row").hidden = quote.discount_amount <= 0;
         document.getElementById("checkout-total").textContent = currency.format(quote.total_price);
-        notice.textContent = quote.discount_notice || (quote.discount_amount > 0 ? quote.discount_label : "");
+        const noticeText = quote.discount_notice || "";
+        const appliedText = quote.discount_amount > 0 ? (quote.discount_label || "") : "";
+        notice.replaceChildren();
+        notice.classList.remove("is-applied", "is-error", "is-mixed");
+        if (noticeText && appliedText) {
+          notice.classList.add("is-mixed");
+          const warnSpan = document.createElement("span");
+          warnSpan.className = "co-voucher__warn";
+          warnSpan.textContent = noticeText;
+          const appliedSpan = document.createElement("span");
+          appliedSpan.className = "co-voucher__applied";
+          appliedSpan.textContent = appliedText;
+          notice.append(warnSpan, appliedSpan);
+        } else if (noticeText) {
+          notice.classList.add("is-error");
+          notice.textContent = noticeText;
+        } else if (appliedText) {
+          notice.classList.add("is-applied");
+          notice.textContent = appliedText;
+        }
         notice.hidden = !notice.textContent;
         try { localStorage.setItem("sobie.voucher", quote.voucher_code); } catch {}
       } catch {
+        notice.replaceChildren();
+        notice.classList.remove("is-applied", "is-mixed");
+        notice.classList.add("is-error");
         notice.textContent = "Không thể kiểm tra voucher. Vui lòng thử lại.";
         notice.hidden = false;
       } finally {

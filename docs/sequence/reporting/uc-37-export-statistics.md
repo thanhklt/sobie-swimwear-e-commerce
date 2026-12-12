@@ -1,6 +1,6 @@
 # R03 · UC-37 — GET /api/v1/reporting/staff/statistics/export
 
-Route chỉ dành cho Nhân viên có phiên portal quản trị (`portal_session`). Tham số `year` là năm đang hiển thị, mặc định theo `Asia/Ho_Chi_Minh` nếu không gửi. Route dùng lại luồng đọc dữ liệu của [R02](uc-37-get-statistics.md).
+Route chỉ dành cho Nhân viên có phiên portal quản trị (`portal_session`). Route nhận đầy đủ tham số bộ lọc giống [R02](uc-37-get-statistics.md): `year` (mặc định năm hiện tại theo `Asia/Ho_Chi_Minh`, khóa năm hiện tại khi `period_type=year`), `group_by` (`product` / `staff` / `customer`), `limit` (`10` / `20` / `all`), `period_type` (`quarter` / `month` / `year`), cùng `month_count` và `start_month` khi chọn `month`.
 
 ```mermaid
 sequenceDiagram
@@ -13,28 +13,28 @@ sequenceDiagram
 
     Employee->>Browser: Bấm Xuất Excel
     alt Có showSaveFilePicker
-        Browser-->>Employee: Mở hộp thoại lưu file, gợi ý thong-ke-YYYY.xlsx
+        Browser-->>Employee: Mở hộp thoại lưu file, gợi ý tên file theo bộ lọc đang xem
         opt Nhân viên chọn nơi lưu
             Employee->>Browser: Xác nhận tên và vị trí file
         end
     end
     opt Nhân viên chọn nơi lưu hoặc trình duyệt dùng link tải xuống
-        Browser->>Session: GET /api/v1/reporting/staff/statistics/export?year=YYYY
+        Browser->>Session: GET /api/v1/reporting/staff/statistics/export?year=...&group_by=...&limit=...&period_type=...
         Session->>Route: Phiên của portal quản trị
-        Route->>Route: Kiểm tra vai trò Nhân viên và tham số year
+        Route->>Route: Kiểm tra vai trò Nhân viên và toàn bộ bộ lọc (_parse_statistics_filters)
         alt Phiên hoặc vai trò không hợp lệ
             Route-->>Browser: Xử lý từ chối qua handler dùng chung
-        else Năm không hợp lệ
+        else Bộ lọc không hợp lệ
             Route-->>Browser: HTTP 400, text một dòng, no-store
-        else Năm hợp lệ hoặc dùng mặc định
-            Route->>Report: get_quarterly_statistics(year, reference_year=current_year)
-            Note over Report: Truy vấn qua service và repository như R02
-            Report-->>Route: QuarterlyStatistics
-            Route->>XLSX: build_statistics_xlsx(stats, exported_at UTC)
-            XLSX->>XLSX: Ghi hai bảng vào một sheet và đổi giờ xuất sang Asia/Ho_Chi_Minh
+        else Bộ lọc hợp lệ hoặc dùng mặc định
+            Route->>Report: get_statistics_data(year, period_type, group_by, limit, month_count, start_month)
+            Note over Report: Truy vấn qua service và repository như R02. Khi xem theo năm, tính tổng năm và tỷ trọng trên toàn bộ dữ liệu trước khi giới hạn số dòng. Chỉ thêm dòng Tổng Top N khi còn đối tượng ngoài bảng.
+            Report-->>Route: PeriodStatistics
+            Route->>XLSX: build_statistics_xlsx(period_stats, exported_at UTC)
+            XLSX->>XLSX: Ghi bảng thu–chi 3 năm và bảng kỳ tương ứng (viền bảng, định dạng #,##0 "đ", giữ cột Mã, Tỷ trọng text nếu theo năm)
             alt Dựng file thành công
                 XLSX-->>Route: Bytes của workbook
-                Route-->>Browser: HTTP 200, XLSX attachment thong-ke-YYYY.xlsx, no-store
+                Route-->>Browser: HTTP 200, XLSX attachment theo tên bộ lọc, no-store
             else Lỗi dựng file
                 XLSX-->>Route: Lỗi
                 Route-->>Browser: HTTP 500, text một dòng, no-store

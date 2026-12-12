@@ -18,13 +18,13 @@ Nhân viên mở màn hình tồn kho trong khu vực quản trị.
 ## Main Flow
 1. Nhân viên mở màn hình tồn kho.
 2. Hệ thống kiểm tra phiên đăng nhập còn hiệu lực và vai trò Nhân viên ở mỗi request xem danh sách, kể cả tìm kiếm, lọc và chuyển trang.
-3. Hệ thống đọc từ Database tồn kho hiện tại theo biến thể (`catalog.variant.variant_quantity`) cùng tên sản phẩm, size và các danh mục của sản phẩm (0..N) qua service công khai (facade) của catalog. Danh sách bao gồm cả biến thể thuộc sản phẩm ngừng bán và biến thể tồn 0.
+3. Hệ thống đọc từ Database tồn kho hiện tại theo biến thể (`catalog.variant.variant_quantity`) cùng tên sản phẩm, size và danh mục duy nhất của sản phẩm qua service công khai (facade) của catalog. Danh sách bao gồm cả biến thể thuộc sản phẩm ngừng bán và biến thể tồn 0.
 4. Hệ thống sắp xếp theo lựa chọn: tên sản phẩm A–Z (mặc định), Z–A, số lượng tồn cao–thấp hoặc thấp–cao. Khi trùng tên thì theo SKU (`catalog.variant.variant_id`) tăng dần; khi trùng số lượng thì theo tên sản phẩm rồi SKU tăng dần. Sắp xếp trước khi phân trang 20 biến thể/trang.
 5. Hệ thống hiển thị trang đầu với tên sản phẩm, size, số lượng tồn; đánh dấu các biến thể tồn ≤ 5 (bao gồm tồn 0), không hiển thị giá vốn và không có thao tác sửa tay tồn kho. Response trả `Cache-Control: no-store`.
 
 ## Alternative Flows
 - **3a. Tìm theo tên hoặc mã sản phẩm:** Nhân viên nhập từ khóa → hệ thống tìm nguyên từ/cụm từ liên tiếp trong tên sản phẩm, không phân biệt dấu và hoa/thường; mã sản phẩm (`catalog.product.product_id`) vẫn tìm theo chuỗi con không phân biệt hoa/thường. Bỏ khoảng trắng đầu/cuối; tiếp tục bước 4–5 với kết quả tìm kiếm. Ký tự đặc biệt được tìm nguyên văn, không được diễn giải như wildcard hay biểu thức chính quy.
-- **3b. Lọc theo danh mục:** Nhân viên chọn danh mục → hệ thống chỉ lấy biến thể của sản phẩm thuộc danh mục đó (sản phẩm có thể thuộc thêm danh mục khác; sản phẩm chưa thuộc danh mục nào không xuất hiện khi lọc); mỗi biến thể chỉ hiển thị một lần; tiếp tục bước 4–5 với kết quả lọc.
+- **3b. Lọc theo danh mục:** Nhân viên chọn danh mục → hệ thống chỉ lấy biến thể của sản phẩm thuộc danh mục đó (mỗi sản phẩm thuộc đúng một danh mục); mỗi biến thể chỉ hiển thị một lần; tiếp tục bước 4–5 với kết quả lọc.
 - **3c. Kết hợp tìm kiếm và lọc:** Nhân viên nhập từ khóa đồng thời chọn danh mục → hệ thống chỉ lấy biến thể thỏa cả hai điều kiện; tiếp tục bước 4–5 với kết quả kết hợp.
 - **3d. Không có kết quả:** chưa có biến thể nào hoặc từ khóa/bộ lọc không khớp biến thể nào → hệ thống hiển thị danh sách trống kèm thông báo "Không tìm thấy biến thể".
 - **3e. Chỉ xem tồn kho thấp:** Nhân viên bật bộ lọc → hệ thống chỉ lấy biến thể tồn từ 0 đến 5, kết hợp với tìm tên/mã sản phẩm, danh mục và sắp xếp trước khi phân trang. Bật/tắt tự cập nhật về trang 1, giữ các điều kiện khác và giữ lựa chọn khi chuyển trang.
@@ -193,7 +193,7 @@ And: không có biến thể phù hợp thì hiển thị "Không tìm thấy bi
 - Ngưỡng tồn kho thấp hard-code là 5 (BR-GIAIDOAN1, Constraints chung; giá trị đã chốt 22/11/2026).
 
 **Quyết định đã chốt**
-- Nhân viên quản lý hàng hóa nên xem được tồn kho theo biến thể ngoài dashboard (đã chốt 15/11/2026).
+- Nhân viên tra cứu tồn theo biến thể ở màn **Tồn kho**. Chọn **Tồn kho thấp–cao** để sắp xếp theo số lượng tăng dần, hoặc bật **Chỉ xem tồn kho thấp** để lọc tồn 0–5 (đã chốt 11/12/2026).
 - Danh sách có 20 biến thể/trang, mặc định sắp theo tên sản phẩm tăng dần, khi trùng tên thì theo SKU tăng dần; mỗi dòng gồm tên sản phẩm, size, số lượng tồn (đã chốt 22/11/2026). SKU là thứ tự phụ duy nhất, không thêm cột hiển thị.
 - Tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường; tìm mã sản phẩm theo chuỗi con không phân biệt hoa/thường (developer chốt 11/12/2026). Có lọc theo danh mục và kết hợp được với tìm kiếm. Bổ sung tìm theo mã và bốn lựa chọn sắp xếp theo yêu cầu developer 11/12/2026; giữ mặc định A–Z và các cột hiện tại. Từ 06/12/2026 sản phẩm thuộc 0..N danh mục qua `catalog.product_category`; lọc giữ sản phẩm thuộc danh mục đã chọn.
 - Ngưỡng tồn kho thấp hard-code là 5; đánh dấu khi tồn ≤ 5, bao gồm cả tồn 0 (đã chốt 22/11/2026).
@@ -214,3 +214,5 @@ And: không có biến thể phù hợp thì hiển thị "Không tìm thấy bi
 - v9 (2026-12-11): dropdown danh mục và sắp xếp tự gửi form khi chọn, giữ điều kiện còn lại và quay về trang 1.
 - v10 (2026-12-11): tìm tên theo nguyên từ/cụm từ, không phân biệt dấu và hoa/thường để "ao" khớp "Áo" nhưng không khớp "đáo"; giữ tìm mã theo chuỗi con.
 - v11 (2026-12-11): bổ sung "Chỉ xem tồn kho thấp" theo issue #58, lọc tồn 0–5, kết hợp tìm kiếm/danh mục/sắp xếp, tự cập nhật và giữ khi phân trang.
+- v12 (2026-12-11): xác định Tồn kho là nơi tra cứu số lượng theo biến thể sau khi gỡ phần tồn thấp khỏi dashboard UC-37.
+- v13 (2026-12-11): đồng bộ quy tắc mỗi sản phẩm thuộc đúng một danh mục (UC-14/UC-17, Issue #72); thay thế mô tả 0..N danh mục của v5.

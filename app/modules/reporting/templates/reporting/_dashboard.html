@@ -44,7 +44,6 @@
     {{ metric('Doanh thu', dashboard.revenue, true) }}
     {{ metric('Lợi nhuận gộp', dashboard.gross_profit, true) }}
     {{ metric('Đơn tạo trong kỳ', order_total) }}
-    {{ metric('SKU tồn kho thấp', dashboard.low_stock | length) }}
   </section>
 
   <div class="panels report-overview">
@@ -110,38 +109,6 @@
         </table>
       </div>
       {% else %}<p class="empty-state">Chưa có sản phẩm giao thành công trong kỳ.</p>{% endif %}
-    </section>
-
-    <section class="panel" id="ton-kho" aria-labelledby="stock-title">
-      <header class="panel-title"><h2 id="stock-title">Tồn kho thấp</h2></header>
-      {% if dashboard.low_stock %}
-      <div class="table-wrap">
-        <table aria-labelledby="stock-title">
-          <thead><tr>
-            <th scope="col">Sản phẩm</th>
-            <th scope="col" class="detail-code">SKU</th>
-            <th scope="col" class="numeric table-value">Số lượng tồn</th>
-          </tr></thead>
-          <tbody>
-            {% for item in dashboard.low_stock %}
-            <tr>
-              <td>
-                <div class="table-product">
-                  {{ product_thumbnail(item.image_url) }}
-                  <div><strong>{{ item.product_name }}</strong><small class="summary-code">{{ item.sku }}</small></div>
-                </div>
-              </td>
-              <td class="detail-code">{{ item.sku }}</td>
-              <td class="numeric"><span class="stock-badge{% if item.quantity == 0 %} stock-zero{% endif %}">{{ item.quantity }} chiếc</span></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% if dashboard.low_stock | length > 1 %}
-      <a class="report-shortcut stock-shortcut" href="#ton-kho" data-report-link>Xem {{ dashboard.low_stock | length - 1 }} SKU khác <span aria-hidden="true">→</span></a>
-      {% endif %}
-      {% else %}<p class="empty-state">Hiện tại không có sản phẩm nào ở mức tồn kho thấp</p>{% endif %}
     </section>
 
     <section class="panel" id="nhap-hang" aria-labelledby="purchase-title">

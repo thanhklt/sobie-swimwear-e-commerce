@@ -1,14 +1,14 @@
-# POST /api/v1/identity/portal/accounts/{account_key}/edit
+# POST /portal/identity/accounts/{account_key}/edit
 
 UC-04/07 · Lưu hồ sơ và vai trò trong một lần gửi.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router và middleware
-    participant Service as AdminAccountService
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, hồ sơ và vai trò nội bộ nếu có
+    participant Route as identity.routers.portal_accounts
+    participant Service as identity.service.admin
+    participant Data as identity.repository.account + identity.repository.session
+    Browser->>Route: POST /portal/identity/accounts/{account_key}/edit — Gửi Origin, hồ sơ và vai trò nội bộ nếu có
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end

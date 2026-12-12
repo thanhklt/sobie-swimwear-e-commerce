@@ -11,7 +11,7 @@ def login_from_detail(pr25, browser, account, product):
     login_url = pr25.page_data(browser.get(product.url))["loginUrl"]
     login_page = browser.get(login_url)
     assert login_page.status_code == 200
-    assert f'action="/api/v1/identity/login?{urlencode({"return_url": product.url})}"' in login_page.text
+    assert f'action="/login?{urlencode({"return_url": product.url})}"' in login_page.text
     response = browser.post(
         login_url, headers=pr25.origin,
         data={"identifier": account.email, "password": account.password},

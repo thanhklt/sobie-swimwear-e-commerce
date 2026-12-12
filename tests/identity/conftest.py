@@ -57,28 +57,28 @@ def world(monkeypatch):
             self.values = {}
             self.attempts = {}
 
-        async def count_password_attempt(self, ip_key):
+        async def update_a_challenge_password_attempts(self, ip_key):
             recent = [sent for sent in self.attempts.get(ip_key, ()) if w.now - sent < timedelta(seconds=60)]
             if len(recent) >= 5:
                 return 6
             self.attempts[ip_key] = recent + [w.now]
             return len(recent) + 1
 
-        async def get(self, key):
+        async def read_a_challenge(self, key):
             entry = self.values.get(key)
             if entry and entry[1] <= w.now:
                 self.values.pop(key, None)
                 return None
             return entry[0] if entry else None
 
-        async def ttl(self, key):
-            if await self.get(key) is None:
+        async def read_a_challenge_ttl(self, key):
+            if await self.read_a_challenge(key) is None:
                 return 0
             _, deadline = self.values[key]
             return ceil((deadline - w.now).total_seconds())
 
-        async def compare_and_set(self, key, expected, value, ttl=0):
-            if await self.get(key) != expected:
+        async def update_a_challenge_if_unchanged(self, key, expected, value, ttl=0):
+            if await self.read_a_challenge(key) != expected:
                 return False
             if value is None:
                 self.values.pop(key, None)
@@ -86,8 +86,8 @@ def world(monkeypatch):
                 self.values[key] = (value, w.now + timedelta(seconds=ttl))
             return True
 
-        async def exhaust_otp(self, key, expected, value, ttl, *, cooldown_key, cooldown_seconds):
-            if not await self.compare_and_set(key, expected, value, ttl):
+        async def update_a_challenge_to_exhausted(self, key, expected, value, ttl, *, cooldown_key, cooldown_seconds):
+            if not await self.update_a_challenge_if_unchanged(key, expected, value, ttl):
                 return False
             deadline = w.now + timedelta(seconds=cooldown_seconds)
             current = self.values.get(cooldown_key)
@@ -122,9 +122,9 @@ def world(monkeypatch):
 
     accounts, sessions = AccountRepository(), SessionRepository()
     for identity_repository, method_name, failure_name in (
-        (accounts, "next_account_suffix", "suffix"), (accounts, "insert_customer", "account"),
-        (sessions, "insert_session", "session"), (sessions, "delete_account_sessions", "revoke"),
-        (accounts, "save_account", "save_account"),
+        (accounts, "read_a_account_next_suffix", "suffix"), (accounts, "create_a_account_customer", "account"),
+        (sessions, "create_a_session", "session"), (sessions, "delete_sessions_for_account", "revoke"),
+        (accounts, "update_a_account", "save_account"), (accounts, "create_a_account", "save_account"),
     ):
         original = getattr(identity_repository, method_name)
 

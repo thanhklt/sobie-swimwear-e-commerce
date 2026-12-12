@@ -9,11 +9,11 @@ sequenceDiagram
     participant Shopping as shopping.service
     participant ShoppingRepo as shopping.repository
     participant DB as PostgreSQL
-    participant Route as Router và middleware
+    participant Route as identity.routers.storefront_profile
     participant Identity as identity.facade
-    participant Service as AccountService
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Mở hồ sơ với phiên Khách hàng (tùy chọn edit=1)
+    participant Service as identity.service.account
+    participant Data as identity.repository.account
+    Browser->>Route: GET /account/profile — Mở hồ sơ với phiên Khách hàng (tùy chọn edit=1)
     Route->>ShoppingFacade: load_header_counts(request)
     opt Phiên Khách hàng, Accept có text/html và không phải HTMX
         ShoppingFacade->>Shopping: get_header_counts(account_key)
@@ -27,8 +27,8 @@ sequenceDiagram
     Service-->>Identity: Hồ sơ tài khoản
     Identity-->>Route: Hồ sơ và request.state.account_summary
     alt Query edit=1
-        Route-->>Browser: 200 strict-origin, form Sửa với mã tài khoản và email chỉ xem
+        Route-->>Browser: 200 strict-origin, form Sửa với mã tài khoản và email chỉ xem (identity/storefront/account/profile.html)
     else Mặc định
-        Route-->>Browser: 200 strict-origin, trang Xem và thông báo khi saved=1
+        Route-->>Browser: 200 strict-origin, trang Xem và thông báo khi saved=1 (identity/storefront/account/profile.html)
     end
 ```

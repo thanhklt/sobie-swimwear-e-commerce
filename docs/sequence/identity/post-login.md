@@ -1,15 +1,15 @@
-# POST /api/v1/identity/login
+# POST /login
 
 UC-02 · Đăng nhập bằng mật khẩu storefront.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router và middleware
-    participant Service as SessionService
+    participant Route as identity.routers.storefront_login
+    participant Service as identity.service.auth
     participant Redis
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, identifier, password và return_url tùy chọn
+    participant Data as identity.repository.account + identity.repository.session
+    Browser->>Route: POST /login — Gửi Origin, identifier, password và return_url tùy chọn
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi gia hạn phiên hoặc đếm Redis
     end

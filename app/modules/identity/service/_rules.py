@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 
 from email_validator import EmailNotValidError, validate_email
 
-from ..schemas import AccountFormError, PROFILE_FIELDS, Role, SessionPortal
+from ..errors import AccountFormError
+from ..schemas import PROFILE_FIELDS, Role, SessionPortal
 
 
 SESSION_POLICIES = {

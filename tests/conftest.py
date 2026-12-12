@@ -58,7 +58,7 @@ def pr25(monkeypatch):
         monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
 
         class PasswordAttempts:
-            async def count_password_attempt(self, ip_key):
+            async def update_a_challenge_password_attempts(self, ip_key):
                 return 1
 
         async def send_email(*args):
@@ -143,7 +143,7 @@ def pr25(monkeypatch):
             """)[0][0]
             email = f"test-pr25-{uuid4().hex}@example.com"
             password = token_urlsafe(18)
-            # Băm bằng pgcrypto như tests/identity/conftest.py để khớp verify_password của app.
+            # Băm bằng pgcrypto như tests/identity/conftest.py để khớp read_a_account_password_matches của app.
             key = create_row("""
                 INSERT INTO identity.account (account_id, account_role_key, account_email, account_hash_password)
                 SELECT $1, role_key, $2, crypt($3, gen_salt('bf', 4)) FROM identity.role WHERE role_code = 'customer'

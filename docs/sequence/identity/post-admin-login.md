@@ -1,20 +1,20 @@
-# POST /api/v1/identity/portal/login
+# POST /portal/identity/login
 
 UC-02 · Đăng nhập bằng mật khẩu portal.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router và middleware
-    participant Service as SessionService
+    participant Route as identity.routers.portal_login
+    participant Service as identity.service.auth
     participant Redis
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, identifier và password
+    participant Data as identity.repository.account + identity.repository.session
+    Browser->>Route: POST /portal/identity/login — Gửi Origin, identifier và password
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi gia hạn phiên hoặc đếm Redis
     end
     alt Phiên portal đã hợp lệ
-        Route-->>Browser: 303 tới /api/v1/identity/portal
+        Route-->>Browser: 303 tới /portal
     else Chưa có phiên
         Route->>Service: Xác thực tại portal
         Service->>Redis: Đếm lần gửi mật khẩu theo IP, chung với storefront
@@ -27,6 +27,6 @@ sequenceDiagram
             end
             Service-->>Route: Mã phiên hoặc lỗi biểu mẫu
         end
-        Route-->>Browser: 303 tới /api/v1/identity/portal kèm portal_session, hoặc lỗi
+        Route-->>Browser: 303 tới /portal kèm portal_session, hoặc lỗi
     end
 ```

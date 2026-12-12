@@ -1,4 +1,4 @@
-# POST /api/v1/identity/portal/logout
+# POST /portal/identity/logout
 
 UC-03 · Đăng xuất portal qua form; chống CSRF bằng `SameSite=Lax` và Origin, không dùng CSRF token.
 
@@ -6,9 +6,9 @@ UC-03 · Đăng xuất portal qua form; chống CSRF bằng `SameSite=Lax` và O
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Middleware as SessionMiddleware
-    participant Route as Router
-    participant Service as SessionService
-    participant Data as Repository và PostgreSQL
+    participant Route as identity.routers.portal_logout
+    participant Service as identity.service.auth
+    participant Data as identity.repository.session
     Browser->>Middleware: POST kèm Origin và portal_session nếu có
     Middleware->>Middleware: Kiểm tra Origin trước khi xác thực phiên
     alt Origin thiếu, null hoặc không được phép
@@ -23,6 +23,6 @@ sequenceDiagram
             Service->>Data: Xóa phiên theo hash cookie và vai trò Nhân viên hoặc Admin
         end
         Note over Route,Data: Phiên hết hạn hoặc đã xóa vẫn trả cùng phản hồi
-        Route-->>Browser: 303 Location /api/v1/identity/portal/login, hết hạn portal_session, Cache-Control no-store
+        Route-->>Browser: 303 Location /portal/identity/login, hết hạn portal_session, Cache-Control no-store
     end
 ```

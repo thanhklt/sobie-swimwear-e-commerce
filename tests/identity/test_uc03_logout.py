@@ -20,11 +20,11 @@ from app.main import app
 from app.redis.engine import close_redis, get_redis
 
 ORIGIN = "https://localhost"
-STOREFRONT = "/api/v1/identity"
-PORTAL = f"{STOREFRONT}/portal"
+STOREFRONT = ""
+PORTAL = "/portal/identity"
 SITE = {"customer": STOREFRONT, "employee": PORTAL, "admin": PORTAL}
 COOKIE = {STOREFRONT: "storefront_session", PORTAL: "portal_session"}
-PROTECTED = {STOREFRONT: f"{STOREFRONT}/account/profile", PORTAL: PORTAL}
+PROTECTED = {STOREFRONT: f"{STOREFRONT}/account/profile", PORTAL: "/portal"}
 
 
 def digest(value):

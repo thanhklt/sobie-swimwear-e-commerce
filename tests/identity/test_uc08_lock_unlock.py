@@ -7,7 +7,7 @@ import pytest
 from identity_support import login, post_from_page, signed_in
 
 
-PORTAL = "/api/v1/identity/portal"
+PORTAL = "/portal/identity"
 
 
 def lock(client, source_page, key, *, action="lock", confirm="yes", **fields):
@@ -19,23 +19,23 @@ def test_uc08_ac1_ac3_ac4_confirm_cancel_revoke_and_unlock(world):
     world.seed_member("admin@example.com", role="admin", phone="0901000001")
     key = world.seed_member("customer@example.com")
     admin = signed_in(world, "admin@example.com", portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     customer = signed_in(world, "customer@example.com")
     copied = customer.cookies["storefront_session"]
     profile_query = "SELECT account_name, account_email, account_date_of_birth FROM identity.account WHERE account_key = $1"
     original_profile = world.sql(profile_query, key)
     assert lock(admin, path, key, confirm="no").status_code == 303
-    assert customer.get("/api/v1/identity/account/profile").status_code == 200
+    assert customer.get("/account/profile").status_code == 200
     assert f'action="{PORTAL}/accounts/{key}/lock"' in admin.get(path).text
     response = lock(admin, path, key)
     assert response.status_code == 303 and "Đã khóa tài khoản" in admin.get(response.headers["location"]).text
     assert f'action="{PORTAL}/accounts/{key}/unlock"' in admin.get(path).text
-    assert customer.get("/api/v1/identity/account/profile", follow_redirects=False).headers["location"] == "/api/v1/identity/login"
+    assert customer.get("/account/profile", follow_redirects=False).headers["location"] == "/login"
     assert login(world.new_client(), "customer@example.com").status_code == 403
     response = lock(admin, path, key, action="unlock")
     assert response.status_code == 303 and "Đã mở khóa tài khoản" in admin.get(response.headers["location"]).text
     customer.cookies.set("storefront_session", copied, domain="testserver.local", path="/")
-    assert customer.get("/api/v1/identity/account/profile", follow_redirects=False).headers["location"] == "/api/v1/identity/login"
+    assert customer.get("/account/profile", follow_redirects=False).headers["location"] == "/login"
     assert login(customer, "customer@example.com").status_code == 303
     assert world.sql(profile_query, key) == original_profile
 
@@ -120,7 +120,7 @@ def test_uc08_ac2_admin_lock_revokes_employee_portal_session(world):
 def test_uc08_ac5_ac7_admin_can_lock_self_only_with_another_active_admin(world):
     key = world.seed_member("admin@example.com", role="admin", phone="0901000001")
     admin = signed_in(world, "admin@example.com", portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     assert lock(admin, path, key).status_code == 400
     assert admin.get(path).status_code == 200
     rejected = lock(admin, f"{PORTAL}/accounts", key, source="accounts", page="1")
@@ -129,7 +129,7 @@ def test_uc08_ac5_ac7_admin_can_lock_self_only_with_another_active_admin(world):
     assert admin.get(f"{PORTAL}/accounts").status_code == 200
     world.seed_member("other@example.com", role="admin", phone="0901000002")
     response = lock(admin, path, key)
-    assert response.status_code == 303 and response.headers["location"] == "/api/v1/identity/portal/login?locked=1"
+    assert response.status_code == 303 and response.headers["location"] == "/portal/identity/login?locked=1"
     assert login(admin, "admin@example.com", portal=True).status_code == 403
     other = signed_in(world, "other@example.com", portal=True)
     assert lock(other, path, key, action="unlock").status_code == 303
@@ -141,18 +141,18 @@ def test_uc08_ac6_ac8_ac9_employee_can_only_lock_unlock_customer(world):
     staff_key = world.seed_member("staff@example.com", role="employee", phone="0981234567")
     customer_key = world.seed_member("customer@example.com")
     staff = signed_in(world, "staff@example.com", portal=True)
-    page = f"/api/v1/identity/portal/customers/{customer_key}"
+    page = f"/portal/identity/customers/{customer_key}"
     customers = [signed_in(world, "customer@example.com") for _ in range(2)]
     copied = customers[0].cookies["storefront_session"]
     profile_query = "SELECT account_name, account_email, account_date_of_birth FROM identity.account WHERE account_key = $1"
     original_profile = world.sql(profile_query, customer_key)
-    assert all(client.get("/api/v1/identity/account/profile").status_code == 200 for client in customers)
+    assert all(client.get("/account/profile").status_code == 200 for client in customers)
     assert lock(staff, page, admin_key).status_code == 403
     assert lock(staff, page, staff_key).status_code == 403
     assert lock(staff, page, customer_key).status_code == 303
     for customer in customers:
-        revoked = customer.get("/api/v1/identity/account/profile", follow_redirects=False)
-        assert revoked.status_code == 303 and revoked.headers["location"] == "/api/v1/identity/login"
+        revoked = customer.get("/account/profile", follow_redirects=False)
+        assert revoked.status_code == 303 and revoked.headers["location"] == "/login"
     assert 'Mở khóa tài khoản' in staff.get(page).text
     assert f'action="{PORTAL}/accounts/{customer_key}/unlock"' in staff.get(page).text
     assert lock(staff, page, customer_key, action="unlock", confirm="no").status_code == 303
@@ -161,7 +161,7 @@ def test_uc08_ac6_ac8_ac9_employee_can_only_lock_unlock_customer(world):
     assert response.status_code == 303 and response.headers["location"] == f"{page}?lock=unlocked"
     assert "Đã mở khóa tài khoản." in staff.get(response.headers["location"]).text
     customers[0].cookies.set("storefront_session", copied, domain="testserver.local", path="/")
-    assert customers[0].get("/api/v1/identity/account/profile", follow_redirects=False).headers["location"] == "/api/v1/identity/login"
+    assert customers[0].get("/account/profile", follow_redirects=False).headers["location"] == "/login"
     assert login(customers[0], "customer@example.com").status_code == 303
     assert world.sql(profile_query, customer_key) == original_profile
 
@@ -259,14 +259,14 @@ def test_uc08_ac10_lock_and_demotion_leave_an_active_admin(world):
     second = world.seed_member("two@example.com", role="admin", phone="0901000002")
     locker = signed_in(world, "one@example.com", portal=True)
     editor = signed_in(world, "two@example.com", portal=True)
-    first_page = locker.get(f"/api/v1/identity/portal/accounts/{first}/edit")
-    second_path = f"/api/v1/identity/portal/accounts/{second}/edit"
+    first_page = locker.get(f"/portal/identity/accounts/{first}/edit")
+    second_path = f"/portal/identity/accounts/{second}/edit"
     second_page = editor.get(second_path)
     start = Barrier(2, timeout=10)
 
     def submit_lock():
         start.wait()
-        path = f"/api/v1/identity/portal/accounts/{first}/lock"
+        path = f"/portal/identity/accounts/{first}/lock"
         return post_from_page(locker, first_page, path, confirm="yes")
 
     def submit_demote():

@@ -8,9 +8,8 @@ import pytest
 from identity_support import google, login, post, signed_in
 
 
-PREFIX = "/api/v1/identity"
-LOGIN = f"{PREFIX}/login"
-PORTAL_LOGIN = f"{PREFIX}/portal/login"
+LOGIN = "/login"
+PORTAL_LOGIN = "/portal/identity/login"
 CHECKOUT = "/checkout"
 MERGE = "/api/v1/shopping/cart/merge"
 
@@ -23,7 +22,7 @@ def test_uc02_ac1_ac2_ac3_password_login(world, role, portal, by_phone):
     world.seed_member("member@example.com", role=role, phone="0981234567")
     client = world.new_client()
     response = login(client, "0981234567" if by_phone else "MEMBER@example.com", portal=portal)
-    assert response.status_code == 303 and response.headers["location"] == ("/api/v1/identity/portal" if portal else "/")
+    assert response.status_code == 303 and response.headers["location"] == ("/portal" if portal else "/")
     cookie = "portal_session" if portal else "storefront_session"
     header = response.headers.get_list("set-cookie")
     assert any(cookie + "=" in entry and all(flag in entry.lower() for flag in ("secure", "httponly", "samesite=lax"))
@@ -32,16 +31,16 @@ def test_uc02_ac1_ac2_ac3_password_login(world, role, portal, by_phone):
     assert rows[0]["lifetime"].total_seconds() == (3600 if portal else 1800)
 
     if portal:
-        existing = client.get("/api/v1/identity/portal/login", follow_redirects=False)
-        assert existing.status_code == 303 and existing.headers["location"] == "/api/v1/identity/portal"
+        existing = client.get("/portal/identity/login", follow_redirects=False)
+        assert existing.status_code == 303 and existing.headers["location"] == "/portal"
         overview = client.get(response.headers["location"])
         title, link = (
-            ("Tổng quan Admin", "/api/v1/identity/portal/accounts")
-            if role == "admin" else ("Tổng quan Nhân viên", "/api/v1/identity/portal/customers")
+            ("Tổng quan Admin", "/portal/identity/accounts")
+            if role == "admin" else ("Tổng quan Nhân viên", "/portal/identity/customers")
         )
         assert overview.status_code == 200 and overview.headers["cache-control"] == "no-store"
         assert title in overview.text and f'href="{link}"' in overview.text
-        assert overview.url.path == "/api/v1/identity/portal"
+        assert overview.url.path == "/portal"
         if role == "employee":
             assert 'hx-get="/api/v1/reporting/staff/dashboard"' in overview.text
 
@@ -64,20 +63,20 @@ def test_uc02_ac4_ac5_ac6_ac8_ac9_ac18_rejected_password(world, role, status, pa
 
 
 def test_uc02_ac10_forgot_password_is_storefront_only(world):
-    assert 'type="button">Quên mật khẩu' in world.client.get("/api/v1/identity/login").text
-    assert "Quên mật khẩu" not in world.client.get("/api/v1/identity/portal/login").text
+    assert 'type="button">Quên mật khẩu' in world.client.get("/login").text
+    assert "Quên mật khẩu" not in world.client.get("/portal/identity/login").text
 
 
 def test_uc02_ac11_ac12_idle_expiry_and_renewal(world):
     world.seed_member("member@example.com")
     client = signed_in(world, "member@example.com")
     world.advance(1799)
-    assert client.get("/api/v1/identity/account/profile").status_code == 200
+    assert client.get("/account/profile").status_code == 200
     world.advance(1799)
-    assert client.get("/api/v1/identity/account/profile").status_code == 200
+    assert client.get("/account/profile").status_code == 200
     world.advance(1800)
-    response = client.get("/api/v1/identity/account/profile", follow_redirects=False)
-    assert response.status_code == 303 and response.headers["location"] == "/api/v1/identity/login"
+    response = client.get("/account/profile", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/login"
 
 
 def test_uc02_ac13_ac19_rate_limit_and_google(world):
@@ -131,7 +130,7 @@ def test_uc02_ac20_both_portals_in_one_browser(world):
     client = signed_in(world, "customer@example.com")
     signed_in(world, "staff@example.com", portal=True, client=client)
     assert client.cookies.get("storefront_session") != client.cookies.get("portal_session")
-    assert client.get("/api/v1/identity/account/profile").status_code == client.get("/api/v1/identity/portal/customers").status_code == 200
+    assert client.get("/account/profile").status_code == client.get("/portal/identity/customers").status_code == 200
 
 
 # UC-02 AC-7: Quay lại trang đặt hàng sau đăng nhập
@@ -166,10 +165,10 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
         action = unescape(re.search(r'<form\b[^>]*\bclass="identity-form"[^>]*action="([^"]+)"', page.text)[1])
         response = post(client, action, identifier="google@example.com", password="123456")
     else:
-        url = unescape(re.search(r'href="([^"]+/register/google\?[^"]+)"', page.text)[1])
+        url = unescape(re.search(r'href="(/login/google\?[^"]+)"', page.text)[1])
         start_google = client.get(url, follow_redirects=False)
         state = parse_qs(urlsplit(start_google.headers["location"]).query)["state"][0]
-        response = client.get(f"{PREFIX}/register/google/callback", params={"state": state, "code": "valid"},
+        response = client.get("/login/google/callback", params={"state": state, "code": "valid"},
                               follow_redirects=False)
         if branch == "link":
             assert world.google_sub(str(account)) == "google-sub" and not world.mail

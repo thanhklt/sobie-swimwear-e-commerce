@@ -16,8 +16,7 @@ from playwright.sync_api import Error, expect, sync_playwright
 from app.main import app
 from app.modules.catalog.schemas import HomePage, ProductDetail
 from app.modules.catalog.service import CatalogService
-from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.identity.schemas import AccountFormError
+from app.modules.identity.facade import AccountFormError, AuthenticatedSession, Role
 from app.modules.ordering.services import checkout, customer_orders
 from app.modules.shopping import service as shopping_service
 
@@ -29,7 +28,7 @@ COLLECTION = f"{SEARCH}?{urlencode({'collection': 'Mùa hè'})}"
 FINS = f"{SEARCH}?{urlencode({'category': 'Chân vịt'})}"
 PRODUCT = "/products/SP-0001"
 ABOUT = "/pages/about"
-PROFILE = "/api/v1/identity/account/profile"
+PROFILE = "/account/profile"
 ORDERS = "/account/orders"
 
 

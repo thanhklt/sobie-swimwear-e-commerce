@@ -35,7 +35,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
         portal_path_prefixes: tuple[str, ...] = (),
     ) -> None:
         super().__init__(app)
-        self.portal_prefix = f"{api_prefix}/identity/portal"
+        self.portal_prefix = "/portal/identity"
         self.catalog_portal_prefix = "/portal/catalog"
         # Route phương án B (docs/plans/route-contract-b.md): mọi trang và JSON của portal nằm dưới
         # /portal và /api/v1/portal. Các prefix cũ phía dưới chỉ giữ tạm trong lúc chuyển từng module.

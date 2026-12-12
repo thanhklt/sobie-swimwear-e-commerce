@@ -50,7 +50,7 @@ sequenceDiagram
                 Browser->>Browser: Điền tên, số điện thoại và địa chỉ vào biểu mẫu
             else Hồ sơ thiếu hoặc sai dữ liệu
                 Browser->>Browser: Mở biểu mẫu hồ sơ tại checkout
-                Note over Browser,Identity: Lưu qua POST /api/v1/identity/account/profile?checkout=1
+                Note over Browser,Identity: Lưu qua POST /account/profile?checkout=1
             end
         end
         opt Có giỏ trong localStorage

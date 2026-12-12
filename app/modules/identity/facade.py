@@ -2,10 +2,12 @@
 
 from starlette.requests import Request
 
+from .errors import AccountFormError as AccountFormError
 from .schemas import AuthenticatedSession, Role, SessionPortal
 from .service import account as account_service
 
 __all__ = (
+    "AccountFormError",
     "search_accounts",
     "AuthenticatedSession",
     "Role",

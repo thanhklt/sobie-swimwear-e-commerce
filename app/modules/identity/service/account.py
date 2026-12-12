@@ -8,7 +8,8 @@ from app.database.transaction import transaction
 from app.error.exceptions import SessionAccessError
 
 from ..repository import AccountRepository, SessionRepository
-from ..schemas import AccountFormError, AuthenticatedSession, Role, SessionPortal
+from ..errors import AccountFormError
+from ..schemas import AuthenticatedSession, Role, SessionPortal
 from . import _rules
 from ._otp_flow import _EMAIL_IN_USE
 
@@ -21,7 +22,7 @@ class AccountService:
 
     async def get_account_details(self, key: UUID, *, customers_only: bool = False, role: Role | None = None):
         async with self.session_factory() as db:
-            record = await self.accounts.account_record(db, key)
+            record = await self.accounts.read_a_account_record(db, key)
             if not record or (customers_only and record[1] != Role.CUSTOMER):
                 return None
             if role is not None and record[1] != role:
@@ -40,7 +41,7 @@ class AccountService:
                 account, _ = await active_actor(self.accounts, self.sessions, db, actor, (Role.CUSTOMER,))
                 await check_contacts(self.accounts, db, values, actor.account_key)
                 account.sqlmodel_update(values)
-                await self.accounts.save_account(db, account)
+                await self.accounts.update_a_account(db, account)
                 return _rules.profile_values(account)
         except IntegrityError as exc:
             map_account_integrity_error(exc)
@@ -53,7 +54,7 @@ class AccountService:
                 account, _ = await active_actor(self.accounts, self.sessions, db, actor, (Role.EMPLOYEE, Role.ADMIN))
                 await check_contacts(self.accounts, db, values, actor.account_key)
                 account.sqlmodel_update(values)
-                await self.accounts.save_account(db, account)
+                await self.accounts.update_a_account(db, account)
                 return _rules.profile_values(account)
         except IntegrityError as exc:
             map_account_integrity_error(exc)
@@ -64,7 +65,7 @@ class AccountService:
         roles, _ = _rules.SESSION_POLICIES[portal]
         async with self.session_factory() as db, transaction(db):
             account, _ = await active_actor(self.accounts, self.sessions, db, actor, roles)
-            if not await self.accounts.verify_password(db, current, account.account_hash_password):
+            if not await self.accounts.read_a_account_password_matches(db, current, account.account_hash_password):
                 raise AccountFormError("current_password", "Mật khẩu hiện tại không đúng")
             if message := _rules.password_validation_error(password, password):
                 raise AccountFormError("password", message)
@@ -72,16 +73,16 @@ class AccountService:
                 raise AccountFormError("password", "Mật khẩu mới phải khác mật khẩu hiện tại")
             if password != confirmation:
                 raise AccountFormError("password_confirmation", "Mật khẩu nhập lại không khớp")
-            account.account_hash_password = await self.accounts.hash_password(db, password=password)
-            await self.accounts.save_account(db, account)
-            await self.sessions.delete_account_sessions(db, actor.account_key)
+            account.account_hash_password = await self.accounts.read_a_account_password_hash(db, password=password)
+            await self.accounts.update_a_account(db, account)
+            await self.sessions.delete_sessions_for_account(db, actor.account_key)
 
 
 async def active_actor(accounts: AccountRepository, sessions: SessionRepository, db, actor: AuthenticatedSession, roles: tuple[Role, ...]):
-    record = await accounts.account_record(db, actor.account_key, lock=True)
+    record = await accounts.read_a_account_record_for_update(db, actor.account_key)
     if not record or record[1] not in roles or record[0].account_status != "ACTIVE":
         raise SessionAccessError(status_code=403)
-    if not await sessions.session_exists(db, actor, _rules.utc_now()):
+    if not await sessions.read_a_session_exists(db, actor, _rules.utc_now()):
         raise SessionAccessError(status_code=403)
     return record
 
@@ -98,7 +99,7 @@ async def check_contacts(accounts: AccountRepository, db, fields: dict, key: UUI
     for field, lookup in (("email", "email"), ("phone_number", "phone")):
         value = fields.get(f"account_{field}")
         if value:
-            existing = await accounts.find_account(db, **{lookup: value})
+            existing = await accounts.read_a_account(db, **{lookup: value})
             if existing and existing.account_key != key:
                 raise AccountFormError(field, _contact_conflict(field))
 
@@ -116,19 +117,19 @@ def map_account_integrity_error(exc: IntegrityError) -> None:
 
 
 async def account_email(db, account_key) -> str:
-    account = await AccountRepository().find_account(db, account_key=account_key)
+    account = await AccountRepository().read_a_account_for_update(db, account_key=account_key)
     return account.email if account is not None else ""
 
 
 async def account_display_names(db, account_keys) -> dict:
     """Tên tài khoản (hoặc email khi chưa có tên) theo khóa; khóa không tồn tại thì bỏ qua."""
     keys = [key for key in dict.fromkeys(account_keys) if key is not None]
-    return await AccountRepository().display_names(db, keys)
+    return await AccountRepository().read_accounts_display_names(db, keys)
 
 
 async def account_checkout_profile(db, account_key) -> dict | None:
     """Địa chỉ giao hàng lấy từ hồ sơ account (chưa có sổ địa chỉ riêng)."""
-    row = await AccountRepository().account_record(db, account_key)
+    row = await AccountRepository().read_a_account_record(db, account_key)
     if row is None:
         return None
     account, _role = row

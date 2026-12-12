@@ -12,7 +12,7 @@ from ..schemas import AuthenticatedSession, Role
 
 
 class SessionRepository:
-    async def delete_portal_session(self, db: AsyncSession, token_hash: str, roles: tuple[Role, ...]) -> None:
+    async def delete_a_session_for_portal(self, db: AsyncSession, token_hash: str, roles: tuple[Role, ...]) -> None:
         accounts = select(IdentityAccount.account_key).join(
             IdentityRole, IdentityRole.role_key == IdentityAccount.account_role_key
         ).where(IdentityRole.role_code.in_(roles))
@@ -21,7 +21,7 @@ class SessionRepository:
             IdentitySession.session_account_key.in_(accounts),
         ))
 
-    async def session_exists(self, db: AsyncSession, session: AuthenticatedSession, now: datetime) -> bool:
+    async def read_a_session_exists(self, db: AsyncSession, session: AuthenticatedSession, now: datetime) -> bool:
         query = select(IdentitySession.session_key).where(
             IdentitySession.session_key == session.session_key,
             IdentitySession.session_account_key == session.account_key,
@@ -29,17 +29,17 @@ class SessionRepository:
         )
         return (await db.exec(query)).first() is not None
 
-    async def delete_account_sessions(self, db: AsyncSession, key: UUID) -> None:
+    async def delete_sessions_for_account(self, db: AsyncSession, key: UUID) -> None:
         await db.exec(delete(IdentitySession).where(IdentitySession.session_account_key == key))
 
-    async def insert_session(self, db: AsyncSession, *, account_key: UUID, token_hash: str,
+    async def create_a_session(self, db: AsyncSession, *, account_key: UUID, token_hash: str,
                              created_at: datetime, expires_at: datetime) -> None:
         db.add(IdentitySession(session_account_key=account_key, session_token_hash=token_hash,
                                session_created_at=created_at, session_last_seen_at=created_at,
                                session_expires_at=expires_at))
         await db.flush()
 
-    async def renew_session(self, db: AsyncSession, *, token_hash: str,
+    async def update_a_session_expiry(self, db: AsyncSession, *, token_hash: str,
                             allowed_roles: tuple[Role, ...], seen_at: datetime,
                             expires_at: datetime) -> AuthenticatedSession | None:
         eligible = select(IdentityAccount.account_key).join(

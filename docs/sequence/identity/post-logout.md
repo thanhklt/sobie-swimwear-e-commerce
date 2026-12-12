@@ -1,4 +1,4 @@
-# POST /api/v1/identity/logout
+# POST /logout
 
 UC-03 · Đăng xuất storefront qua form; chống CSRF bằng `SameSite=Lax` và Origin, không dùng CSRF token.
 
@@ -6,9 +6,9 @@ UC-03 · Đăng xuất storefront qua form; chống CSRF bằng `SameSite=Lax` v
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Middleware as SessionMiddleware
-    participant Route as Router
-    participant Service as SessionService
-    participant Data as Repository và PostgreSQL
+    participant Route as identity.routers.storefront_logout
+    participant Service as identity.service.auth
+    participant Data as identity.repository.session
     Browser->>Middleware: POST kèm Origin và storefront_session nếu có
     Middleware->>Middleware: Kiểm tra Origin trước khi xác thực phiên
     alt Origin thiếu, null hoặc không được phép

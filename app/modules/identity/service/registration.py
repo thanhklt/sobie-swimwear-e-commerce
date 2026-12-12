@@ -69,7 +69,7 @@ class EmailRegistrationService:
             return RegistrationResult("email", str(exc), email[:255], "email", 400)
 
         async with self.session_factory() as db, transaction(db):
-            if await self.accounts.find_account(db, email=normalized) is not None:
+            if await self.accounts.read_a_account(db, email=normalized) is not None:
                 return RegistrationResult("email", _EMAIL_IN_USE, normalized, "email", 409)
 
         store = self.challenge_store()
@@ -100,7 +100,7 @@ class EmailRegistrationService:
             return await with_resend_wait(store, result)
 
         async with self.session_factory() as db, transaction(db):
-            if await self.accounts.find_account(db, email=previous.email) is not None:
+            if await self.accounts.read_a_account(db, email=previous.email) is not None:
                 await _write_flow(store, key, raw, None)
                 return RegistrationResult("email", _EMAIL_IN_USE, previous.email, "email", 409)
 
@@ -143,7 +143,7 @@ class EmailRegistrationService:
 
         try:
             async with self.session_factory() as db, transaction(db):
-                exists = await self.accounts.find_account(db, email=grant.email) is not None
+                exists = await self.accounts.read_a_account(db, email=grant.email) is not None
                 if not exists:
                     await create_customer(self.accounts, db, email=grant.email, password=password)
         except Exception as exc:
@@ -174,9 +174,9 @@ async def create_customer(
 ) -> UUID:
     created_at = _rules.utc_now()
     registration_day = created_at.astimezone(ZoneInfo(_rules.VIETNAM_TIMEZONE)).strftime("%Y%m%d")
-    password_hash = await accounts.hash_password(db, password=password) if password is not None else None
-    suffix = await accounts.next_account_suffix(db, prefix="KH")
-    account_key = await accounts.insert_customer(
+    password_hash = await accounts.read_a_account_password_hash(db, password=password) if password is not None else None
+    suffix = await accounts.read_a_account_next_suffix(db, prefix="KH")
+    account_key = await accounts.create_a_account_customer(
         db,
         account_id=f"KH-{registration_day}-{suffix}",
         email=email,

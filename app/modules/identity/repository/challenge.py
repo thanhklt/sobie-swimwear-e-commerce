@@ -52,17 +52,17 @@ return attempts + 1
 
 
 class ChallengeStore(Protocol):
-    async def count_password_attempt(self, ip_key: str) -> int: ...
+    async def update_a_challenge_password_attempts(self, ip_key: str) -> int: ...
 
-    async def get(self, key: str) -> str | None: ...
+    async def read_a_challenge(self, key: str) -> str | None: ...
 
-    async def ttl(self, key: str) -> int: ...
+    async def read_a_challenge_ttl(self, key: str) -> int: ...
 
-    async def compare_and_set(
+    async def update_a_challenge_if_unchanged(
         self, key: str, expected: str | None, value: str | None, ttl: int = 0
     ) -> bool: ...
 
-    async def exhaust_otp(
+    async def update_a_challenge_to_exhausted(
         self, key: str, expected: str, value: str, ttl: int, *,
         cooldown_key: str, cooldown_seconds: int,
     ) -> bool: ...
@@ -72,10 +72,10 @@ class RedisChallengeStore:
     def __init__(self, redis: Redis):
         self.redis = redis
 
-    async def get(self, key: str) -> str | None:
+    async def read_a_challenge(self, key: str) -> str | None:
         return await self.redis.get(key)
 
-    async def ttl(self, key: str) -> int:
+    async def read_a_challenge_ttl(self, key: str) -> int:
         try:
             milliseconds = await self.redis.pttl(key)
         except RedisError as exc:
@@ -83,10 +83,10 @@ class RedisChallengeStore:
             return 0
         return max(0, (milliseconds + 999) // 1000)
 
-    async def count_password_attempt(self, ip_key: str) -> int:
+    async def update_a_challenge_password_attempts(self, ip_key: str) -> int:
         return await self.redis.eval(_LOGIN_ATTEMPT, 1, f'identity:password-login:{ip_key}')
 
-    async def compare_and_set(
+    async def update_a_challenge_if_unchanged(
         self, key: str, expected: str | None, value: str | None, ttl: int = 0
     ) -> bool:
         result = await self.redis.eval(
@@ -101,7 +101,7 @@ class RedisChallengeStore:
         )
         return bool(result)
 
-    async def exhaust_otp(
+    async def update_a_challenge_to_exhausted(
         self, key: str, expected: str, value: str, ttl: int, *,
         cooldown_key: str, cooldown_seconds: int,
     ) -> bool:

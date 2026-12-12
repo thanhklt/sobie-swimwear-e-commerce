@@ -1,21 +1,21 @@
-# GET /api/v1/identity/register/google/callback
+# GET /login/google/callback
 
 UC-01 1b.2–5, E1, E6, E8 và UC-02 1c, 1d, AC-7.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router storefront
-    participant Service as GoogleAuthService
-    participant Repo as AccountRepository
-    participant Sessions as SessionService
-    participant SessionRepo as SessionRepository
+    participant Route as identity.routers.storefront_google
+    participant Service as identity.service.google
+    participant Repo as identity.repository.account
+    participant Sessions as identity.service.auth
+    participant SessionRepo as identity.repository.session
     participant Shopping as Service shopping
     participant ShoppingRepo as Repository shopping
     participant DB as PostgreSQL
     participant Redis as Trạng thái đăng ký (Redis)
     participant Google as Google OIDC
-    Browser->>Route: Quay lại từ Google
+    Browser->>Route: GET /login/google/callback — Quay lại từ Google
     Route->>Service: Xử lý callback của lượt OIDC
     Service->>Redis: Lấy và tiêu thụ một lần theo cặp trình duyệt và state
     opt Thiếu hoặc sai state

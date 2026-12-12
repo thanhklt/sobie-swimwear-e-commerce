@@ -10,8 +10,8 @@ POLICY = "/pages/policy"
 FAQ = "/pages/faq"
 UNKNOWN = "/api/v1/khong-ton-tai"
 CHECKOUT = "/checkout"
-LOGIN = "/api/v1/identity/login"
-LOGOUT = "/api/v1/identity/logout"
+LOGIN = "/login"
+LOGOUT = "/logout"
 
 
 @pytest.fixture

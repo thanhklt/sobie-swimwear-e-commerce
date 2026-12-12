@@ -138,23 +138,23 @@ class GoogleAuthService:
             raise _GoogleRejected(_GOOGLE_FAILED)
 
         async with self.session_factory() as db, transaction(db):
-            account = await self.accounts.find_account(db, google_sub=identity.sub, for_update=True)
+            account = await self.accounts.read_a_account_for_update(db, google_sub=identity.sub)
             if account is None:
                 try:
                     email = _rules.normalize_email(identity.email)
                 except ValueError as exc:
                     raise _GoogleRejected(_GOOGLE_FAILED) from exc
-                account = await self.accounts.find_account(db, email=email, for_update=True)
+                account = await self.accounts.read_a_account_for_update(db, email=email)
 
             if account is None:
                 account_key = await create_customer(self.accounts, db, email=email, google_sub=identity.sub)
-                account = await self.accounts.find_account(db, account_key=account_key)
+                account = await self.accounts.read_a_account_for_update(db, account_key=account_key)
                 if account is None:
                     raise RuntimeError("The newly created customer could not be loaded")
             else:
                 _check_customer(account)
                 if account.google_sub is None:
-                    await self.accounts.link_google_account(
+                    await self.accounts.update_a_account_google_sub(
                         db, account_key=account.account_key, google_sub=identity.sub
                     )
                 elif account.google_sub != identity.sub:

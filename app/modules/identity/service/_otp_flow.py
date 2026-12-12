@@ -84,7 +84,7 @@ def _cooldown_key(purpose: str, email: str) -> str:
 
 async def with_resend_wait(store: ChallengeStore, result: RegistrationResult) -> RegistrationResult:
     if result.stage == "otp" and result.email:
-        return replace(result, resend_after=await store.ttl(_cooldown_key("otp", result.email)))
+        return replace(result, resend_after=await store.read_a_challenge_ttl(_cooldown_key("otp", result.email)))
     return result
 
 
@@ -97,7 +97,7 @@ def _otp_digest(flow: _Flow, otp: str) -> str:
 
 
 async def _read_flow(store: ChallengeStore, key: str) -> tuple[str | None, _Flow | None]:
-    raw = await store.get(key)
+    raw = await store.read_a_challenge(key)
     if raw is None:
         return None, None
     flow = _Flow(**json.loads(raw))
@@ -108,11 +108,11 @@ async def _write_flow(
     store: ChallengeStore, key: str, expected: str | None, flow: _Flow | None
 ) -> bool:
     if flow is None:
-        return await store.compare_and_set(key, expected, None)
+        return await store.update_a_challenge_if_unchanged(key, expected, None)
     ttl = ceil(flow.retain_until - _rules.utc_timestamp())
     if ttl <= 0:
         return False
-    return await store.compare_and_set(key, expected, flow.encode(), ttl)
+    return await store.update_a_challenge_if_unchanged(key, expected, flow.encode(), ttl)
 
 
 def _flow_problem(
@@ -145,7 +145,7 @@ async def _send_challenge(
         return _flow_problem(message="Yêu cầu đang được xử lý. Vui lòng thử lại.", status=409)
 
     claim = token_urlsafe(32)
-    if not await store.compare_and_set(cooldown, None, claim, _BUSY_SECONDS):
+    if not await store.update_a_challenge_if_unchanged(cooldown, None, claim, _BUSY_SECONDS):
         await _write_flow(store, key, pending.encode(), previous)
         if previous and previous.attempts <= 0:
             return _locked_otp(previous)
@@ -159,7 +159,7 @@ async def _send_challenge(
         await send_email(flow.email, "registration_otp", {"otp": otp})
     except Exception as exc:
         logger.warning("Registration OTP delivery failed (%s)", type(exc).__name__)
-        await store.compare_and_set(cooldown, claim, None)
+        await store.update_a_challenge_if_unchanged(cooldown, claim, None)
         await _write_flow(store, key, pending.encode(), previous)
         problem = _flow_problem(
             stage if previous else "email",
@@ -178,7 +178,7 @@ async def _send_challenge(
         retain_until=sent_at + _OTP_FLOW_SECONDS,
     )
     # The cooldown is counted from successful SMTP delivery, including across browsers.
-    if not await store.compare_and_set(cooldown, claim, claim, _OTP_SECONDS):
+    if not await store.update_a_challenge_if_unchanged(cooldown, claim, claim, _OTP_SECONDS):
         raise RuntimeError("The OTP delivery reservation expired")
     if not await _write_flow(store, key, pending.encode(), challenge):
         raise RuntimeError("The registration challenge expired during delivery")
@@ -211,7 +211,7 @@ async def _verify_otp(
             retry_at = now + _OTP_LOCK_SECONDS
             locked = replace(flow, attempts=0, retry_at=retry_at,
                              retain_until=max(flow.retain_until, retry_at + _OTP_SECONDS))
-            if await store.exhaust_otp(
+            if await store.update_a_challenge_to_exhausted(
                 key, raw, locked.encode(), ceil(locked.retain_until - now),
                 cooldown_key=_cooldown_key("otp", flow.email), cooldown_seconds=_OTP_LOCK_SECONDS,
             ):

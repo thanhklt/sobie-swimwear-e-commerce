@@ -34,7 +34,7 @@ class SessionService:
         token_hash = _rules.hash_token(token)
 
         async with self.session_factory() as db, transaction(db):
-            return await self.sessions.renew_session(
+            return await self.sessions.update_a_session_expiry(
                 db,
                 token_hash=token_hash,
                 allowed_roles=allowed_roles,
@@ -46,7 +46,7 @@ class SessionService:
         self, identifier: str, password: str, portal: SessionPortal, client_ip: str
     ) -> RegistrationResult:
         ip_key = _rules.hash_token(client_ip)
-        if await self.challenge_store().count_password_attempt(ip_key) > 5:
+        if await self.challenge_store().update_a_challenge_password_attempts(ip_key) > 5:
             return RegistrationResult(message="Quá nhiều lần đăng nhập. Vui lòng thử lại sau.", status=429)
         identifier = identifier.strip()
         if not identifier or not password:
@@ -64,8 +64,8 @@ class SessionService:
             lookup = {"phone": identifier}
         allowed_roles, _ = _rules.SESSION_POLICIES[portal]
         async with self.session_factory() as db, transaction(db):
-            account = await self.accounts.find_account(db, for_update=True, **lookup)
-            if not account or not await self.accounts.verify_password(db, password, account.password_hash):
+            account = await self.accounts.read_a_account_for_update(db, **lookup)
+            if not account or not await self.accounts.read_a_account_password_matches(db, password, account.password_hash):
                 return rejected
             if account.role not in allowed_roles:
                 return rejected
@@ -79,13 +79,13 @@ class SessionService:
             return
         roles, _ = _rules.SESSION_POLICIES[portal]
         async with self.session_factory() as db, transaction(db):
-            await self.sessions.delete_portal_session(db, _rules.hash_token(token), roles)
+            await self.sessions.delete_a_session_for_portal(db, _rules.hash_token(token), roles)
 
     async def issue_session(self, db, account: Account, portal: SessionPortal) -> str:
         token = token_urlsafe(32)
         created_at = _rules.utc_now()
         _, lifetime = _rules.SESSION_POLICIES[portal]
-        await self.sessions.insert_session(
+        await self.sessions.create_a_session(
             db,
             account_key=account.account_key,
             token_hash=_rules.hash_token(token),

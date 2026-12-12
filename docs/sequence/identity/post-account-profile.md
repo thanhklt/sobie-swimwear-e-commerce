@@ -9,11 +9,11 @@ sequenceDiagram
     participant Shopping as shopping.service
     participant ShoppingRepo as shopping.repository
     participant DB as PostgreSQL
-    participant Route as Router và middleware
+    participant Route as identity.routers.storefront_profile
     participant Identity as identity.facade
-    participant Service as AccountService
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin và các trường hồ sơ được sửa
+    participant Service as identity.service.account
+    participant Data as identity.repository.account
+    Browser->>Route: POST /account/profile — Gửi Origin và các trường hồ sơ được sửa
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end

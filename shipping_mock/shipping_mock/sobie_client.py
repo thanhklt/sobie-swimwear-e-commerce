@@ -3,7 +3,7 @@
 import httpx
 
 _API = "/api/v1/internal/shipping"
-_UNAVAILABLE = "Không thể kết nối với Sobie. Hãy tải lại danh sách để kiểm tra trạng thái đơn."
+_UNAVAILABLE = "Không thể kết nối hệ thống vận đơn. Hãy tải lại danh sách để kiểm tra trạng thái đơn."
 
 
 class SobieError(Exception):

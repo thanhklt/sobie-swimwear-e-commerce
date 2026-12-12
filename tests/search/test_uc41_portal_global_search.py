@@ -46,18 +46,18 @@ def test_uc41_ac1_employee_finds_order_by_code(staff, order):
     code, _, _ = order
     result = staff.get(SUGGEST, params={"q": "#" + code})
     assert result.status_code == 200
-    assert f'href="/admin/orders/{code}"' in result.text
+    assert f'href="/portal/ordering/orders/{code}"' in result.text
     assert "Chưa xử lý" in result.text and "250.000 đ" in result.text
-    assert f"/admin/orders/{code}" not in staff.get(SUGGEST, params={"q": "##"}).text
+    assert f"/portal/ordering/orders/{code}" not in staff.get(SUGGEST, params={"q": "##"}).text
 
 
 def test_uc41_ac2_employee_finds_customer_in_orders_and_customers(staff, order):
     code, customer, phone = order
     result = staff.get(SUGGEST, params={"q": phone, "role": "admin"}).text
     assert f"/customers/{customer.key}" in result and "Bị khóa" in result
-    assert f"/admin/orders/{code}" in result
+    assert f"/portal/ordering/orders/{code}" in result
     folded = staff.get(SUGGEST, params={"q": "Hai " + code}).text
-    assert f"/admin/orders/{code}" in folded and str(customer.key) not in folded
+    assert f"/portal/ordering/orders/{code}" in folded and str(customer.key) not in folded
     assert str(customer.key) in staff.get(SUGGEST, params={"q": customer.email}).text
     assert "/customers/" not in staff.get(SUGGEST, params={"q": "test-pr25-staff-"}).text
 

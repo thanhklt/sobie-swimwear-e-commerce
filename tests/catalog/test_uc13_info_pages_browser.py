@@ -9,7 +9,7 @@ ABOUT = "/api/v1/about"
 POLICY = "/api/v1/policy"
 FAQ = "/api/v1/faq"
 UNKNOWN = "/api/v1/khong-ton-tai"
-CHECKOUT = "/api/v1/ordering/checkout"
+CHECKOUT = "/checkout"
 LOGIN = "/api/v1/identity/login"
 LOGOUT = "/api/v1/identity/logout"
 

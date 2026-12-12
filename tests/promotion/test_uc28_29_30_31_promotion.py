@@ -147,7 +147,7 @@ def test_uc31_ac1_product_promotion_in_line_price(product_promotion_cart):
 
 # UC-31 AC-5: Khuyến mãi theo sản phẩm cộng với mức giảm được chọn
 def test_uc31_ac5_product_promotion_with_order_discount(monkeypatch, product_promotion_cart):
-    from app.modules.ordering import service as ordering_service
+    from app.modules.ordering.services import checkout
 
     account_key, _ = product_promotion_cart
 
@@ -167,10 +167,10 @@ def test_uc31_ac5_product_promotion_with_order_discount(monkeypatch, product_pro
             "discount_percentage": Decimal("5"),
         }]
 
-    monkeypatch.setattr(ordering_service.identity_service, "account_checkout_profile", profile)
+    monkeypatch.setattr(checkout.identity_service, "account_checkout_profile", profile)
     monkeypatch.setattr(promotion_service.repository, "find_eligible_order_promotions", eligible)
 
-    quote = asyncio.run(ordering_service.build_checkout_quote(session_factory, account_key))
+    quote = asyncio.run(checkout.build_checkout_quote(session_factory, account_key))
 
     assert quote["subtotal"] == 540_000
     assert quote["selected_source"] == "ORDER"
@@ -214,7 +214,8 @@ def test_uc31_ac10_reconfirm_when_only_source_changes():
 
 # UC-31 AC-10: Hết lượt ngay lúc xác nhận
 def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
-    from app.modules.ordering import service as ordering_service
+    from app.modules.ordering import errors
+    from app.modules.ordering.services import checkout
 
     transaction = AsyncMock()
     db = SimpleNamespace(begin=lambda: transaction)
@@ -226,21 +227,21 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     variant = SimpleNamespace(
         sellable=True, variant_product_key="product-key", variant_sell_price=400_000,
     )
-    monkeypatch.setattr(ordering_service, "get_cart_variants", AsyncMock(return_value={"variant-key": variant}))
+    monkeypatch.setattr(checkout, "get_cart_variants", AsyncMock(return_value={"variant-key": variant}))
     monkeypatch.setattr(
         shopping_service, "list_cart_variant_quantities", AsyncMock(return_value={"variant-key": 1}),
     )
-    catalog = ordering_service.catalog_facade
+    catalog = checkout.catalog_facade
     monkeypatch.setattr(catalog, "lock_stock", AsyncMock(return_value={"variant-key": {"quantity": 1}}))
     monkeypatch.setattr(catalog, "get_cost_price", AsyncMock(return_value=200_000))
     deduct_stock = AsyncMock()
     monkeypatch.setattr(catalog, "deduct_stock", deduct_stock)
 
-    orders = ordering_service.repository
-    monkeypatch.setattr(orders, "payment_key_by_name", AsyncMock(return_value="cod-key"))
-    monkeypatch.setattr(orders, "order_code_exists", AsyncMock(return_value=False))
+    orders = checkout.order_repository
+    monkeypatch.setattr(orders, "read_a_payment_key_by_name", AsyncMock(return_value="cod-key"))
+    monkeypatch.setattr(orders, "read_a_order_code_exists", AsyncMock(return_value=False))
     create_order = AsyncMock()
-    monkeypatch.setattr(orders, "create_customer_order", create_order)
+    monkeypatch.setattr(orders, "create_a_order", create_order)
 
     now = datetime.now(UTC)
     voucher = {
@@ -263,12 +264,12 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
         "variant_key": "variant-key", "quantity": 1, "original_unit_price": 400_000, "line_total": 400_000,
         "product_promotion_key": None, "sellable": True, "in_stock": True, "available": 1,
     }]))
-    monkeypatch.setattr(ordering_service.identity_service, "account_checkout_profile", AsyncMock(return_value=None))
-    quote = asyncio.run(ordering_service.build_checkout_quote(session_factory, "customer-key", voucher_code="SUMMER10"))
+    monkeypatch.setattr(checkout.identity_service, "account_checkout_profile", AsyncMock(return_value=None))
+    quote = asyncio.run(checkout.build_checkout_quote(session_factory, "customer-key", voucher_code="SUMMER10"))
     assert (quote["subtotal"], quote["discount_amount"], quote["selected_source"]) == (400_000, 40_000, "CODE")
 
-    with pytest.raises(ordering_service.DiscountChangedError, match="Khuyến mãi vừa hết lượt"):
-        asyncio.run(ordering_service.place_cod_order(
+    with pytest.raises(errors.DiscountChangedError, match="Khuyến mãi vừa hết lượt"):
+        asyncio.run(checkout.place_cod_order(
             session_factory,
             account_key="customer-key",
             shipping={"name": "Khách", "phone": "0900000000", "house_number": "1 A", "ward": "B", "city": "C"},
@@ -283,7 +284,7 @@ def test_uc31_ac10_out_of_uses_at_confirm_does_not_create_order(monkeypatch):
     deduct_stock.assert_not_awaited()
     create_order.assert_not_awaited()
     transaction.__aexit__.assert_awaited_once()
-    assert transaction.__aexit__.await_args.args[0] is ordering_service.DiscountChangedError
+    assert transaction.__aexit__.await_args.args[0] is errors.DiscountChangedError
 
 
 def test_uc31_invalid_voucher_still_keeps_best_order_promotion(monkeypatch):

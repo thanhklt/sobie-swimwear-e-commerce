@@ -18,7 +18,7 @@ from app.modules.catalog.schemas import HomePage, ProductDetail
 from app.modules.catalog.service import CatalogService
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.identity.schemas import AccountFormError
-from app.modules.ordering import service as ordering_service
+from app.modules.ordering.services import checkout, customer_orders
 from app.modules.shopping import service as shopping_service
 
 
@@ -30,7 +30,7 @@ FINS = f"{SEARCH}?{urlencode({'category': 'Chân vịt'})}"
 PRODUCT = "/products/SP-0001"
 ABOUT = "/api/v1/about"
 PROFILE = "/api/v1/identity/account/profile"
-ORDERS = "/api/v1/ordering/orders"
+ORDERS = "/account/orders"
 
 
 @pytest.fixture
@@ -79,11 +79,11 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
     monkeypatch.setattr(app.state.identity.account, "update_profile", AsyncMock(
         side_effect=AccountFormError("name", "Tên không hợp lệ"),
     ))
-    monkeypatch.setattr(ordering_service, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True, "lines": [], "has_blocked_lines": False}))
-    monkeypatch.setattr(ordering_service, "list_customer_orders", AsyncMock(return_value={
+    monkeypatch.setattr(checkout, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True, "lines": [], "has_blocked_lines": False}))
+    monkeypatch.setattr(customer_orders, "list_customer_orders", AsyncMock(return_value={
         "orders": [], "counts": {}, "total_count": 0, "page": 1, "pages": 1,
     }))
-    monkeypatch.setattr(ordering_service, "get_customer_order", AsyncMock(return_value=None))
+    monkeypatch.setattr(customer_orders, "get_customer_order", AsyncMock(return_value=None))
 
     with TestClient(storefront_app, base_url="https://testserver", follow_redirects=False) as client:
         html = {"Accept": "text/html"}
@@ -91,7 +91,7 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
         paths = {
             "/": 200, CATEGORY: 200, COLLECTION: 200, FINS: 200, SEARCH: 200, PRODUCT: 200,
             ABOUT: 200, "/api/v1/policy": 200, "/api/v1/faq": 200, PROFILE: 200,
-            "/api/v1/ordering/checkout": 200, ORDERS: 200, ORDERS + "/UNKNOWN": 404,
+            "/checkout": 200, ORDERS: 200, ORDERS + "/UNKNOWN": 404,
             "/khong-ton-tai": 404,
         }
         for path, status in paths.items():

@@ -5,7 +5,7 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from app.modules.ordering import service as ordering
+from app.modules.ordering.services import checkout as ordering
 from app.modules.reporting.schemas import QuarterTopEntry, ReportPeriod
 
 STATISTICS_PATH = "/api/v1/reporting/staff/statistics"

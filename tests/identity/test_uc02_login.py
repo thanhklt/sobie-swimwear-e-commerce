@@ -11,7 +11,7 @@ from identity_support import google, login, post, signed_in
 PREFIX = "/api/v1/identity"
 LOGIN = f"{PREFIX}/login"
 PORTAL_LOGIN = f"{PREFIX}/portal/login"
-CHECKOUT = "/api/v1/ordering/checkout"
+CHECKOUT = "/checkout"
 MERGE = "/api/v1/shopping/cart/merge"
 
 

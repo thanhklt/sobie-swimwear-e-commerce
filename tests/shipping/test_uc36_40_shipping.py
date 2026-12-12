@@ -6,7 +6,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from app.modules.ordering import service as ordering_service
+from app.modules.ordering import errors
+from app.modules.ordering.repository import invoices as invoice_repository
+from app.modules.ordering.repository import orders as order_repository
+from app.modules.ordering.services import invoice_jobs, shipping_status, staff_orders
 
 
 @asynccontextmanager
@@ -35,28 +38,28 @@ def _shipping_order(status):
 def test_uc36_ac2_public_simulator_data_contains_no_customer_pii(monkeypatch):
     async def rows(_db):
         return [{"order_code": "7K3M9Q2X", "order_status": "AWAITING_PICKUP"}]
-    _patch_tx(monkeypatch, ordering_service)
-    monkeypatch.setattr(ordering_service.repository, "shipping_orders", rows)
-    result = asyncio.run(ordering_service.list_shipping_orders(object()))
+    _patch_tx(monkeypatch, shipping_status)
+    monkeypatch.setattr(order_repository, "read_orders_for_shipping", rows)
+    result = asyncio.run(shipping_status.list_shipping_orders(object()))
     assert result == [{"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"}]
 
 
 def test_uc36_ac3_received_order_changes_to_shipping(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
-    monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
+    _patch_tx(monkeypatch, shipping_status)
+    monkeypatch.setattr(order_repository, "read_a_order_for_shipping_update",
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("AWAITING_PICKUP")))
-    monkeypatch.setattr(ordering_service.repository, "order_lines_for_delivery",
+    monkeypatch.setattr(order_repository, "read_order_details_for_delivery",
                         lambda *_args: asyncio.sleep(0, result=[]))
     changed = []
     async def update(*args):
         changed.append(args[2:])
-    monkeypatch.setattr(ordering_service.repository, "update_shipping_status", update)
-    assert asyncio.run(ordering_service.update_shipping_status(object(), "7k3m9q2x", "received")) == "Đang giao"
+    monkeypatch.setattr(order_repository, "update_a_order_shipping_status", update)
+    assert asyncio.run(shipping_status.update_shipping_status(object(), "7k3m9q2x", "received")) == "Đang giao"
     assert changed == [("AWAITING_PICKUP", "SHIPPING")]
 
 
 def test_uc36_ac4_delivery_creates_invoice_and_sets_cod_paid(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
+    _patch_tx(monkeypatch, shipping_status)
     lines = [
         {
             "order_detail_variant_key": "variant-a", "order_detail_quantity": 3,
@@ -67,31 +70,32 @@ def test_uc36_ac4_delivery_creates_invoice_and_sets_cod_paid(monkeypatch):
             "order_detail_unit_price": 120_000, "order_detail_net_amount": 150_002,
         },
     ]
-    monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
+    monkeypatch.setattr(order_repository, "read_a_order_for_shipping_update",
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("SHIPPING")))
-    monkeypatch.setattr(ordering_service.repository, "order_lines_for_delivery",
+    monkeypatch.setattr(order_repository, "read_order_details_for_delivery",
                         lambda *_args: asyncio.sleep(0, result=lines))
-    monkeypatch.setattr(ordering_service.catalog_facade, "invoice_variant_details",
+    monkeypatch.setattr(invoice_jobs.catalog_facade, "invoice_variant_details",
                         lambda *_args: asyncio.sleep(0, result={}))
-    monkeypatch.setattr(ordering_service.identity_service, "account_email",
+    monkeypatch.setattr(invoice_jobs.identity_facade, "account_email",
                         lambda *_args: asyncio.sleep(0, result="guest@example.test"))
     order = _shipping_order("DELIVERED") | {"order_payment_status": "PAID"}
+    _patch_tx(monkeypatch, invoice_jobs)
     job = SimpleNamespace(invoice_job_order_key=order["order_key"])
     db = SimpleNamespace(begin_nested=lambda: _savepoint(), delete=AsyncMock())
-    monkeypatch.setattr(ordering_service.repository, "mark_delivered_cod_paid", AsyncMock())
-    monkeypatch.setattr(ordering_service.repository, "enqueue_invoice", AsyncMock())
-    monkeypatch.setattr(ordering_service.repository, "claim_invoice", AsyncMock(return_value=job))
-    monkeypatch.setattr(ordering_service.repository, "invoice_exists_for_order", AsyncMock(return_value=False))
-    monkeypatch.setattr(ordering_service.repository, "get_delivered_order_for_invoice", AsyncMock(return_value=order))
+    monkeypatch.setattr(order_repository, "update_a_order_cod_paid", AsyncMock())
+    monkeypatch.setattr(invoice_repository, "create_a_invoice_job", AsyncMock())
+    monkeypatch.setattr(invoice_repository, "read_a_invoice_job_for_update", AsyncMock(return_value=job))
+    monkeypatch.setattr(invoice_repository, "read_a_invoice_exists_for_order", AsyncMock(return_value=False))
+    monkeypatch.setattr(order_repository, "read_a_delivered_order", AsyncMock(return_value=order))
     invoices, changed = [], []
     async def save_invoice(_db, order, snapshot):
         invoices.append(snapshot)
     async def update(*args): changed.append(args[2:])
-    monkeypatch.setattr(ordering_service.repository, "create_delivery_invoice", save_invoice)
-    monkeypatch.setattr(ordering_service.repository, "update_shipping_status", update)
-    asyncio.run(ordering_service.update_shipping_status(db, "7K3M9Q2X", "delivered"))
-    ordering_service.repository.mark_delivered_cod_paid.assert_awaited_once_with(db, order["order_key"])
-    ordering_service.repository.enqueue_invoice.assert_awaited_once_with(db, order["order_key"])
+    monkeypatch.setattr(invoice_repository, "create_a_invoice", save_invoice)
+    monkeypatch.setattr(order_repository, "update_a_order_shipping_status", update)
+    asyncio.run(shipping_status.update_shipping_status(db, "7K3M9Q2X", "delivered"))
+    order_repository.update_a_order_cod_paid.assert_awaited_once_with(db, order["order_key"])
+    invoice_repository.create_a_invoice_job.assert_awaited_once_with(db, order["order_key"])
     db.delete.assert_awaited_once_with(job)
     snapshot, = invoices
     assert snapshot["order_code"] == "7K3M9Q2X"
@@ -114,28 +118,28 @@ def test_uc36_ac4_delivery_creates_invoice_and_sets_cod_paid(monkeypatch):
 
 
 def test_uc36_ac5_failed_delivery_restocks_once(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
-    monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
+    _patch_tx(monkeypatch, shipping_status)
+    monkeypatch.setattr(order_repository, "read_a_order_for_shipping_update",
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("SHIPPING")))
     lines = [{"order_detail_variant_key": "variant-key", "order_detail_quantity": 2}]
-    monkeypatch.setattr(ordering_service.repository, "order_lines_for_delivery",
+    monkeypatch.setattr(order_repository, "read_order_details_for_delivery",
                         lambda *_args: asyncio.sleep(0, result=lines))
     restocked, changed = [], []
     async def restore(_db, rows): restocked.extend(rows)
     async def update(*args): changed.append(args[2:])
-    monkeypatch.setattr(ordering_service.inventory_facade, "restore_failed_delivery_stock", restore)
-    monkeypatch.setattr(ordering_service.repository, "update_shipping_status", update)
-    asyncio.run(ordering_service.update_shipping_status(object(), "7K3M9Q2X", "failed"))
+    monkeypatch.setattr(shipping_status.inventory_facade, "restore_failed_delivery_stock", restore)
+    monkeypatch.setattr(order_repository, "update_a_order_shipping_status", update)
+    asyncio.run(shipping_status.update_shipping_status(object(), "7K3M9Q2X", "failed"))
     assert restocked == [("variant-key", 2)]
     assert changed == [("SHIPPING", "DELIVERY_FAILED")]
 
 
 def test_uc36_ac6_stale_order_status_is_rejected(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
-    monkeypatch.setattr(ordering_service.repository, "shipping_order_for_update",
+    _patch_tx(monkeypatch, shipping_status)
+    monkeypatch.setattr(order_repository, "read_a_order_for_shipping_update",
                         lambda *_args: asyncio.sleep(0, result=_shipping_order("DELIVERED")))
-    with pytest.raises(ordering_service.ShippingStatusConflict, match="không thể thực hiện") as err:
-        asyncio.run(ordering_service.update_shipping_status(object(), "7K3M9Q2X", "failed"))
+    with pytest.raises(errors.ShippingStatusConflict, match="không thể thực hiện") as err:
+        asyncio.run(shipping_status.update_shipping_status(object(), "7K3M9Q2X", "failed"))
     assert err.value.status == "DELIVERED"
 
 
@@ -146,13 +150,13 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
     from app.modules.shipping import router as shipping_router
 
     async def update(_db, _code, _action):
-        raise ordering_service.ShippingStatusConflict("DELIVERED")
+        raise errors.ShippingStatusConflict("DELIVERED")
 
     async def fake_db():
         yield object()
 
     monkeypatch.setattr(Config, "SHIPPING_MOCK_TOKEN", "test-token")
-    monkeypatch.setattr(ordering_service, "update_shipping_status", update)
+    monkeypatch.setattr(shipping_status, "update_shipping_status", update)
     monkeypatch.setitem(app.dependency_overrides, shipping_router._db, fake_db)
     client = TestClient(app)
     path = shipping_router.SIMULATOR_STATUS_PATH
@@ -168,35 +172,35 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
 
 
 def test_uc40_ac1_handoff_writes_only_confirmed_order(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
+    _patch_tx(monkeypatch, staff_orders)
     calls = []
     async def handoff(_db, code, employee_key):
         calls.append((code, employee_key))
         return "order-key"
-    monkeypatch.setattr(ordering_service.repository, "handoff_order", handoff)
-    assert asyncio.run(ordering_service.handoff_order(object(), "7k3m9q2x", "employee-key"))
+    monkeypatch.setattr(order_repository, "update_a_order_to_awaiting_pickup", handoff)
+    assert asyncio.run(staff_orders.handoff_order(_savepoint, "7k3m9q2x", "employee-key"))
     assert calls == [("7K3M9Q2X", "employee-key")]
 
 
 def test_uc40_e1_reports_actual_status_when_already_awaiting_pickup(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
-    monkeypatch.setattr(ordering_service.repository, "handoff_order",
+    _patch_tx(monkeypatch, staff_orders)
+    monkeypatch.setattr(order_repository, "update_a_order_to_awaiting_pickup",
                         lambda *_a, **_k: asyncio.sleep(0, result=None))
-    monkeypatch.setattr(ordering_service.repository, "order_status_by_code",
+    monkeypatch.setattr(order_repository, "read_a_order_status_by_code",
                         lambda *_a, **_k: asyncio.sleep(0, result="AWAITING_PICKUP"))
     with pytest.raises(ValueError, match="Chờ lấy hàng") as err:
-        asyncio.run(ordering_service.handoff_order(object(), "7K3M9Q2X", "employee-key"))
+        asyncio.run(staff_orders.handoff_order(_savepoint, "7K3M9Q2X", "employee-key"))
     assert "Không tìm thấy" not in str(err.value)
 
 
 def test_uc40_e2_reports_not_found_distinct_from_e1(monkeypatch):
-    _patch_tx(monkeypatch, ordering_service)
-    monkeypatch.setattr(ordering_service.repository, "handoff_order",
+    _patch_tx(monkeypatch, staff_orders)
+    monkeypatch.setattr(order_repository, "update_a_order_to_awaiting_pickup",
                         lambda *_a, **_k: asyncio.sleep(0, result=None))
-    monkeypatch.setattr(ordering_service.repository, "order_status_by_code",
+    monkeypatch.setattr(order_repository, "read_a_order_status_by_code",
                         lambda *_a, **_k: asyncio.sleep(0, result=None))
     with pytest.raises(LookupError, match="Không tìm thấy đơn"):
-        asyncio.run(ordering_service.handoff_order(object(), "ZZZZZZZZ", "employee-key"))
+        asyncio.run(staff_orders.handoff_order(_savepoint, "ZZZZZZZZ", "employee-key"))
 
 
 def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
@@ -208,7 +212,7 @@ def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
             {"order_code": "4HZP8W1N", "status": "SHIPPING", "status_label": "Đang giao"},
             {"order_code": "6M3P9Q2X", "status": "DELIVERY_FAILED", "status_label": "Giao không thành công"},
         ]
-    monkeypatch.setattr(ordering_service, "list_shipping_orders", orders)
+    monkeypatch.setattr(shipping_status, "list_shipping_orders", orders)
     filtered = asyncio.run(shipping_service.list_simulator_orders(object(), q="7K3M", status="AWAITING_PICKUP"))
     assert [row["order_code"] for row in filtered] == ["7K3M9Q2X"]
     failed = asyncio.run(shipping_service.list_simulator_orders(object(), q="", status="DELIVERY_FAILED"))
@@ -225,7 +229,6 @@ def test_delivery_invoice_cod_guard_in_postgresql():
         pytest.skip("Set DATABASE_URL to run the PostgreSQL integration check.")
 
     async def check():
-        from app.modules.ordering import repository
         from app.database.engine import engine, session_factory
 
         class RollbackCheck(Exception):
@@ -256,8 +259,8 @@ def test_delivery_invoice_cod_guard_in_postgresql():
                         WHERE order_key = :cod_key
                     '''), params={"cod_key": cod["order_key"]})
 
-                    await repository.mark_delivered_cod_paid(db, cod["order_key"])
-                    await repository.mark_delivered_cod_paid(db, qr["order_key"])
+                    await order_repository.update_a_order_cod_paid(db, cod["order_key"])
+                    await order_repository.update_a_order_cod_paid(db, qr["order_key"])
                     statuses = (await db.exec(text('''
                         SELECT o.order_code, o.order_payment_status
                         FROM ordering."order" o

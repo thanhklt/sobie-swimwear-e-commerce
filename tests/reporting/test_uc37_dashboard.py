@@ -93,7 +93,7 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
 ):
     from app.database.engine import session_factory
     from app.modules.inventory import service as inventory
-    from app.modules.ordering import service as ordering
+    from app.modules.ordering.services import checkout as ordering
     from unittest.mock import AsyncMock
 
     client, data, path = employee_dashboard

@@ -161,4 +161,26 @@ poetry run pytest -q -p no:cacheprovider tests                      # một lầ
 
 ## Kết quả
 
-_Chưa thực thi._
+### Giai đoạn 1 (Claude, 12/12/2026) — xong, commit `f8dd9d4` và `b42186f` trên `refactor/code_structure`
+- Baseline trên HEAD `0bd3da0`: 593 passed, 40 skipped, 1 failed (UC-18 AC-21, fixture thiếu `product_category_key`), 8 errors (6 UC-03 môi trường, 2 UC-14 AC-35 upload ảnh).
+- Sau giai đoạn 1: kết quả y hệt baseline. Mở app dev: mọi trang storefront (khách và khách hàng) và portal (Nhân viên) trả 200, log không lỗi.
+- Lệch plan: định dạng tiền có 4 kiểu chứ không phải 3 (thêm "1.000 ₫" của báo cáo), giữ đủ 4. Chưa gộp 2 bộ icon (`components/icons.html` và `components/auth_icons.html`) vì SVG khác nhau, gộp sẽ đổi giao diện. Layout admin chuyển về `shared` nhưng vẫn chứa hộp thoại tạo tài khoản và link `identity_css /admin.css` (giao agent identity đề xuất tách).
+- Đã tạo 8 DB test `uc01test_<module>` (GD-E2).
+
+### Giai đoạn 2 — module mẫu `ordering` (sub-agent, 12/12/2026) — xong, chưa gộp
+- Nhánh worktree `worktree-agent-aacc8433ae432ff77`, commit cục bộ `5eacefa` (trên `f8dd9d4`). 76 file, chỉ trong `app/modules/ordering`, `tests/ordering`, `docs/sequence/ordering`, `specs/use-cases/ordering`.
+- Claude kiểm chứng lại: `check_structure.py` 0 vi phạm cho ordering (trước 74); `import app.main` OK; `pytest tests/ordering` 85 passed (bằng baseline).
+- Test module khác sẽ lỗi cho tới khi tích hợp (import `ordering.service`, URL cũ): shipping, promotion, reporting, shopping, search, catalog, identity, README, specs UC-02 — danh sách chi tiết trong báo cáo agent, xử lý ở giai đoạn 4.
+- Phát hiện cần xử lý trước giai đoạn 3:
+  - Worktree của sub-agent được tạo từ `main`, không phải từ `refactor/code_structure`; agent phải tự `reset` về nhánh nền. Brief giai đoạn 3 phải ghi rõ nhánh nền.
+  - `tests/conftest.py:48` và `tests/identity/conftest.py:32` bắt DB test phải tên đúng `uc01test`, nên 8 DB nhân bản chưa dùng được nếu không sửa conftest hoặc dùng plugin tạm của agent.
+- Quyết định agent tự đưa ra, cần dev xem (`[GD]`): file phụ `_storefront.py`, `_portal.py`, `_staff_listing.py`, `_search.py`; `ORDER_STATUS_LABELS` đặt trong `errors.py`; tham số lạ trên URL `next` không còn được giữ nguyên; ô form không phải chuỗi coi như không gửi; không đổi URL trong dòng changelog lịch sử của UC-19, UC-27.
+
+**Tạm dừng theo yêu cầu dev sau khi ordering xong (12/12/2026).**
+
+### Đổi cách thực thi giai đoạn 3 (dev yêu cầu 12/12/2026)
+- Không dùng sub-agent Claude, không để Codex tự gọi sub-agent: gọi `codex exec` **lần lượt từng job** với `-m gpt-6.3-astra -c model_reasoning_effort="low" -c service_tier="priority"` ("astra 6.3 light fastmodel"). Đã chạy thử: CLI nhận đúng model, effort low.
+- Chạy tuần tự nên làm thẳng trên `refactor/code_structure` với DB `uc01test`; bỏ worktree và 8 DB nhân bản (GD-E1, GD-E2 không còn cần). Hai vấn đề môi trường ở trên tự hết.
+- Commit ordering của sub-agent đã cherry-pick vào nhánh: `d851460`.
+- Mỗi job được sửa luôn tham chiếu tới module của mình ở module khác (URL, import, đích monkeypatch), vì chạy tuần tự không còn xung đột; giai đoạn 4 chỉ còn dọn phần chung.
+- Thứ tự job: 0 tham chiếu chéo của ordering → 1 catalog → 2 identity → 3 inventory → 4 promotion → 5 reporting → 6 shopping → 7 search, shipping, notification. Sau mỗi job Claude chạy lại kiểm chứng (script, import, **chỉ test của các module có file bị đổi** — dev yêu cầu, không chạy toàn bộ) rồi commit.

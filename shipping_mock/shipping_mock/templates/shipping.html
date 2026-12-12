@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Điều phối vận chuyển | GHTK × Sobie</title>
+  <title>Điều phối vận đơn | Giao Hàng Tiết Kiệm (GHTK)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
-  <link rel="stylesheet" href="/static/css/shipping.css">
+  <link rel="stylesheet" href="/static/css/shipping.css?v=20261211b">
   <script type="importmap">
   {
     "imports": {
@@ -28,20 +28,18 @@
   <header class="site-header">
     <div class="wrap site-header__inner">
       <div class="brand-group">
-        <span class="partner-badge" title="Đối tác Giao Hàng Tiết Kiệm">
+        <a href="/" class="ghtk-logo-link" title="Giao Hàng Tiết Kiệm (GHTK)">
           <img src="/static/images/shipping-ghtk-banner.png" alt="Giao Hàng Tiết Kiệm">
-        </span>
+        </a>
         <span class="brand-divider" aria-hidden="true"></span>
         <div class="brand-text">
-          <span class="brand-logo">SOBIE</span>
-          <span class="brand-sub">Cổng điều phối đối tác vận chuyển</span>
+          <span class="brand-title">Cổng điều phối giao nhận</span>
+          <span class="brand-sub">Hệ thống quản lý &amp; cập nhật lộ trình vận đơn</span>
         </div>
       </div>
-      <div class="privacy-pill">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        </svg>
-        <span>Bảo mật khách hàng · Chỉ hiển thị mã vận đơn &amp; trạng thái</span>
+      <div class="online-pill">
+        <span class="online-pill__dot" aria-hidden="true"></span>
+        <span>Trạm giao nhận trực tuyến</span>
       </div>
     </div>
   </header>
@@ -51,27 +49,26 @@
       <div class="workspace-shell">
         <div class="page-head">
           <div>
-            <p class="eyebrow">ĐIỀU PHỐI GIAO NHẬN</p>
-            <h1 class="page-title">Trạng thái vận đơn</h1>
-            <p class="page-desc">Tiếp nhận kiện hàng từ cửa hàng và cập nhật kết quả giao hàng đồng bộ trực tiếp về hệ thống Sobie.</p>
+            <h1 class="page-title">Quản lý trạng thái vận đơn</h1>
+            <p class="page-desc">Tiếp nhận kiện hàng tại điểm lấy và cập nhật kết quả giao phát trên tuyến.</p>
           </div>
         </div>
 
         <section class="kpi-grid" aria-label="Tổng quan vận đơn">
-          <div class="kpi-card">
-            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--navy)"></span>Đang hiển thị</span>
+          <div class="kpi-card kpi-card--total">
+            <span class="kpi-card__label">Tổng vận đơn hiển thị</span>
             <strong class="kpi-card__value">{{ orders | length }}</strong>
           </div>
-          <div class="kpi-card">
-            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--amber-dot)"></span>Chờ lấy hàng</span>
+          <div class="kpi-card kpi-card--awaiting">
+            <span class="kpi-card__label">Chờ lấy hàng</span>
             <strong class="kpi-card__value" id="kpi-awaiting">{{ awaiting_count }}</strong>
           </div>
-          <div class="kpi-card">
-            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--blue-dot)"></span>Đang giao</span>
+          <div class="kpi-card kpi-card--shipping">
+            <span class="kpi-card__label">Đang giao</span>
             <strong class="kpi-card__value" id="kpi-shipping">{{ shipping_count }}</strong>
           </div>
-          <div class="kpi-card">
-            <span class="kpi-card__label"><span class="kpi-dot" style="background:var(--red-dot)"></span>Giao hàng thất bại</span>
+          <div class="kpi-card kpi-card--failed">
+            <span class="kpi-card__label">Giao hàng thất bại</span>
             <strong class="kpi-card__value" id="kpi-failed">{{ failed_count }}</strong>
           </div>
         </section>
@@ -89,7 +86,7 @@
 
         <section class="toolbar-card" aria-label="Bộ lọc vận đơn">
           <form class="toolbar-form" id="filter-form" method="get" action="/">
-            <label class="field-label">Tìm theo mã đơn
+            <label class="field-label">Mã vận đơn
               <span class="search-wrap">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -97,7 +94,7 @@
                 <input name="q" id="filter-q" value="{{ q }}" placeholder="Nhập mã vận đơn, VD: C8V6 hoặc C8V6N3Q5" autocomplete="off">
               </span>
             </label>
-            <label class="field-label">Trạng thái
+            <label class="field-label">Trạng thái giao nhận
               <select name="status" id="filter-status">
                 <option value="">Tất cả đơn đang giao nhận</option>
                 <option value="AWAITING_PICKUP" {{ 'selected' if status == 'AWAITING_PICKUP' }}>Chờ lấy hàng</option>
@@ -106,7 +103,7 @@
               </select>
             </label>
             <div class="toolbar-actions">
-              <button type="submit" class="btn btn--navy">Tìm đơn</button>
+              <button type="submit" class="btn btn--primary">Tìm đơn</button>
               <a href="/" class="btn btn--outline">Xóa lọc</a>
             </div>
           </form>
@@ -115,21 +112,20 @@
         <section class="table-card" aria-label="Bảng danh sách vận đơn">
           <div class="table-card__head">
             <div class="table-card__title-wrap">
-              <h2 class="table-card__title">Danh sách vận đơn</h2>
-              <span class="count-badge">{{ orders | length }} đơn</span>
+              <h2 class="table-card__title">Danh sách vận đơn trên tuyến</h2>
+              <span class="count-badge">{{ orders | length }} vận đơn</span>
             </div>
-            <span class="table-card__hint">Đơn giao thành công sẽ hoàn tất và rời khỏi danh sách điều phối</span>
           </div>
 
           <div class="table-scroll">
             <table class="shipment-table">
               <thead>
                 <tr>
-                  <th scope="col" class="col-num">#</th>
+                  <th scope="col" class="col-num">STT</th>
                   <th scope="col">Mã vận đơn</th>
-                  <th scope="col">Lộ trình</th>
+                  <th scope="col">Tiến trình giao nhận</th>
                   <th scope="col">Trạng thái</th>
-                  <th scope="col" class="col-actions">Thao tác cập nhật</th>
+                  <th scope="col" class="col-actions">Cập nhật trạng thái</th>
                 </tr>
               </thead>
               <tbody id="shipping-tbody">
@@ -183,7 +179,7 @@
                           </form>
                         {% elif order.status == 'SHIPPING' %}
                           <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
-                            <button type="submit" name="action" value="delivered" class="btn btn--navy btn--sm">Đã giao</button>
+                            <button type="submit" name="action" value="delivered" class="btn btn--primary btn--sm">Đã giao</button>
                           </form>
                           <form method="post" action="/orders/{{ order.order_code }}/status" class="carrier-action-form">
                             <button type="submit" name="action" value="failed" class="btn btn--fail btn--sm">Giao không thành công</button>
@@ -202,8 +198,8 @@
                 {% else %}
                   <tr>
                     <td colspan="5" class="empty-cell">
-                      <strong>Không tìm thấy đơn hàng phù hợp</strong>
-                      <p>Hiện chưa có vận đơn khớp bộ lọc hoặc chưa có đơn mới được bàn giao.</p>
+                      <strong>Không có vận đơn phù hợp</strong>
+                      <p>Hiện chưa có kiện hàng khớp điều kiện lọc hoặc chưa có đơn mới trên tuyến.</p>
                     </td>
                   </tr>
                 {% endfor %}
@@ -217,8 +213,8 @@
 
   <footer class="site-footer">
     <div class="wrap site-footer__inner">
-      <span><strong>SOBIE × GHTK</strong> · Cổng điều phối giao nhận độc lập</span>
-      <span>Không yêu cầu đăng nhập · Ẩn toàn bộ thông tin cá nhân và giá trị thanh toán</span>
+      <span><strong>Giao Hàng Tiết Kiệm (GHTK)</strong> · Hệ thống điều phối vận đơn trực tuyến</span>
+      <span>Dữ liệu lộ trình cập nhật theo thời gian thực</span>
     </div>
   </footer>
 
@@ -293,18 +289,18 @@
           mm.add({ motionOk: "(prefers-reduced-motion: no-preference)" }, (ctx) => {
             if (!ctx.conditions.motionOk) return;
             gsap.from(".kpi-card", {
-              y: 8,
+              y: 6,
               autoAlpha: 0,
-              duration: 0.3,
-              stagger: 0.04,
+              duration: 0.26,
+              stagger: 0.035,
               ease: "power2.out",
               clearProps: "transform,opacity,visibility",
             });
             gsap.from(".ship-row", {
-              y: 6,
+              y: 5,
               autoAlpha: 0,
-              duration: 0.28,
-              stagger: 0.03,
+              duration: 0.24,
+              stagger: 0.025,
               ease: "power2.out",
               clearProps: "transform,opacity,visibility",
             });
@@ -319,11 +315,11 @@
         requestAnimationFrame(() => {
           const rowEl = rowRefs.current.get(orderCode);
           if (!rowEl) return;
-          const flash = nextStatus === "DELIVERY_FAILED" ? "#fde8e8" : "#e7f3fb";
+          const flash = nextStatus === "DELIVERY_FAILED" ? "#fde8e8" : "#e6f6ed";
           gsap.fromTo(
             rowEl,
             { backgroundColor: flash },
-            { backgroundColor: "#ffffff", duration: 0.55, ease: "power2.out", clearProps: "backgroundColor" }
+            { backgroundColor: "#ffffff", duration: 0.5, ease: "power2.out", clearProps: "backgroundColor" }
           );
         });
       });
@@ -407,7 +403,7 @@
             kind: "ok",
             msg:
               updated.status === "DELIVERED"
-                ? `Vận đơn ${updated.order_code} đã giao thành công và hoàn tất điều phối.`
+                ? `Vận đơn ${updated.order_code} đã giao thành công và hoàn tất lộ trình.`
                 : `Đã cập nhật vận đơn ${updated.order_code} sang trạng thái «${updated.status_label}».`,
           });
           if (
@@ -452,37 +448,28 @@
         <div className="workspace-shell" ref=${scopeRef}>
           <div className="page-head">
             <div>
-              <p className="eyebrow">ĐIỀU PHỐI GIAO NHẬN</p>
-              <h1 className="page-title">Trạng thái vận đơn</h1>
+              <h1 className="page-title">Quản lý trạng thái vận đơn</h1>
               <p className="page-desc">
-                Tiếp nhận kiện hàng từ cửa hàng và cập nhật kết quả giao hàng đồng bộ trực tiếp về hệ thống Sobie.
+                Tiếp nhận kiện hàng tại điểm lấy và cập nhật kết quả giao phát trên tuyến.
               </p>
             </div>
           </div>
 
           <section className="kpi-grid" aria-label="Tổng quan vận đơn">
-            <div className="kpi-card">
-              <span className="kpi-card__label">
-                <span className="kpi-dot" style=${{ background: "var(--navy)" }} />Đang hiển thị
-              </span>
+            <div className="kpi-card kpi-card--total">
+              <span className="kpi-card__label">Tổng vận đơn hiển thị</span>
               <strong className="kpi-card__value">${kpis.total}</strong>
             </div>
-            <div className="kpi-card">
-              <span className="kpi-card__label">
-                <span className="kpi-dot" style=${{ background: "var(--amber-dot)" }} />Chờ lấy hàng
-              </span>
+            <div className="kpi-card kpi-card--awaiting">
+              <span className="kpi-card__label">Chờ lấy hàng</span>
               <strong className="kpi-card__value" id="kpi-awaiting">${kpis.awaiting}</strong>
             </div>
-            <div className="kpi-card">
-              <span className="kpi-card__label">
-                <span className="kpi-dot" style=${{ background: "var(--blue-dot)" }} />Đang giao
-              </span>
+            <div className="kpi-card kpi-card--shipping">
+              <span className="kpi-card__label">Đang giao</span>
               <strong className="kpi-card__value" id="kpi-shipping">${kpis.shipping}</strong>
             </div>
-            <div className="kpi-card">
-              <span className="kpi-card__label">
-                <span className="kpi-dot" style=${{ background: "var(--red-dot)" }} />Giao hàng thất bại
-              </span>
+            <div className="kpi-card kpi-card--failed">
+              <span className="kpi-card__label">Giao hàng thất bại</span>
               <strong className="kpi-card__value" id="kpi-failed">${kpis.failed}</strong>
             </div>
           </section>
@@ -524,7 +511,7 @@
           <section className="toolbar-card" aria-label="Bộ lọc vận đơn">
             <form className="toolbar-form" id="filter-form" method="get" action="/" onSubmit=${handleFilterSubmit}>
               <label className="field-label">
-                Tìm theo mã đơn
+                Mã vận đơn
                 <span className="search-wrap">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                     <circle cx="11" cy="11" r="8" />
@@ -538,10 +525,22 @@
                     placeholder="Nhập mã vận đơn, VD: C8V6 hoặc C8V6N3Q5"
                     autoComplete="off"
                   />
+                  ${draftQ
+                    ? html`
+                        <button
+                          type="button"
+                          className="search-clear-btn"
+                          aria-label="Xóa mã tìm kiếm"
+                          onClick=${() => setDraftQ("")}
+                        >
+                          ×
+                        </button>
+                      `
+                    : null}
                 </span>
               </label>
               <label className="field-label">
-                Trạng thái
+                Trạng thái giao nhận
                 <select
                   name="status"
                   id="filter-status"
@@ -555,7 +554,7 @@
                 </select>
               </label>
               <div className="toolbar-actions">
-                <button type="submit" className="btn btn--navy" disabled=${isLoading}>
+                <button type="submit" className="btn btn--primary" disabled=${isLoading}>
                   ${isLoading ? "Đang tải…" : "Tìm đơn"}
                 </button>
                 <a href="/" className="btn btn--outline" onClick=${handleReset}>
@@ -572,6 +571,19 @@
                     );
                   }}
                 >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    className=${isLoading ? "icon-spin" : ""}
+                    aria-hidden="true"
+                  >
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
                   Làm mới
                 </button>
               </div>
@@ -581,23 +593,20 @@
           <section className="table-card" aria-label="Bảng danh sách vận đơn">
             <div className="table-card__head">
               <div className="table-card__title-wrap">
-                <h2 className="table-card__title">Danh sách vận đơn</h2>
-                <span className="count-badge">${orders.length} đơn</span>
+                <h2 className="table-card__title">Danh sách vận đơn trên tuyến</h2>
+                <span className="count-badge">${orders.length} vận đơn</span>
               </div>
-              <span className="table-card__hint">
-                Đơn giao thành công sẽ hoàn tất và rời khỏi danh sách điều phối
-              </span>
             </div>
 
             <div className="table-scroll">
               <table className="shipment-table">
                 <thead>
                   <tr>
-                    <th scope="col" className="col-num">#</th>
+                    <th scope="col" className="col-num">STT</th>
                     <th scope="col">Mã vận đơn</th>
-                    <th scope="col">Lộ trình</th>
+                    <th scope="col">Tiến trình giao nhận</th>
                     <th scope="col">Trạng thái</th>
-                    <th scope="col" className="col-actions">Thao tác cập nhật</th>
+                    <th scope="col" className="col-actions">Cập nhật trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -605,8 +614,8 @@
                     ? html`
                         <tr>
                           <td colSpan="5" className="empty-cell">
-                            <strong>Không tìm thấy đơn hàng phù hợp</strong>
-                            <p>Hiện chưa có vận đơn khớp bộ lọc hoặc chưa có đơn mới được bàn giao.</p>
+                            <strong>Không có vận đơn phù hợp</strong>
+                            <p>Hiện chưa có kiện hàng khớp điều kiện lọc hoặc chưa có đơn mới trên tuyến.</p>
                           </td>
                         </tr>
                       `
@@ -676,7 +685,7 @@
                                         type="button"
                                         disabled=${Boolean(busyCode)}
                                         onClick=${() => handleAction(order.order_code, "delivered")}
-                                        className="btn btn--navy btn--sm"
+                                        className="btn btn--primary btn--sm"
                                       >
                                         ${isBusy ? "Đang lưu…" : "Đã giao"}
                                       </button>

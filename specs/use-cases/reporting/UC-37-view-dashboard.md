@@ -159,12 +159,22 @@ Then: trên trình duyệt hỗ trợ, hộp thoại lưu file mở với tên g
 And: file gồm một sheet có viền bảng rõ ràng gồm bảng thu–chi 3 năm và bảng doanh thu đúng theo bộ lọc đang xem (`Hạng`, cột mã `Mã SP`/`Mã NV`/`Mã KH`, cột tên đối tượng, các cột quý/tháng + `Tổng cộng` hoặc `Doanh thu YYYY` + `Tỷ trọng` dạng text khi chọn `Theo năm`, và dòng tổng cuối bảng). Các ô tiền là số nguyên VND dùng định dạng `#,##0 "đ"`, không có cột `Đơn vị` riêng.
 And: Khách hàng và Admin bị từ chối như AC-8.
 
+And: Excel theo năm giữ nguyên tỷ trọng và các dòng tổng như AC-18. Tiền là số nguyên, tỷ trọng là văn bản.
+
 ### AC-17: Tooltip số tiền chính xác
 
 Given: biểu đồ so sánh theo năm và biểu đồ Top 5 sản phẩm theo quý có cột.
 When: Nhân viên rê chuột, focus bằng bàn phím hoặc chạm vào một cột.
 Then: tooltip hiện ngay chỉ số hoặc tên sản phẩm và số tiền đầy đủ dạng `1.900.000 ₫`, kể cả lợi nhuận âm.
 And: chạm lại vào cột hoặc nhấn Escape để ẩn tooltip.
+
+### AC-18: Tổng năm độc lập với số dòng hiển thị
+
+Given: Nhân viên xem Theo năm theo sản phẩm, nhân viên phụ trách hoặc khách hàng.
+When: Chuyển giữa Top 10, Top 20 và Tất cả.
+Then: Tổng năm và biểu đồ Top 5 cùng phần còn lại luôn bao gồm toàn bộ dữ liệu. Tỷ trọng mỗi dòng bằng doanh thu dòng chia tổng năm, làm tròn một chữ số thập phân.
+And: Nếu còn đối tượng ngoài bảng, thêm Tổng Top N trước tổng năm. Tính tỷ trọng Top N từ tổng tiền của các dòng hiển thị chia tổng năm.
+And: Không có dữ liệu thì hiển thị trạng thái trống. Khi có dòng nhưng tổng năm bằng 0, hiện “—” cho tỷ trọng và không vẽ biểu đồ tròn.
 
 ## Dependencies
 - **Upstream UC:** UC-19, UC-23, UC-26, UC-31, UC-32, UC-34, UC-35, UC-36; UC-20 (giai đoạn 2)

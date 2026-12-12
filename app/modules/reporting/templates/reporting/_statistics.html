@@ -168,7 +168,7 @@
         <noscript><button class="year-submit" type="submit">Xem</button></noscript>
       </form>
 
-      <div class="period-body">
+      <div class="period-body{% if period_stats.period_type == 'year' %} period-body--year{% endif %}">
         <section class="sub-card" aria-labelledby="top10-title">
           <header class="sub-card__head">
             <h3 id="top10-title">{{ table_title }}</h3>
@@ -210,11 +210,18 @@
                   {% endfor %}
                 </tbody>
                 <tfoot>
+                  {% if period_stats.visible_total is not none %}
+                  <tr>
+                    <th scope="row" colspan="2">Tổng Top {{ period_stats.limit_value }}</th>
+                    <td class="total-col" title="{{ format_vnd(period_stats.visible_total) }}">{{ format_amount(period_stats.visible_total) }} đ</td>
+                    <td class="share-col">{{ period_stats.share_text(period_stats.visible_share) }}</td>
+                  </tr>
+                  {% endif %}
                   <tr>
                     <th scope="row" colspan="2">{% if period_stats.period_type == 'year' %}Tổng doanh thu năm {{ period_stats.year }}{% else %}Tổng doanh thu trong kỳ{% endif %}</th>
                     {% if period_stats.period_type == 'year' %}
                       <td class="total-col" title="{{ format_vnd(period_stats.grand_total) }}">{{ format_amount(period_stats.grand_total) }} đ</td>
-                      <td class="share-col">100.0%</td>
+                      <td class="share-col">{{ period_stats.total_share_text }}</td>
                     {% else %}
                       {% for amount in period_stats.column_totals %}
                         <td class="num-col" title="{{ format_vnd(amount) }}">{{ format_amount(amount) }} đ</td>
@@ -259,7 +266,7 @@
                             d="{{ slice.path_d }}"
                             fill="{{ slice.color }}"
                             stroke="#ffffff"
-                            stroke-width="2"
+                            stroke-width="1.4"
                             tabindex="0"
                             role="img"
                             data-tip-title="{{ slice.tip_title }}"
@@ -269,8 +276,10 @@
                         <text class="pie-pct-label" x="{{ slice.label_x }}" y="{{ slice.label_y }}" text-anchor="middle" dominant-baseline="central">{{ slice.pct }}</text>
                       {% endif %}
                     {% endfor %}
-                    <text class="pie-center-sub" x="110" y="101" text-anchor="middle">Năm {{ period_stats.year }}</text>
-                    <text class="pie-center-val" x="110" y="121" text-anchor="middle">{{ pie_chart.total_millions }} tr₫</text>
+                    <text class="pie-center-sub" x="110" y="101" text-anchor="middle">Tổng doanh thu</text>
+                    {% set total_label = format_amount(period_stats.grand_total) ~ ' đ' %}
+                    <text class="pie-center-val" x="110" y="121" text-anchor="middle"
+                          {% if total_label|length > 14 %}textLength="80" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ total_label }}</text>
                   </svg>
                   <div class="pie-legend" role="list" aria-label="Chú giải biểu đồ tròn">
                     {% for slice in pie_chart.slices %}

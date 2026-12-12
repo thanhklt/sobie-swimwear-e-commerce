@@ -286,7 +286,12 @@ async def get_statistics_data(
                 db, {code for code, _ in ranked[:STATISTICS_BESTSELLERS_LIMIT]}
             )
 
-    grand_total = sum(sum(totals) for _, totals in ranked)
+    # AC-18: giới hạn hiển thị chỉ áp dụng cho chi tiết của báo cáo năm.
+    total_source = sorted_groups if period_type == "year" else ranked
+    grand_total = sum(sum(totals) for _, totals in total_source)
+    visible_total = None
+    if period_type == "year" and len(ranked) < total_matching_count:
+        visible_total = sum(sum(totals) for _, totals in ranked)
     rows = [
         PeriodRevenueRow(
             code=code,
@@ -298,7 +303,7 @@ async def get_statistics_data(
         for code, totals in ranked
     ]
     column_totals = tuple(
-        sum(row.values[col_index] for row in rows)
+        sum(totals[col_index] for _, totals in total_source)
         for col_index in range(bucket_len)
     )
     period_stats = PeriodStatistics(
@@ -315,6 +320,8 @@ async def get_statistics_data(
         grand_total=grand_total,
         chart_groups=tuple(chart_groups),
         total_matching_count=total_matching_count,
+        visible_total=visible_total,
+        visible_share=_share_percent(visible_total, grand_total) if visible_total is not None else None,
     )
 
     if period_type == "quarter" and group_by == "product":

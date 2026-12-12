@@ -418,21 +418,42 @@
 .quarter-legend--monthly { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* Yearly Pie / Donut Chart */
-.pie-chart-area { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; }
-.pie-wrap { display: grid; grid-template-columns: minmax(190px, 220px) minmax(0, 1fr); gap: 18px; align-items: center; }
-.pie-svg { width: 100%; max-width: 220px; height: auto; justify-self: center; overflow: visible; }
+.period-body--year .sub-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 60px;
+  padding: 16px 18px;
+}
+.period-body--year .sub-card__head h3 { margin: 0; font-size: 19px; }
+.period-body--year .sub-card__sub { margin: 0; }
+.period-body--year .sub-card:last-child .sub-card__body { padding: 0 18px 10px; }
+.pie-chart-area { position: relative; }
+.pie-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.pie-svg { width: 100%; max-width: 344px; height: auto; justify-self: center; overflow: visible; }
 .pie-slice { cursor: pointer; transition: opacity 0.15s ease, transform 0.15s ease; transform-origin: 110px 110px; }
 .pie-slice:hover, .pie-slice:focus-visible { opacity: 0.88; transform: scale(1.02); outline: none; }
-.pie-pct-label { fill: #ffffff; font-size: 11px; font-weight: 750; pointer-events: none; }
-.pie-center-sub { fill: var(--muted); font-size: 11px; font-weight: 650; pointer-events: none; }
-.pie-center-val { fill: var(--navy); font-size: 14.5px; font-weight: 800; pointer-events: none; }
-.pie-legend { display: grid; gap: 10px; min-width: 0; }
-.pie-legend-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; }
-.pie-swatch { width: 10px; height: 10px; border-radius: 3px; }
-.pie-legend-info { display: grid; gap: 1px; min-width: 0; }
-.pie-legend-name { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.pie-legend-amt { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.pie-legend-pct { font-weight: 750; color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pie-pct-label { fill: #fff; font-size: 8.4px; font-weight: 700; pointer-events: none; }
+.pie-center-sub { fill: var(--muted); font-size: 8px; font-weight: 500; pointer-events: none; }
+.pie-center-val { fill: var(--navy); font-size: 10.5px; font-weight: 800; letter-spacing: -.25px; pointer-events: none; }
+.pie-legend { border-top: 1px solid #dce5e4; }
+.pie-legend-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) 54px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 2px;
+  font-size: 12.5px;
+}
+.pie-legend-row + .pie-legend-row { border-top: 1px solid #ebefef; }
+.pie-swatch { width: 10px; height: 10px; border-radius: 50%; }
+.pie-legend-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(105px, max-content); align-items: center; gap: 8px; }
+.pie-legend-name { font-weight: 550; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.pie-legend-amt, .pie-legend-pct { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pie-legend-amt { color: #344950; }
+.pie-legend-pct { font-weight: 750; color: var(--navy); }
 
 #thong-ke .empty-state { padding: 18px 0; color: var(--muted); font-size: 13px; }
 
@@ -453,7 +474,8 @@
 @media (max-width: 720px) {
   .quarter-legend, .quarter-legend--monthly { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats-filter-bar, .stats-filter-bar--monthly { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pie-wrap { grid-template-columns: 1fr; }
+  .pie-legend-info { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .pie-legend-amt { text-align: left; }
 }
 
 @media (max-width: 680px) {

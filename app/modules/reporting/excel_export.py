@@ -59,9 +59,10 @@ def _apply_table_borders(
     header_row: int,
     footer_row: int | None = None,
     merged_footer_end_col: int = 1,
+    subtotal_row: int | None = None,
 ) -> None:
     for row_idx in range(start_row, end_row + 1):
-        is_merged_row = footer_row is not None and row_idx == footer_row
+        is_merged_row = row_idx in (subtotal_row, footer_row)
         for col_idx in range(1, end_col + 1):
             in_merged = is_merged_row and col_idx <= merged_footer_end_col
             top = _SIDE_OUTER if row_idx in (start_row, footer_row) else _SIDE_INNER
@@ -178,7 +179,7 @@ def build_statistics_xlsx(stats: PeriodStatistics, exported_at: datetime) -> byt
 
         for rank, item in enumerate(stats.rows, start=1):
             if is_yearly_mode:
-                row_values = [rank, item.code, item.name, item.total, f"{item.share_percent}%"]
+                row_values = [rank, item.code, item.name, item.total, stats.share_text(item.share_percent)]
             else:
                 row_values = [rank, item.code, item.name, *item.values, item.total]
             sheet.append(row_values)
@@ -197,8 +198,16 @@ def build_statistics_xlsx(stats: PeriodStatistics, exported_at: datetime) -> byt
             else:
                 format_amounts(row_idx, 4, table2_cols)
 
+        subtotal_row = None
         if is_yearly_mode:
-            total_row_values = [f"Tổng doanh thu năm {stats.year}", None, None, stats.grand_total, "100.0%"]
+            if stats.visible_total is not None:
+                sheet.append([f"Tổng Top {stats.limit_value}", None, None,
+                              stats.visible_total, stats.share_text(stats.visible_share)])
+                subtotal_row = sheet.max_row
+                sheet.merge_cells(start_row=subtotal_row, end_row=subtotal_row, start_column=1, end_column=3)
+                format_amounts(subtotal_row, 4, 4)
+                sheet.cell(subtotal_row, 5).alignment = align_right
+            total_row_values = [f"Tổng doanh thu năm {stats.year}", None, None, stats.grand_total, stats.total_share_text]
         else:
             total_row_values = ["Tổng doanh thu trong kỳ", None, None, *stats.column_totals, stats.grand_total]
         sheet.append(total_row_values)
@@ -225,6 +234,7 @@ def build_statistics_xlsx(stats: PeriodStatistics, exported_at: datetime) -> byt
             header_row=header_row,
             footer_row=total_row,
             merged_footer_end_col=3,
+            subtotal_row=subtotal_row,
         )
     else:
         sheet.append([f"Chưa có dữ liệu giao thành công trong năm {stats.year}."])

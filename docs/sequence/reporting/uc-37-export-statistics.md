@@ -28,7 +28,7 @@ sequenceDiagram
             Route-->>Browser: HTTP 400, text một dòng, no-store
         else Bộ lọc hợp lệ hoặc dùng mặc định
             Route->>Report: get_statistics_data(year, period_type, group_by, limit, month_count, start_month)
-            Note over Report: Truy vấn qua service và repository như R02
+            Note over Report: Truy vấn qua service và repository như R02. Khi xem theo năm, tính tổng năm và tỷ trọng trên toàn bộ dữ liệu trước khi giới hạn số dòng. Chỉ thêm dòng Tổng Top N khi còn đối tượng ngoài bảng.
             Report-->>Route: PeriodStatistics
             Route->>XLSX: build_statistics_xlsx(period_stats, exported_at UTC)
             XLSX->>XLSX: Ghi bảng thu–chi 3 năm và bảng kỳ tương ứng (viền bảng, định dạng #,##0 "đ", giữ cột Mã, Tỷ trọng text nếu theo năm)

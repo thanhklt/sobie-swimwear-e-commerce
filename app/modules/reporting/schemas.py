@@ -169,6 +169,15 @@ class PeriodStatistics:
     grand_total: int
     chart_groups: tuple[PeriodChartGroup, ...]
     total_matching_count: int
+    visible_total: int | None = None
+    visible_share: Decimal | None = None
+
+    def share_text(self, percent: Decimal | None) -> str:
+        return f"{percent}%" if self.grand_total and percent is not None else "—"
+
+    @property
+    def total_share_text(self) -> str:
+        return "100.0%" if self.grand_total else "—"
 
 
 # UC-09 — Một dòng trong bảng xếp hạng bán chạy cache ở Redis.

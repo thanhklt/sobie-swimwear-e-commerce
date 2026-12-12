@@ -390,3 +390,74 @@ def test_uc37_ac17_chart_bars_carry_exact_tooltip_values(reporting_db, monkeypat
     ) in bars[-1]
     assert not any(" title=" in bar for bar in re.findall(r'<div class="bar-fill[^>]*>', response.text))
     assert response.text.count('class="chart-tooltip" role="tooltip" hidden') == 2
+
+
+# UC-37 AC-18, AC-16
+@pytest.mark.parametrize("group", ["product", "staff", "customer"])
+def test_yearly_limit_only_changes_visible_rows(reporting_db, monkeypatch, group):
+    from app.modules.reporting import service
+
+    client, data = reporting_db
+    data.sign_in(client, "employee")
+    amounts = {str(i): [i * 1000] for i in range(1, 26)}
+
+    async def grouped(db, buckets, group_by):
+        assert group_by == group and len(buckets) == 1
+        return amounts, {key: key for key in amounts}
+
+    monkeypatch.setattr(service, "_collect_grouped_revenues", grouped)
+    for limit, count, subtotal, share in (
+        ("10", 10, 205000, "63.1%"), ("20", 20, 310000, "95.4%"), ("all", 25, 325000, "100.0%"),
+    ):
+        params = {"period_type": "year", "group_by": group, "limit": limit}
+        page = client.get(STATISTICS_PATH, params=params)
+        stats = page.context["period_stats"]
+        assert stats.grand_total == 325000
+        assert stats.column_totals == (325000,)
+        assert len(stats.rows) == count
+        assert str(stats.rows[0].share_percent) == "7.7"
+        slices = page.context["pie_chart"]["slices"]
+        assert "325.000 đ</text>" in page.text
+        assert page.text.count('class="pie-pct-label"') == 6
+        assert len(slices) == 6 and slices[-1]["vnd"] == "210.000 ₫"
+        assert slices[-1]["name"].startswith("20 ")
+        assert ("Tổng Top" in page.text) == (count < 25)
+        export = client.get(STATISTICS_PATH + "/export", params=params)
+        sheet = load_workbook(BytesIO(export.content)).active
+        assert sheet.max_row == 11 + count + int(count < 25)
+        assert sheet["E11"].value == "7.7%"
+        assert tuple(c.value for c in sheet[sheet.max_row][3:]) == (325000, "100.0%")
+        if count < 25:
+            row = sheet[sheet.max_row - 1]
+            assert (row[0].value, row[3].value, row[4].value) == (f"Tổng Top {limit}", subtotal, share)
+
+
+
+def test_yearly_boundaries(reporting_db, monkeypatch):
+    from app.modules.reporting import service
+
+    client, data = reporting_db
+    data.sign_in(client, "employee")
+    amounts = {}
+
+    async def grouped(db, buckets, group_by):
+        return amounts, {key: key for key in amounts}
+
+    monkeypatch.setattr(service, "_collect_grouped_revenues", grouped)
+    for count, amount in [(0, 0), (1, 0), (1, 1), (5, 1), (10, 1), (20, 1), (21, 1)]:
+        amounts = {str(i): [amount] for i in range(count)}
+        limit = 10 if count <= 10 else 20
+        params = {"period_type": "year", "limit": str(limit)}
+        page = client.get(STATISTICS_PATH, params=params)
+        stats = page.context["period_stats"]
+        assert stats.grand_total == count * amount
+        assert (stats.visible_total is not None) == (count > limit)
+        assert len(page.context["pie_chart"]["slices"]) == min(count, 6) * amount
+        if count == 21:
+            assert page.text.count('class="pie-pct-label"') == 1
+            assert page.text.count('class="pie-legend-row"') == 6
+        if count and not amount:
+            assert stats.total_share_text == "—"
+            export = client.get(STATISTICS_PATH + "/export", params=params)
+            sheet = load_workbook(BytesIO(export.content)).active
+            assert sheet["E11"].value == sheet["E12"].value == "—"

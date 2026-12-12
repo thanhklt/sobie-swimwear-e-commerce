@@ -58,7 +58,8 @@ sequenceDiagram
         end
         Report->>Report: Cộng dồn doanh thu từng mốc kỳ theo nhóm Xem theo (product/staff/customer)
         Report->>Report: Lấy Top 5 mỗi quý/tháng (hoặc tỷ trọng năm cho biểu đồ tròn)
-        Report->>Report: Cắt danh sách theo limit (Top 10 / Top 20 / Tất cả) và tính tổng cộng, tỷ trọng %
+        Report->>Report: Theo năm, tính tổng và tỷ trọng trên toàn bộ dữ liệu, giữ đủ dữ liệu biểu đồ
+        Report->>Report: Giới hạn dòng theo limit, tính tổng Top N nếu bảng năm bị rút gọn. Tháng và quý cộng các dòng hiển thị.
         Report-->>Route: PeriodStatistics + QuarterlyStatistics
         alt Request HTMX đổi bộ lọc qua #statistics-results
             Route-->>Employee: HTTP 200, mảnh #statistics-results và link #statistics-export OOB kèm query bộ lọc + tên file mới, no-store

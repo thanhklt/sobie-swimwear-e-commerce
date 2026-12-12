@@ -23,7 +23,7 @@ _DATE_ERROR = (
 )
 _SINGLE_DATE_ERROR = "Ngày báo cáo không hợp lệ. Hãy chọn một ngày hoặc một khoảng ngày."
 QUARTER_RANK_COLORS = ("#3B608C", "#007F7B", "#7657AD", "#A85F2D", "#A23D69")
-PIE_COLORS = (*QUARTER_RANK_COLORS, "#8E9FA8")
+PIE_COLORS = ("#285783", "#007d76", "#7653ae", "#ad5223", "#a53360", "#647e8b")
 _GROUP_BY_OPTIONS = (
     ("product", "Sản phẩm"),
     ("staff", "Nhân viên phụ trách"),
@@ -338,12 +338,12 @@ def _parse_statistics_filters(
 
 def _build_pie_chart(rows: list, *, grand_total: int, group_by: str) -> dict:
     if grand_total <= 0 or not rows:
-        return {"empty": True, "slices": [], "total_millions": "0"}
+        return {"empty": True, "slices": [], "subtitle": ""}
 
     noun = _GROUP_BY_NOUNS[group_by]
-    raw_slices = [(row.name, row.total) for row in rows[:5]]
+    raw_slices = [(row.name, row.amount) for row in rows[:5]]
     if len(rows) > 5:
-        rest_total = sum(row.total for row in rows[5:])
+        rest_total = grand_total - sum(amount for _, amount in raw_slices)
         if rest_total > 0:
             raw_slices.append((f"{len(rows) - 5} {noun} còn lại", rest_total))
 
@@ -396,7 +396,7 @@ def _build_pie_chart(rows: list, *, grand_total: int, group_by: str) -> dict:
             "name": name,
             "vnd": _format_vnd(amount),
             "pct": pct_text,
-            "show_pct_label": share >= Decimal("8.0"),
+            "show_pct_label": share >= Decimal("6.0"),
             "label_x": f"{label_x:.1f}",
             "label_y": f"{label_y:.1f}",
             "color": color,
@@ -408,7 +408,9 @@ def _build_pie_chart(rows: list, *, grand_total: int, group_by: str) -> dict:
     return {
         "empty": False,
         "slices": slices,
-        "total_millions": _format_millions(grand_total),
+        "subtitle": (
+            f"Top 5 và {len(rows) - 5} {noun} còn lại" if len(rows) > 5 else f"{len(rows)} {noun}"
+        ),
     }
 
 
@@ -553,7 +555,7 @@ async def statistics(
             ],
             "total_text": _format_amount(row.total),
             "total_title": _format_vnd(row.total),
-            "share_text": f"{row.share_percent}%",
+            "share_text": period_stats.share_text(row.share_percent),
         }
         for index, row in enumerate(period_stats.rows, start=1)
     ]
@@ -588,7 +590,7 @@ async def statistics(
     ]
     pie_chart = (
         _build_pie_chart(
-            period_stats.rows,
+            period_stats.chart_groups[0].entries,
             grand_total=period_stats.grand_total,
             group_by=period_stats.group_by,
         )
@@ -610,7 +612,7 @@ async def statistics(
     elif period_stats.period_type == "year":
         table_title = f"{limit_title} năm {period_stats.year}"
         chart_title = f"Tỷ trọng doanh thu năm {period_stats.year}"
-        chart_subtitle = f"Biểu đồ tròn · Chỉ tính năm hiện tại (Top 5 & phần còn lại)"
+        chart_subtitle = pie_chart["subtitle"]
     else:
         table_title = f"{limit_title} theo doanh thu"
         chart_title = f"Top 5 {noun} theo quý"

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from .service import CatalogService, WishlistProduct
 
 __all__ = (
+    "search_staff_products",
     "get_cart_variants", "get_product_key", "get_products_by_keys", "get_product_variant_prices",
     "get_wishlist_products", "active_products_for_promotion", "active_product_key",
     "product_ids_for_variants", "quick_add_options", "invalidate_product_list", "invalidate_home_vouchers",
@@ -171,3 +172,10 @@ async def invoice_variant_details(db: AsyncSession, variant_keys):
     from . import service
 
     return await service.invoice_variant_details(db, variant_keys)
+
+
+# UC-41 – bước 2 (specs/use-cases/search/UC-41-portal-global-search.md)
+async def search_staff_products(db, q, limit) -> tuple[list[dict], int]:
+    from . import service
+
+    return await service.search_staff_products(db, q, limit)

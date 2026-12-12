@@ -1,4 +1,4 @@
-"""Điểm khởi tạo ứng dụng gồm 10 module và đăng ký các router.
+"""Điểm khởi tạo ứng dụng gồm 11 module và đăng ký các router.
 
 Website giả lập vận chuyển chạy từ dự án shipping_mock/.
 """
@@ -31,6 +31,7 @@ from app.modules.ordering.router import router as ordering_router
 from app.modules.promotion.router import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
 from app.modules.reporting.router import router as reporting_router
+from app.modules.search.router import router as search_router
 from app.modules.shipping.router import router as shipping_router
 from app.modules.shipping.router import SIMULATOR_STATUS_PATH
 from app.modules.identity import facade as identity_facade
@@ -105,6 +106,7 @@ register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
 register_templates("inventory", app_dir / "modules" / "inventory" / "templates" / "inventory")
 register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
 register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
+register_templates("search", app_dir / "modules" / "search" / "templates")
 register_templates("reporting", app_dir / "modules" / "reporting" / "templates")
 templates.env.globals.update(
     home_category_tiles=HOME_CATEGORY_TILES,
@@ -126,6 +128,7 @@ app.include_router(shopping_router)
 app.include_router(promotion_router)
 app.include_router(shipping_router)
 app.include_router(reporting_router)
+app.include_router(search_router)
 register_error_handlers(app)
 
 

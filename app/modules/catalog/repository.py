@@ -710,6 +710,25 @@ class CatalogRepository:
         )
         return list(await db.exec(query))
 
+    async def search_staff_products(self, db: AsyncSession, q: str, limit: int) -> tuple[list[dict], int]:
+        product, gallery = models.Product, models.Gallery
+        condition = _product_keyword(q, staff=True)
+        image = (
+            select(gallery.gallery_url)
+            .where(gallery.gallery_product_key == product.product_key, gallery.gallery_order_no == 1)
+            .correlate(product).scalar_subquery()
+        )
+        query = (
+            select(product.product_key, product.product_id, product.product_name,
+                   product.product_status, image.label("image"))
+            .where(condition)
+            .order_by(product.product_created_at.desc(), product.product_id)
+            .limit(limit)
+        )
+        rows = (await db.exec(query)).mappings().all()
+        total = (await db.exec(select(func.count()).select_from(product).where(condition))).one()
+        return [dict(row) for row in rows], total
+
     async def search_products(self, db: AsyncSession, filters: Mapping[str, Any], *, staff: bool = False):
         prices = _product_sell_prices()
         image = (

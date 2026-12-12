@@ -132,3 +132,71 @@
   #portal-header .portal-search__shortcut { display: none; }
   #portal-header summary { gap: 6px; }
 }
+
+/* UC-41 – Gợi ý và trang kết quả dùng chung cách trình bày từng dòng. */
+#portal-header .portal-search { position: relative; }
+#portal-header .portal-search:focus-within { box-shadow: 0 0 0 2px #176b9240; }
+#portal-header .portal-search input:focus-visible { outline: none; }
+.ps-panel .ps-info > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ps-panel, .ps-section {
+  color: #0b202b;
+  background: #fff;
+  border: 1px solid #dde3df;
+  border-radius: 10px;
+  overflow: hidden;
+  font: 14px/1.5 "Be Vietnam Pro", "Segoe UI", sans-serif;
+}
+.ps-panel {
+  position: absolute;
+  z-index: 30;
+  inset: calc(100% + 8px) 0 auto;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 8px 24px #0b202b1a;
+}
+.ps-results { max-width: 1040px; margin-inline: auto; overflow-wrap: anywhere; }
+.ps-results .ps-section { margin: 20px 0; padding: 0; }
+.ps-panel .ps-heading, .ps-results .ps-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 8px;
+  margin: 0;
+  font: 700 12px/1.5 "Be Vietnam Pro", "Segoe UI", sans-serif;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #52646d;
+}
+.ps-results > .ps-heading { padding: 0; }
+.ps-heading span { background: #edf2ef; border-radius: 14px; padding: 1px 8px; }
+:is(.ps-panel, .ps-section) :is(.ps-row, .ps-all) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  text-decoration: none;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+:is(.ps-panel, .ps-section) .ps-all { border-top: 1px solid #dde3df; font-weight: 700; padding-block: 14px; }
+:is(.ps-panel, .ps-section) a:is(:hover, :focus-visible, [aria-selected="true"]) {
+  background: #f6f5ef;
+  box-shadow: inset 3px 0 #0b202b;
+}
+.ps-panel .ps-message, .ps-results .ps-message { margin: 0; padding: 16px; overflow-wrap: anywhere; }
+.ps-row img { flex: none; border-radius: 6px; object-fit: cover; }
+.ps-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; background: #0b202b; color: #d7f25a; border-radius: 50%; font-weight: 700; }
+.ps-info { min-width: 0; flex: 1; }
+.ps-info > *, .ps-detail small { display: block; }
+.ps-row small { color: #52646d; font-size: 12px; }
+.ps-detail { text-align: right; font-size: 13px; max-width: 40%; }
+@media (max-width: 635px) {
+  #portal-header { position: relative; }
+  #portal-header .portal-search { position: static; }
+  .ps-panel { top: 100%; }
+  .ps-panel .ps-detail { display: none; }
+  .ps-section .ps-row { flex-wrap: wrap; }
+  .ps-section .ps-detail { flex-basis: 100%; max-width: 100%; text-align: left; }
+}

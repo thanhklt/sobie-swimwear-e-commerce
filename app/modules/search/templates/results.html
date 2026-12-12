@@ -1,0 +1,18 @@
+{% extends 'identity/_layouts/admin.html' if request.state.auth_session.role.value == 'admin' else 'identity/_layouts/portal.html' %}
+{% from "search/_rows.html" import rows with context %}
+{% block title %}Tìm kiếm · Sobie{% endblock %}
+{% block account_content %}
+<div class="ps-results">
+  <div class="ps-heading">Tìm kiếm</div>
+  <h1 id="identity-title">{% if portal_query %}Kết quả cho “{{ portal_query }}”{% else %}Tìm kiếm trên Sobie{% endif %}</h1>
+  {% for group in groups %}
+    <section class="ps-section">
+      <h2 class="ps-heading">{{ group.label }} <span>{{ group.total }}</span></h2>
+      {{ rows(group) }}
+      <a class="ps-all" href="{{ request.url_for(group.route).path }}?{{ {'q': portal_query} | urlencode }}">Xem tất cả {{ group.total }} {{ group.label | lower }} →</a>
+    </section>
+  {% else %}
+    <p class="ps-message">{% if portal_query | length < 2 %}Nhập ít nhất 2 ký tự để tìm kiếm{% else %}Không tìm thấy kết quả cho “{{ portal_query }}”{% endif %}</p>
+  {% endfor %}
+</div>
+{% endblock %}

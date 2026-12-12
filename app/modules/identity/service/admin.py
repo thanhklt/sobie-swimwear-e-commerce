@@ -167,3 +167,18 @@ class AdminAccountService:
     async def _require_remaining_admin(self, db, admin_key: UUID, target: UUID) -> None:
         if not await self.accounts.another_active_admin(db, admin_key, target):
             raise AccountFormError("", "Hệ thống phải còn ít nhất một Admin đang hoạt động")
+
+
+async def search_accounts(db, q: str, roles: tuple[Role, ...], limit: int) -> tuple[list[dict], int]:
+    accounts = AccountRepository()
+    sort = "code" if roles == (Role.CUSTOMER,) else "name_asc"
+    rows = await accounts.list_accounts(db, roles=roles, search=q, offset=0, limit=limit, sort=sort)
+    total = await accounts.count_accounts(db, roles=roles, search=q)
+    return [
+        {
+            "key": account.account_key, "code": account.account_id,
+            "name": account.account_name, "email": account.account_email,
+            "phone": account.account_phone_number, "status": account.account_status,
+        }
+        for account, _ in rows
+    ], total

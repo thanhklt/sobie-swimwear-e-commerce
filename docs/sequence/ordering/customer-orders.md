@@ -1,6 +1,6 @@
 # Sequence — Đơn hàng của tôi / Checkout
 
-## GET `/api/v1/ordering/orders`
+## GET `/account/orders`
 
 ```mermaid
 sequenceDiagram
@@ -8,17 +8,17 @@ sequenceDiagram
   participant Shopping as shopping.service
   participant ShoppingRepo as shopping.repository
   participant Browser
-  participant Router as ordering.router
+  participant Router as ordering.routers.storefront_orders
   participant Identity as identity.facade
   participant Account as AccountService
-  participant Service as ordering.service
-  participant Repo as ordering.repository
+  participant Service as ordering.services.customer_orders
+  participant Repo as ordering.repository.orders
   participant Catalog as catalog.facade
   participant CatalogService as catalog.service
   participant CatalogRepo as catalog.repository
   participant DB
 
-  Browser->>Router: GET /api/v1/ordering/orders?status=&page=&q=&days=
+  Browser->>Router: GET /account/orders?status=&page=&q=&days=
   alt chưa đăng nhập
     Router-->>Browser: 303 login
   else khách hàng
@@ -50,25 +50,25 @@ sequenceDiagram
     DB-->>Repo: rows
     Service->>Catalog: get_cart_variants (ảnh + tên)
     Service-->>Router: view model (tabs, thumbs)
-    Router-->>Browser: HTML orders.html
+    Router-->>Browser: HTML storefront/orders/list.html
     Note over Router,Browser: Form GET giữ tab và về trang 1. Liên kết tab và phân trang giữ q và days.
   end
 ```
 
-## GET `/api/v1/ordering/orders/{order_code}/placed`
+## GET `/account/orders/{order_code}/placed`
 
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as ordering.router
+  participant Router as ordering.routers.storefront_orders
   participant Shopping as shopping.facade
   participant Identity as identity.facade
   participant Errors as error.handlers
-  participant Service as ordering.service
-  participant Repo as ordering.repository
+  participant Service as ordering.services.customer_orders
+  participant Repo as ordering.repository.orders
   participant DB
 
-  Browser->>Router: GET /orders/{order_code}/placed
+  Browser->>Router: GET /account/orders/{order_code}/placed
   Router->>Shopping: load_header_counts(request)
   Router->>Identity: load_account_summary(request)
   Note over Router,Browser: Cache-Control no-store
@@ -76,12 +76,12 @@ sequenceDiagram
     Router->>Errors: Xử lý lỗi OrderCodeParams theo register_validation_page
     Errors-->>Browser: 404 HTML Không tìm thấy đơn hàng
   else Chưa đăng nhập
-    Router-->>Browser: 303 tới đăng nhập kèm return_url về /orders/{order_code}/placed
+    Router-->>Browser: 303 tới đăng nhập kèm return_url về /account/orders/{order_code}/placed
   else Phiên Nhân viên hoặc Admin
     Router-->>Browser: 403
   else Phiên Khách hàng
     Router->>Service: get_customer_order(account_key, order_code)
-    Service->>Repo: get_order_for_account(account_key, order_code)
+    Service->>Repo: read_a_order_for_account(account_key, order_code)
     Repo->>DB: Đọc đơn theo mã và khóa tài khoản
     DB-->>Repo: Đơn của khách hoặc không có kết quả
     Repo-->>Service: Đơn của khách hoặc None
@@ -92,11 +92,11 @@ sequenceDiagram
     Service-->>Router: Dữ liệu đơn hoặc None
     alt Không tìm thấy đơn của tài khoản
       Router->>Service: list_customer_orders chỉ cho tài khoản đang đăng nhập
-      Router-->>Browser: 404 HTML orders.html với số đếm thực
+      Router-->>Browser: 404 HTML storefront/orders/list.html với số đếm thực
     else Đơn đã rời PENDING
       Router-->>Browser: 303 tới customer_order_detail
     else Đơn PENDING
-      Router-->>Browser: 200 HTML order_placed.html với tạm tính trước ưu đãi, giảm theo sản phẩm và tổng tiền
+      Router-->>Browser: 200 HTML storefront/orders/placed.html với tạm tính trước ưu đãi, giảm theo sản phẩm và tổng tiền
       opt Đơn QR
         Browser->>Browser: Dùng partial QR chung khi chưa thanh toán và còn hạn; quá hạn thì hiện ghi chú hết hạn
       end
@@ -104,7 +104,7 @@ sequenceDiagram
   end
 ```
 
-## GET `/api/v1/ordering/orders/{order_code}`
+## GET `/account/orders/{order_code}`
 
 ```mermaid
 sequenceDiagram
@@ -112,16 +112,16 @@ sequenceDiagram
   participant Shopping as shopping.service
   participant ShoppingRepo as shopping.repository
   participant Browser
-  participant Router as ordering.router
+  participant Router as ordering.routers.storefront_orders
   participant Identity as identity.facade
   participant Account as AccountService
-  participant Service as ordering.service
-  participant Repo as ordering.repository
+  participant Service as ordering.services.customer_orders
+  participant Repo as ordering.repository.orders
   participant Catalog as catalog.facade
-  participant Invoices as ordering.invoice_service
+  participant Invoices as ordering.services.invoices
   participant DB
 
-  Browser->>Router: GET /orders/{code}
+  Browser->>Router: GET /account/orders/{code}
   Router->>ShoppingFacade: load_header_counts(request)
   opt Phiên Khách hàng, Accept có text/html và không phải HTMX
       ShoppingFacade->>Shopping: get_header_counts(account_key)
@@ -135,7 +135,7 @@ sequenceDiagram
     Identity-->>Router: request.state.account_summary
   end
   Router->>Service: get_customer_order
-  Service->>Repo: get_order_for_account + details + status_history
+  Service->>Repo: read_a_order_for_account + read_order_details + read_order_status_histories
   Repo->>DB: SELECT order / detail / history
   Service->>Catalog: get_cart_variants (ảnh dòng)
   Service->>Service: net_line_amounts: phân bổ order_detail_net_amount thành một hoặc hai nhóm đơn giá nguyên VND
@@ -145,33 +145,33 @@ sequenceDiagram
   Service-->>Router: timeline + lines + QR
   alt Không tìm thấy đơn của tài khoản
     Router->>Service: list_customer_orders chỉ cho tài khoản đang đăng nhập
-    Router-->>Browser: 404 HTML orders.html với số đếm thực và sidebar tài khoản
+    Router-->>Browser: 404 HTML storefront/orders/list.html với số đếm thực và sidebar tài khoản
   else Đơn thuộc tài khoản
     opt Đơn đã giao thành công
       Router->>Invoices: Tìm hóa đơn theo mã đơn và tài khoản trong phiên
       Invoices-->>Router: Mã hóa đơn nếu đã xuất
     end
     Router->>Router: Tra thông báo hủy từ mã cancel_error đã biết
-    Router-->>Browser: 200 HTML order_detail.html với timeline, ghi chú QR, nút hủy khi PENDING và liên kết hóa đơn nếu có
+    Router-->>Browser: 200 HTML storefront/orders/detail.html với timeline, ghi chú QR, nút hủy khi PENDING và liên kết hóa đơn nếu có
   end
 ```
 
-## GET `/api/v1/ordering/checkout` + POST COD/QR
+## GET `/checkout` + POST COD/QR
 
 ```mermaid
 sequenceDiagram
   participant ShoppingFacade as shopping.facade
   participant ShoppingRepo as shopping.repository
   participant Browser
-  participant Router as ordering.router
-  participant Service as ordering.service
+  participant Router as ordering.routers.storefront_checkout
+  participant Service as ordering.services.checkout
   participant Shopping as shopping.service
   participant Config as app.config.settings
   participant Catalog as catalog.facade
   participant CatalogRepo as catalog.repository
   participant Identity as identity.facade
   participant Promotion as promotion.facade → service
-  participant Repo as ordering.repository
+  participant Repo as ordering.repository.orders
   participant DB
   participant Redis
 
@@ -189,10 +189,10 @@ sequenceDiagram
   Service->>Identity: account_checkout_profile
   Service->>Promotion: quote_order_discount(tạm tính dòng còn bán và còn hàng, voucher)
   Service-->>Router: quote (tạm tính, mức giảm, nguồn, dòng giỏ và hồ sơ)
-  Router-->>Browser: checkout.html với thông tin nhận hàng, báo giá và chỉ hiện QR khi cờ bật
+  Router-->>Browser: storefront/checkout/page.html với thông tin nhận hàng, báo giá và chỉ hiện QR khi cờ bật
   Note over Browser,Router: Có dòng không thể đặt thì đánh dấu từng dòng và khóa nút đặt hàng
   opt Khách áp dụng voucher
-    Browser->>Router: POST /discount-preview (voucher)
+    Browser->>Router: POST /api/v1/storefront/ordering/discount-preview (voucher)
     Note over Browser,Service: Xem sequence discount-preview bên dưới
     Router-->>Browser: Tổng tiền, mức giảm và nguồn ưu đãi
     Browser->>Browser: Cập nhật báo giá và giữ các trường nhận hàng đang nhập
@@ -252,7 +252,7 @@ sequenceDiagram
     Service->>Catalog: deduct_stock(db, variant_key, quantity) cho từng dòng
     Catalog->>CatalogRepo: Trừ tồn có điều kiện
     CatalogRepo->>DB: UPDATE catalog.variant WHERE variant_quantity >= quantity
-    Service->>Repo: create_customer_order, add_order_detail, add_status_history
+    Service->>Repo: create_a_order, create_a_order_detail, create_a_order_status_history
     Note over Repo: Đơn lưu thông tin nhận hàng cuối cùng trong form; mỗi dòng giữ đơn giá gốc, khóa khuyến mãi sản phẩm và doanh thu ròng
     Service->>ShoppingFacade: remove_ordered_variants
     ShoppingFacade->>Shopping: remove_ordered_variants
@@ -268,21 +268,21 @@ sequenceDiagram
     Note over Service,Redis: DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
     Service-->>Router: order
     alt Đơn COD
-      Router-->>Browser: 303 Location /api/v1/ordering/orders/{order_code}/placed (order_placed)
+      Router-->>Browser: 303 Location /account/orders/{order_code}/placed (order_placed)
     else Đơn QR
-      Router-->>Browser: 303 Location /api/v1/ordering/orders/{order_code} (hiển thị VietQR cho đơn QR chưa thanh toán)
+      Router-->>Browser: 303 Location /account/orders/{order_code} (hiển thị VietQR cho đơn QR chưa thanh toán)
     end
   end
   Note over Router,DB: Lỗi trong transaction rollback; checkout hiển thị lại dữ liệu đã nhập
 ```
 
-## POST `/api/v1/ordering/discount-preview`
+## POST `/api/v1/storefront/ordering/discount-preview`
 
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as ordering.router
-  participant Service as ordering.service
+  participant Router as ordering.routers.api_storefront
+  participant Service as ordering.services.checkout
   participant Shopping as shopping.facade
   participant Identity as identity.service
   participant Promotion as promotion.facade → service

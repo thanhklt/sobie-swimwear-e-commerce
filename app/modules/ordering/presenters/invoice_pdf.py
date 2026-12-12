@@ -10,7 +10,7 @@ from fpdf.enums import MethodReturnValue, XPos, YPos
 
 from app.shared import formatting
 
-_FONT_DIR = Path(__file__).resolve().parents[2] / "static" / "fonts"
+_FONT_DIR = Path(__file__).resolve().parents[3] / "static" / "fonts"
 _FONT_REGULAR = _FONT_DIR / "DejaVuSans.ttf"
 _FONT_BOLD = _FONT_DIR / "DejaVuSans-Bold.ttf"
 

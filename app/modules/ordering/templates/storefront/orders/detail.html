@@ -1,9 +1,9 @@
 {% extends "layouts/storefront.html" %}
 {% from "components/icons.html" import icon %}
 {% from "components/order_icons.html" import order_icon %}
-{% from "ordering/_order_totals.html" import order_totals %}
+{% from "ordering/storefront/orders/_order_totals.html" import order_totals %}
 
-{% from "ordering/_partials/discounted_unit_price.html" import discounted_unit_price %}
+{% from "ordering/_common/_discounted_unit_price.html" import discounted_unit_price %}
 {% block title %}Chi tiết đơn hàng · Sobie{% endblock %}
 
 {% block head %}
@@ -104,7 +104,7 @@
         </section>
         {% endif %}
 
-        {% include "ordering/_payment_qr.html" %}
+        {% include "ordering/storefront/orders/_payment_qr.html" %}
 
         <section class="co-card">
           <h2 class="co-card__title">Sản phẩm trong đơn</h2>

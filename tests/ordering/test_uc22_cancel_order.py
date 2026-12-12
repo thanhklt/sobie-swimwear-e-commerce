@@ -1,4 +1,4 @@
-"""Kiểm tra tiêu chí hủy đơn của Nhân viên (UC-22) qua cancellation_service /admin."""
+"""Kiểm tra tiêu chí hủy đơn của Nhân viên (UC-22) qua services/cancellation và /portal/ordering/orders."""
 
 import asyncio
 import inspect
@@ -9,10 +9,10 @@ from uuid import uuid4
 
 import pytest
 from app.modules.identity.facade import Role
-from app.modules.ordering import cancellation_repository
-from app.modules.ordering import cancellation_service as cancel_svc
-from app.modules.ordering import repository as ordering_repository
-from app.modules.ordering import service as ordering_service
+from app.modules.ordering import errors
+from app.modules.ordering.repository import orders as ordering_repository
+from app.modules.ordering.services import cancellation as cancel_svc
+from app.modules.ordering.services import customer_orders
 from app.modules.promotion import service as promotion_service
 
 
@@ -70,18 +70,18 @@ def _employee():
 def _client(monkeypatch, **methods):
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.modules.ordering import cancellation_router
+    from app.modules.ordering.routers import portal_orders
 
-    app.dependency_overrides[cancellation_router._employee_auth] = lambda: SimpleNamespace(
+    app.dependency_overrides[portal_orders._employee_auth] = lambda: SimpleNamespace(
         account_key="employee-key", role=Role.EMPLOYEE,
     )
     for name, value in methods.items():
-        target = cancellation_router.service if name in {"cancel_order"} else cancellation_router.portal
+        target = portal_orders.cancellation if name in {"cancel_order"} else portal_orders.staff_orders
         monkeypatch.setattr(target, name, value)
     try:
         yield TestClient(app, follow_redirects=False)
     finally:
-        app.dependency_overrides.pop(cancellation_router._employee_auth, None)
+        app.dependency_overrides.pop(portal_orders._employee_auth, None)
 
 
 def _listing(seen=None):
@@ -123,9 +123,9 @@ def _wire_cancel(monkeypatch, order, lines, restocked, history, refunds):
     async def invalidate_vouchers():
         return None
 
-    monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
-    monkeypatch.setattr(cancel_svc.repository, "order_stock_lines", stock_lines)
-    monkeypatch.setattr(cancel_svc.repository, "record_cancellation", record)
+    monkeypatch.setattr(cancel_svc.order_repository, "read_a_order_for_update", lock_order)
+    monkeypatch.setattr(cancel_svc.order_repository, "read_order_details_for_stock", stock_lines)
+    monkeypatch.setattr(cancel_svc.order_repository, "create_a_order_status_history_for_cancellation", record)
     monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     monkeypatch.setattr(cancel_svc.catalog_facade, "invalidate_product_list", invalidate_list)
@@ -143,7 +143,7 @@ def test_uc22_ac8_staff_cancel_restocks_records_reason_and_refunds(monkeypatch):
     actor = _employee()
     asyncio.run(cancel_svc.cancel_order(_sf(), order.order_code, actor=actor, reason="Khách gọi điện đổi ý"))
     assert restocked == lines
-    # cancellation_service chỉ hoàn một khuyến mãi (voucher ưu tiên hơn KM hóa đơn).
+    # services/cancellation chỉ hoàn một khuyến mãi (voucher ưu tiên hơn KM hóa đơn).
     assert refunds == [voucher]
     assert history == [{
         "order_key": order.order_key,
@@ -163,8 +163,8 @@ def test_uc22_ac9_blank_reason_does_not_cancel(monkeypatch):
         called.append("lock")
         return _order(order_status="PENDING")
 
-    monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
-    with pytest.raises(cancel_svc.CancellationReasonError, match="lý do hủy"):
+    monkeypatch.setattr(cancel_svc.order_repository, "read_a_order_for_update", lock_order)
+    with pytest.raises(errors.CancellationReasonError, match="lý do hủy"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="   "))
     assert called == []
 
@@ -175,8 +175,8 @@ def test_uc22_ac9_reason_over_500_characters_is_rejected(monkeypatch):
     async def lock_order(*_args, **_kwargs):
         called.append("lock")
 
-    monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
-    with pytest.raises(cancel_svc.CancellationReasonError, match="500|lý do hủy"):
+    monkeypatch.setattr(cancel_svc.order_repository, "read_a_order_for_update", lock_order)
+    with pytest.raises(errors.CancellationReasonError, match="500|lý do hủy"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="a" * 501))
     assert called == []
 
@@ -186,7 +186,7 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
 
     async def cancel(*_args, **_kwargs):
         calls.append(True)
-        raise cancel_svc.CancellationReasonError("Vui lòng nhập lý do hủy.")
+        raise errors.CancellationReasonError("Vui lòng nhập lý do hủy.")
 
     async def detail(_session_factory, _code):
         return {
@@ -205,8 +205,8 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
         monkeypatch, cancel_order=cancel, get_staff_order=detail, list_staff_orders=_listing(seen),
     ) as client:
         page = client.post(
-            "/admin/orders/7K3M9Q2X/cancel",
-            data={"reason": "   ", "next": "/admin/orders?status=PENDING&page=2"},
+            "/portal/ordering/orders/7K3M9Q2X/cancel",
+            data={"reason": "   ", "next": "/portal/ordering/orders?status=PENDING&page=2"},
             headers={"Origin": "http://testserver"},
         )
     assert calls == [True]
@@ -233,7 +233,7 @@ def test_uc22_ac10_awaiting_pickup_cancel_leaves_the_simulator(monkeypatch):
     asyncio.run(cancel_svc.cancel_order(_sf(), order.order_code, actor=_employee(), reason="Hết bao bì"))
     assert history[0]["old_status"] == "AWAITING_PICKUP"
     assert order.order_status == "CANCELLED"
-    source = inspect.getsource(ordering_repository.shipping_orders)
+    source = inspect.getsource(ordering_repository.read_orders_for_shipping)
     assert "AWAITING_PICKUP" in source
     assert "CANCELLED" not in source
 
@@ -249,9 +249,9 @@ def test_uc22_ac11_shipping_order_rejects_direct_cancel(monkeypatch):
     async def restore(*_args, **_kwargs):
         restocked.append(True)
 
-    monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
+    monkeypatch.setattr(cancel_svc.order_repository, "read_a_order_for_update", lock_order)
     monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
-    with pytest.raises(cancel_svc.CancellationError, match="Đang giao"):
+    with pytest.raises(errors.CancellationError, match="Đang giao"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="Muộn"))
     assert restocked == []
 
@@ -270,7 +270,7 @@ def test_uc22_ac11_shipping_detail_has_no_cancel_button(monkeypatch):
         }
 
     with _client(monkeypatch, get_staff_order=detail, list_staff_orders=_listing()) as client:
-        response = client.get("/admin/orders?selected=B6TQ2R5D")
+        response = client.get("/portal/ordering/orders?selected=B6TQ2R5D")
     assert response.status_code == 200
     panel = response.text.split("data-order-detail-scroll", 1)[1].split('<dialog id="list-cancel-dialog"', 1)[0]
     assert "#B6TQ2R5D" in panel
@@ -311,11 +311,11 @@ def test_uc22_ac12_customer_detail_hides_the_cancel_reason(monkeypatch):
     async def variants(*_args, **_kwargs):
         return {}
 
-    monkeypatch.setattr(ordering_service.repository, "get_order_for_account", get_order)
-    monkeypatch.setattr(ordering_service.repository, "list_order_details", details)
-    monkeypatch.setattr(ordering_service.repository, "list_status_history", history)
-    monkeypatch.setattr(ordering_service, "get_cart_variants", variants)
-    result = asyncio.run(ordering_service.get_customer_order(factory, "customer-a", "7K3M9Q2X"))
+    monkeypatch.setattr(customer_orders.order_repository, "read_a_order_for_account", get_order)
+    monkeypatch.setattr(customer_orders.order_repository, "read_order_details", details)
+    monkeypatch.setattr(customer_orders.order_repository, "read_order_status_histories", history)
+    monkeypatch.setattr(customer_orders, "get_cart_variants", variants)
+    result = asyncio.run(customer_orders.get_customer_order(factory, "customer-a", "7K3M9Q2X"))
     assert result["status_label"] == "Đã hủy"
     assert "Nghi ngờ đơn ảo" not in str(result)
 
@@ -342,9 +342,9 @@ def test_uc22_ac13_restock_failure_rolls_back(monkeypatch):
     def record(*_args, **_kwargs):
         history.append(True)
 
-    monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
-    monkeypatch.setattr(cancel_svc.repository, "order_stock_lines", stock_lines)
-    monkeypatch.setattr(cancel_svc.repository, "record_cancellation", record)
+    monkeypatch.setattr(cancel_svc.order_repository, "read_a_order_for_update", lock_order)
+    monkeypatch.setattr(cancel_svc.order_repository, "read_order_details_for_stock", stock_lines)
+    monkeypatch.setattr(cancel_svc.order_repository, "create_a_order_status_history_for_cancellation", record)
     monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(promotion_service, "refund_promotion", refund)
     with pytest.raises(RuntimeError, match="restock failed"):
@@ -368,10 +368,10 @@ def test_uc22_ac14_repeat_cancel_does_not_restock_again(monkeypatch):
     async def refund(*_args, **_kwargs):
         refunds.append(True)
 
-    monkeypatch.setattr(cancel_svc.repository, "lock_order", lock_order)
+    monkeypatch.setattr(cancel_svc.order_repository, "read_a_order_for_update", lock_order)
     monkeypatch.setattr(cancel_svc.inventory_facade, "restore_failed_delivery_stock", restore)
     monkeypatch.setattr(promotion_service, "refund_promotion", refund)
-    with pytest.raises(cancel_svc.CancellationError, match="Đã hủy"):
+    with pytest.raises(errors.CancellationError, match="Đã hủy"):
         asyncio.run(cancel_svc.cancel_order(_sf(), "7K3M9Q2X", actor=_employee(), reason="Hủy lần nữa"))
     assert restocked == []
     assert refunds == []

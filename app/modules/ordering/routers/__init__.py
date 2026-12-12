@@ -2,11 +2,8 @@
 
 from fastapi import APIRouter
 
-from app.modules.ordering.router import router as _router_0
-from app.modules.ordering.cancellation_router import router as _router_1
-from app.modules.ordering.invoice_router import router as _router_2
+from . import api_storefront, portal_invoices, portal_orders, storefront_checkout, storefront_orders
 
 router = APIRouter()
-router.include_router(_router_0)
-router.include_router(_router_1)
-router.include_router(_router_2)
+for sub in (storefront_checkout, storefront_orders, portal_orders, portal_invoices, api_storefront):
+    router.include_router(sub.router)

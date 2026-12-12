@@ -100,7 +100,7 @@
   <section class="panel order-detail" aria-labelledby="order-detail-title" data-order-detail-scroll
            data-selected-order="{{ selected_order.order_code if selected_order else '' }}">
     {% if selected_order %}
-    {% include "ordering/staff/_order_detail_panel.html" %}
+    {% include "ordering/portal/orders/_detail_panel.html" %}
     {% else %}
     <h2 id="order-detail-title" class="order-detail-heading">Chi tiết đơn hàng</h2>
     <p class="empty order-empty">Chưa có đơn hàng được chọn</p>

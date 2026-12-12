@@ -2,14 +2,14 @@
 
 Danh sách và chi tiết đơn của Nhân viên: xem `staff-orders-list.md` và `staff-order-detail.md`. Nhánh Nhân viên của POST hủy: xem thêm `staff-cancel-order.md`.
 
-## POST `/api/v1/ordering/orders/{order_code}/cancel` và `/admin/orders/{order_code}/cancel`
+## POST `/account/orders/{order_code}/cancel` và `/portal/ordering/orders/{order_code}/cancel`
 
 ```mermaid
 sequenceDiagram
     actor User as Khách hàng hoặc Nhân viên
-    participant Route as cancellation_router
-    participant Service as cancellation_service
-    participant Repo as cancellation_repository
+    participant Route as ordering.routers (storefront_orders, portal_orders)
+    participant Service as ordering.services.cancellation
+    participant Repo as ordering.repository.orders
     participant Inventory as inventory.facade
     participant CatalogRepo as catalog.repository
     participant Promotion as promotion.facade
@@ -25,7 +25,7 @@ sequenceDiagram
         Route-->>User: 422 chi tiết đơn, mở popup, giữ nội dung đã nhập
     end
     Service->>DB: BEGIN
-    Service->>Repo: lock_order(mã đơn, ràng buộc chủ đơn nếu là Khách hàng)
+    Service->>Repo: read_a_order_for_update(mã đơn, ràng buộc chủ đơn nếu là Khách hàng)
     Repo->>DB: SELECT ordering.order FOR UPDATE
     Service->>Service: Kiểm tra trạng thái sau khi lấy khóa
     alt Không đủ quyền hoặc trạng thái không hợp lệ

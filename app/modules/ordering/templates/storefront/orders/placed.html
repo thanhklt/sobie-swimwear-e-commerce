@@ -1,6 +1,6 @@
 {% extends "layouts/storefront.html" %}
 {% from "components/order_icons.html" import order_icon %}
-{% from "ordering/_order_totals.html" import order_totals %}
+{% from "ordering/storefront/orders/_order_totals.html" import order_totals %}
 
 {% block title %}Đặt hàng thành công · Sobie{% endblock %}
 
@@ -29,6 +29,6 @@
       <a class="co-btn co-btn--primary" href="{{ request.url_for('customer_order_detail', order_code=order.order_code).path }}">Chi tiết đơn hàng</a>
     </div>
   </div>
-  {% include "ordering/_payment_qr.html" %}
+  {% include "ordering/storefront/orders/_payment_qr.html" %}
 </section>
 {% endblock %}

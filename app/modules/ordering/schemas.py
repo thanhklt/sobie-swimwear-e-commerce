@@ -1,14 +1,24 @@
 """Schema đầu vào / đầu ra API của module ordering, tách biệt với model lưu trữ."""
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from app.shared.web.query import StorefrontPageNumber
+
+
+def _form_text(value: object) -> str | None:
+    """Ô form không phải chuỗi (ví dụ file tải lên) coi như không gửi, thay vì trả 422."""
+    return value if isinstance(value, str) else None
+
+
+# Giá trị chuỗi thô của form: router tự kiểm tra như trước, không để FastAPI trả 422.
+FormText = Annotated[str | None, BeforeValidator(_form_text)]
 
 
 class ShippingInfo(BaseModel):
@@ -58,6 +68,121 @@ class EmployeeCancellation(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     reason: str = Field(min_length=1, max_length=500, pattern=r"^[^\x00]+$")
+
+
+# --- Đầu vào route storefront (R-SCHEMA) -------------------------------------------------
+
+
+class CheckoutQuery(BaseModel):
+    """Query của GET /checkout: mã voucher khách vừa nhập (`voucher` ưu tiên hơn `voucher_code`)."""
+
+    voucher: str | None = None
+    voucher_code: str | None = None
+
+    def voucher_value(self) -> str | None:
+        raw = self.voucher or self.voucher_code
+        return (raw or "").strip() or None
+
+
+class VoucherForm(BaseModel):
+    """Ô voucher của form POST (`voucher_code` ưu tiên hơn `voucher`)."""
+
+    voucher_code: FormText = None
+    voucher: FormText = None
+
+    def voucher_value(self) -> str | None:
+        raw = self.voucher_code or self.voucher
+        return raw.strip() if raw else None
+
+
+class DiscountPreviewForm(VoucherForm):
+    """Form của POST /api/v1/storefront/ordering/discount-preview; khách vãng lai gửi kèm giỏ."""
+
+    variant_key: list[FormText] = []
+    quantity: list[FormText] = []
+
+    def guest_items(self) -> list[tuple[UUID, int]]:
+        """Các dòng giỏ của khách vãng lai; dữ liệu sai thì ném ValueError (router trả 400)."""
+        variants, quantities = self.variant_key, self.quantity
+        if len(variants) != len(quantities) or len(variants) > 100:
+            raise ValueError
+        items = []
+        for variant, quantity in zip(variants, quantities):
+            if not isinstance(quantity, str) or not re.fullmatch(r"[0-9]{1,10}", quantity):
+                raise ValueError
+            count = int(quantity)
+            if not 0 < count <= 2_147_483_647:
+                raise ValueError
+            items.append((UUID(str(variant)), count))
+        return items
+
+
+class CheckoutPlaceForm(VoucherForm):
+    """Form của POST /checkout/cod và /checkout/qr: người nhận và báo giá khách đã xem."""
+
+    name: FormText = None
+    phone: FormText = None
+    house_number: FormText = None
+    ward: FormText = None
+    city: FormText = None
+    quoted_subtotal: FormText = None
+    quoted_discount: FormText = None
+    quoted_source: FormText = None
+    quote_token: FormText = None
+
+    def shipping(self) -> dict[str, str]:
+        """Thông tin người nhận như khách đã nhập; service kiểm tra bằng ShippingInfo."""
+        return {field: getattr(self, field) or "" for field in ShippingInfo.model_fields}
+
+    def previous_quote(self) -> dict | None:
+        subtotal, discount, source = self.quoted_subtotal, self.quoted_discount, self.quoted_source
+        if source not in ("NONE", "ORDER", "CODE") or not all(
+            isinstance(value, str) and value.isascii() and value.isdecimal()
+            for value in (subtotal, discount)
+        ):
+            return None
+        try:
+            return {
+                "subtotal": int(subtotal), "selected_discount": int(discount), "selected_source": source,
+                "quote_token": self.quote_token,
+            }
+        except ValueError:
+            return None
+
+
+class CustomerOrderDetailParams(BaseModel):
+    """Mã đơn trên URL chi tiết đơn của khách; mã sai định dạng vẫn ra trang 404 của danh sách đơn."""
+
+    order_code: str
+
+
+class CustomerOrderDetailQuery(BaseModel):
+    """Cờ báo kết quả hủy đơn sau redirect (UC-22)."""
+
+    cancelled: str | None = None
+    cancel_error: str | None = None
+
+
+# --- Đầu ra JSON (R-SCHEMA-OUT) -------------------------------------------------------------
+
+
+class DiscountPreview(BaseModel):
+    """Báo giá xem trước UC-31 cho ngăn giỏ và checkout."""
+
+    subtotal: int
+    quote_token: str | None
+    original_subtotal: int
+    product_discount: int
+    has_blocked_lines: bool
+    shipping_fee: int
+    discount_amount: int
+    selected_source: str
+    discount_label: str | None
+    discount_notice: str | None
+    total_price: int
+    voucher_code: str
+    cart_count: int
+    items: list[dict[str, Any]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,3 +401,74 @@ class StaffInvoicesQuery(BaseModel):
         self.amount_from = amount_from
         self.amount_to = amount_to
         return self
+
+
+# --- Đầu vào route portal (R-SCHEMA) -------------------------------------------------------
+# Query thô của trang danh sách: mọi ô là chuỗi tùy chọn nên FastAPI không trả 422. Router kiểm tra
+# lại bằng StaffOrdersQuery / StaffInvoicesQuery và hiện lỗi ngay trên trang như trước.
+
+
+class StaffOrderFlashQuery(BaseModel):
+    """Cờ báo kết quả thao tác trên đơn sau redirect (UC-22, UC-23, UC-40)."""
+
+    notice: str | None = None
+    error: str | None = None
+    cancel_error: str | None = None
+    cancelled: str | None = None
+
+    def flash_items(self) -> list[tuple[str, str]]:
+        keys = ("notice", "error", "cancel_error", "cancelled")
+        return [(key, getattr(self, key)) for key in keys if getattr(self, key) is not None]
+
+
+_STAFF_ORDER_LIST_KEYS = (
+    "status", "payment_method", "preset", "date_from", "date_to",
+    "amount_preset", "amount_from", "amount_to", "q", "page", "selected",
+)
+
+
+class StaffOrdersPageQuery(StaffOrderFlashQuery):
+    """Query thô của GET /portal/ordering/orders."""
+
+    status: str | None = None
+    payment_method: str | None = None
+    preset: str | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+    amount_preset: str | None = None
+    amount_from: str | None = None
+    amount_to: str | None = None
+    q: str | None = None
+    page: str | None = None
+    selected: str | None = None
+
+    def list_items(self) -> list[tuple[str, str]]:
+        """Bộ lọc, trang, đơn đang chọn và cờ `cancelled`; bỏ thông báo một lần (notice, error, cancel_error)."""
+        keys = (*_STAFF_ORDER_LIST_KEYS, "cancelled")
+        return [(key, getattr(self, key)) for key in keys if getattr(self, key) is not None]
+
+
+class StaffOrderActionForm(BaseModel):
+    """Form xác nhận / bàn giao: `next` là URL danh sách đang xem để quay về."""
+
+    next_url: str = Field("", alias="next")
+
+
+class StaffOrderCancelForm(StaffOrderActionForm):
+    reason: str = ""
+
+
+class StaffInvoicesPageQuery(BaseModel):
+    """Query thô của GET /portal/ordering/invoices."""
+
+    q: str | None = None
+    page: str | None = None
+    payment: str | None = None
+    preset: str | None = None
+    date_from: str | None = None
+    date_to: str | None = None
+    amount_preset: str | None = None
+    amount_from: str | None = None
+    amount_to: str | None = None
+    sort: str | None = None
+    selected: str | None = None

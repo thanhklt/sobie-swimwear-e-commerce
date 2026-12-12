@@ -10,6 +10,6 @@
 {% block storefront_content %}
 <main class="store-wrap invoice-page">
   <a class="invoice-back" href="{{ request.url_for('customer_order_detail', order_code=invoice.order_code).path }}">← Chi tiết đơn hàng</a>
-  {% include "ordering/_invoice_body.html" %}
+  {% include "ordering/storefront/orders/_invoice_body.html" %}
 </main>
 {% endblock %}

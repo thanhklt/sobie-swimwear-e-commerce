@@ -77,11 +77,11 @@
     <a class="button-ghost filters-reset" href="{{ orders_url }}">Đặt lại</a>
   </div>
 
-  {% include "ordering/staff/_filters_custom.html" %}
+  {% include "ordering/portal/orders/_filters_custom.html" %}
 </form>
 
 <div id="staff-order-results">
-  {% include "ordering/staff/_orders_results.html" %}
+  {% include "ordering/portal/orders/_results.html" %}
 </div>
 
 {% set reopen_cancel = reason_error and selected_order %}

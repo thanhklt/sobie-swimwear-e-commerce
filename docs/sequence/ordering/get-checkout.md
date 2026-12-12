@@ -1,4 +1,4 @@
-# GET /api/v1/ordering/checkout
+# GET /checkout
 
 Điểm vào và quay lại checkout trong UC-02 AC-7, chọn dữ liệu nhận hàng trong UC-19 và UC-20.
 
@@ -8,8 +8,8 @@ sequenceDiagram
     participant Config as app.config.settings
     participant ShoppingFacade as shopping.facade
     participant ShoppingRepo as shopping.repository
-    participant Route as Ordering router và middleware
-    participant Service as Ordering service
+    participant Route as ordering.routers.storefront_checkout và middleware
+    participant Service as ordering.services.checkout
     participant Shopping as shopping.service
     participant Identity as Identity facade
     participant Repo as Shopping repository
@@ -60,13 +60,13 @@ sequenceDiagram
     end
 ```
 
-## POST /api/v1/ordering/discount-preview
+## POST /api/v1/storefront/ordering/discount-preview
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Ordering router
-    participant Service as Ordering service
+    participant Route as ordering.routers.api_storefront
+    participant Service as ordering.services.checkout
     participant DB as PostgreSQL
     Browser->>Route: Voucher và giỏ local nếu là khách vãng lai
     Route->>Service: Dựng báo giá theo dữ liệu giỏ và ưu đãi
@@ -77,13 +77,13 @@ sequenceDiagram
     Note over Browser: Có discount_notice và mức giảm > 0 thì hiện hai dòng: cảnh báo voucher và ưu đãi đang áp
 ```
 
-## POST /api/v1/ordering/checkout/cod
+## POST /checkout/cod
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Ordering router
-    participant Service as Ordering service
+    participant Route as ordering.routers.storefront_checkout
+    participant Service as ordering.services.checkout
     participant DB as PostgreSQL
     Browser->>Route: Thông tin nhận hàng, voucher và quote_token
     Route->>Service: Xác nhận đặt đơn COD

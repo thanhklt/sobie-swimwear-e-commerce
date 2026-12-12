@@ -1,4 +1,4 @@
-"""Quyền, trạng thái và transaction hủy đơn của UC-22."""
+"""UC-22 hủy đơn (khách và Nhân viên): quyền, trạng thái và transaction hủy đơn."""
 
 from datetime import UTC, datetime
 import logging
@@ -10,38 +10,14 @@ from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog_facade
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.inventory import facade as inventory_facade
-from app.modules.ordering import cancellation_repository as repository
+from app.modules.ordering import errors
+from app.modules.ordering.repository import orders as order_repository
 from app.modules.ordering.schemas import EmployeeCancellation
-from app.modules.ordering.service import ORDER_STATUS_LABELS
 from app.modules.promotion import facade as promotion_facade
 
 
 logger = logging.getLogger(__name__)
 _EMPLOYEE_CANCELLABLE = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
-
-
-class OrderNotFound(LookupError):
-    pass
-
-
-class CancellationError(ValueError):
-    def __init__(self, message: str, *, code: str = "failed"):
-        super().__init__(message)
-        self.code = code
-
-
-CUSTOMER_CANCELLATION_MESSAGES = {
-    "forbidden": "Tài khoản của bạn không có quyền hủy đơn.",
-    "failed": "Hủy đơn không thành công. Vui lòng thử lại.",
-    **{
-        f"status_{status.lower()}": f"Đơn đang ở trạng thái {label}. Không thể hủy đơn."
-        for status, label in ORDER_STATUS_LABELS.items() if status != "PENDING"
-    },
-}
-
-
-class CancellationReasonError(CancellationError):
-    pass
 
 
 # UC-22 Hủy đơn hàng — Hoàn tồn và cập nhật đơn trong cùng transaction (specs/use-cases/ordering/UC-22-cancel-order.md)
@@ -58,7 +34,7 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
                 message = "Lý do hủy tối đa 500 ký tự."
             else:
                 message = "Lý do hủy không hợp lệ."
-            raise CancellationReasonError(message) from exc
+            raise errors.CancellationReasonError(message) from exc
         statuses = _EMPLOYEE_CANCELLABLE
         source = "EMPLOYEE"
         owner = None
@@ -68,33 +44,33 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
         owner = actor.account_key
         note = None
     else:
-        raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES["forbidden"], code="forbidden")
+        raise errors.CancellationError(errors.CUSTOMER_CANCELLATION_MESSAGES["forbidden"], code="forbidden")
 
     try:
         async with session_factory() as db, transaction(db):
-            order = await repository.lock_order(db, code, account_key=owner)
+            order = await order_repository.read_a_order_for_update(db, code, account_key=owner)
             if order is None:
-                raise OrderNotFound("Không tìm thấy đơn hàng.")
+                raise errors.OrderNotFound("Không tìm thấy đơn hàng.")
             old_status = order.order_status
             if old_status not in statuses:
                 error_code = f"status_{old_status.lower()}"
-                raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES[error_code], code=error_code)
-            lines = await repository.order_stock_lines(db, order.order_key)
+                raise errors.CancellationError(errors.CUSTOMER_CANCELLATION_MESSAGES[error_code], code=error_code)
+            lines = await order_repository.read_order_details_for_stock(db, order.order_key)
             stock_restored = await inventory_facade.restore_failed_delivery_stock(db, lines)
             promotion_key = order.order_code_promotion_key or order.order_order_promotion_key
             if promotion_key is not None:
                 await promotion_facade.refund_promotion(db, promotion_key)
             order.order_status = "CANCELLED"
             order.order_updated_date = datetime.now(UTC)
-            repository.record_cancellation(
+            order_repository.create_a_order_status_history_for_cancellation(
                 db, order_key=order.order_key, old_status=old_status,
                 actor_key=actor.account_key, source=source, reason=note,
             )
-    except (OrderNotFound, CancellationError):
+    except (errors.OrderNotFound, errors.CancellationError):
         raise
     except (SQLAlchemyError, ValueError) as exc:
         logger.warning("Hủy đơn %s thất bại (%s)", code, type(exc).__name__)
-        raise CancellationError(CUSTOMER_CANCELLATION_MESSAGES["failed"]) from exc
+        raise errors.CancellationError(errors.CUSTOMER_CANCELLATION_MESSAGES["failed"]) from exc
 
     if stock_restored:
         await catalog_facade.invalidate_product_list()

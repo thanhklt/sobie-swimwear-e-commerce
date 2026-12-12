@@ -113,3 +113,39 @@ def map_account_integrity_error(exc: IntegrityError) -> None:
         if f"account_{field}_" in constraint:
             raise AccountFormError(field, _contact_conflict(field)) from exc
     raise exc
+
+
+async def account_email(db, account_key) -> str:
+    account = await AccountRepository().find_account(db, account_key=account_key)
+    return account.email if account is not None else ""
+
+
+async def account_display_names(db, account_keys) -> dict:
+    """Tên tài khoản (hoặc email khi chưa có tên) theo khóa; khóa không tồn tại thì bỏ qua."""
+    keys = [key for key in dict.fromkeys(account_keys) if key is not None]
+    return await AccountRepository().display_names(db, keys)
+
+
+async def account_checkout_profile(db, account_key) -> dict | None:
+    """Địa chỉ giao hàng lấy từ hồ sơ account (chưa có sổ địa chỉ riêng)."""
+    row = await AccountRepository().account_record(db, account_key)
+    if row is None:
+        return None
+    account, _role = row
+    fields = _rules.profile_values(account)
+    try:
+        _rules.validate_profile(fields, Role.CUSTOMER, include_email=False, require_complete=True)
+    except AccountFormError:
+        complete = False
+    else:
+        complete = True
+    return {
+        "name": fields["name"],
+        "phone": fields["phone_number"],
+        "house_number": fields["house_number"],
+        "ward": fields["ward"],
+        "city": fields["city"],
+        "email": fields["email"],
+        "date_of_birth": fields["date_of_birth"],
+        "complete": complete,
+    }

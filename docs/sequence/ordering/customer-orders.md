@@ -170,7 +170,7 @@ sequenceDiagram
   participant Catalog as catalog.facade
   participant CatalogRepo as catalog.repository
   participant Identity as identity.facade
-  participant Promotion as promotion.service
+  participant Promotion as promotion.facade → service
   participant Repo as ordering.repository
   participant DB
   participant Redis
@@ -285,7 +285,7 @@ sequenceDiagram
   participant Service as ordering.service
   participant Shopping as shopping.facade
   participant Identity as identity.service
-  participant Promotion as promotion.service
+  participant Promotion as promotion.facade → service
 
   Browser->>Router: POST discount-preview (voucher và cặp variant_key/quantity nếu vãng lai)
   alt Origin thiếu hoặc không hợp lệ, hoặc phiên Nhân viên/Admin

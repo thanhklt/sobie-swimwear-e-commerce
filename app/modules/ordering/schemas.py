@@ -37,11 +37,6 @@ class OrderCodeParams(BaseModel):
         return value.strip().upper()
 
 
-class StaffInvoiceListQuery(BaseModel):
-    q: str = Field(default="", max_length=11)
-    page: int = Field(default=1, ge=1)
-
-
 class CustomerOrdersQuery(BaseModel):
     status: str | None = None
     page: StorefrontPageNumber = 1
@@ -57,10 +52,6 @@ class CustomerOrdersQuery(BaseModel):
     @classmethod
     def normalize_days(cls, value: object) -> int | None:
         return {"7": 7, "30": 30, "90": 90}.get(str(value))
-
-
-class EmployeeOrdersQuery(BaseModel):
-    page: int = Field(default=1, ge=1, le=100_000)
 
 
 class EmployeeCancellation(BaseModel):

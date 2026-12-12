@@ -15,7 +15,6 @@ from app.modules.catalog import facade as catalog
 from app.modules.identity import facade as identity
 from app.modules.inventory import facade as inventory
 from app.modules.ordering import facade as ordering_facade
-from app.modules.ordering import service as ordering
 from app.modules.reporting.schemas import (
     REPORTING_TIME_ZONE,
     AnnualFinancialSummary,
@@ -61,7 +60,7 @@ async def get_dashboard(period: ReportPeriod) -> Dashboard:
     async with session_factory() as db:
         # AC-1, AC-2, AC-9 — Tính doanh thu và lợi nhuận theo ngày giao thành công.
         # Đếm đơn theo ngày tạo để thống kê trạng thái.
-        sales = await ordering.get_sales_stats(db, starts_at, ends_before)
+        sales = await ordering_facade.get_sales_stats(db, starts_at, ends_before)
         # AC-5–AC-6 — Tiền nhập chỉ gồm phiếu đã xác nhận có ngày lập trong kỳ.
         purchase_totals = await inventory.get_purchase_totals(
             db, starts_at, ends_before
@@ -119,7 +118,7 @@ async def _collect_grouped_revenues(
 
     if group_by == "product":
         bucket_revenues = [
-            await ordering.get_variant_revenues(db, starts_at, ends_before)
+            await ordering_facade.get_variant_revenues(db, starts_at, ends_before)
             for starts_at, ends_before in bucket_bounds
         ]
         variant_keys = {
@@ -210,7 +209,7 @@ async def get_statistics_data(
         annual_summaries: list[AnnualFinancialSummary] = []
         for summary_year in summary_years:
             starts_at, ends_before = ReportPeriod.year_bounds(summary_year)
-            sales = await ordering.get_sales_stats(db, starts_at, ends_before)
+            sales = await ordering_facade.get_sales_stats(db, starts_at, ends_before)
             # [GD] Tổng chi tạm lấy theo giá vốn hàng bán của đơn giao thành công trong năm.
             annual_summaries.append(
                 AnnualFinancialSummary(
@@ -357,17 +356,6 @@ async def get_statistics_data(
             quarter_totals=(0, 0, 0, 0),
         )
     return period_stats, quarterly_stats
-
-
-# UC-37 Xem dashboard — Thống kê: AC-12–AC-15 (specs/use-cases/reporting/UC-37-view-dashboard.md)
-async def get_quarterly_statistics(
-    year: int, *, reference_year: int | None = None,
-) -> QuarterlyStatistics:
-    """Thống kê thu-chi 3 năm gần nhất, Top 10 sản phẩm năm và Top 5 từng quý."""
-    _, quarterly_stats = await get_statistics_data(
-        year, reference_year=reference_year, period_type="quarter", group_by="product", limit_value="10",
-    )
-    return quarterly_stats
 
 
 async def compute_top_sellers(db, now: datetime, limit: int = TOP_SELLERS_LIMIT) -> list[TopSeller]:

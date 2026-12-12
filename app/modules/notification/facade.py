@@ -3,12 +3,12 @@
 from collections.abc import Mapping
 from functools import lru_cache
 
-from .service import EmailService
+from . import service
 
 
 @lru_cache(maxsize=1)
-def _email_service() -> EmailService:
-    return EmailService()
+def _email_service() -> service.EmailService:
+    return service.EmailService()
 
 
 async def send_email(to: str, template: str, data: Mapping[str, object]) -> None:

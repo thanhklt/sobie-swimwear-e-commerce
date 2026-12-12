@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.inventory.schemas import PurchaseTotal
+from app.modules.inventory.facade import PurchaseTotal
 
 REPORTING_TIME_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 

@@ -12,6 +12,7 @@ from app.main import app
 from app.modules.catalog import cache
 from app.modules.catalog.service import CatalogService, WishlistProduct
 from app.modules.identity.facade import AuthenticatedSession, Role
+from app.modules.promotion import service as promotion_service
 from app.modules.shopping import service as shopping
 
 
@@ -127,7 +128,7 @@ def test_uc18_ac21_quick_add_on_wishlist_and_related(storefront, monkeypatch):
     monkeypatch.setattr(shopping, "get_wishlist_products", AsyncMock(return_value={
         row.product_key: WishlistProduct(row.product_id, row.product_name, None, "AVAILABLE", row.min_price),
     }))
-    monkeypatch.setattr(shopping.promotion_service, "product_promotions_for_products", AsyncMock(return_value={}))
+    monkeypatch.setattr(promotion_service, "product_promotions_for_products", AsyncMock(return_value={}))
 
     client.cookies.set("storefront_session", "customer")
     wishlist = client.get("/account/wishlist", headers=HTML)

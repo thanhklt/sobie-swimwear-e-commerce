@@ -17,7 +17,7 @@ from uuid import UUID
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog
 from app.modules.catalog.facade import get_cart_variants, get_product_key, get_wishlist_products
-from app.modules.promotion import service as promotion_service
+from app.modules.promotion import facade as promotion_facade
 from app.modules.shopping import repository
 from app.utils import discounted_price
 
@@ -89,11 +89,6 @@ async def _get_cart_count(db, account_key: UUID) -> int:
     return await _count_sellable_quantities(db, quantities, variants)
 
 
-async def get_cart_count(session_factory, account_key: UUID) -> int:
-    async with session_factory() as db:
-        return await _get_cart_count(db, account_key)
-
-
 async def get_header_counts(session_factory, account_key: UUID) -> dict[str, int]:
     async with session_factory() as db:
         return {
@@ -142,11 +137,6 @@ async def unlike_product(session_factory, account_key: UUID, product_id: str) ->
     return {"liked": False, "wishlist_count": count}
 
 
-async def get_wishlist_count(session_factory, account_key: UUID) -> int:
-    async with session_factory() as db:
-        return await repository.count_wishlist_items(db, account_key)
-
-
 async def get_wishlist_view(session_factory, account_key: UUID) -> dict:
     async with session_factory() as db:
         product_keys = await repository.list_wishlist_product_keys(db, account_key)
@@ -177,7 +167,7 @@ async def _wishlist_items(db, product_keys: list[UUID]) -> list[dict]:
         return []
     products = await get_wishlist_products(db, product_keys)
     priced_keys = [key for key, product in products.items() if product.min_price is not None]
-    promotions = await promotion_service.product_promotions_for_products(db, priced_keys) if priced_keys else {}
+    promotions = await promotion_facade.product_promotions_for_products(db, priced_keys) if priced_keys else {}
     items = []
     for key in product_keys:
         row = products.get(key)
@@ -255,7 +245,7 @@ async def _cart_lines(db, quantities: dict[UUID, int]):
     variants = await get_cart_variants(db, quantities)
     if not variants:
         return []
-    promotions = await promotion_service.product_promotions_for_products(
+    promotions = await promotion_facade.product_promotions_for_products(
         db, {variant.variant_product_key for variant in variants.values()},
     )
     # Chỉ đọc để hiển thị, không khóa dòng tồn kho (route xem giỏ khách vãng lai là công khai).

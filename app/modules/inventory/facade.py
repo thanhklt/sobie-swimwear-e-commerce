@@ -6,8 +6,9 @@ from uuid import UUID
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from . import service
+from .schemas import PurchaseTotal as PurchaseTotal
 
-__all__ = ("has_confirmed_receipt", "restore_failed_delivery_stock", "get_purchase_totals")
+__all__ = ("PurchaseTotal", "has_confirmed_receipt", "restore_failed_delivery_stock", "get_purchase_totals")
 
 
 async def has_confirmed_receipt(db: AsyncSession, variant_keys: list[UUID]) -> bool:

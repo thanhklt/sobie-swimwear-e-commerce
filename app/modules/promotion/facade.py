@@ -23,5 +23,9 @@ async def refund_promotion(db, promotion_key) -> None:
     await service.refund_promotion(db, promotion_key)
 
 
+async def quote_order_discount(db, *args, **kwargs):
+    return await service.quote_order_discount(db, *args, **kwargs)
+
+
 async def confirm_order_discount(db, *args, **kwargs):
     return await service.confirm_order_discount(db, *args, **kwargs)

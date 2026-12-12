@@ -9,7 +9,7 @@ sequenceDiagram
   participant Service as shopping.service
   participant Repo as shopping.repository
   participant Catalog as catalog.facade
-  participant Promotion as promotion.service
+  participant Promotion as promotion.facade → service
   participant DB
 
   Browser->>Router: GET /api/v1/shopping/cart
@@ -36,7 +36,7 @@ sequenceDiagram
   participant Router as shopping.router
   participant Service as shopping.service
   participant Catalog as catalog.facade
-  participant Promotion as promotion.service
+  participant Promotion as promotion.facade → service
 
   Browser->>Browser: Đọc localStorage, lọc UUID và số lượng sai, gộp khóa trùng, giữ tối đa 100 dòng
   Browser->>Router: POST /api/v1/shopping/cart/guest-view (JSON items)

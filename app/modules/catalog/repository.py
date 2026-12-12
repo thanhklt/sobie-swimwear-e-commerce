@@ -19,7 +19,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import (
-    Integer, Uuid, and_, any_, bindparam, case, cast, delete, false, func, literal, or_, text, true, union_all,
+    Integer, Uuid, and_, any_, bindparam, case, cast, delete, func, literal, or_, text, true, union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by, insert

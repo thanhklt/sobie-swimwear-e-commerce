@@ -10,7 +10,7 @@
 
 ## 2. Kiến trúc & Phân tầng (Architecture & Boundaries)
 - **Tuân thủ nghiêm ngặt 3 tầng (3-Layer Pattern)**: Luôn đi theo luồng `Route` → `Service` → `Repository` → `Database`. Tuyệt đối không gọi tắt (Route không gọi trực tiếp Repository hoặc DB).
-- **Ranh giới Modular Monolith**: mọi module chỉ expose hàm cho module khác qua `app/modules/<module>/facade.py`. Module khác chỉ được import `app.modules.<module>.facade`, không import trực tiếp `service`, `repository`, `router`, `models` hay `schemas` của module đó. Hàm trong facade gọi service qua tham chiếu module (`service.ham(...)`), không `from .service import ham`, để monkeypatch trong test vẫn có tác dụng. Repository và bảng chỉ được truy cập trong module sở hữu. Chỉ `app/main.py` được import `router` của module để đăng ký route.
+- **Ranh giới Modular Monolith**: mọi module chỉ expose hàm cho module khác qua `app/modules/<module>/facade.py`. Module khác chỉ được import `app.modules.<module>.facade`, không import trực tiếp `service`, `repository`, `router`, `models` hay `schemas` của module đó. Hàm trong facade gọi service qua tham chiếu module (`service.ham(...)`), không `from .service import ham`, để monkeypatch trong test vẫn có tác dụng. Repository và bảng chỉ được truy cập trong module sở hữu. Chỉ `app/main.py` (nơi lắp ráp ứng dụng) được import thẳng `router`, `jobs` và hàm khởi tạo service của module để đăng ký route, chạy job nền và dựng `app.state`.
 
 ## 3. Quy ước Dữ liệu
 - **Cơ sở dữ liệu dev**: Đơn hàng hiện có chỉ là dữ liệu seed dùng để kiểm thử. Khi thay đổi schema hoặc cách lưu đơn hàng, có thể cập nhật trực tiếp `infra/postgres/init.sql` và `infra/postgres/seed.sql` để khởi tạo lại dữ liệu mẫu. Không cần viết migration hay duy trì tương thích với đơn hàng lịch sử trong môi trường này.
@@ -41,8 +41,4 @@
 - Mỗi 1 endpoint phải gắn liền với 1 sơ đồ sequence. Vị trí của lược đồ sequence tại /docs/sequence/..... .md, nếu logic của endpoint bị thay đổi, phải cập nhật lại lược đồ sequence.
 
 ## 6. Việc tồn đọng (thực hiện sau)
-- **Refactor theo luật facade (§2)**, dev yêu cầu ghi lại ngày 03/12/2026. Các import chéo module chưa qua `facade.py` sau plan `docs/plans/stock-into-variant.md`:
-  - `ordering/service.py` → `promotion.service`
-  - `shipping/service.py` → `ordering.service`
-  - `shopping/service.py` → `promotion.service`
-  - Cách làm: bổ sung hàm vào facade của `promotion` và `ordering`; chuyển các import trên sang facade; test monkeypatch `service` hiện có phải vẫn pass. Lập plan riêng trước khi làm.
+- (Không còn việc tồn đọng. Refactor facade đã làm theo `docs/plans/facade-layering-cleanup.md`, 12/12/2026.)

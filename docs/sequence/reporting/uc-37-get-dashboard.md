@@ -8,7 +8,7 @@ sequenceDiagram
     participant Session as SessionMiddleware
     participant Route as Reporting router
     participant Report as Reporting service
-    participant Ordering as Ordering service → repository
+    participant Ordering as ordering.facade → service → repository
     participant Inventory as inventory.facade → repository
     participant Catalog as catalog.facade → repository
     participant DB as PostgreSQL

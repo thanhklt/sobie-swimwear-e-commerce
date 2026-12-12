@@ -88,13 +88,6 @@ StrictNonNegativeVnd = Annotated[
 ]
 
 
-class SupplierStatus(StrEnum):
-    """Trạng thái hợp tác của nhà cung cấp."""
-
-    ACTIVE = "ACTIVE"
-    INACTIVE = "INACTIVE"
-
-
 class ReceiptStatus(StrEnum):
     """Trạng thái vòng đời phiếu nhập kho."""
 

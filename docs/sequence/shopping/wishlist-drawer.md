@@ -11,7 +11,7 @@ sequenceDiagram
   participant Catalog as catalog.facade
   participant CatalogService as catalog.service
   participant CatalogRepo as catalog.repository
-  participant Promotion as promotion.service
+  participant Promotion as promotion.facade → service
   participant DB
 
   opt Khách chưa đăng nhập hoặc phiên hết hạn

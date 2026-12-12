@@ -32,7 +32,6 @@ from app.modules.inventory import facade as inventory_facade
 from app.modules.ordering import repository
 from app.modules.promotion import facade as promotion_facade
 from app.modules.ordering.schemas import OrderLine, SalesStats, ShippingInfo
-from app.modules.promotion import service as promotion_service
 from app.modules.shopping import facade as shopping_facade
 from app.utils import discounted_price
 
@@ -157,11 +156,6 @@ async def get_staff_revenues(
     return await repository.get_staff_revenues(db, starts_at, ends_before)
 
 
-async def preview_checkout(session_factory, account_key):
-    async with session_factory() as db:
-        return await shopping_facade.get_checkout_items(db, account_key)
-
-
 def _new_order_code() -> str:
     return "".join(secrets.choice(_CROCKFORD) for _ in range(8))
 
@@ -195,7 +189,7 @@ async def build_checkout_quote(
         cart = shopping_facade.summarize_cart_lines(lines)
         subtotal = cart["subtotal"]
         discount = (
-            await promotion_service.quote_order_discount(db, subtotal, voucher_code=code)
+            await promotion_facade.quote_order_discount(db, subtotal, voucher_code=code)
             if cart["cart_count"]
             else {
                 "selected_discount": 0,
@@ -294,7 +288,7 @@ async def _place_order(
 
         stock = await catalog_facade.lock_stock(db, quantities, mode="update")
         variants = await get_cart_variants(db, quantities)
-        product_promotions = await promotion_service.product_promotions_for_products(
+        product_promotions = await promotion_facade.product_promotions_for_products(
             db, {variant.variant_product_key for variant in variants.values() if variant.sellable},
         )
         lines: list[OrderLine] = []
@@ -791,10 +785,10 @@ async def process_pending_invoice(db, *, order_key: UUID | None = None) -> bool:
                     snapshot = await _build_invoice_snapshot(db, order)
                     await repository.create_delivery_invoice(db, order, snapshot)
         except Exception:
-            job.invoice_job_retry_at = datetime.now(UTC) + _INVOICE_RETRY_DELAY
+            await repository.reschedule_invoice_job(db, job, datetime.now(UTC) + _INVOICE_RETRY_DELAY)
             logger.exception("Invoice issuance failed for order %s; scheduled another attempt", key)
         else:
-            await db.delete(job)
+            await repository.delete_invoice_job(db, job)
     return True
 
 

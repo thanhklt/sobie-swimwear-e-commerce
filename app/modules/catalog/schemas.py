@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from fastapi import UploadFile
@@ -199,7 +199,6 @@ _page_number = Annotated[int, Field(ge=1), BeforeValidator(_ascii_digits)]
 _price_range_bound = Annotated[int | None, Field(ge=0, le=MAX_PRICE), BeforeValidator(_price_bound)]
 _sell_price_value = Annotated[int | None, Field(ge=1, le=MAX_PRICE), BeforeValidator(_sell_price)]
 _gallery_order = Annotated[int, Field(ge=1, le=MAX_GALLERY_ORDER), BeforeValidator(_ascii_digits)]
-_stripped = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 class SearchQuery(BaseModel):

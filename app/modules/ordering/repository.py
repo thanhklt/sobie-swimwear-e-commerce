@@ -270,6 +270,14 @@ async def claim_invoice(db, *, order_key: UUID | None = None) -> models.InvoiceJ
     )).one_or_none()
 
 
+async def reschedule_invoice_job(db, job: models.InvoiceJob, retry_at: datetime) -> None:
+    job.invoice_job_retry_at = retry_at
+
+
+async def delete_invoice_job(db, job: models.InvoiceJob) -> None:
+    await db.delete(job)
+
+
 async def invoice_exists_for_order(db, order_key: UUID) -> bool:
     invoice = models.Invoice
     return (await db.exec(

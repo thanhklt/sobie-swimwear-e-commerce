@@ -18,6 +18,14 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
     return await service.update_shipping_status(db, order_code, action)
 
 
+async def get_sales_stats(db, starts_at: datetime, ends_before: datetime):
+    return await service.get_sales_stats(db, starts_at, ends_before)
+
+
+async def get_variant_revenues(db, starts_at: datetime, ends_before: datetime):
+    return await service.get_variant_revenues(db, starts_at, ends_before)
+
+
 async def get_customer_revenues(db, starts_at: datetime, ends_before: datetime):
     return await service.get_customer_revenues(db, starts_at, ends_before)
 

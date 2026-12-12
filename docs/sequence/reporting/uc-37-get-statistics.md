@@ -8,9 +8,9 @@ sequenceDiagram
     participant Session as SessionMiddleware
     participant Route as Reporting router
     participant Report as Reporting service
-    participant Ordering as Ordering facade/service → repository
+    participant Ordering as ordering.facade → service → repository
     participant Catalog as Catalog facade → service → repository
-    participant Identity as Identity facade → repository
+    participant Identity as identity.facade → service → repository
     participant DB as PostgreSQL
 
     Note over Employee: Mở Thống kê từ sidebar dùng chung của portal nhân viên

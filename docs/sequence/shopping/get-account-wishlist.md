@@ -13,7 +13,7 @@ sequenceDiagram
   participant Repo as shopping.repository
   participant Catalog as catalog.facade
   participant CatalogService as catalog.service
-  participant Promo as promotion.service
+  participant Promo as promotion.facade → service
   participant DB as PostgreSQL
   participant Redis
 

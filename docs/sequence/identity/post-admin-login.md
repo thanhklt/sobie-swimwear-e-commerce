@@ -6,9 +6,9 @@ UC-02 · Đăng nhập bằng mật khẩu portal.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_login
-    participant Service as identity.service.auth
+    participant Service as identity.services.sessions
     participant Redis
-    participant Data as identity.repository.account + identity.repository.session
+    participant Data as identity.repository.accounts + identity.repository.sessions
     Browser->>Route: POST /portal/identity/login — Gửi Origin, identifier và password
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi gia hạn phiên hoặc đếm Redis

@@ -6,10 +6,10 @@ UC-01 1b.2–5, E1, E6, E8 và UC-02 1c, 1d, AC-7.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_google
-    participant Service as identity.service.google
-    participant Repo as identity.repository.account
-    participant Sessions as identity.service.auth
-    participant SessionRepo as identity.repository.session
+    participant Service as identity.services.google
+    participant Repo as identity.repository.accounts
+    participant Sessions as identity.services.sessions
+    participant SessionRepo as identity.repository.sessions
     participant Shopping as Service shopping
     participant ShoppingRepo as Repository shopping
     participant DB as PostgreSQL

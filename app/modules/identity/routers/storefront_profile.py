@@ -3,14 +3,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.shopping import facade as shopping_facade
 from app.security.session import require_roles
 
+from ..services import accounts
 from .. import facade as identity_facade
 from .. import schemas
 from ..errors import AccountFormError
 from ..schemas import PROFILE_FIELDS, AuthenticatedSession, Role
-from ._web import _NO_STORE, _AccountServiceDep, _protected_page, _redirect
+from ._web import _NO_STORE, _protected_page, _redirect
 
 Customer = Annotated[
     AuthenticatedSession, Depends(require_roles(Role.CUSTOMER, login_route="storefront_login"))
@@ -88,14 +90,14 @@ async def save_customer_profile(
     request: Request,
     options: Annotated[schemas.AccountQuery, Query()],
     body: Annotated[schemas.ProfileForm, Form()],
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     actor: Customer,
     account: CustomerAccount,
 ) -> Response:
     fields, _ = body.submission()
     checkout = options.checkout == "1" and request.headers.get("accept") == "application/json"
     try:
-        saved = await account_service.update_profile(actor, fields, require_complete=checkout)
+        saved = await accounts.update_profile(session_factory, actor, fields, require_complete=checkout)
     except AccountFormError as error:
         if checkout:
             return JSONResponse(

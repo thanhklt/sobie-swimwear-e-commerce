@@ -6,8 +6,8 @@ UC-07 · Danh sách và sub-form chi tiết Khách hàng cho Nhân viên.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_customers
-    participant Service as identity.service.admin
-    participant Data as identity.repository.account
+    participant Service as identity.services.admin
+    participant Data as identity.repository.accounts
     Browser->>Route: GET /portal/identity/customers — Mở danh sách hoặc gửi q, status, page, selected và kết quả lưu, khóa hoặc mở khóa
     Route->>Service: Xác thực phiên Nhân viên
     Route->>Route: Kiểm tra EmployeeAccountListQuery; cố định phạm vi Khách hàng

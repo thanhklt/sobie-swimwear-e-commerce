@@ -16,9 +16,7 @@ from app.error.handlers import register_error_handlers
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
 from app.modules.catalog.routers import router as catalog_router
 from app.modules.identity.routers import router as identity_router
-from app.modules.identity.service import build_identity_services
 from app.modules.inventory.routers import router as inventory_router
-from app.modules.notification import facade as notification_facade
 from app.modules.ordering.jobs import start_invoice_job
 from app.modules.ordering.routers import router as ordering_router
 from app.modules.promotion.routers import router as promotion_router
@@ -77,9 +75,6 @@ app = FastAPI(
     version=version,
     lifespan=life_span,
     openapi_tags=OPENAPI_TAGS,
-)
-app.state.identity = build_identity_services(
-    session_factory, redis=get_redis, send_email=notification_facade.send_email
 )
 app.state.session_factory = session_factory
 app.add_middleware(

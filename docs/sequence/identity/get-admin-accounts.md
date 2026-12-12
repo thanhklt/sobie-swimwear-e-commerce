@@ -6,8 +6,8 @@ UC-07 và UC-08 · Danh sách, tìm kiếm và điểm vào khóa/mở khóa cho
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_accounts
-    participant Service as identity.service.admin
-    participant Repository as identity.repository.account
+    participant Service as identity.services.admin
+    participant Repository as identity.repository.accounts
     participant DB as PostgreSQL
     Browser->>Route: GET /portal/identity/accounts — Mở danh sách với q, role_filter, status, sort, page và selected (UUID tùy chọn)
     Route->>Route: Xác thực phiên Admin, kiểm tra AccountListQuery
@@ -23,14 +23,14 @@ sequenceDiagram
     Repository->>DB: Đếm cùng điều kiện lọc
     DB-->>Route: Tổng số tài khoản phù hợp
     Route->>Route: Giới hạn trang theo tổng mới, về trang 1 nếu không còn kết quả
-    Route->>Service: search_accounts(roles, search, page, status, sort)
+    Route->>Service: search_accounts_page(roles, search, page, status, sort)
     Service->>Repository: read_accounts(roles, search, offset, limit, status, sort)
     Repository->>DB: Lọc vai trò/trạng thái, tìm theo họ tên/email/số điện thoại, sắp tên A–Z hoặc Z–A theo vi-x-icu, phân trang 20 dòng
     DB-->>Repository: Tài khoản thuộc nhóm đã chọn, gồm cả Admin trong nhóm nội bộ
     Repository-->>Service: Các dòng và vai trò
     Service-->>Route: Tài khoản và has_next
     opt selected không thuộc trang hiện tại
-        Route->>Service: AccountService.get_account_details(selected)
+        Route->>Service: identity.services.accounts.get_account_details(session_factory, selected)
         Service->>Repository: read_a_account_record(selected)
         Repository->>DB: Đọc tài khoản được chọn
         DB-->>Route: Hồ sơ công khai hoặc không tìm thấy

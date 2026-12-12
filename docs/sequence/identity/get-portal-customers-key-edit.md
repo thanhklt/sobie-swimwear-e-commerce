@@ -6,8 +6,8 @@ UC-07 AC-17, AC-19 · Form sửa hồ sơ Khách hàng cho Nhân viên.
 sequenceDiagram
     actor Browser as Nhân viên
     participant Route as identity.routers.portal_customers
-    participant Service as identity.service.account
-    participant Repo as identity.repository.account
+    participant Service as identity.services.accounts
+    participant Repo as identity.repository.accounts
     participant DB as PostgreSQL
     Browser->>Route: GET /portal/identity/customers/{account_key}/edit — Mở Chỉnh sửa hồ sơ Khách hàng
     Route->>Route: Xác thực Nhân viên và AccountParams

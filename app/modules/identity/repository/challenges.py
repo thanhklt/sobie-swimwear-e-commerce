@@ -3,7 +3,7 @@
 import logging
 from typing import Protocol
 
-from redis.asyncio import Redis
+from app.redis.engine import get_redis
 from redis.exceptions import RedisError
 
 logger = logging.getLogger(__package__)
@@ -68,43 +68,43 @@ class ChallengeStore(Protocol):
     ) -> bool: ...
 
 
-class RedisChallengeStore:
-    def __init__(self, redis: Redis):
-        self.redis = redis
+async def read_a_challenge(key: str) -> str | None:
+    return await get_redis().get(key)
 
-    async def read_a_challenge(self, key: str) -> str | None:
-        return await self.redis.get(key)
 
-    async def read_a_challenge_ttl(self, key: str) -> int:
-        try:
-            milliseconds = await self.redis.pttl(key)
-        except RedisError as exc:
-            logger.warning("Registration cooldown display unavailable (%s)", type(exc).__name__)
-            return 0
-        return max(0, (milliseconds + 999) // 1000)
+async def read_a_challenge_ttl(key: str) -> int:
+    try:
+        milliseconds = await get_redis().pttl(key)
+    except RedisError as exc:
+        logger.warning("Registration cooldown display unavailable (%s)", type(exc).__name__)
+        return 0
+    return max(0, (milliseconds + 999) // 1000)
 
-    async def update_a_challenge_password_attempts(self, ip_key: str) -> int:
-        return await self.redis.eval(_LOGIN_ATTEMPT, 1, f'identity:password-login:{ip_key}')
 
-    async def update_a_challenge_if_unchanged(
-        self, key: str, expected: str | None, value: str | None, ttl: int = 0
-    ) -> bool:
-        result = await self.redis.eval(
-            _COMPARE_AND_SET,
-            1,
-            key,
-            "absent" if expected is None else "present",
-            expected or "",
-            "delete" if value is None else "set",
-            value or "",
-            ttl,
-        )
-        return bool(result)
+async def update_a_challenge_password_attempts(ip_key: str) -> int:
+    return await get_redis().eval(_LOGIN_ATTEMPT, 1, f'identity:password-login:{ip_key}')
 
-    async def update_a_challenge_to_exhausted(
-        self, key: str, expected: str, value: str, ttl: int, *,
-        cooldown_key: str, cooldown_seconds: int,
-    ) -> bool:
-        return bool(await self.redis.eval(
-            _EXHAUST_OTP, 2, key, cooldown_key, expected, value, ttl, cooldown_seconds
-        ))
+
+async def update_a_challenge_if_unchanged(
+    key: str, expected: str | None, value: str | None, ttl: int = 0
+) -> bool:
+    result = await get_redis().eval(
+        _COMPARE_AND_SET,
+        1,
+        key,
+        "absent" if expected is None else "present",
+        expected or "",
+        "delete" if value is None else "set",
+        value or "",
+        ttl,
+    )
+    return bool(result)
+
+
+async def update_a_challenge_to_exhausted(
+    key: str, expected: str, value: str, ttl: int, *,
+    cooldown_key: str, cooldown_seconds: int,
+) -> bool:
+    return bool(await get_redis().eval(
+        _EXHAUST_OTP, 2, key, cooldown_key, expected, value, ttl, cooldown_seconds
+    ))

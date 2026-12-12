@@ -1,23 +1,15 @@
 """Cookie, trang được bảo vệ và dependency dùng chung cho router identity."""
 
 import re
-from typing import Annotated
 from urllib.parse import unquote
 
-from fastapi import Depends, Request
+from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.security.session import PORTAL_SESSION_COOKIE, STOREFRONT_SESSION_COOKIE
 from app.shared.web.rendering import templates
 
 from ..schemas import Role, SessionPortal
-from ..service import (
-    AccountService,
-    AdminAccountService,
-    EmailRegistrationService,
-    GoogleAuthService,
-    SessionService,
-)
 
 _BROWSER_COOKIE = "__Host-sobie-registration"
 _BROWSER_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -98,30 +90,3 @@ def _protected_page(request: Request, template: str, context: dict, status: int 
         status_code=status,
         headers=_ORIGIN_FORM_HEADERS,
     )
-
-
-async def _get_sessions_service(request: Request) -> SessionService:
-    return request.app.state.identity.sessions
-
-
-async def _get_registration_service(request: Request) -> EmailRegistrationService:
-    return request.app.state.identity.registration
-
-
-async def _get_google_service(request: Request) -> GoogleAuthService:
-    return request.app.state.identity.google
-
-
-async def _get_account_service(request: Request) -> AccountService:
-    return request.app.state.identity.account
-
-
-async def _get_admin_service(request: Request) -> AdminAccountService:
-    return request.app.state.identity.admin
-
-
-_SessionServiceDep = Annotated[SessionService, Depends(_get_sessions_service)]
-_RegistrationServiceDep = Annotated[EmailRegistrationService, Depends(_get_registration_service)]
-_GoogleServiceDep = Annotated[GoogleAuthService, Depends(_get_google_service)]
-_AccountServiceDep = Annotated[AccountService, Depends(_get_account_service)]
-_AdminServiceDep = Annotated[AdminAccountService, Depends(_get_admin_service)]

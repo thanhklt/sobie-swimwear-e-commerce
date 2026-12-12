@@ -6,8 +6,8 @@ UC-07 AC-17, AC-18, AC-19 · Nhân viên chỉ sửa hồ sơ Khách hàng (từ
 sequenceDiagram
     actor Browser as Nhân viên
     participant Route as identity.routers.portal_customers
-    participant Service as identity.service.admin
-    participant Repo as identity.repository.account + identity.repository.session
+    participant Service as identity.services.admin
+    participant Repo as identity.repository.accounts + identity.repository.sessions
     participant DB as PostgreSQL
     Browser->>Route: POST /portal/identity/customers/{account_key}/edit — Origin, họ tên, ngày sinh, địa chỉ, số điện thoại (và source=customers, status, q, page nếu gửi từ sub-form)
     Route->>Route: Kiểm tra Origin, phiên Nhân viên, AccountParams và Khách hàng tồn tại

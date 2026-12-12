@@ -8,10 +8,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, Response
 from pydantic import ValidationError
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.exceptions import SessionAccessError
 from app.security.session import PORTAL_SESSION_COOKIE, require_roles
 from app.shared.web.rendering import templates
 
+from ..services import accounts, admin
 from .. import schemas
 from ..errors import AccountFormError
 from ..schemas import (
@@ -22,14 +24,11 @@ from ..schemas import (
     AuthenticatedSession,
     Role,
 )
-from ..service import AccountService, AdminAccountService
 from ._account import _account_form, _get_account
 from ._web import (
     _COOKIE_FLAGS,
     _NO_STORE,
     _ROLE_LABELS,
-    _AccountServiceDep,
-    _AdminServiceDep,
     _protected_page,
     _redirect,
 )
@@ -49,8 +48,7 @@ _ACCOUNT_GROUP_ROLES: dict[AccountGroup, tuple[Role, ...]] = {
 
 async def _account_list(
     request: Request,
-    admin_service: AdminAccountService,
-    account_service: AccountService,
+    session_factory: SessionFactoryDep,
     *,
     query: AccountListQuery,
     page_supplied: bool | None = None,
@@ -72,8 +70,8 @@ async def _account_list(
         page_supplied = query.page is not None
     if query.selected is not None and not page_supplied:
         page = (
-            await admin_service.account_page(
-                key=query.selected,
+            await admin.account_page(
+                session_factory, key=query.selected,
                 roles=roles,
                 search=q,
                 status=status,
@@ -81,11 +79,11 @@ async def _account_list(
             )
             or page
         )
-    total = await admin_service.count_accounts(roles=roles, search=q, status=status)
+    total = await admin.count_accounts(session_factory, roles=roles, search=q, status=status)
     pages = (total + 19) // 20
     page = min(page, max(1, pages))
-    accounts, has_next = await admin_service.search_accounts(
-        roles=roles,
+    account_rows, has_next = await admin.search_accounts_page(
+        session_factory, roles=roles,
         search=q,
         page=page,
         status=status,
@@ -97,11 +95,11 @@ async def _account_list(
         if value != default:
             params[field] = value
     list_url = request.url_for("admin_accounts").path
-    for account in accounts:
+    for account in account_rows:
         account["select_url"] = list_url + "?" + urlencode(params | {"selected": str(account["key"])})
-    selected = next((account for account in accounts if account["key"] == query.selected), None)
+    selected = next((account for account in account_rows if account["key"] == query.selected), None)
     if query.selected is not None and selected is None:
-        selected = await account_service.get_account_details(query.selected)
+        selected = await accounts.get_account_details(session_factory, query.selected)
     selected_url = (
         list_url + "?" + urlencode(params | {"selected": str(selected["key"])}) if selected else list_url
     )
@@ -109,7 +107,7 @@ async def _account_list(
         request,
         "identity/portal/accounts/accounts.html",
         {
-            "accounts": accounts,
+            "accounts": account_rows,
             "has_next": has_next,
             "page": page,
             "q": q,
@@ -145,12 +143,11 @@ async def _account_list(
 @router.get("", response_class=HTMLResponse)
 async def admin_accounts(
     request: Request,
-    admin_service: _AdminServiceDep,
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     actor: Admin,
     query: Annotated[AccountListQuery, Query()],
 ) -> Response:
-    return await _account_list(request, admin_service, account_service, query=query)
+    return await _account_list(request, session_factory, query=query)
 
 
 @router.get("/new", response_class=HTMLResponse)
@@ -166,12 +163,12 @@ async def new_account_form(
 async def create_account(
     request: Request,
     body: Annotated[schemas.ProfileForm, Form()],
-    admin_service: _AdminServiceDep,
+    session_factory: SessionFactoryDep,
     actor: Admin,
 ) -> Response:
     fields, password = body.submission(include_role=True)
     try:
-        await admin_service.create_managed_account(actor, fields, password)
+        await admin.create_managed_account(session_factory, actor, fields, password)
     except AccountFormError as error:
         return _account_form(
             request,
@@ -205,12 +202,12 @@ def _edit_account_page(
 async def edit_account_form(
     request: Request,
     options: Annotated[schemas.AccountQuery, Query()],
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     params: Annotated[schemas.AccountParams, Path()],
     actor: Admin,
 ) -> Response:
     account_key = params.account_key
-    account = await _get_account(account_service, account_key)
+    account = await _get_account(session_factory, account_key)
     return _edit_account_page(request, account, account, saved=options.saved)
 
 
@@ -218,8 +215,7 @@ async def edit_account_form(
 async def save_account_edit(
     request: Request,
     body: Annotated[schemas.ProfileForm, Form()],
-    admin_service: _AdminServiceDep,
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     params: Annotated[schemas.AccountParams, Path()],
     actor: Admin,
     query: Annotated[AccountListQuery, Query()],
@@ -229,13 +225,13 @@ async def save_account_edit(
     query = query.model_copy(update={"selected": account_key})
     fields, _ = body.submission(include_role=True)
     try:
-        changed_role = await admin_service.edit_managed_account(actor, account_key, fields)
+        changed_role = await admin.edit_managed_account(session_factory, actor, account_key, fields)
     except AccountFormError as error:
         if from_accounts:
             return await _account_list(
-                request, admin_service, account_service, query=query, error=error, edit_values=fields
+                request, session_factory, query=query, error=error, edit_values=fields
             )
-        account = await _get_account(account_service, account_key)
+        account = await _get_account(session_factory, account_key)
         return _edit_account_page(request, account, account | fields, error)
     except SessionAccessError:
         raise
@@ -271,8 +267,7 @@ async def _lock_action(
     options: schemas.AccountQuery,
     account_key: UUID,
     actor: AuthenticatedSession,
-    admin_service: AdminAccountService,
-    account_service: AccountService,
+    session_factory: SessionFactoryDep,
     *,
     locked: bool,
 ) -> Response:
@@ -315,18 +310,17 @@ async def _lock_action(
     if form.get("confirm") != "yes":
         return _redirect(f"{destination}?{urlencode(query)}" if query else destination)
     try:
-        await admin_service.set_account_lock(actor, account_key, locked=locked)
+        await admin.set_account_lock(session_factory, actor, account_key, locked=locked)
     except AccountFormError as error:
         if from_accounts:
             return await _account_list(
                 request,
-                admin_service,
-                account_service,
+                session_factory,
                 query=list_query.model_copy(update={"selected": account_key, "notice": options.notice}),
                 page_supplied=options.page is not None,
                 error=error,
             )
-        account = await _get_account(account_service, account_key)
+        account = await _get_account(session_factory, account_key)
         return _edit_account_page(request, account, account, error)
     if locked and actor.account_key == account_key:
         response = _redirect(request.url_for("portal_login").path + "?locked=1")
@@ -341,14 +335,13 @@ async def lock_account(
     request: Request,
     body: Annotated[schemas.LockForm, Form()],
     options: Annotated[schemas.AccountQuery, Query()],
-    admin_service: _AdminServiceDep,
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     params: Annotated[schemas.AccountParams, Path()],
     actor: Internal,
 ) -> Response:
     account_key = params.account_key
     return await _lock_action(
-        request, body, options, account_key, actor, admin_service, account_service, locked=True
+        request, body, options, account_key, actor, session_factory, locked=True
     )
 
 
@@ -357,12 +350,11 @@ async def unlock_account(
     request: Request,
     body: Annotated[schemas.LockForm, Form()],
     options: Annotated[schemas.AccountQuery, Query()],
-    admin_service: _AdminServiceDep,
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     params: Annotated[schemas.AccountParams, Path()],
     actor: Internal,
 ) -> Response:
     account_key = params.account_key
     return await _lock_action(
-        request, body, options, account_key, actor, admin_service, account_service, locked=False
+        request, body, options, account_key, actor, session_factory, locked=False
     )

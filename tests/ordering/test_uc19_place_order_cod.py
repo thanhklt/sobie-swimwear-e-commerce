@@ -294,15 +294,13 @@ def test_uc19_ac2_total_uses_product_promotion_subtotal(checkout):
 def checkout_browser(checkout, monkeypatch):
     from app.main import app
     from app.modules.identity.facade import Role
+    from app.modules.identity.services import accounts
     from app.security import session
 
     actor = SimpleNamespace(account_key=_ACCOUNT_KEY, role=Role.CUSTOMER)
     monkeypatch.setattr(session, "authenticate_session", AsyncMock(return_value=actor))
     monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: checkout.session_factory)
-    monkeypatch.setitem(
-        app.state._state, "identity",
-        SimpleNamespace(account=SimpleNamespace(get_account_details=AsyncMock(return_value=None))),
-    )
+    monkeypatch.setattr(accounts, "get_account_details", AsyncMock(return_value=None))
     with TestClient(app, base_url="https://sobie.test", follow_redirects=False) as client:
         client.cookies.set("storefront_session", "customer-session")
         yield client

@@ -10,7 +10,7 @@ sequenceDiagram
   participant Browser
   participant Router as ordering.routers.storefront_orders
   participant Identity as identity.facade
-  participant Account as AccountService
+  participant Account as identity.services.accounts
   participant Service as ordering.services.customer_orders
   participant Repo as ordering.repository.orders
   participant Catalog as catalog.facade
@@ -29,8 +29,8 @@ sequenceDiagram
         ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
         Shopping-->>ShoppingFacade: cart_count và wishlist_count
     end
-    Router->>Identity: load_account_summary(request)
-    Identity->>Account: get_account_details(account_key, customers_only=True)
+    Router->>Identity: load_account_summary(request, session_factory)
+    Identity->>Account: get_account_details(session_factory, account_key, customers_only=True)
     Identity-->>Router: request.state.account_summary
     Router->>Router: Chuẩn hóa trang, bỏ khoảng ngày ngoài 7/30/90
     Router->>Service: list_customer_orders(tab, page, q, days)
@@ -70,7 +70,7 @@ sequenceDiagram
 
   Browser->>Router: GET /account/orders/{order_code}/placed
   Router->>Shopping: load_header_counts(request)
-  Router->>Identity: load_account_summary(request)
+  Router->>Identity: load_account_summary(request, session_factory)
   Note over Router,Browser: Cache-Control no-store
   alt Mã sai dạng Crockford Base32
     Router->>Errors: Xử lý lỗi OrderCodeParams theo register_validation_page
@@ -114,7 +114,7 @@ sequenceDiagram
   participant Browser
   participant Router as ordering.routers.storefront_orders
   participant Identity as identity.facade
-  participant Account as AccountService
+  participant Account as identity.services.accounts
   participant Service as ordering.services.customer_orders
   participant Repo as ordering.repository.orders
   participant Catalog as catalog.facade
@@ -129,9 +129,9 @@ sequenceDiagram
       ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
       Shopping-->>ShoppingFacade: cart_count và wishlist_count
   end
-  Router->>Identity: load_account_summary(request)
+  Router->>Identity: load_account_summary(request, session_factory)
   opt Phiên Khách hàng
-    Identity->>Account: get_account_details(account_key, customers_only=True)
+    Identity->>Account: get_account_details(session_factory, account_key, customers_only=True)
     Identity-->>Router: request.state.account_summary
   end
   Router->>Service: get_customer_order
@@ -284,7 +284,7 @@ sequenceDiagram
   participant Router as ordering.routers.api_storefront
   participant Service as ordering.services.checkout
   participant Shopping as shopping.facade
-  participant Identity as identity.service
+  participant Identity as identity.facade
   participant Promotion as promotion.facade → service
 
   Browser->>Router: POST discount-preview (voucher và cặp variant_key/quantity nếu vãng lai)

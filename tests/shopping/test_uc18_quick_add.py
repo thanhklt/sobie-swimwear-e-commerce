@@ -8,6 +8,8 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
 from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.catalog import cache
@@ -120,8 +122,8 @@ def test_uc18_ac21_quick_add_on_wishlist_and_related(storefront, monkeypatch):
     ]))
 
     customer = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=customer))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value={
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=customer))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value={
         "name": "Khách kiểm thử", "email": "customer@example.com",
     }))
     monkeypatch.setattr(header_counts, "get_header_counts", AsyncMock(return_value={"cart_count": 0, "wishlist_count": 1}))

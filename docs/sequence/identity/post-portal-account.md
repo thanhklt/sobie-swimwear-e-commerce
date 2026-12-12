@@ -6,8 +6,8 @@ UC-07 · Luồng 1c, E1, E2, E5 — Tự lưu hồ sơ Nhân viên/Admin.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_account
-    participant Service as identity.service.account
-    participant Repo as identity.repository.account + identity.repository.session
+    participant Service as identity.services.accounts
+    participant Repo as identity.repository.accounts + identity.repository.sessions
     participant DB as PostgreSQL
     Browser->>Route: POST /portal/identity/account với Origin và hồ sơ
     break Origin thiếu, null hoặc không được phép

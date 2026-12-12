@@ -4,11 +4,12 @@ from fastapi import Request
 from fastapi.responses import Response
 from redis.exceptions import RedisError
 
+from app.database.dependencies import SessionFactoryDep
 from app.shared.web.rendering import templates
 
+from ..services import sessions
 from .. import schemas
 from ..schemas import RegistrationResult, SessionPortal
-from ..service import SessionService
 from ._web import (
     _COOKIE_FLAGS,
     _ORIGIN_FORM_HEADERS,
@@ -65,7 +66,7 @@ def _login_page(
 
 
 async def _password_login(
-    request: Request, options: schemas.LoginQuery, body: schemas.LoginForm, sessions: SessionService
+    request: Request, options: schemas.LoginQuery, body: schemas.LoginForm, session_factory: SessionFactoryDep
 ) -> Response:
     portal = request.state.auth_portal
     home = (
@@ -77,7 +78,7 @@ async def _password_login(
         return _redirect(home)
     try:
         result = await sessions.login_with_password(
-            body.identifier, body.password, portal, request.client.host if request.client else "unknown"
+            session_factory, body.identifier, body.password, portal, request.client.host if request.client else "unknown"
         )
     except RedisError:
         result = RegistrationResult(message="Dịch vụ đăng nhập tạm thời không khả dụng.", status=503)
@@ -88,10 +89,10 @@ async def _password_login(
     return response
 
 
-async def _logout(request: Request, sessions: SessionService) -> Response:
+async def _logout(request: Request, session_factory: SessionFactoryDep) -> Response:
     portal = request.state.auth_portal
     name = _SESSION_COOKIES[portal]
-    await sessions.logout(request.cookies.get(name), portal)
+    await sessions.logout(session_factory, request.cookies.get(name), portal)
     response = (
         _redirect(request.url_for("portal_login").path) if portal == SessionPortal.PORTAL else _home(request)
     )

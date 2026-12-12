@@ -43,7 +43,8 @@ def disable_storefront_redis(monkeypatch):
 @pytest.fixture
 def pr25(monkeypatch):
     from app.main import app
-    from app.modules.identity.service import build_identity_services
+    from app.modules.identity.repository import challenges
+    from app.modules.notification import facade as notification_facade
 
     dsn = os.environ.get("UC01_TEST_DATABASE_URL")
     if not dsn or urlparse(dsn).path != "/uc01test":
@@ -64,10 +65,10 @@ def pr25(monkeypatch):
         async def send_email(*args):
             pytest.fail("These scenarios should not send email.")
 
-        identity = build_identity_services(
-            sessions, challenge_store=PasswordAttempts, send_email=send_email,
-        )
-        monkeypatch.setitem(app.state._state, "identity", identity)
+        monkeypatch.setattr(challenges, "update_a_challenge_password_attempts",
+                            PasswordAttempts().update_a_challenge_password_attempts)
+        monkeypatch.setattr(notification_facade, "send_email", send_email)
+        monkeypatch.setattr(app.state, "session_factory", sessions)
 
         def sql(query, *params):
             return runner.run(connection.fetch(query, *params))

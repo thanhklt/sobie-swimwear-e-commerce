@@ -6,10 +6,10 @@ UC-01 Main 2–3, E1, E3, AC-18.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_register
-    participant Service as identity.service.registration
-    participant Repo as identity.repository.account
+    participant Service as identity.services.registration
+    participant Repo as identity.repository.accounts
     participant DB as PostgreSQL
-    participant Store as identity.repository.challenge
+    participant Store as identity.repository.challenges
     participant Redis as Trạng thái đăng ký (Redis)
     participant Notification as notification
     participant Mail as Dịch vụ email

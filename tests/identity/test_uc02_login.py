@@ -1,3 +1,4 @@
+from app.modules.identity.services import sessions as identity_sessions
 from app.database.dependencies import get_session_factory
 from html import unescape
 import re
@@ -139,7 +140,7 @@ def test_uc02_ac20_both_portals_in_one_browser(world):
 def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
     from app.main import app
 
-    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: app.state.identity.sessions.session_factory)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: app.state.session_factory)
     account = world.seed_member("google@example.com",
                                 google_sub="google-sub" if branch == "google" else None, password=branch != "google")
     cart = world.sql("INSERT INTO shopping.cart (cart_account_key) VALUES ($1) RETURNING cart_key", account)[0][0]
@@ -215,7 +216,7 @@ def test_uc02_ac24_storefront_login_ignores_invalid_return_url(monkeypatch, targ
     from app.modules.identity.facade import AuthenticatedSession, Role
 
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=actor))
     with TestClient(app, base_url="https://sobie.test", follow_redirects=False) as client:
         client.cookies.set("storefront_session", "customer")
         response = client.get(LOGIN, params={"return_url": target})

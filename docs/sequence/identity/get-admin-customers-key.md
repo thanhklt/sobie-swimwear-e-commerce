@@ -6,8 +6,8 @@ UC-07 · Chi tiết khách cho Nhân viên.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_customers
-    participant Service as identity.service.account
-    participant Data as identity.repository.account
+    participant Service as identity.services.accounts
+    participant Data as identity.repository.accounts
     Browser->>Route: GET /portal/identity/customers/{account_key} — Mở hồ sơ Khách hàng, có thể kèm saved hoặc lock và q, status, page
     Route->>Service: Xác thực phiên Nhân viên
     Service->>Data: Đọc hồ sơ theo khóa và giới hạn ở vai trò Khách hàng

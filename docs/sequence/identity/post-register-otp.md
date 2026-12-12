@@ -6,8 +6,8 @@ UC-01 Main 4–5, E4, AC-17, AC-18.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_register
-    participant Service as identity.service.registration
-    participant Store as identity.repository.challenge
+    participant Service as identity.services.registration
+    participant Store as identity.repository.challenges
     participant Redis as Trạng thái đăng ký (Redis)
     Browser->>Route: POST /register/otp — Nộp OTP kèm Origin và return_url tùy chọn
     Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login

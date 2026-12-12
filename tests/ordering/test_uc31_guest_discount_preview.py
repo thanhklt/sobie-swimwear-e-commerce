@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import sessions as identity_sessions
 from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
@@ -49,7 +50,7 @@ def test_uc31_guest_discount_matches_customer(monkeypatch, code, discount, notic
         "promotion_used_amount": 0, "promotion_quantity": 10, "threshold_price": 500_000,
     }
     monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: session_factory)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=customer))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=customer))
     monkeypatch.setattr(shopping, "_cart_lines", guest_cart)
     monkeypatch.setattr(shopping, "get_checkout_items", customer_cart)
     monkeypatch.setattr(checkout.identity_service, "account_checkout_profile", profile)

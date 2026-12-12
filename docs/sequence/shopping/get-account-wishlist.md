@@ -8,7 +8,7 @@ sequenceDiagram
   participant Router as shopping.routers.storefront_wishlists
   participant Header as shopping.facade
   participant Identity as identity.facade
-  participant Account as AccountService
+  participant Account as identity.services.accounts
   participant Service as shopping.services.wishlists
   participant Repo as shopping.repository.wishlists
   participant Catalog as catalog.facade
@@ -24,9 +24,9 @@ sequenceDiagram
     Header->>Service: header_counts.get_header_counts(account_key)
     Service->>Repo: Đọc giỏ và đếm mục yêu thích
   end
-  Router->>Identity: load_account_summary(request)
+  Router->>Identity: load_account_summary(request, session_factory)
   opt Phiên Khách hàng
-    Identity->>Account: get_account_details(account_key, customers_only=True)
+    Identity->>Account: get_account_details(session_factory, account_key, customers_only=True)
     Account-->>Identity: Hồ sơ tài khoản
     Identity-->>Router: request.state.account_summary
   end

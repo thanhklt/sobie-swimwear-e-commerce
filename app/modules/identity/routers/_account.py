@@ -3,12 +3,13 @@ from uuid import UUID
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.exceptions import SessionAccessError
 
+from ..services import accounts
 from .. import schemas
 from ..errors import AccountFormError
 from ..schemas import PROFILE_FIELDS, AuthenticatedSession, Role, SessionPortal
-from ..service import AccountService
 from ._web import (
     _COOKIE_FLAGS,
     _NO_STORE,
@@ -20,9 +21,9 @@ from ._web import (
 
 
 async def _get_account(
-    account_service: AccountService, key: UUID, *, customers_only: bool = False, role: Role | None = None
+    session_factory: SessionFactoryDep, key: UUID, *, customers_only: bool = False, role: Role | None = None
 ):
-    account = await account_service.get_account_details(key, customers_only=customers_only, role=role)
+    account = await accounts.get_account_details(session_factory, key, customers_only=customers_only, role=role)
     if account is None:
         raise HTTPException(status_code=404, headers=_NO_STORE)
     return account
@@ -76,22 +77,22 @@ def _password_page(request: Request, error: AccountFormError | None = None) -> R
 
 
 async def _password_form(
-    request: Request, actor: AuthenticatedSession, account_service: AccountService
+    request: Request, actor: AuthenticatedSession, session_factory: SessionFactoryDep
 ) -> Response:
-    account = await _get_account(account_service, actor.account_key)
+    account = await _get_account(session_factory, actor.account_key)
     if not account["has_password"]:
         raise SessionAccessError(status_code=403)
     return _password_page(request)
 
 
 async def _save_password(
-    request: Request, body: schemas.PasswordForm, actor: AuthenticatedSession, account_service: AccountService
+    request: Request, body: schemas.PasswordForm, actor: AuthenticatedSession, session_factory: SessionFactoryDep
 ) -> Response:
     form = body.model_dump(exclude_none=True)
     portal = request.state.auth_portal
     try:
-        await account_service.change_password(
-            actor,
+        await accounts.change_password(
+            session_factory, actor,
             portal,
             str(form.get("current_password", "")),
             str(form.get("password", "")),

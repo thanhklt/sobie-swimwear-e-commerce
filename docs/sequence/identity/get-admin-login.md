@@ -6,8 +6,8 @@ UC-02 · Hiển thị đăng nhập portal.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_login
-    participant Service as identity.service.auth
-    participant Data as identity.repository.session
+    participant Service as identity.services.sessions
+    participant Data as identity.repository.sessions
     Browser->>Route: GET /portal/identity/login — Mở trang đăng nhập quản trị
     Route->>Service: Middleware kiểm tra portal_session nếu có
     Service->>Data: Đọc và gia hạn phiên hợp lệ

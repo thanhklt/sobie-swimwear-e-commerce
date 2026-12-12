@@ -6,8 +6,8 @@ UC-01 Main 6–8, E1, E6, E7.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_register
-    participant Service as identity.service.registration
-    participant Repo as identity.repository.account
+    participant Service as identity.services.registration
+    participant Repo as identity.repository.accounts
     participant Shopping as Service shopping
     participant DB as PostgreSQL
     participant Redis as Trạng thái đăng ký (Redis)

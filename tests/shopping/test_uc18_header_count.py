@@ -13,6 +13,8 @@ import uvicorn
 from fastapi.testclient import TestClient
 from playwright.sync_api import Error, expect, sync_playwright
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
 from app.main import app
 from app.modules.catalog.schemas import HomePage, ProductDetail
 from app.modules.catalog.services import home, product_detail
@@ -70,15 +72,15 @@ def storefront_app(monkeypatch):
 def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monkeypatch):
     customer = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     employee = AuthenticatedSession(uuid4(), uuid4(), Role.EMPLOYEE)
-    auth = AsyncMock(side_effect=lambda token, portal: {"customer": customer, "employee": employee}[token])
+    auth = AsyncMock(side_effect=lambda session_factory, token, portal: {"customer": customer, "employee": employee}[token])
     counts = AsyncMock(return_value={"cart_count": 3, "wishlist_count": 0})
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", auth)
+    monkeypatch.setattr(identity_sessions, "authenticate_session", auth)
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
     monkeypatch.setattr(wishlist_service, "is_product_liked", AsyncMock(return_value=False))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value={
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value={
         "name": "Khách kiểm thử", "email": "customer@example.com",
     }))
-    monkeypatch.setattr(app.state.identity.account, "update_profile", AsyncMock(
+    monkeypatch.setattr(identity_accounts, "update_profile", AsyncMock(
         side_effect=AccountFormError("name", "Tên không hợp lệ"),
     ))
     monkeypatch.setattr(checkout, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True, "lines": [], "has_blocked_lines": False}))
@@ -213,8 +215,8 @@ def test_uc18_ac17_guest_cart_badge_after_back(storefront_origin, storefront_pag
 # UC-18 AC-6: Gộp giỏ khi đăng nhập
 def test_uc18_ac6_guest_cart_merges_on_storefront_landing(storefront_origin, storefront_page, monkeypatch):
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     monkeypatch.setattr(shopping_service, "get_header_counts", AsyncMock(return_value={
         "cart_count": 0, "wishlist_count": 0,
     }))

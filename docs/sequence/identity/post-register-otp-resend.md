@@ -6,8 +6,8 @@ UC-01 4a, E5, AC-18.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_register
-    participant Service as identity.service.registration
-    participant Store as identity.repository.challenge
+    participant Service as identity.services.registration
+    participant Store as identity.repository.challenges
     participant Redis as Trạng thái đăng ký (Redis)
     participant Notification as notification
     participant Mail as Dịch vụ email

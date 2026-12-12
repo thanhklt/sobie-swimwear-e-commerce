@@ -5,6 +5,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
+
 
 ABOUT = "/pages/about"
 POLICY = "/pages/policy"
@@ -187,12 +190,12 @@ def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     staff = AuthenticatedSession(uuid4(), uuid4(), Role.EMPLOYEE)
     sessions = {("customer", SessionPortal.STOREFRONT): actor, ("staff", SessionPortal.PORTAL): staff}
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(
-        side_effect=lambda token, portal: sessions.get((token, portal)),
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(
+        side_effect=lambda session_factory, token, portal: sessions.get((token, portal)),
     ))
     from app.modules.catalog.services import product_detail
     monkeypatch.setattr(product_detail, "get_product_detail", AsyncMock(return_value=None))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     counts = AsyncMock(return_value={"cart_count": 2, "wishlist_count": 0})
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
     client.cookies.set("storefront_session", "customer")

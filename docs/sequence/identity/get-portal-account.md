@@ -7,13 +7,13 @@ sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_account
     participant Identity as identity.facade
-    participant Session as identity.service.auth
-    participant Service as identity.service.account
-    participant Repo as identity.repository.account + identity.repository.session
+    participant Session as identity.services.sessions
+    participant Service as identity.services.accounts
+    participant Repo as identity.repository.accounts + identity.repository.sessions
     participant DB as PostgreSQL
     Browser->>Route: GET /portal/identity/account
     Route->>Identity: Xác thực cookie portal
-    Identity->>Session: authenticate_session(token, portal)
+    Identity->>Session: authenticate_session(session_factory, token, portal)
     Session->>Repo: update_a_session_expiry(...)
     Repo->>DB: UPDATE phiên RETURNING khóa, vai trò, họ tên, email
     DB-->>Route: Phiên vào request.state.auth_session

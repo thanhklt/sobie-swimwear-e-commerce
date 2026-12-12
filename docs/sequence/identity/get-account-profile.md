@@ -11,8 +11,8 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Route as identity.routers.storefront_profile
     participant Identity as identity.facade
-    participant Service as identity.service.account
-    participant Data as identity.repository.account
+    participant Service as identity.services.accounts
+    participant Data as identity.repository.accounts
     Browser->>Route: GET /account/profile — Mở hồ sơ với phiên Khách hàng (tùy chọn edit=1)
     Route->>ShoppingFacade: load_header_counts(request)
     opt Phiên Khách hàng, Accept có text/html và không phải HTMX
@@ -21,8 +21,8 @@ sequenceDiagram
         ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
         Shopping-->>ShoppingFacade: cart_count và wishlist_count
     end
-    Route->>Identity: load_account_summary(request)
-    Identity->>Service: get_account_details(account_key, customers_only=True)
+    Route->>Identity: load_account_summary(request, session_factory)
+    Identity->>Service: get_account_details(session_factory, account_key, customers_only=True)
     Service->>Data: Đọc hồ sơ theo khóa tài khoản
     Service-->>Identity: Hồ sơ tài khoản
     Identity-->>Route: Hồ sơ và request.state.account_summary

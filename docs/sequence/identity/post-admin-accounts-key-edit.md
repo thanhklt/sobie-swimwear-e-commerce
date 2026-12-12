@@ -6,8 +6,8 @@ UC-04/07 · Lưu hồ sơ và vai trò trong một lần gửi.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_accounts
-    participant Service as identity.service.admin
-    participant Data as identity.repository.account + identity.repository.session
+    participant Service as identity.services.admin
+    participant Data as identity.repository.accounts + identity.repository.sessions
     Browser->>Route: POST /portal/identity/accounts/{account_key}/edit — Gửi Origin, hồ sơ và vai trò nội bộ nếu có
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên

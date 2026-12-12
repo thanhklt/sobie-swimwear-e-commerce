@@ -6,9 +6,9 @@ UC-02 · Trang đích portal.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_home
-    participant Service as identity.service.auth
-    participant AdminService as identity.service.admin
-    participant Data as identity.repository.account + identity.repository.session
+    participant Service as identity.services.sessions
+    participant AdminService as identity.services.admin
+    participant Data as identity.repository.accounts + identity.repository.sessions
     Browser->>Route: GET /portal — Mở trang đích của portal
     Route->>Service: Middleware xác thực và gia hạn portal_session
     Service->>Data: Lấy vai trò hiện tại

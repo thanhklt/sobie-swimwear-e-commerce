@@ -1,21 +1,26 @@
-"""Lượt xác minh, OTP và thông báo đăng ký lưu trong Redis."""
+"""Đăng ký tài khoản bằng email và khởi tạo tài khoản Khách hàng."""
 
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from hmac import compare_digest, digest
 from math import ceil
 from secrets import randbelow, token_urlsafe
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.exc import IntegrityError
 
 from app.config.settings import Config
+from app.database.transaction import transaction
+from app.modules.notification import facade as notification_facade
+# Import module (không import tên hàm) để tránh vòng import identity ↔ shopping lúc nạp.
+from app.modules.shopping import facade as shopping_facade
 
-from ..repository import ChallengeStore
+from ..repository import accounts, challenges
 from ..schemas import RegistrationResult
-from . import _otp_flow, _rules
-
-SendEmail = Callable[[str, str, Mapping[str, object]], Awaitable[None]]
+from . import _rules
 
 
 _OTP_SECONDS = 300
@@ -82,7 +87,7 @@ def _cooldown_key(purpose: str, email: str) -> str:
     ).hexdigest()
 
 
-async def with_resend_wait(store: ChallengeStore, result: RegistrationResult) -> RegistrationResult:
+async def with_resend_wait(store: challenges.ChallengeStore, result: RegistrationResult) -> RegistrationResult:
     if result.stage == "otp" and result.email:
         return replace(result, resend_after=await store.read_a_challenge_ttl(_cooldown_key("otp", result.email)))
     return result
@@ -96,7 +101,7 @@ def _otp_digest(flow: _Flow, otp: str) -> str:
     ).hex()
 
 
-async def _read_flow(store: ChallengeStore, key: str) -> tuple[str | None, _Flow | None]:
+async def _read_flow(store: challenges.ChallengeStore, key: str) -> tuple[str | None, _Flow | None]:
     raw = await store.read_a_challenge(key)
     if raw is None:
         return None, None
@@ -105,7 +110,7 @@ async def _read_flow(store: ChallengeStore, key: str) -> tuple[str | None, _Flow
 
 
 async def _write_flow(
-    store: ChallengeStore, key: str, expected: str | None, flow: _Flow | None
+    store: challenges.ChallengeStore, key: str, expected: str | None, flow: _Flow | None
 ) -> bool:
     if flow is None:
         return await store.update_a_challenge_if_unchanged(key, expected, None)
@@ -130,12 +135,11 @@ def _locked_otp(flow: _Flow) -> RegistrationResult:
 
 
 async def _send_challenge(
-    store: ChallengeStore,
+    store: challenges.ChallengeStore,
     key: str,
     expected: str | None,
     flow: _Flow,
     *,
-    send_email: SendEmail,
     previous: _Flow | None = None,
 ) -> RegistrationResult:
     stage = flow.kind
@@ -151,12 +155,12 @@ async def _send_challenge(
             return _locked_otp(previous)
         return _flow_problem(stage if previous else "email", _RESEND_EARLY, email=flow.email)
 
-    otp = _otp_flow.generate_otp()
+    otp = generate_otp()
     while previous and compare_digest(_otp_digest(previous, otp), previous.otp_digest):
-        otp = _otp_flow.generate_otp()
+        otp = generate_otp()
 
     try:
-        await send_email(flow.email, "registration_otp", {"otp": otp})
+        await notification_facade.send_email(flow.email, "registration_otp", {"otp": otp})
     except Exception as exc:
         logger.warning("Registration OTP delivery failed (%s)", type(exc).__name__)
         await store.update_a_challenge_if_unchanged(cooldown, claim, None)
@@ -186,7 +190,7 @@ async def _send_challenge(
 
 
 async def _verify_otp(
-    store: ChallengeStore, key: str, otp: str
+    store: challenges.ChallengeStore, key: str, otp: str
 ) -> tuple[_Flow | None, RegistrationResult | None]:
     raw, flow = await _read_flow(store, key)
     if raw is None or flow is None or flow.kind != "otp":
@@ -224,7 +228,7 @@ async def _verify_otp(
     return None, invalid
 
 
-async def mark_success(store: ChallengeStore, key: str, pending: _Flow) -> RegistrationResult:
+async def mark_success(store: challenges.ChallengeStore, key: str, pending: _Flow) -> RegistrationResult:
     try:
         await _write_flow(store, key, pending.encode(), _Flow.new("registered", _FLASH_SECONDS))
     except Exception as exc:
@@ -233,8 +237,152 @@ async def mark_success(store: ChallengeStore, key: str, pending: _Flow) -> Regis
     return RegistrationResult("registered")
 
 
-async def clear_completed_flow(store: ChallengeStore, key: str, pending: _Flow) -> None:
+async def clear_completed_flow(store: challenges.ChallengeStore, key: str, pending: _Flow) -> None:
     try:
         await _write_flow(store, key, pending.encode(), None)
     except Exception as exc:
         logger.warning("Registration state cleanup failed (%s)", type(exc).__name__)
+
+
+# UC-01 Main 2–5, AC-18 — Khôi phục bước đăng ký email và thời gian chờ OTP.
+async def get_registration_stage(session_factory, browser: str) -> RegistrationResult:
+    store = challenges
+    _, flow = await _read_flow(store, _flow_key(browser))
+    if flow and flow.kind in {"otp", "password"}:
+        result = (
+            replace(_locked_otp(flow), status=200)
+            if flow.kind == "otp" and flow.attempts <= 0
+            else RegistrationResult(flow.kind, email=flow.email)
+        )
+        return await with_resend_wait(store, result)
+    return RegistrationResult()
+
+
+# UC-01 Đăng ký tài khoản — Main 2–3; E1, E3 (specs/use-cases/identity/UC-01-register-account.md)
+async def start_email_registration(session_factory, browser: str, email: str) -> RegistrationResult:
+
+    try:
+        normalized = _rules.normalize_email(email)
+    except ValueError as exc:
+        return RegistrationResult("email", str(exc), email[:255], "email", 400)
+
+    async with session_factory() as db, transaction(db):
+        if await accounts.read_a_account(db, email=normalized) is not None:
+            return RegistrationResult("email", _EMAIL_IN_USE, normalized, "email", 409)
+
+    store = challenges
+    key = _flow_key(browser)
+    raw, previous = await _read_flow(store, key)
+    if previous and previous.kind == "busy":
+        return _flow_problem(message="Yêu cầu đang được xử lý. Vui lòng thử lại.", status=409)
+    result = await _send_challenge(
+        store, key, raw, _Flow.new("otp", _OTP_FLOW_SECONDS, email=normalized),
+        previous=previous if previous and previous.kind == "otp" and previous.email == normalized else None,
+    )
+    return await with_resend_wait(store, result)
+
+
+# UC-01 Đăng ký tài khoản — 4a; E5 (specs/use-cases/identity/UC-01-register-account.md)
+async def resend_email_challenge(session_factory, browser: str) -> RegistrationResult:
+
+    store = challenges
+    key = _flow_key(browser)
+    raw, previous = await _read_flow(store, key)
+    if previous is None or previous.kind != "otp":
+        return _flow_problem()
+    now = _rules.utc_timestamp()
+    if previous.attempts <= 0 and now < previous.retry_at:
+        return await with_resend_wait(store, _locked_otp(previous))
+    if now < previous.expires_at:
+        result = _flow_problem("otp", _RESEND_EARLY, email=previous.email)
+        return await with_resend_wait(store, result)
+
+    async with session_factory() as db, transaction(db):
+        if await accounts.read_a_account(db, email=previous.email) is not None:
+            await _write_flow(store, key, raw, None)
+            return RegistrationResult("email", _EMAIL_IN_USE, previous.email, "email", 409)
+
+    result = await _send_challenge(
+        store,
+        key,
+        raw,
+        _Flow.new("otp", _OTP_FLOW_SECONDS, email=previous.email),
+        previous=previous,
+    )
+    return await with_resend_wait(store, result)
+
+
+# UC-01 Đăng ký tài khoản — Main 4–5; E4 (specs/use-cases/identity/UC-01-register-account.md)
+async def verify_registration_email(session_factory, browser: str, otp: str) -> RegistrationResult:
+    store = challenges
+    grant, problem = await _verify_otp(store, _flow_key(browser), otp)
+    if problem:
+        return await with_resend_wait(store, problem)
+    return RegistrationResult("password", email=grant.email)
+
+
+# UC-01 Đăng ký tài khoản — Main 6–8; E1, E6, E7 (specs/use-cases/identity/UC-01-register-account.md)
+async def complete_email_registration(
+    session_factory,
+    browser: str, password: str, confirmation: str
+) -> RegistrationResult:
+
+    store = challenges
+    key = _flow_key(browser)
+    raw, grant = await _read_flow(store, key)
+    if grant is None or grant.kind != "password":
+        return _flow_problem()
+    message = _rules.password_validation_error(password, confirmation)
+    if message:
+        return RegistrationResult("password", message, grant.email, "password", 400)
+
+    pending = _Flow.new("busy", _BUSY_SECONDS)
+    if not await _write_flow(store, key, raw, pending):
+        return _flow_problem()
+
+    try:
+        async with session_factory() as db, transaction(db):
+            exists = await accounts.read_a_account(db, email=grant.email) is not None
+            if not exists:
+                await create_customer(db, email=grant.email, password=password)
+    except Exception as exc:
+        constraint = (
+            getattr(getattr(exc.orig, "__cause__", None), "constraint_name", None)
+            if isinstance(exc, IntegrityError) else None
+        )
+        if constraint != "account_account_email_key":
+            logger.warning("Email registration rolled back (%s)", type(exc).__name__)
+            await _write_flow(store, key, pending.encode(), grant)
+            return _flow_problem("password", _REGISTRATION_FAILED, email=grant.email, status=500)
+        exists = True
+
+    if exists:
+        await _write_flow(store, key, pending.encode(), None)
+        return RegistrationResult("email", _EMAIL_IN_USE, grant.email, "email", 409)
+    return await mark_success(store, key, pending)
+
+
+async def consume_registration_success(session_factory, browser: str) -> bool:
+    store = challenges
+    key = _flow_key(browser)
+    raw, flow = await _read_flow(store, key)
+    return bool(flow and flow.kind == "registered" and await _write_flow(store, key, raw, None))
+
+
+async def create_customer(
+    db, *, email: str, password: str | None = None, google_sub: str | None = None
+) -> UUID:
+    created_at = _rules.utc_now()
+    registration_day = created_at.astimezone(ZoneInfo(_rules.VIETNAM_TIMEZONE)).strftime("%Y%m%d")
+    password_hash = await accounts.read_a_account_password_hash(db, password=password) if password is not None else None
+    suffix = await accounts.read_a_account_next_suffix(db, prefix="KH")
+    account_key = await accounts.create_a_account_customer(
+        db,
+        account_id=f"KH-{registration_day}-{suffix}",
+        email=email,
+        password_hash=password_hash,
+        google_sub=google_sub,
+        created_at=created_at,
+    )
+    await shopping_facade.initialize_customer_shopping(db, account_key=account_key)
+    return account_key

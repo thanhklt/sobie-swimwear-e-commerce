@@ -113,7 +113,7 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
                 join_transaction_mode="create_savepoint",
             )
             monkeypatch.setitem(dashboard_app.dependency_overrides, get_session_factory, lambda: session_factory)
-            monkeypatch.setattr(dashboard_app.state.identity.sessions, "session_factory", session_factory)
+            monkeypatch.setattr(dashboard_app.state, "session_factory", session_factory)
             data = DashboardData(client.portal, driver, session_factory)
             data.seed_lookups()
             yield client, data

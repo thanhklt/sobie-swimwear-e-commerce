@@ -6,8 +6,8 @@ UC-01 Main 1, 1a, AC-18.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_register
-    participant Service as identity.service.registration
-    participant Store as identity.repository.challenge
+    participant Service as identity.services.registration
+    participant Store as identity.repository.challenges
     participant Redis as Redis
     Browser->>Route: GET /register — Mở trang đăng ký với return_url tùy chọn
     Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login

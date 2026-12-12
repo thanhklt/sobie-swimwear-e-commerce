@@ -78,7 +78,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
         token = request.cookies.get(cookie_name)
         request.state.auth_portal = portal
         request.state.auth_session = (
-            await authenticate_session(request, token, portal) if token else None
+            await authenticate_session(request.app.state.session_factory, token, portal) if token else None
         )
         return await call_next(request)
 

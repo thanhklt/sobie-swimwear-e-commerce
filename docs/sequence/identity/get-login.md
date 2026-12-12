@@ -6,7 +6,7 @@
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.storefront_login
-    participant Registration as identity.service.registration
+    participant Registration as identity.services.registration
     participant Redis as Trạng thái đăng ký (Redis)
     Browser->>Route: GET /login với return_url tùy chọn
     Route->>Route: Chỉ dùng đích nội bộ chuẩn hóa gồm trang chủ, tìm kiếm kèm query, chi tiết sản phẩm, yêu thích và checkout

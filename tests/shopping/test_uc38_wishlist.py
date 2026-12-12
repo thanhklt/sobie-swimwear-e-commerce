@@ -6,6 +6,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
+
 
 def login_from_detail(pr25, browser, account, product):
     login_url = pr25.page_data(browser.get(product.url))["loginUrl"]
@@ -159,9 +162,9 @@ def test_uc38_ac10_wishlist_badge_includes_unavailable_products(monkeypatch):
     from app.modules.shopping.services import header_counts as shopping_service
 
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=actor))
     counts = AsyncMock(return_value={"cart_count": 0, "wishlist_count": 3})
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
 
     with TestClient(app) as client:

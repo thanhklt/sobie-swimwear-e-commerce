@@ -3,13 +3,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
+from app.database.dependencies import SessionFactoryDep
 from app.security.session import require_roles
 
+from ..services import accounts
 from .. import schemas
 from ..errors import AccountFormError
 from ..schemas import PROFILE_FIELDS, AuthenticatedSession, Role
 from ._account import _get_account
-from ._web import _ROLE_LABELS, _AccountServiceDep, _protected_page, _redirect
+from ._web import _ROLE_LABELS, _protected_page, _redirect
 
 Internal = Annotated[
     AuthenticatedSession, Depends(require_roles(Role.ADMIN, Role.EMPLOYEE, login_route="portal_login"))
@@ -50,10 +52,10 @@ def _portal_account_page(
 async def portal_account(
     request: Request,
     options: Annotated[schemas.AccountQuery, Query()],
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     actor: Internal,
 ) -> Response:
-    account = await _get_account(account_service, actor.account_key)
+    account = await _get_account(session_factory, actor.account_key)
     return _portal_account_page(request, options.saved, account=account, values=account)
 
 
@@ -62,13 +64,13 @@ async def portal_account(
 async def save_portal_account(
     request: Request,
     body: Annotated[schemas.ProfileForm, Form()],
-    account_service: _AccountServiceDep,
+    session_factory: SessionFactoryDep,
     actor: Internal,
 ) -> Response:
     fields, _ = body.submission()
     try:
-        await account_service.update_own_portal_profile(actor, fields)
+        await accounts.update_own_portal_profile(session_factory, actor, fields)
     except AccountFormError as error:
-        account = await _get_account(account_service, actor.account_key)
+        account = await _get_account(session_factory, actor.account_key)
         return _portal_account_page(request, account=account, values=fields, error=error)
     return _redirect(request.url_for("portal_account").path + "?saved=1")

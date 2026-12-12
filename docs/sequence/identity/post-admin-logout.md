@@ -7,8 +7,8 @@ sequenceDiagram
     actor Browser as Trình duyệt
     participant Middleware as SessionMiddleware
     participant Route as identity.routers.portal_logout
-    participant Service as identity.service.auth
-    participant Data as identity.repository.session
+    participant Service as identity.services.sessions
+    participant Data as identity.repository.sessions
     Browser->>Middleware: POST kèm Origin và portal_session nếu có
     Middleware->>Middleware: Kiểm tra Origin trước khi xác thực phiên
     alt Origin thiếu, null hoặc không được phép

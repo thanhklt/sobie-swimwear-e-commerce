@@ -4,6 +4,9 @@ from uuid import UUID
 from fastapi import Request
 from fastapi.responses import Response
 
+from app.database.dependencies import SessionFactoryDep
+
+from ..services import admin
 from .. import schemas
 from ..errors import AccountFormError
 from ..schemas import (
@@ -13,7 +16,6 @@ from ..schemas import (
     EmployeeAccountListQuery,
     Role,
 )
-from ..service import AccountService, AdminAccountService
 from ._account import _get_account
 from ._web import _ROLE_LABELS, _protected_page, _redirect
 
@@ -26,7 +28,7 @@ _STATUS_FILTERS: dict[AccountStatusFilter, AccountStatus | None] = {
 
 async def _account_list(
     request: Request,
-    service: AdminAccountService,
+    session_factory: SessionFactoryDep,
     query: EmployeeAccountListQuery,
     role: Role,
     *,
@@ -37,8 +39,8 @@ async def _account_list(
     page = max(1, min(query.page, 1_000_000))
     q = query.q.replace("\x00", "").strip()[:255]
     status_filter = _STATUS_FILTERS[query.status]
-    accounts, has_next = await service.search_accounts(
-        roles=(role,), search=q, page=page, status=status_filter
+    accounts, has_next = await admin.search_accounts_page(
+        session_factory, roles=(role,), search=q, page=page, status=status_filter
     )
     is_customer = role == Role.CUSTOMER
     group = "customers" if is_customer else "employees"
@@ -68,7 +70,7 @@ async def _account_list(
         if requested_selected in account_keys
         else (str(accounts[0]["key"]) if accounts else "")
     )
-    summary = await service.account_status_summary(roles=(role,))
+    summary = await admin.account_status_summary(session_factory, roles=(role,))
     return _protected_page(
         request,
         "identity/portal/directory/accounts.html",
@@ -97,9 +99,9 @@ async def _account_list(
 
 
 async def _account_page(
-    request: Request, options: schemas.AccountQuery, service: AccountService, key: UUID, role: Role
+    request: Request, options: schemas.AccountQuery, session_factory: SessionFactoryDep, key: UUID, role: Role
 ) -> Response:
-    account = await _get_account(service, key, role=role)
+    account = await _get_account(session_factory, key, role=role)
     is_customer = role == Role.CUSTOMER
     group = "customers" if is_customer else "employees"
     list_url = request.url_for("employee_customers" if is_customer else "employee_accounts").path

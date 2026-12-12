@@ -6,8 +6,8 @@ UC-07 AC-15, AC-16 · Hồ sơ Nhân viên chỉ đọc.
 sequenceDiagram
     actor Browser as Nhân viên
     participant Route as identity.routers.portal_employees
-    participant Service as identity.service.account
-    participant Repo as identity.repository.account
+    participant Service as identity.services.accounts
+    participant Repo as identity.repository.accounts
     participant DB as PostgreSQL
     Browser->>Route: GET /portal/identity/employees/{account_key} — Chọn một Nhân viên
     Route->>Route: Xác thực Nhân viên và AccountParams

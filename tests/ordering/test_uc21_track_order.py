@@ -6,6 +6,8 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
 from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
@@ -23,8 +25,8 @@ def customer_browser(monkeypatch):
 
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     with TestClient(app, base_url="https://testserver", follow_redirects=False) as browser:
         browser.cookies.set("storefront_session", "customer")
         yield browser

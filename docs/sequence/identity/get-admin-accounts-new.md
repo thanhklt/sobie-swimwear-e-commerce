@@ -6,7 +6,7 @@ UC-06 · Mở form tạo tài khoản.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_accounts
-    participant Service as identity.service.auth
+    participant Service as identity.services.sessions
     Browser->>Route: GET /portal/identity/accounts/new — Mở trang với phiên Admin
     Route->>Service: Xác thực phiên và quyền Admin
     Service-->>Route: Trạng thái phiên

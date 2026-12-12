@@ -6,9 +6,9 @@ Danh sách vai trò chỉ đọc dành cho Admin. Hệ thống sử dụng ba va
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Route as identity.routers.portal_roles
-    participant Session as identity.service.auth
-    participant Service as identity.service.admin
-    participant Repository as identity.repository.account
+    participant Session as identity.services.sessions
+    participant Service as identity.services.admin
+    participant Repository as identity.repository.accounts
     participant DB as PostgreSQL
     Browser->>Route: GET /portal/identity/roles
     Route->>Session: Xác thực portal_session

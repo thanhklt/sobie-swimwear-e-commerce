@@ -8,13 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.database import engine as database
-from app.main import app
-
 
 @pytest.fixture
-def inventory(pr25, monkeypatch):
-    monkeypatch.setattr(database, "session_factory", app.state.shopping_session_factory)
+def inventory(pr25):
     with ExitStack() as cleanup:
         account_key = pr25.sql("""
             INSERT INTO identity.account (

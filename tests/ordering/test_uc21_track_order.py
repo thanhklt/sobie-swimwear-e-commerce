@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering.repository import orders as order_repository
@@ -21,7 +22,7 @@ def customer_browser(monkeypatch):
         yield object()
 
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
     monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
     monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
     with TestClient(app, base_url="https://testserver", follow_redirects=False) as browser:

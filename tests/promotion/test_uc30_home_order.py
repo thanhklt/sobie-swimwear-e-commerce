@@ -105,11 +105,6 @@ def test_uc30_ac12_voucher_home_order(pr25, promotions, monkeypatch):
 
 
 def _promotion_client(pr25, monkeypatch):
-    async def db():
-        async with pr25.sessions() as session:
-            yield session
-
-    monkeypatch.setitem(app.dependency_overrides, router._db, db)
     monkeypatch.setitem(app.dependency_overrides, router._employee_only, lambda: None)
     return pr25.client()
 
@@ -201,7 +196,7 @@ def test_uc09_ac27_home_filter_at_start_and_end(pr25, promotions):
             (start - timedelta(microseconds=1), False), (start, True), (end, False),
         ):
             async with pr25.sessions() as db:
-                rows = await listing.list_promotions(db, "CODE", now=now)
+                rows = await listing.list_promotions(pr25.sessions, "CODE", now=now)
                 coupons, _ = await home_vouchers.home_vouchers(db, now)
             expected_filter = "SHOWN" if visible else "HIDDEN"
             selected = listing.filter_and_sort_promotions(rows, home=expected_filter)

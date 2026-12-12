@@ -14,9 +14,7 @@ _PAGE_SIZE = 20
 
 
 @asynccontextmanager
-async def _database():
-    from app.database.engine import session_factory
-
+async def _database(session_factory):
     try:
         async with session_factory() as db, transaction(db):
             yield db

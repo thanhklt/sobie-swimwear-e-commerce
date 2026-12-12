@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import Request
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.identity.facade import Role
 
 from .services import carts, customer_setup, header_counts, wishlists
@@ -57,7 +58,7 @@ def summarize_cart_lines(lines: list[dict]) -> dict:
     return carts.summarize_cart_lines(lines)
 
 
-async def load_header_counts(request: Request) -> None:
+async def load_header_counts(request: Request, session_factory: SessionFactoryDep) -> None:
     if hasattr(request.state, "header_counts"):
         return
 
@@ -70,5 +71,5 @@ async def load_header_counts(request: Request) -> None:
         and request.headers.get("HX-Request") != "true"
     ):
         request.state.header_counts = await header_counts.get_header_counts(
-            request.app.state.shopping_session_factory, actor.account_key,
+            session_factory, actor.account_key,
         )

@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.identity.facade import Role
 from app.modules.inventory.errors import InventoryError
 from app.modules.inventory.routers._portal import _error, _render
@@ -17,8 +18,8 @@ router = APIRouter(prefix="/portal/inventory/stock", dependencies=[Depends(_staf
 
 @router.get("", name="inventory_stock")
 # UC-39 Xem tồn kho — Tải danh sách tồn kho theo bộ lọc (specs/use-cases/inventory/UC-39-view-stock.md)
-async def stock(request: Request, query: Annotated[StockQuery, Query()]):
+async def stock(session_factory: SessionFactoryDep, request: Request, query: Annotated[StockQuery, Query()]):
     try:
-        return _render(request, "stock", await stock_service.list_stock(**query.model_dump()))
+        return _render(request, "stock", await stock_service.list_stock(session_factory, **query.model_dump()))
     except InventoryError as exc:
         return _error(request, exc)

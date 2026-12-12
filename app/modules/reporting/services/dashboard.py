@@ -22,9 +22,7 @@ ORDER_STATUS_LABELS = {
 
 
 # UC-37 Xem dashboard — Main Flow 3, AC-1–AC-3, AC-5–AC-6 và AC-9 (specs/use-cases/reporting/UC-37-view-dashboard.md)
-async def get_dashboard(period: ReportPeriod) -> Dashboard:
-    from app.database.engine import session_factory
-
+async def get_dashboard(session_factory, period: ReportPeriod) -> Dashboard:
     starts_at, ends_before = period.utc_bounds()
     async with session_factory() as db:
         # AC-1, AC-2, AC-9 — Tính doanh thu và lợi nhuận theo ngày giao thành công.

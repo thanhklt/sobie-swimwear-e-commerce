@@ -93,7 +93,7 @@ def register_validation_page(route_name: str, title: str, message: str) -> None:
 async def render_not_found_page(request: Request, title: str, message: str) -> Response:
     is_htmx = request.headers.get("HX-Request") == "true"
     headers = _NO_STORE | {"Referrer-Policy": "strict-origin", "Vary": "HX-Request"}
-    await shopping_facade.load_header_counts(request)
+    await shopping_facade.load_header_counts(request, request.app.state.session_factory)
     if not is_htmx and not hasattr(request.state, "account_summary"):
         await identity_facade.load_account_summary(request)
     return templates.TemplateResponse(
@@ -127,7 +127,7 @@ async def unmatched_page_not_found(request: Request, exc: HTTPException) -> Resp
             request.state.auth_session = (
                 await authenticate_session(request, token, SessionPortal.STOREFRONT) if token else None
             )
-        await shopping_facade.load_header_counts(request)
+        await shopping_facade.load_header_counts(request, request.app.state.session_factory)
         await identity_facade.load_account_summary(request)
 
     template = "components/not_found_fragment.html" if is_htmx else "storefront_not_found.html"

@@ -14,11 +14,6 @@ _URLS = {
 
 
 def test_uc28_batch(pr25, monkeypatch):
-    async def db():
-        async with pr25.sessions() as session:
-            yield session
-
-    monkeypatch.setitem(app.dependency_overrides, _portal._db, db)
     monkeypatch.setitem(app.dependency_overrides, _portal._employee_only, lambda: None)
     client = pr25.client()
     invalidate = AsyncMock()

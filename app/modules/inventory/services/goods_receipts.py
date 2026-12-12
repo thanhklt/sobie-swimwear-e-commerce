@@ -34,11 +34,11 @@ def _draft(receipt: dict) -> None:
         raise InventoryError("Phiếu không còn ở trạng thái Nháp", status_code=409)
 
 
-async def list_receipts(*, status: str | None = None, supplier_key: UUID | None = None, page: int = 1) -> dict:
+async def list_receipts(session_factory, *, status: str | None = None, supplier_key: UUID | None = None, page: int = 1) -> dict:
     offset = _page(page)
     if status is not None and status not in {item.value for item in ReceiptStatus}:
         raise InventoryError("Trạng thái phiếu nhập không hợp lệ")
-    async with _database() as db:
+    async with _database(session_factory) as db:
         if supplier_key is not None:
             await _supplier(db, supplier_key)
         rows, total = await receipt_repository.read_goods_receipts(
@@ -54,13 +54,13 @@ async def _form_data(db) -> dict:
     return dict(suppliers=await supplier_repository.read_suppliers_active(db), variants=variants)
 
 
-async def receipt_form_data() -> dict:
-    async with _database() as db:
+async def receipt_form_data(session_factory) -> dict:
+    async with _database(session_factory) as db:
         return await _form_data(db)
 
 
-async def get_receipt(receipt_key: UUID) -> dict:
-    async with _database() as db:
+async def get_receipt(session_factory, receipt_key: UUID) -> dict:
+    async with _database(session_factory) as db:
         receipt = await _receipt(db, receipt_key)
         supplier = await _supplier(db, receipt["goods_receipt_supplier_key"])
         receipt["supplier_name"] = supplier["supplier_name"]
@@ -71,8 +71,8 @@ async def get_receipt(receipt_key: UUID) -> dict:
         return dict(receipt=receipt, lines=lines, **(await _form_data(db)))
 
 
-async def save_receipt(data: ReceiptInput, account_key: UUID, *, receipt_key: UUID | None = None) -> dict:
-    async with _database() as db:
+async def save_receipt(session_factory, data: ReceiptInput, account_key: UUID, *, receipt_key: UUID | None = None) -> dict:
+    async with _database(session_factory) as db:
         if receipt_key is not None:
             _draft(await _receipt(db, receipt_key, lock=True))
         supplier = await _supplier(db, data.supplier_key, lock=True)
@@ -99,15 +99,15 @@ async def save_receipt(data: ReceiptInput, account_key: UUID, *, receipt_key: UU
         return await _receipt(db, receipt_key)
 
 
-async def cancel_receipt(receipt_key: UUID) -> None:
-    async with _database() as db:
+async def cancel_receipt(session_factory, receipt_key: UUID) -> None:
+    async with _database(session_factory) as db:
         _draft(await _receipt(db, receipt_key, lock=True))
         await receipt_repository.update_a_goods_receipt_to_cancelled(db, receipt_key)
 
 
 # UC-34 Xác nhận phiếu nhập — Khóa phiếu, sản phẩm và biến thể để cộng tồn và tính giá vốn (specs/use-cases/inventory/UC-34-confirm-goods-receipt.md)
-async def confirm_receipt(receipt_key: UUID) -> None:
-    async with _database() as db:
+async def confirm_receipt(session_factory, receipt_key: UUID) -> None:
+    async with _database(session_factory) as db:
         receipt = await _receipt(db, receipt_key, lock=True)
         _draft(receipt)
         stored = await receipt_repository.read_goods_receipt_details(db, receipt_key)

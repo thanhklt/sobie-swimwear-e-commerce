@@ -82,7 +82,7 @@ app = FastAPI(
 app.state.identity = build_identity_services(
     session_factory, redis=get_redis, send_email=notification_facade.send_email
 )
-app.state.shopping_session_factory = session_factory
+app.state.session_factory = session_factory
 app.state.catalog = CatalogService(session_factory)
 app.add_middleware(
     SessionMiddleware,

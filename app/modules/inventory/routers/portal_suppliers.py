@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import ValidationError
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.identity.facade import Role
 from app.modules.inventory._forms import _read_form
 from app.modules.inventory.errors import InventoryError
@@ -18,9 +19,13 @@ router = APIRouter(prefix="/portal/inventory/suppliers", dependencies=[Depends(_
 
 
 @router.get("", name="inventory_suppliers")
-async def suppliers(request: Request, query: Annotated[SupplierListQuery, Query()]):
+async def suppliers(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    query: Annotated[SupplierListQuery, Query()],
+):
     try:
-        context = await supplier_service.list_suppliers(q=query.q, page=query.page_number())
+        context = await supplier_service.list_suppliers(session_factory, q=query.q, page=query.page_number())
         return _render(request, "suppliers", context)
     except InventoryError as exc:
         return _error(request, exc)
@@ -31,16 +36,16 @@ async def supplier_new(request: Request):
     return _render(request, "supplier_form", {"supplier": {}, "form": {}})
 
 
-async def _save_supplier(request: Request, path: SupplierPath | None = None):
+async def _save_supplier(session_factory, request: Request, path: SupplierPath | None = None):
     raw, supplier = {}, {}
     try:
         key = path.key() if path is not None else None
         if key is not None:
-            supplier = await supplier_service.get_supplier(key)
+            supplier = await supplier_service.get_supplier(session_factory, key)
         form = await _read_form(request, SupplierForm)
         raw = form.model_dump(exclude_unset=True)
         data = form.to_input()
-        await supplier_service.save_supplier(data, supplier_key=key)
+        await supplier_service.save_supplier(session_factory, data, supplier_key=key)
         return _redirect(router.prefix)
     except ValidationError as exc:
         errors, message, status = _validation(exc), "Dữ liệu nhà cung cấp không hợp lệ", 400
@@ -52,39 +57,55 @@ async def _save_supplier(request: Request, path: SupplierPath | None = None):
 
 
 @router.post("/new", name="inventory_supplier_create")
-async def supplier_create(request: Request):
-    return await _save_supplier(request)
+async def supplier_create(session_factory: SessionFactoryDep, request: Request):
+    return await _save_supplier(session_factory, request)
 
 
 @router.get("/{supplier_key}/edit", name="inventory_supplier_edit")
-async def supplier_edit(request: Request, path: Annotated[SupplierPath, Path()]):
+async def supplier_edit(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    path: Annotated[SupplierPath, Path()],
+):
     try:
-        return _render(request, "supplier_form", {"supplier": await supplier_service.get_supplier(path.key()), "form": {}})
+        return _render(request, "supplier_form", {"supplier": await supplier_service.get_supplier(session_factory, path.key()), "form": {}})
     except InventoryError as exc:
         return _error(request, exc)
 
 
 @router.post("/{supplier_key}/edit", name="inventory_supplier_update")
-async def supplier_update(request: Request, path: Annotated[SupplierPath, Path()]):
-    return await _save_supplier(request, path)
+async def supplier_update(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    path: Annotated[SupplierPath, Path()],
+):
+    return await _save_supplier(session_factory, request, path)
 
 
-async def _supplier_action(request: Request, path: SupplierPath, action):
+async def _supplier_action(session_factory, request: Request, path: SupplierPath, action):
     try:
         key = path.key()
         form = await _read_form(request, ConfirmationForm)
         form.require_confirmation()
-        await action(key)
+        await action(session_factory, key)
         return _redirect(router.prefix)
     except InventoryError as exc:
         return _error(request, exc)
 
 
 @router.post("/{supplier_key}/deactivate", name="inventory_supplier_deactivate")
-async def supplier_deactivate(request: Request, path: Annotated[SupplierPath, Path()]):
-    return await _supplier_action(request, path, supplier_service.deactivate_supplier)
+async def supplier_deactivate(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    path: Annotated[SupplierPath, Path()],
+):
+    return await _supplier_action(session_factory, request, path, supplier_service.deactivate_supplier)
 
 
 @router.post("/{supplier_key}/delete", name="inventory_supplier_delete")
-async def supplier_delete(request: Request, path: Annotated[SupplierPath, Path()]):
-    return await _supplier_action(request, path, supplier_service.delete_supplier)
+async def supplier_delete(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    path: Annotated[SupplierPath, Path()],
+):
+    return await _supplier_action(session_factory, request, path, supplier_service.delete_supplier)

@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import ValidationError
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.inventory._forms import _read_form
 from app.modules.inventory.errors import InventoryError
@@ -19,43 +20,54 @@ router = APIRouter(prefix="/portal/inventory/goods-receipts", dependencies=[Depe
 
 
 @router.get("", name="inventory_receipts")
-async def receipts(request: Request, query: Annotated[ReceiptListQuery, Query()]):
+async def receipts(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    query: Annotated[ReceiptListQuery, Query()],
+):
     try:
-        return await _receipt_page(request, query, "receipts")
+        return await _receipt_page(session_factory, request, query, "receipts")
     except InventoryError as exc:
         return _error(request, exc)
 
 
 async def _receipt_page(
+    session_factory,
     request: Request, query: ReceiptListQuery, view: str, context: dict | None = None, *, status: int = 200,
 ):
     listing = await receipt_service.list_receipts(
+        session_factory,
         status=query.status or None, supplier_key=query.supplier_filter(), page=query.page_number(),
     )
     return _render(request, view, {**(context or {}), "receipt_list": listing}, status=status)
 
 
 @router.get("/new", name="inventory_receipt_new")
-async def receipt_new(request: Request, query: Annotated[ReceiptListQuery, Query()]):
+async def receipt_new(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    query: Annotated[ReceiptListQuery, Query()],
+):
     try:
-        context = {"receipt": {}, "lines": [{}], **(await receipt_service.receipt_form_data())}
-        return await _receipt_page(request, query, "receipt_form", context)
+        context = {"receipt": {}, "lines": [{}], **(await receipt_service.receipt_form_data(session_factory))}
+        return await _receipt_page(session_factory, request, query, "receipt_form", context)
     except InventoryError as exc:
         return _error(request, exc)
 
 
 async def _save_receipt(
+    session_factory,
     request: Request, query: ReceiptListQuery, session: AuthenticatedSession, path: ReceiptPath | None = None,
 ):
     form, lines, context = None, [], {"receipt": {}}
     try:
         key = path.key() if path is not None else None
         if key is not None:
-            context = await receipt_service.get_receipt(key)
+            context = await receipt_service.get_receipt(session_factory, key)
         form = await _read_form(request, ReceiptForm)
         lines = form.rows()
         data = form.to_input(lines)
-        receipt = await receipt_service.save_receipt(data, session.account_key, receipt_key=key)
+        receipt = await receipt_service.save_receipt(session_factory, data, session.account_key, receipt_key=key)
         return _receipt_redirect(request, receipt["goods_receipt_key"])
     except ValidationError as exc:
         errors, message, status = _validation(exc), "Dữ liệu phiếu nhập không hợp lệ", 400
@@ -64,14 +76,14 @@ async def _save_receipt(
             return _error(request, exc)
         errors, message, status = exc.field_errors, exc.message, exc.status_code
     try:
-        context.update(await receipt_service.receipt_form_data())
+        context.update(await receipt_service.receipt_form_data(session_factory))
     except InventoryError:
         context.setdefault("suppliers", [])
         context.setdefault("variants", [])
     raw = form.model_dump(include={"supplier_key"}, exclude_unset=True) if form is not None else {}
     context.update(form=raw, lines=lines, errors=errors, message=message)
     try:
-        return await _receipt_page(request, query, "receipt_form", context, status=status)
+        return await _receipt_page(session_factory, request, query, "receipt_form", context, status=status)
     except InventoryError as exc:
         return _error(request, exc)
 
@@ -84,47 +96,58 @@ def _receipt_redirect(request: Request, key: UUID):
 
 @router.post("/new", name="inventory_receipt_create")
 async def receipt_create(
+    session_factory: SessionFactoryDep,
     request: Request, query: Annotated[ReceiptListQuery, Query()], session: AuthenticatedSession = Depends(_staff),
 ):
-    return await _save_receipt(request, query, session)
+    return await _save_receipt(session_factory, request, query, session)
 
 
 @router.get("/{receipt_key}", name="inventory_receipt_detail")
 async def receipt_detail(
+    session_factory: SessionFactoryDep,
     request: Request, path: Annotated[ReceiptPath, Path()], query: Annotated[ReceiptListQuery, Query()],
 ):
     try:
-        context = await receipt_service.get_receipt(path.key())
-        return await _receipt_page(request, query, "receipt_detail", context)
+        context = await receipt_service.get_receipt(session_factory, path.key())
+        return await _receipt_page(session_factory, request, query, "receipt_detail", context)
     except InventoryError as exc:
         return _error(request, exc)
 
 
 @router.post("/{receipt_key}/edit", name="inventory_receipt_update")
 async def receipt_update(
+    session_factory: SessionFactoryDep,
     request: Request, path: Annotated[ReceiptPath, Path()], query: Annotated[ReceiptListQuery, Query()],
     session: AuthenticatedSession = Depends(_staff),
 ):
-    return await _save_receipt(request, query, session, path)
+    return await _save_receipt(session_factory, request, query, session, path)
 
 
-async def _receipt_action(request: Request, path: ReceiptPath, action):
+async def _receipt_action(session_factory, request: Request, path: ReceiptPath, action):
     try:
         key = path.key()
         form = await _read_form(request, ConfirmationForm)
         form.require_confirmation()
-        await action(key)
+        await action(session_factory, key)
         return _receipt_redirect(request, key)
     except InventoryError as exc:
         return _error(request, exc)
 
 
 @router.post("/{receipt_key}/cancel", name="inventory_receipt_cancel")
-async def receipt_cancel(request: Request, path: Annotated[ReceiptPath, Path()]):
-    return await _receipt_action(request, path, receipt_service.cancel_receipt)
+async def receipt_cancel(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    path: Annotated[ReceiptPath, Path()],
+):
+    return await _receipt_action(session_factory, request, path, receipt_service.cancel_receipt)
 
 
 @router.post("/{receipt_key}/confirm", name="inventory_receipt_confirm")
 # UC-34 Xác nhận phiếu nhập — Nhận yêu cầu xác nhận (specs/use-cases/inventory/UC-34-confirm-goods-receipt.md)
-async def receipt_confirm(request: Request, path: Annotated[ReceiptPath, Path()]):
-    return await _receipt_action(request, path, receipt_service.confirm_receipt)
+async def receipt_confirm(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    path: Annotated[ReceiptPath, Path()],
+):
+    return await _receipt_action(session_factory, request, path, receipt_service.confirm_receipt)

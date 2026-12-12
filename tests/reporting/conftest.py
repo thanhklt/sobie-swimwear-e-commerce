@@ -66,6 +66,7 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
             pytrace=False,
         )
 
+    from app.database.dependencies import get_session_factory
     from app.database import engine as database
 
     test_engine = create_async_engine(
@@ -111,9 +112,9 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
                 class_=AsyncSession,
                 join_transaction_mode="create_savepoint",
             )
-            monkeypatch.setattr(database, "session_factory", session_factory)
+            monkeypatch.setitem(dashboard_app.dependency_overrides, get_session_factory, lambda: session_factory)
             monkeypatch.setattr(dashboard_app.state.identity.sessions, "session_factory", session_factory)
-            data = DashboardData(client.portal, driver)
+            data = DashboardData(client.portal, driver, session_factory)
             data.seed_lookups()
             yield client, data
         finally:
@@ -128,7 +129,8 @@ def dashboard_db(dashboard_path, reporting_db):
 
 
 class DashboardData:
-    def __init__(self, portal, connection):
+    def __init__(self, portal, connection, session_factory):
+        self.session_factory = session_factory
         self.portal = portal
         self.connection = connection
         self.accounts = {}

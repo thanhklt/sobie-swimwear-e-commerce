@@ -6,15 +6,13 @@ from urllib.parse import urlencode
 import pytest
 
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.search.routers import portal_search as router
 
 PAGE = "/portal/search"
 SUGGEST = PAGE + "/suggestions"
 
 
 @pytest.fixture
-def staff(pr25, monkeypatch):
-    monkeypatch.setattr(router, "session_factory", pr25.sessions)
+def staff(pr25):
     return pr25.staff_client()
 
 

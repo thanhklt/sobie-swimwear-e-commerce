@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, Response
 from fastapi.routing import APIRoute
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.catalog import schemas
 from app.modules.catalog.errors import CatalogError
@@ -60,6 +61,7 @@ router = APIRouter(prefix="/products", tags=["catalog:storefront"])
 )
 # UC-12 Xem chi tiết sản phẩm — Main 1–2; 2a, 2b, 2c; E1 (specs/use-cases/catalog/UC-12-view-product-detail.md)
 async def storefront_product_detail(
+    session_factory: SessionFactoryDep,
     request: Request, params: Annotated[ProductDetailParams, Path()], catalog: _CatalogServiceDep,
 ) -> Response:
     product_id = params.product_id
@@ -71,8 +73,7 @@ async def storefront_product_detail(
     is_customer = actor is not None and actor.role == Role.CUSTOMER
     liked = False
     if is_customer:
-        shopping_sessions = request.app.state.shopping_session_factory
-        liked = await shopping_facade.is_product_liked(shopping_sessions, actor.account_key, product.key)
+        liked = await shopping_facade.is_product_liked(session_factory, actor.account_key, product.key)
     return_url = request.url_for("storefront_product_detail", product_id=product_id).path
     login_url = request.url_for("storefront_login").path + "?" + urlencode({"return_url": return_url})
     page_data = {

@@ -11,8 +11,9 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.exc import IntegrityError
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.promotion import errors, schemas
-from app.modules.promotion.routers._portal import _NO_STORE, _db, _employee_only, _same_origin
+from app.modules.promotion.routers._portal import _NO_STORE, _employee_only, _same_origin
 from app.modules.promotion.services import home_vouchers as home_voucher_service
 from app.modules.promotion.services import listing, management
 from app.shared.web.rendering import templates
@@ -86,10 +87,10 @@ def _safe_return_url(raw: str | None) -> str:
 @router.get("", response_class=HTMLResponse, name="promotion_admin")
 # UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_admin(
+    session_factory: SessionFactoryDep,
     request: Request,
     query: Annotated[schemas.PromotionListQuery, Query()],
     _employee=Depends(_employee_only),
-    db=Depends(_db),
 ):
     kind = query.kind.strip().upper() if query.kind else ""
     valid_kind = kind if kind in {"PRODUCT", "ORDER", "CODE"} else None
@@ -108,9 +109,9 @@ async def promotion_admin(
 
     # The picker also needs active product promotions when opened from the voucher/order tabs.
     fetch_kind = valid_kind if _wants_json(request) or valid_kind == "PRODUCT" else None
-    unfiltered_rows = await listing.list_promotions(db, fetch_kind)
+    unfiltered_rows = await listing.list_promotions(session_factory, fetch_kind)
     all_rows = [r for r in unfiltered_rows if not valid_kind or r["promotion_type"] == valid_kind]
-    products = await listing.list_selectable_products(db)
+    products = await listing.list_selectable_products(session_factory)
     product_names = {
         str(p["product_id"]): str(p["product_name"])
         for p in products
@@ -178,17 +179,17 @@ async def promotion_admin(
 @router.post("/new", name="promotion_create")
 # UC-30 Quản lý voucher — Tạo voucher và chọn thứ tự trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_create(
+    session_factory: SessionFactoryDep,
     request: Request,
     body: Annotated[schemas.PromotionForm, Form()],
     _employee=Depends(_employee_only),
-    db=Depends(_db),
 ):
     if not _same_origin(request):
         return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
     form = body.service_form()
     try:
         if "product_ids" in form:
-            await management.product_batch(db, form, save=True)
+            await management.product_batch(session_factory, form, save=True)
             notice = quote(f"Đã tạo {len(form['product_ids'])} chương trình khuyến mãi.")
             destination = f"{_LIST_PATH}?kind=PRODUCT&notice={notice}"
             if _wants_json(request):
@@ -196,7 +197,7 @@ async def promotion_create(
                     schemas.PromotionRedirect(redirect=destination).model_dump(mode="json"), headers=_NO_STORE,
                 )
             return RedirectResponse(destination, status_code=303, headers=_NO_STORE)
-        await management.create_promotion(db, form)
+        await management.create_promotion(session_factory, form)
     except errors.PromotionValidationError as exc:
         if _wants_json(request):
             if isinstance(exc, errors.ProductConflicts):
@@ -242,17 +243,17 @@ async def promotion_create(
 
 @router.post("/home-order", name="promotion_home_order_batch")
 async def promotion_home_order_batch(
+    session_factory: SessionFactoryDep,
     request: Request,
     form: Annotated[schemas.HomeVoucherOrderForm, Form()],
     _employee=Depends(_employee_only),
-    db=Depends(_db),
 ):
     """Lưu danh sách thứ tự hiển thị của các voucher trên trang chủ."""
     if not _same_origin(request):
         return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
     return_to = _safe_return_url(form.return_to[0]) if form.return_to else f"{_LIST_PATH}?kind=CODE"
     try:
-        await home_voucher_service.reorder_home_vouchers(db, form.promotion_id, form.expected_version())
+        await home_voucher_service.reorder_home_vouchers(session_factory, form.promotion_id, form.expected_version())
     except errors.PromotionValidationError as exc:
         return RedirectResponse(_append_query_param(return_to, "error", str(exc)), status_code=303, headers=_NO_STORE)
     return RedirectResponse(
@@ -265,11 +266,11 @@ async def promotion_home_order_batch(
 @router.post("/{promotion_id}/home-order", name="promotion_home_order")
 # UC-30 Quản lý voucher — Đặt hoặc gỡ thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_home_order(
+    session_factory: SessionFactoryDep,
     params: Annotated[schemas.PromotionIdParams, PathParam()],
     request: Request,
     form: Annotated[schemas.VoucherHomeOrderForm, Form()],
     _employee=Depends(_employee_only),
-    db=Depends(_db),
 ):
     if not _same_origin(request):
         return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
@@ -279,7 +280,7 @@ async def promotion_home_order(
         if form.return_to:
             has_return_to = True
             destination = _safe_return_url(form.return_to[0])
-        await home_voucher_service.set_voucher_home_order(db, params.promotion_id, form.home_order_no_value())
+        await home_voucher_service.set_voucher_home_order(session_factory, params.promotion_id, form.home_order_no_value())
         if has_return_to:
             destination = _append_query_param(destination, "notice", f"Đã cập nhật vị trí trang chủ cho {params.promotion_id.strip().upper()}.")
     except KeyError:
@@ -299,16 +300,16 @@ async def promotion_home_order(
 
 @router.post("/{promotion_id}/end", name="promotion_end")
 async def promotion_end(
+    session_factory: SessionFactoryDep,
     params: Annotated[schemas.PromotionIdParams, PathParam()],
     request: Request,
     form: Annotated[schemas.PromotionEndForm, Form()],
     _employee=Depends(_employee_only),
-    db=Depends(_db),
 ):
     if not _same_origin(request):
         return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
     return_to = _safe_return_url(form.return_to_value())
-    if not await management.end_promotion(db, params.promotion_id):
+    if not await management.end_promotion(session_factory, params.promotion_id):
         sep = "&" if "?" in return_to else "?"
         return RedirectResponse(
             f"{return_to}{sep}error={quote('Khuyến mãi không tồn tại hoặc đã kết thúc.', safe='')}",

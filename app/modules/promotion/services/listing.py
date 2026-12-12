@@ -208,55 +208,57 @@ def filter_and_sort_promotions(
     return items
 
 
-async def list_selectable_products(db) -> list[dict[str, Any]]:
+async def list_selectable_products(session_factory) -> list[dict[str, Any]]:
     """Lấy danh sách sản phẩm đang bán từ catalog cho form tạo khuyến mãi sản phẩm."""
-    return await catalog.active_products_for_promotion(db)
+    async with session_factory() as db:
+        return await catalog.active_products_for_promotion(db)
 
 
 # UC-30 Quản lý voucher — Hiển thị thứ tự trên trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
-async def list_promotions(db, promotion_type: str | None = None, now: datetime | None = None):
-    now = now or datetime.now(UTC)
-    async with transaction(db):
-        rows = await promotion_repository.read_promotions(db, promotion_type)
-        product_keys = [r["product_key"] for r in rows if r.get("product_key")]
-        products_by_key = await catalog.get_products_by_keys(db, product_keys) if product_keys else {}
-        prices_by_key = await catalog.get_product_variant_prices(db, product_keys) if product_keys else {}
-    views = []
-    for r in rows:
-        quantity = r.get("promotion_quantity")
-        used_amount = r["promotion_used_amount"]
-        pct = Decimal(r["discount_percentage"])
-        price_details = (
-            _build_product_price_details(prices_by_key.get(r.get("product_key"), ()), pct)
-            if r["promotion_type"] == "PRODUCT"
-            else {}
-        )
-        views.append(
-            schemas.PromotionView(
-                promotion_id=r["promotion_id"],
-                promotion_type=r["promotion_type"],
-                status=display_status(r, now),
-                discount_percentage=pct,
-                product_id=products_by_key[r["product_key"]].product_id if r.get("product_key") in products_by_key else None,
-                product_name=products_by_key[r["product_key"]].product_name if r.get("product_key") in products_by_key else None,
-                code=r.get("code"),
-                threshold_price=int(r["threshold_price"]) if r.get("threshold_price") is not None else None,
-                quantity=quantity,
-                home_order_no=r.get("promotion_home_order_no"),
-                used_amount=used_amount,
-                is_exhausted=quantity is not None and used_amount >= quantity,
-                is_home_eligible=r["promotion_type"] == "CODE" and _voucher_is_eligible_for_home(
-                    now, r.get("promotion_start_date"), r.get("promotion_end_date"),
-                    enabled=r["promotion_status"] == "ENABLED",
-                    has_uses=quantity is not None and used_amount < quantity,
-                ),
-                start_date=r["promotion_start_date"].astimezone(_LOCAL_TZ) if r.get("promotion_start_date") else None,
-                end_date=(
-                    r["promotion_end_date"].astimezone(_LOCAL_TZ) - timedelta(days=1)
-                    if r.get("promotion_end_date")
-                    else None
-                ),
-                **price_details,
-            ).model_dump()
-        )
-    return views
+async def list_promotions(session_factory, promotion_type: str | None = None, now: datetime | None = None):
+    async with session_factory() as db:
+        now = now or datetime.now(UTC)
+        async with transaction(db):
+            rows = await promotion_repository.read_promotions(db, promotion_type)
+            product_keys = [r["product_key"] for r in rows if r.get("product_key")]
+            products_by_key = await catalog.get_products_by_keys(db, product_keys) if product_keys else {}
+            prices_by_key = await catalog.get_product_variant_prices(db, product_keys) if product_keys else {}
+        views = []
+        for r in rows:
+            quantity = r.get("promotion_quantity")
+            used_amount = r["promotion_used_amount"]
+            pct = Decimal(r["discount_percentage"])
+            price_details = (
+                _build_product_price_details(prices_by_key.get(r.get("product_key"), ()), pct)
+                if r["promotion_type"] == "PRODUCT"
+                else {}
+            )
+            views.append(
+                schemas.PromotionView(
+                    promotion_id=r["promotion_id"],
+                    promotion_type=r["promotion_type"],
+                    status=display_status(r, now),
+                    discount_percentage=pct,
+                    product_id=products_by_key[r["product_key"]].product_id if r.get("product_key") in products_by_key else None,
+                    product_name=products_by_key[r["product_key"]].product_name if r.get("product_key") in products_by_key else None,
+                    code=r.get("code"),
+                    threshold_price=int(r["threshold_price"]) if r.get("threshold_price") is not None else None,
+                    quantity=quantity,
+                    home_order_no=r.get("promotion_home_order_no"),
+                    used_amount=used_amount,
+                    is_exhausted=quantity is not None and used_amount >= quantity,
+                    is_home_eligible=r["promotion_type"] == "CODE" and _voucher_is_eligible_for_home(
+                        now, r.get("promotion_start_date"), r.get("promotion_end_date"),
+                        enabled=r["promotion_status"] == "ENABLED",
+                        has_uses=quantity is not None and used_amount < quantity,
+                    ),
+                    start_date=r["promotion_start_date"].astimezone(_LOCAL_TZ) if r.get("promotion_start_date") else None,
+                    end_date=(
+                        r["promotion_end_date"].astimezone(_LOCAL_TZ) - timedelta(days=1)
+                        if r.get("promotion_end_date")
+                        else None
+                    ),
+                    **price_details,
+                ).model_dump()
+            )
+        return views

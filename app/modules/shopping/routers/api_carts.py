@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.identity import facade as identity_facade
 from app.modules.shopping.errors import CartItemRejected, CartMergeConflict
 from app.modules.shopping.routers._storefront import _NO_STORE, _Customer
@@ -32,26 +33,35 @@ def _rejection(exc: CartItemRejected) -> JSONResponse:
 
 
 @router.get("")
-async def cart_get(request: Request, actor: _Customer) -> JSONResponse:
-    view = await cart_service.get_cart_view(request.app.state.shopping_session_factory, actor.account_key)
+async def cart_get(session_factory: SessionFactoryDep, request: Request, actor: _Customer) -> JSONResponse:
+    view = await cart_service.get_cart_view(session_factory, actor.account_key)
     return JSONResponse(CartView.model_validate(view).model_dump(mode="json"), headers=_NO_STORE)
 
 
 @router.post("/guest-view", name="cart_guest_view")
 # UC-18 Quản lý giỏ hàng — Main 4; 2a, 4a; E2
-async def cart_guest_view(request: Request, body: GuestCartViewBody) -> JSONResponse:
+async def cart_guest_view(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    body: GuestCartViewBody,
+) -> JSONResponse:
     view = await cart_service.get_guest_cart_view(
-        request.app.state.shopping_session_factory,
+        session_factory,
         ((item.variant_key, item.quantity) for item in body.items),
     )
     return JSONResponse(CartView.model_validate(view).model_dump(mode="json"), headers=_NO_STORE)
 
 
 @router.post("/set-qty")
-async def cart_set_qty(request: Request, body: CartQtyBody, actor: _Customer) -> JSONResponse:
+async def cart_set_qty(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    body: CartQtyBody,
+    actor: _Customer,
+) -> JSONResponse:
     try:
         result = await cart_service.set_cart_item_quantity(
-            request.app.state.shopping_session_factory,
+            session_factory,
             actor.account_key,
             body.variant_key,
             body.quantity,
@@ -62,9 +72,14 @@ async def cart_set_qty(request: Request, body: CartQtyBody, actor: _Customer) ->
 
 
 @router.post("/remove")
-async def cart_remove(request: Request, body: CartRemoveBody, actor: _Customer) -> JSONResponse:
+async def cart_remove(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    body: CartRemoveBody,
+    actor: _Customer,
+) -> JSONResponse:
     result = await cart_service.remove_cart_item(
-        request.app.state.shopping_session_factory,
+        session_factory,
         actor.account_key,
         body.variant_key,
     )
@@ -73,7 +88,7 @@ async def cart_remove(request: Request, body: CartRemoveBody, actor: _Customer) 
 
 @router.post("/items")
 # UC-18 Quản lý giỏ hàng — Main 2; 2a; E1, E7 (specs/use-cases/shopping/UC-18-manage-cart.md)
-async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
+async def cart_add(session_factory: SessionFactoryDep, request: Request, item: AddCartItem) -> JSONResponse:
     actor = request.state.auth_session
     if actor is not None and actor.role != identity_facade.Role.CUSTOMER:
         return JSONResponse(
@@ -81,7 +96,7 @@ async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
         )
     try:
         result = await cart_service.add_cart_item(
-            request.app.state.shopping_session_factory,
+            session_factory,
             actor.account_key if actor else None,
             item.variant_key,
             item.quantity,
@@ -93,7 +108,12 @@ async def cart_add(request: Request, item: AddCartItem) -> JSONResponse:
 
 
 @router.post("/merge")
-async def cart_merge(request: Request, actor: _Customer, form: Annotated[CartMergeForm, Form()]) -> JSONResponse:
+async def cart_merge(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    actor: _Customer,
+    form: Annotated[CartMergeForm, Form()],
+) -> JSONResponse:
     try:
         merge_key, items = form.parsed()
     except ValueError:
@@ -102,7 +122,7 @@ async def cart_merge(request: Request, actor: _Customer, form: Annotated[CartMer
         )
     try:
         result = await cart_service.merge_guest_cart(
-            request.app.state.shopping_session_factory, actor.account_key, merge_key, items
+            session_factory, actor.account_key, merge_key, items
         )
     except CartMergeConflict:
         return JSONResponse(

@@ -32,27 +32,29 @@ def _match_order_code(order_code: str, query: str | None) -> bool:
     return hay == needle or needle in hay
 
 
-async def list_simulator_orders(db, *, q: str | None = None, status: str | None = None):
+async def list_simulator_orders(session_factory, *, q: str | None = None, status: str | None = None):
     """Return only public order codes and statuses for UC-36, optionally filtered."""
-    rows = await ordering.list_shipping_orders(db)
-    views = [ShippingOrderView.model_validate(row).model_dump() for row in rows]
-    if status in get_args(ShippingStatus):
-        views = [row for row in views if row["status"] == status]
-    if q:
-        views = [row for row in views if _match_order_code(row["order_code"], q)]
-    for row in views:
-        if row["status"] == "DELIVERY_FAILED":
-            row["status_label"] = FAILED_DELIVERY_LABEL
-    return views
+    async with session_factory() as db:
+        rows = await ordering.list_shipping_orders(db)
+        views = [ShippingOrderView.model_validate(row).model_dump() for row in rows]
+        if status in get_args(ShippingStatus):
+            views = [row for row in views if row["status"] == status]
+        if q:
+            views = [row for row in views if _match_order_code(row["order_code"], q)]
+        for row in views:
+            if row["status"] == "DELIVERY_FAILED":
+                row["status_label"] = FAILED_DELIVERY_LABEL
+        return views
 
 
-async def update_simulator_status(db, order_code: str, action: ShippingAction) -> ShippingStatusUpdateResult:
+async def update_simulator_status(session_factory, order_code: str, action: ShippingAction) -> ShippingStatusUpdateResult:
     """Apply a carrier status transition through the ordering service."""
-    status_label = await ordering.update_shipping_status(db, order_code, action)
-    new_status, is_terminal = ACTION_TARGET_STATUS[action]
-    return ShippingStatusUpdateResult(
-        order_code=order_code.strip().upper(),
-        status=new_status,
-        status_label=FAILED_DELIVERY_LABEL if new_status == "DELIVERY_FAILED" else status_label,
-        is_terminal=is_terminal,
-    )
+    async with session_factory() as db:
+        status_label = await ordering.update_shipping_status(db, order_code, action)
+        new_status, is_terminal = ACTION_TARGET_STATUS[action]
+        return ShippingStatusUpdateResult(
+            order_code=order_code.strip().upper(),
+            status=new_status,
+            status_label=FAILED_DELIVERY_LABEL if new_status == "DELIVERY_FAILED" else status_label,
+            is_terminal=is_terminal,
+        )

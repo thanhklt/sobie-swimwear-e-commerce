@@ -18,9 +18,8 @@ SHIPPING = {
 
 @pytest.mark.parametrize("place_order", [ordering.place_cod_order, ordering.place_qr_order])
 def test_uc37_ac12_statistics_uses_net_checkout_revenue(reporting_db, place_order):
-    from app.database.engine import session_factory
-
     client, data = reporting_db
+    session_factory = data.session_factory
     data.sign_in(client, "employee")
     first, _ = data.product("Giá gốc cao hơn", sell_price=200_000)
     second, _ = data.product("Doanh thu cao hơn", sell_price=150_007)

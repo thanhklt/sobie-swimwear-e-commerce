@@ -211,7 +211,7 @@ def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
         assert f"<title>{title} | Sobie</title>" in response.text
         assert '<section class="store-wrap info-page"' in response.text
         assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>2</output>', response.text)
-        counts.assert_awaited_once_with(app.state.shopping_session_factory, actor.account_key)
+        counts.assert_awaited_once_with(app.state.session_factory, actor.account_key)
 
         counts.reset_mock()
         fragment = client.get(path, headers=HTMX_HEADERS)

@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config.settings import Config
+from app.database.dependencies import get_session_factory
 from app.modules.ordering import errors
 from app.modules.ordering.services import checkout as checkout_service
 from app.modules.ordering.services import customer_orders
@@ -297,7 +298,7 @@ def checkout_browser(checkout, monkeypatch):
 
     actor = SimpleNamespace(account_key=_ACCOUNT_KEY, role=Role.CUSTOMER)
     monkeypatch.setattr(session, "authenticate_session", AsyncMock(return_value=actor))
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", checkout.session_factory)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: checkout.session_factory)
     monkeypatch.setitem(
         app.state._state, "identity",
         SimpleNamespace(account=SimpleNamespace(get_account_details=AsyncMock(return_value=None))),

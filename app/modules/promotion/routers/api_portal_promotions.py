@@ -8,8 +8,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.promotion import errors, schemas
-from app.modules.promotion.routers._portal import _NO_STORE, _db, _employee_only, _same_origin
+from app.modules.promotion.routers._portal import _NO_STORE, _employee_only, _same_origin
 from app.modules.promotion.services import management
 
 router = APIRouter(prefix="/api/v1/portal/promotion/promotions", tags=["promotion"])
@@ -18,10 +19,10 @@ router = APIRouter(prefix="/api/v1/portal/promotion/promotions", tags=["promotio
 @router.post("/validate", name="promotion_validate")
 # UC-30 Quản lý voucher — Kiểm tra dữ liệu trước popup xác nhận (specs/use-cases/promotion/UC-30-manage-vouchers.md)
 async def promotion_validate(
+    session_factory: SessionFactoryDep,
     request: Request,
     body: Annotated[schemas.PromotionForm, Form()],
     _employee=Depends(_employee_only),
-    db=Depends(_db),
 ):
     """Preflight form validation so invalid values never reach confirmation."""
     if not _same_origin(request):
@@ -32,12 +33,12 @@ async def promotion_validate(
     form = body.service_form()
     try:
         if "product_ids" in form:
-            previews = await management.product_batch(db, form, save=False)
+            previews = await management.product_batch(session_factory, form, save=False)
             return JSONResponse(
                 schemas.PromotionBatchPreview(valid=True, products=previews).model_dump(mode="json"),
                 headers=_NO_STORE,
             )
-        validated = await management.validate_promotion(db, form)
+        validated = await management.validate_promotion(session_factory, form)
     except errors.ProductConflicts as exc:
         return JSONResponse(
             schemas.PromotionConflicts(conflicts=exc.conflicts).model_dump(mode="json"),

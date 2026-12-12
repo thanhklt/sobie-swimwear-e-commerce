@@ -102,13 +102,13 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
             response = client.get(path, headers=html)
             assert response.status_code == status, path
             assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>3</output>', response.text), path
-            counts.assert_awaited_once_with(app.state.shopping_session_factory, customer.account_key)
+            counts.assert_awaited_once_with(app.state.session_factory, customer.account_key)
 
         counts.reset_mock()
         response = client.post(PROFILE, data={"name": ""}, headers=html | {"Origin": "https://testserver"})
         assert response.status_code == 400
         assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>3</output>', response.text)
-        counts.assert_awaited_once_with(app.state.shopping_session_factory, customer.account_key)
+        counts.assert_awaited_once_with(app.state.session_factory, customer.account_key)
 
         counts.reset_mock()
         assert client.get(ABOUT, headers=html | {"HX-Request": "true"}).status_code == 200

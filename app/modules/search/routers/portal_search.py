@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 
-from app.database.engine import session_factory
+from app.database.dependencies import SessionFactoryDep
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.search.schemas import GlobalSearchQuery
 from app.modules.search.services import global_search as search_service
@@ -20,11 +20,10 @@ SearchQuery = Annotated[GlobalSearchQuery, Query()]
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
-async def _render(request: Request, actor: AuthenticatedSession, q: str, *, suggest: bool):
+async def _render(session_factory, request: Request, actor: AuthenticatedSession, q: str, *, suggest: bool):
     if suggest and len(q) < 2:
         return HTMLResponse("", headers=_NO_STORE)
-    async with session_factory() as db:
-        groups = await search_service.search(db, actor.role, q, limit=5 if suggest else 10)
+    groups = await search_service.search(session_factory, actor.role, q, limit=5 if suggest else 10)
     return templates.TemplateResponse(
         request=request,
         name="search/portal/search/_suggest.html" if suggest else "search/portal/search/results.html",
@@ -35,11 +34,11 @@ async def _render(request: Request, actor: AuthenticatedSession, q: str, *, sugg
 
 # UC-41 – bước 2, 3 (specs/use-cases/search/UC-41-portal-global-search.md)
 @router.get("/suggestions", response_class=HTMLResponse, name="portal_search_suggest")
-async def search_suggest(request: Request, actor: Actor, query: SearchQuery):
-    return await _render(request, actor, query.q, suggest=True)
+async def search_suggest(session_factory: SessionFactoryDep, request: Request, actor: Actor, query: SearchQuery):
+    return await _render(session_factory, request, actor, query.q, suggest=True)
 
 
 # UC-41 – luồng 1a (specs/use-cases/search/UC-41-portal-global-search.md)
 @router.get("", response_class=HTMLResponse, name="portal_search")
-async def search_results(request: Request, actor: Actor, query: SearchQuery):
-    return await _render(request, actor, query.q, suggest=False)
+async def search_results(session_factory: SessionFactoryDep, request: Request, actor: Actor, query: SearchQuery):
+    return await _render(session_factory, request, actor, query.q, suggest=False)

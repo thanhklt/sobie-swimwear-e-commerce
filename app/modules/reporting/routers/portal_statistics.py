@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import LOGIN_ROUTES
 from app.modules.identity.facade import Role, SessionPortal
 from app.modules.reporting.presenters import charts, excel
@@ -49,6 +50,7 @@ def _statistics_export_url(request: Request, period_stats: PeriodStatistics) -> 
 )
 # UC-37 Xem dashboard — Thống kê: AC-12–AC-17 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def statistics(
+    session_factory: SessionFactoryDep,
     request: Request,
     query: Annotated[StatisticsQuery, Query()],
 ) -> HTMLResponse:
@@ -77,6 +79,7 @@ async def statistics(
         filters = query.fallback(current_year=current_year, current_month=today.month)
 
     period_stats, stats = await statistics_service.get_statistics_data(
+        session_factory,
         filters["year"],
         reference_year=current_year,
         period_type=filters["period_type"],
@@ -125,6 +128,7 @@ async def statistics(
 )
 # UC-37 Xem dashboard — Thống kê: xuất Excel AC-16 (specs/use-cases/reporting/UC-37-view-dashboard.md)
 async def statistics_export(
+    session_factory: SessionFactoryDep,
     query: Annotated[StatisticsFilters, Query()],
 ) -> Response:
     today = datetime.now(REPORTING_TIME_ZONE).date()
@@ -135,6 +139,7 @@ async def statistics_export(
         return PlainTextResponse(str(error), status_code=400, headers=_HEADERS)
 
     period_stats, _ = await statistics_service.get_statistics_data(
+        session_factory,
         filters["year"],
         reference_year=current_year,
         period_type=filters["period_type"],

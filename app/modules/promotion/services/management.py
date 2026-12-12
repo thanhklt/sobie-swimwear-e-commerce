@@ -36,63 +36,65 @@ def _format_price_range(min_price: int | None, max_price: int | None) -> str:
 
 
 # UC-28 Quản lý khuyến mãi theo sản phẩm — Tạo khuyến mãi và xóa cache sau commit (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
-async def product_batch(db, form: dict[str, Any], *, save: bool) -> list[dict[str, Any]]:
+async def product_batch(session_factory, form: dict[str, Any], *, save: bool) -> list[dict[str, Any]]:
     """UC-28: kiểm tra toàn bộ lựa chọn trước khi ghi từng chương trình độc lập."""
-    ids = [value.strip().upper() for value in form["product_ids"]]
-    if form.get("promotion_type") != "PRODUCT" or not ids:
-        raise promotion_errors.PromotionValidationError("product_id", "Vui lòng chọn sản phẩm.")
-    if len(set(ids)) != len(ids):
-        raise promotion_errors.PromotionValidationError("product_id", "Danh sách có sản phẩm trùng lặp.")
-    items = [_normalise_promotion_form({**form, "product_id": pid}) for pid in ids]
-    async with transaction(db):
-        if save:
-            await promotion_repository.create_a_promotion_lock(db)
-        conflicts = {}
-        for item in items:
-            try:
-                await _validate_promotion_references(db, item)
-            except promotion_errors.PromotionValidationError as exc:
-                conflicts[item["product_id"]] = str(exc)
-        if conflicts:
-            raise promotion_errors.ProductConflicts(conflicts)
-        if save:
+    async with session_factory() as db:
+        ids = [value.strip().upper() for value in form["product_ids"]]
+        if form.get("promotion_type") != "PRODUCT" or not ids:
+            raise promotion_errors.PromotionValidationError("product_id", "Vui lòng chọn sản phẩm.")
+        if len(set(ids)) != len(ids):
+            raise promotion_errors.PromotionValidationError("product_id", "Danh sách có sản phẩm trùng lặp.")
+        items = [_normalise_promotion_form({**form, "product_id": pid}) for pid in ids]
+        async with transaction(db):
+            if save:
+                await promotion_repository.create_a_promotion_lock(db)
+            conflicts = {}
             for item in items:
-                await promotion_repository.create_a_promotion(db, item)
-        else:
-            prices = await catalog.get_product_variant_prices(db, [item["product_key"] for item in items])
-            return [
-                {
-                    "product_id": item["product_id"],
-                    **_build_product_price_details(
-                        prices.get(item["product_key"], ()), item["discount_percentage"],
-                    ),
-                }
-                for item in items
-            ]
-    await catalog.invalidate_product_list()
-    return []
+                try:
+                    await _validate_promotion_references(db, item)
+                except promotion_errors.PromotionValidationError as exc:
+                    conflicts[item["product_id"]] = str(exc)
+            if conflicts:
+                raise promotion_errors.ProductConflicts(conflicts)
+            if save:
+                for item in items:
+                    await promotion_repository.create_a_promotion(db, item)
+            else:
+                prices = await catalog.get_product_variant_prices(db, [item["product_key"] for item in items])
+                return [
+                    {
+                        "product_id": item["product_id"],
+                        **_build_product_price_details(
+                            prices.get(item["product_key"], ()), item["discount_percentage"],
+                        ),
+                    }
+                    for item in items
+                ]
+        await catalog.invalidate_product_list()
+        return []
 
 
 # UC-30 Quản lý voucher — Tạo voucher và chọn thứ tự trang chủ (specs/use-cases/promotion/UC-30-manage-vouchers.md)
-async def create_promotion(db, form: dict[str, Any]):
-    data = _normalise_promotion_form(form)
-    kind = data["promotion_type"]
-    async with transaction(db):
-        await promotion_repository.create_a_promotion_lock(db)
-        await _validate_promotion_references(db, data)
-        created = await promotion_repository.create_a_promotion(db, data)
-    if kind == "PRODUCT":
-        await catalog.invalidate_product_list()
-    elif kind == "CODE":
-        await catalog.invalidate_home_vouchers()
-    created["status"] = listing.display_status({
-        "promotion_status": "ENABLED",
-        "promotion_start_date": data["start_date"],
-        "promotion_end_date": data["end_date"],
-        "promotion_used_amount": 0,
-        "promotion_quantity": data["quantity"],
-    })
-    return created
+async def create_promotion(session_factory, form: dict[str, Any]):
+    async with session_factory() as db:
+        data = _normalise_promotion_form(form)
+        kind = data["promotion_type"]
+        async with transaction(db):
+            await promotion_repository.create_a_promotion_lock(db)
+            await _validate_promotion_references(db, data)
+            created = await promotion_repository.create_a_promotion(db, data)
+        if kind == "PRODUCT":
+            await catalog.invalidate_product_list()
+        elif kind == "CODE":
+            await catalog.invalidate_home_vouchers()
+        created["status"] = listing.display_status({
+            "promotion_status": "ENABLED",
+            "promotion_start_date": data["start_date"],
+            "promotion_end_date": data["end_date"],
+            "promotion_used_amount": 0,
+            "promotion_quantity": data["quantity"],
+        })
+        return created
 
 
 def _parse_strict_int(value: Any) -> int:
@@ -256,75 +258,77 @@ async def _validate_promotion_references(db, data: dict[str, Any]) -> None:
 
 
 # UC-30 Quản lý voucher — Kiểm tra dữ liệu trước popup xác nhận (specs/use-cases/promotion/UC-30-manage-vouchers.md)
-async def validate_promotion(db, form: dict[str, Any]) -> dict[str, Any]:
+async def validate_promotion(session_factory, form: dict[str, Any]) -> dict[str, Any]:
     """Validate fields and database references before showing confirmation."""
-    errors: dict[str, str] = {}
-    data: dict[str, Any] = {}
-    try:
-        data = _normalise_promotion_form(form)
-    except promotion_errors.PromotionValidationErrors as exc:
-        errors.update(exc.errors)
-        kind = str(form.get("promotion_type") or "").strip().upper()
-        data = {"promotion_type": kind}
-        if kind == "PRODUCT" and "product_id" not in errors:
-            product_id = (form.get("product_id") or "").strip().upper()
-            if product_id and len(product_id) <= 10:
-                data["product_id"] = product_id
-        elif kind == "CODE" and "code" not in errors:
-            code = (form.get("code") or "").strip()
-            if code and len(code) <= 50:
-                data["code"] = code
+    async with session_factory() as db:
+        errors: dict[str, str] = {}
+        data: dict[str, Any] = {}
+        try:
+            data = _normalise_promotion_form(form)
+        except promotion_errors.PromotionValidationErrors as exc:
+            errors.update(exc.errors)
+            kind = str(form.get("promotion_type") or "").strip().upper()
+            data = {"promotion_type": kind}
+            if kind == "PRODUCT" and "product_id" not in errors:
+                product_id = (form.get("product_id") or "").strip().upper()
+                if product_id and len(product_id) <= 10:
+                    data["product_id"] = product_id
+            elif kind == "CODE" and "code" not in errors:
+                code = (form.get("code") or "").strip()
+                if code and len(code) <= 50:
+                    data["code"] = code
 
-    needs_db_check = (
-        (data.get("promotion_type") == "PRODUCT" and "product_id" in data and "product_id" not in errors)
-        or (data.get("promotion_type") == "CODE" and "code" in data and "code" not in errors)
-    )
-    if needs_db_check:
-        async with transaction(db):
-            try:
-                await _validate_promotion_references(db, data)
-                if data.get("promotion_type") == "PRODUCT" and not errors:
-                    prices_by_key = (
-                        await catalog.get_product_variant_prices(db, [data["product_key"]])
-                        if isinstance(data["product_key"], UUID)
-                        else {}
-                    )
-                    details = _build_product_price_details(
-                        prices_by_key.get(data["product_key"], ()),
-                        data["discount_percentage"],
-                    )
-                    data["price_summary"] = {
-                        "has_prices": details["original_min_price"] is not None,
-                        "original_range": _format_price_range(
-                            details["original_min_price"], details["original_max_price"],
-                        ),
-                        "discounted_range": _format_price_range(
-                            details["discounted_min_price"], details["discounted_max_price"],
-                        ),
-                        "sizes": [
-                            {
-                                "size": item["size"],
-                                "original": _format_vnd_plain(item["original_price"]),
-                                "discounted": _format_vnd_plain(item["discounted_price"]),
-                            }
-                            for item in details["size_prices"]
-                        ],
-                    }
-            except promotion_errors.PromotionValidationError as exc:
-                errors[exc.field] = str(exc)
+        needs_db_check = (
+            (data.get("promotion_type") == "PRODUCT" and "product_id" in data and "product_id" not in errors)
+            or (data.get("promotion_type") == "CODE" and "code" in data and "code" not in errors)
+        )
+        if needs_db_check:
+            async with transaction(db):
+                try:
+                    await _validate_promotion_references(db, data)
+                    if data.get("promotion_type") == "PRODUCT" and not errors:
+                        prices_by_key = (
+                            await catalog.get_product_variant_prices(db, [data["product_key"]])
+                            if isinstance(data["product_key"], UUID)
+                            else {}
+                        )
+                        details = _build_product_price_details(
+                            prices_by_key.get(data["product_key"], ()),
+                            data["discount_percentage"],
+                        )
+                        data["price_summary"] = {
+                            "has_prices": details["original_min_price"] is not None,
+                            "original_range": _format_price_range(
+                                details["original_min_price"], details["original_max_price"],
+                            ),
+                            "discounted_range": _format_price_range(
+                                details["discounted_min_price"], details["discounted_max_price"],
+                            ),
+                            "sizes": [
+                                {
+                                    "size": item["size"],
+                                    "original": _format_vnd_plain(item["original_price"]),
+                                    "discounted": _format_vnd_plain(item["discounted_price"]),
+                                }
+                                for item in details["size_prices"]
+                            ],
+                        }
+                except promotion_errors.PromotionValidationError as exc:
+                    errors[exc.field] = str(exc)
 
-    if errors:
-        raise promotion_errors.PromotionValidationErrors(errors)
-    return data
+        if errors:
+            raise promotion_errors.PromotionValidationErrors(errors)
+        return data
 
 
 # UC-28 Quản lý khuyến mãi theo sản phẩm — Kết thúc khuyến mãi (specs/use-cases/promotion/UC-28-manage-product-promotion.md)
 # UC-30 Quản lý voucher — Ngừng voucher và xóa cache sau commit (specs/use-cases/promotion/UC-30-manage-vouchers.md)
-async def end_promotion(db, promotion_id: str) -> bool:
-    async with transaction(db):
-        kind = await promotion_repository.update_a_promotion_to_disabled(db, promotion_id.strip().upper())
-    if kind == "PRODUCT":
-        await catalog.invalidate_product_list()
-    elif kind == "CODE":
-        await catalog.invalidate_home_vouchers()
-    return bool(kind)
+async def end_promotion(session_factory, promotion_id: str) -> bool:
+    async with session_factory() as db:
+        async with transaction(db):
+            kind = await promotion_repository.update_a_promotion_to_disabled(db, promotion_id.strip().upper())
+        if kind == "PRODUCT":
+            await catalog.invalidate_product_list()
+        elif kind == "CODE":
+            await catalog.invalidate_home_vouchers()
+        return bool(kind)

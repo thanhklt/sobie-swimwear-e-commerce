@@ -12,10 +12,11 @@ LOW_STOCK_THRESHOLD = 5
 
 # UC-39 Xem tồn kho — Đọc số lượng hiện tại và đánh dấu tồn kho thấp (specs/use-cases/inventory/UC-39-view-stock.md)
 async def list_stock(
+    session_factory,
     *, q: str = "", category_key: UUID | None = None, page: int = 1, sort: str = "name_asc", low_stock: bool = False,
 ) -> dict:
     offset = _page(page)
-    async with _database() as db:
+    async with _database(session_factory) as db:
         categories = await catalog.inventory_categories(db)
         if category_key is not None and category_key not in {row["category_key"] for row in categories}:
             raise InventoryError("Danh mục không hợp lệ")

@@ -22,6 +22,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.database.dependencies import get_session_factory
+
 
 os.environ["TOP_SELLERS_JOB_ENABLED"] = "false"
 
@@ -55,7 +57,7 @@ def pr25(monkeypatch):
         cleanup.callback(lambda: runner.run(engine.dispose()))
         sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
         monkeypatch.setitem(app.state._state, "catalog", CatalogService(sessions))
-        monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
+        monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
 
         class PasswordAttempts:
             async def update_a_challenge_password_attempts(self, ip_key):

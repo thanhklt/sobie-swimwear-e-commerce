@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering import errors
@@ -99,20 +100,22 @@ def _staff_detail_flash(flash: StaffOrderFlashQuery | None) -> tuple[str | None,
 # UC-23 Xác nhận đơn hàng — danh sách main–sub (specs/use-cases/ordering/UC-23-confirm-order.md)
 @router.get("", response_class=HTMLResponse, name="employee_orders")
 async def employee_orders(
+    session_factory: SessionFactoryDep,
     request: Request, _actor: _EMPLOYEE, query: Annotated[StaffOrdersPageQuery, Query()],
 ):
     return await _render_orders(
+        session_factory,
         request, query.list_items(), flash=query,
         htmx=request.headers.get("HX-Request") == "true",
     )
 
 
 async def _render_orders(
+    session_factory,
     request: Request, query_items: list[tuple[str, str]], *, flash: StaffOrderFlashQuery | None, htmx: bool,
     status_code: int = 200, extra: dict | None = None,
 ):
     """Trang main–sub: danh sách đơn bên trái, chi tiết đơn đang chọn bên phải."""
-    session_factory = request.app.state.shopping_session_factory
     raw = dict(query_items)
     error = None
     try:
@@ -172,11 +175,12 @@ async def _render_orders(
 # Liên kết cũ tới chi tiết đơn: chuyển sang danh sách với ?selected={mã}
 @router.get("/{order_code}", name="employee_order_detail")
 async def employee_order_detail(
+    session_factory: SessionFactoryDep,
     request: Request, params: Annotated[OrderCodeParams, Path()], _actor: _EMPLOYEE,
     flash: Annotated[StaffOrderFlashQuery, Query()],
 ):
     code = params.order_code.upper()
-    if not await staff_orders.staff_order_exists(request.app.state.shopping_session_factory, code):
+    if not await staff_orders.staff_order_exists(session_factory, code):
         return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     path = request.url_for("employee_orders").path
     return RedirectResponse(
@@ -187,6 +191,7 @@ async def employee_order_detail(
 # UC-23 Xác nhận đơn hàng
 @router.post("/{order_code}/confirm", name="employee_confirm_order")
 async def employee_confirm_order(
+    session_factory: SessionFactoryDep,
     request: Request,
     params: Annotated[OrderCodeParams, Path()],
     actor: _EMPLOYEE,
@@ -196,7 +201,7 @@ async def employee_confirm_order(
         return HTMLResponse(ERROR_MESSAGES["forbidden"], status_code=403, headers=_NO_STORE)
     code = params.order_code
     try:
-        await staff_orders.confirm_order(request.app.state.shopping_session_factory, code, actor.account_key)
+        await staff_orders.confirm_order(session_factory, code, actor.account_key)
     except LookupError:
         return _action_redirect(request, code, {"error": "not_found"}, form.next_url)
     except ValueError as exc:
@@ -213,19 +218,21 @@ async def employee_confirm_order(
 # UC-22 Hủy đơn hàng — Nhân viên hủy kèm lý do (specs/use-cases/ordering/UC-22-cancel-order.md)
 @router.post("/{order_code}/cancel", response_class=HTMLResponse, name="employee_cancel_order")
 async def employee_cancel_order(
+    session_factory: SessionFactoryDep,
     request: Request, params: Annotated[OrderCodeParams, Path()], actor: _EMPLOYEE,
     form: Annotated[StaffOrderCancelForm, Form()],
 ):
     code = params.order_code
     try:
         await cancellation.cancel_order(
-            request.app.state.shopping_session_factory, code, actor=actor, reason=form.reason,
+            session_factory, code, actor=actor, reason=form.reason,
         )
     except errors.OrderNotFound:
         return await render_not_found_page(request, *_ORDER_NOT_FOUND)
     except errors.CancellationReasonError as exc:
         # Mở lại trang danh sách đang xem, chọn đơn này và bật lại hộp thoại lý do hủy kèm lỗi.
         return await _render_orders(
+            session_factory,
             request, [*_next_list_params(request, form.next_url), ("selected", code)],
             flash=None, htmx=False, status_code=422,
             extra={"reason": form.reason, "reason_error": str(exc)},
@@ -238,6 +245,7 @@ async def employee_cancel_order(
 # UC-40 Bàn giao vận chuyển
 @router.post("/{order_code}/handoff", name="employee_handoff_order")
 async def employee_handoff_order(
+    session_factory: SessionFactoryDep,
     request: Request,
     params: Annotated[OrderCodeParams, Path()],
     actor: _EMPLOYEE,
@@ -248,7 +256,7 @@ async def employee_handoff_order(
     code = params.order_code
     try:
         await staff_orders.handoff_order(
-            request.app.state.shopping_session_factory, code, actor.account_key,
+            session_factory, code, actor.account_key,
         )
     except LookupError:
         return _action_redirect(request, code, {"error": "not_found"}, form.next_url)
@@ -260,13 +268,14 @@ async def employee_handoff_order(
 # UC-27 Xem hóa đơn — Nhân viên tải PDF (specs/use-cases/ordering/UC-27-view-invoice.md)
 @router.get("/{order_code}/invoice.pdf", name="employee_invoice_pdf")
 async def employee_invoice_pdf(
+    session_factory: SessionFactoryDep,
     request: Request,
     params: Annotated[OrderCodeParams, Path()],
     _actor: _EMPLOYEE,
 ):
     try:
         invoice = await invoices.get_staff_invoice_by_order(
-            request.app.state.shopping_session_factory, params.order_code,
+            session_factory, params.order_code,
         )
     except LookupError:
         return HTMLResponse(_INVOICE_NOT_FOUND[1], status_code=404, headers=_NO_STORE)

@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.catalog import cache
 from app.modules.catalog.service import CatalogService, WishlistProduct
@@ -37,7 +38,7 @@ def storefront(monkeypatch):
     monkeypatch.setattr(cache, "get_redis", lambda: redis)
     repo = SimpleNamespace()
     monkeypatch.setitem(app.state._state, "catalog", CatalogService(sessions, repository=repo))
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
 
     def product(*sizes):
         variants = [

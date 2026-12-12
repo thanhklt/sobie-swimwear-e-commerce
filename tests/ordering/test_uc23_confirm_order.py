@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from app.database.dependencies import get_session_factory
 from app.modules.identity import facade as identity_facade
 from app.modules.ordering.repository import _search
 from app.modules.ordering.repository import invoices as invoice_repository
@@ -399,7 +400,7 @@ def test_uc23_ac8_history_failure_rolls_back_and_shows_error(monkeypatch):
 
     outcomes = []
     _tracking_tx(monkeypatch, outcomes)
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", _sf(object()))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: _sf(object()))
 
     async def get_order(*_args, **_kwargs):
         return _pending()
@@ -452,7 +453,7 @@ def test_uc40_ac1_handoff_from_selected_order(monkeypatch):
             **portal_service._staff_actions(status),
         )
 
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", _sf(db))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: _sf(db))
     monkeypatch.setattr(portal_service, "transaction", transaction)
     monkeypatch.setattr(ordering_repository, "update_a_order_to_awaiting_pickup", handoff)
 

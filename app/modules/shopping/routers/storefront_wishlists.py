@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.exceptions import SessionAccessError
 from app.modules.identity import facade as identity_facade
 from app.modules.shopping import facade as shopping_facade
@@ -22,7 +23,11 @@ router = APIRouter(prefix="/account/wishlist", tags=["shopping"])
     dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)],
 )
 # UC-38 Quản lý danh sách yêu thích — Main 3–5; 1a, 4a, 4b, 4c (specs/use-cases/shopping/UC-38-manage-wishlist.md)
-async def customer_wishlist(request: Request, query: Annotated[WishlistPageQuery, Query()]) -> Response:
+async def customer_wishlist(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    query: Annotated[WishlistPageQuery, Query()],
+) -> Response:
     actor = request.state.auth_session
     if actor is None:
         login = request.url_for("storefront_login").path
@@ -32,7 +37,7 @@ async def customer_wishlist(request: Request, query: Annotated[WishlistPageQuery
         raise SessionAccessError(status_code=403)
 
     view = await wishlist_service.get_wishlist_page(
-        request.app.state.shopping_session_factory, actor.account_key, query.page,
+        session_factory, actor.account_key, query.page,
     )
     return templates.TemplateResponse(
         request, "shopping/storefront/wishlists/list.html",

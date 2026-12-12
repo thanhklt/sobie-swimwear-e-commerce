@@ -1,11 +1,12 @@
 """Kiểm tra tiêu chí UC-36 và UC-40 ở tầng nghiệp vụ."""
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from app.database.dependencies import get_session_factory
 from app.modules.ordering import errors
 from app.modules.ordering.repository import invoices as invoice_repository
 from app.modules.ordering.repository import orders as order_repository
@@ -152,12 +153,12 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
     async def update(_db, _code, _action):
         raise errors.ShippingStatusConflict("DELIVERED")
 
-    async def fake_db():
-        yield object()
+    def fake_db():
+        return lambda: nullcontext(object())
 
     monkeypatch.setattr(Config, "SHIPPING_MOCK_TOKEN", "test-token")
     monkeypatch.setattr(shipping_status, "update_shipping_status", update)
-    monkeypatch.setitem(app.dependency_overrides, shipping_router._db, fake_db)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, fake_db)
     client = TestClient(app)
     path = shipping_router.SIMULATOR_STATUS_PATH
     payload = {"order_code": "7K3M9Q2X", "action": "failed"}
@@ -213,11 +214,11 @@ def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
             {"order_code": "6M3P9Q2X", "status": "DELIVERY_FAILED", "status_label": "Giao không thành công"},
         ]
     monkeypatch.setattr(shipping_status, "list_shipping_orders", orders)
-    filtered = asyncio.run(shipping_service.list_simulator_orders(object(), q="7K3M", status="AWAITING_PICKUP"))
+    filtered = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="7K3M", status="AWAITING_PICKUP"))
     assert [row["order_code"] for row in filtered] == ["7K3M9Q2X"]
-    failed = asyncio.run(shipping_service.list_simulator_orders(object(), q="", status="DELIVERY_FAILED"))
+    failed = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="", status="DELIVERY_FAILED"))
     assert [(row["order_code"], row["status_label"]) for row in failed] == [("6M3P9Q2X", "Giao hàng thất bại")]
-    all_orders = asyncio.run(shipping_service.list_simulator_orders(object(), q="", status=""))
+    all_orders = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="", status=""))
     assert [row["order_code"] for row in all_orders] == ["7K3M9Q2X", "4HZP8W1N", "6M3P9Q2X"]
 
 

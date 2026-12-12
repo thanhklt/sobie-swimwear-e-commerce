@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.promotion.repository import promotions as promotion_repository
@@ -43,7 +44,7 @@ def cart(monkeypatch):
         "discount_percentage": Decimal("10"),
     }}
 
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", session_factory)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: session_factory)
     monkeypatch.setattr(service, "get_cart_variants", AsyncMock(
         side_effect=lambda db, keys: {key: variants[key] for key in keys if key in variants},
     ))

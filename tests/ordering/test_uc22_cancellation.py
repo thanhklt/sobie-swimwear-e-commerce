@@ -159,11 +159,10 @@ def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders
     assert reason in detail.text
     assert reason not in pr25.client(owner).get(order.detail).text
     if status == "AWAITING_PICKUP":
-        from app.main import app
         from app.modules.ordering.services import shipping_status
 
         async def shipping_codes():
-            async with app.state.shopping_session_factory() as db:
+            async with pr25.sessions() as db:
                 return {entry["order_code"] for entry in await shipping_status.list_shipping_orders(db)}
 
         assert order.code not in asyncio.run(shipping_codes())

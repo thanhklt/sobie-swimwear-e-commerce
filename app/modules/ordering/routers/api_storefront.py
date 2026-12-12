@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 
+from app.database.dependencies import SessionFactoryDep
 from app.modules.ordering.routers._storefront import _NO_STORE, _require_customer
 from app.modules.ordering.schemas import DiscountPreview, DiscountPreviewForm
 from app.modules.ordering.services import checkout
@@ -16,7 +17,11 @@ router = APIRouter(prefix="/api/v1/storefront/ordering", tags=["ordering"])
 
 # UC-31 Áp dụng khuyến mãi — xem trước trên ngăn giỏ và checkout
 @router.post("/discount-preview", name="ordering_discount_preview")
-async def discount_preview(request: Request, form: Annotated[DiscountPreviewForm, Form()]):
+async def discount_preview(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    form: Annotated[DiscountPreviewForm, Form()],
+):
     actor = _require_customer(request)
     guest_quantities = None
     if actor is None:
@@ -31,7 +36,7 @@ async def discount_preview(request: Request, form: Annotated[DiscountPreviewForm
                 status_code=400, headers=_NO_STORE,
             )
     quote = await checkout.preview_cart_discount(
-        request.app.state.shopping_session_factory, actor.account_key if actor else None,
+        session_factory, actor.account_key if actor else None,
         voucher_code=form.voucher_value(), guest_quantities=guest_quantities,
     )
     preview = DiscountPreview(

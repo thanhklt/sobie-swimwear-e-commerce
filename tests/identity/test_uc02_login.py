@@ -1,3 +1,4 @@
+from app.database.dependencies import get_session_factory
 from html import unescape
 import re
 from urllib.parse import parse_qs, urlsplit
@@ -138,7 +139,7 @@ def test_uc02_ac20_both_portals_in_one_browser(world):
 def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
     from app.main import app
 
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", app.state.identity.sessions.session_factory)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: app.state.identity.sessions.session_factory)
     account = world.seed_member("google@example.com",
                                 google_sub="google-sub" if branch == "google" else None, password=branch != "google")
     cart = world.sql("INSERT INTO shopping.cart (cart_account_key) VALUES ($1) RETURNING cart_key", account)[0][0]

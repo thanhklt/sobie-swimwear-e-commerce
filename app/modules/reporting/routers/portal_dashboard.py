@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import LOGIN_ROUTES
 from app.modules.identity.facade import Role, SessionPortal
 from app.modules.reporting.routers._portal import _HEADERS
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/portal/reporting/dashboard")
     ],
 )
 async def dashboard(
+    session_factory: SessionFactoryDep,
     request: Request,
     query: Annotated[DashboardQuery, Query()],
 ) -> HTMLResponse:
@@ -62,7 +64,7 @@ async def dashboard(
         request,
         template_name,
         {
-            "dashboard": await dashboard_service.get_dashboard(period),
+            "dashboard": await dashboard_service.get_dashboard(session_factory, period),
             "period": period,
             "quick_periods": ReportPeriod.quick_choices(today),
             "form_start_date": (query.from_date or query.report_date or "")

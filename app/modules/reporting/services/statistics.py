@@ -106,6 +106,7 @@ def _share_percent(amount: int, total: int) -> Decimal:
 
 
 async def get_statistics_data(
+    session_factory,
     year: int,
     *,
     reference_year: int | None = None,
@@ -116,8 +117,6 @@ async def get_statistics_data(
     start_month: int = 1,
 ) -> tuple[PeriodStatistics, QuarterlyStatistics]:
     """Thống kê thu-chi 3 năm gần nhất và doanh thu theo kỳ (quý / tháng / năm)."""
-    from app.database.engine import session_factory
-
     base_year = (
         reference_year
         if reference_year is not None

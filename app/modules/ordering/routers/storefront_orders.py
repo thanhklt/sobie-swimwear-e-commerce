@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering import errors
@@ -39,10 +40,11 @@ register_validation_page("customer_order_invoice", *_INVOICE_NOT_FOUND_PAGE)
 
 
 async def _customer_orders_page(
+    session_factory,
     request: Request, account_key, *, status_filter=None, page=1, q="", days=None, not_found=False,
 ):
     data = await customer_orders_service.list_customer_orders(
-        request.app.state.shopping_session_factory, account_key, status=status_filter, page=page, q=q, days=days,
+        session_factory, account_key, status=status_filter, page=page, q=q, days=days,
     )
     return templates.TemplateResponse(
         request,
@@ -70,12 +72,17 @@ async def _customer_orders_page(
 
 # UC-21 Theo dõi đơn hàng — danh sách (specs/use-cases/ordering/UC-21-track-order.md)
 @router.get("", response_class=HTMLResponse, name="customer_orders", dependencies=_PAGE_DEPENDENCIES)
-async def customer_orders(request: Request, query: Annotated[CustomerOrdersQuery, Query()]):
+async def customer_orders(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    query: Annotated[CustomerOrdersQuery, Query()],
+):
     actor = _require_customer(request)
     if actor is None:
         return _login_redirect(request, request.url_for("customer_orders").path)
     status_filter = query.status if query.status in customer_orders_service.LIST_TAB_LABELS else None
     return await _customer_orders_page(
+        session_factory,
         request, actor.account_key, status_filter=status_filter, page=query.page, q=query.q, days=query.days,
     )
 
@@ -84,15 +91,19 @@ async def customer_orders(request: Request, query: Annotated[CustomerOrdersQuery
 @router.get(
     "/{order_code}/placed", response_class=HTMLResponse, name="order_placed", dependencies=_PAGE_DEPENDENCIES,
 )
-async def order_placed(request: Request, params: Annotated[OrderCodeParams, Path()]):
+async def order_placed(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    params: Annotated[OrderCodeParams, Path()],
+):
     actor = _require_customer(request)
     if actor is None:
         return _login_redirect(request, request.url.path)
     order = await customer_orders_service.get_customer_order(
-        request.app.state.shopping_session_factory, actor.account_key, params.order_code
+        session_factory, actor.account_key, params.order_code
     )
     if order is None:
-        return await _customer_orders_page(request, actor.account_key, not_found=True)
+        return await _customer_orders_page(session_factory, request, actor.account_key, not_found=True)
     if order["order_status"] != "PENDING":
         return RedirectResponse(
             request.url_for("customer_order_detail", order_code=order["order_code"]).path,
@@ -112,6 +123,7 @@ async def order_placed(request: Request, params: Annotated[OrderCodeParams, Path
     "/{order_code}", response_class=HTMLResponse, name="customer_order_detail", dependencies=_PAGE_DEPENDENCIES,
 )
 async def customer_order_detail(
+    session_factory: SessionFactoryDep,
     request: Request,
     params: Annotated[CustomerOrderDetailParams, Path()],
     query: Annotated[CustomerOrderDetailQuery, Query()],
@@ -122,14 +134,14 @@ async def customer_order_detail(
             request, request.url_for("customer_order_detail", order_code=params.order_code).path
         )
     order = await customer_orders_service.get_customer_order(
-        request.app.state.shopping_session_factory, actor.account_key, params.order_code
+        session_factory, actor.account_key, params.order_code
     )
     if order is None:
-        return await _customer_orders_page(request, actor.account_key, not_found=True)
+        return await _customer_orders_page(session_factory, request, actor.account_key, not_found=True)
     invoice_id = None
     if order["order_status"] == "DELIVERED":
         invoice_id = await invoices.customer_invoice_id_for_order(
-            request.app.state.shopping_session_factory, actor.account_key, order["order_code"]
+            session_factory, actor.account_key, order["order_code"]
         )
     return templates.TemplateResponse(
         request,
@@ -150,10 +162,11 @@ async def customer_order_detail(
 # UC-22 Hủy đơn hàng — khách hủy (specs/use-cases/ordering/UC-22-cancel-order.md)
 @router.post("/{order_code}/cancel", response_class=HTMLResponse, name="customer_cancel_order")
 async def customer_cancel_order(
+    session_factory: SessionFactoryDep,
     request: Request, params: Annotated[OrderCodeParams, Path()], actor: Customer,
 ):
     try:
-        await cancellation.cancel_order(request.app.state.shopping_session_factory, params.order_code, actor=actor)
+        await cancellation.cancel_order(session_factory, params.order_code, actor=actor)
     except errors.OrderNotFound:
         return await render_not_found_page(request, *_ORDER_NOT_FOUND_PAGE)
     except errors.CancellationError as exc:
@@ -171,8 +184,12 @@ def _order_redirect(request: Request, code: str, params: dict[str, str]):
     "/{order_code}/invoice", response_class=HTMLResponse, name="customer_order_invoice",
     dependencies=_PAGE_DEPENDENCIES,
 )
-async def customer_order_invoice(request: Request, actor: Customer, params: Annotated[OrderCodeParams, Path()]):
-    session_factory = request.app.state.shopping_session_factory
+async def customer_order_invoice(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    actor: Customer,
+    params: Annotated[OrderCodeParams, Path()],
+):
     try:
         invoice = await invoices.get_customer_invoice(session_factory, actor.account_key, params.order_code)
     except errors.InvoiceUnavailableError:

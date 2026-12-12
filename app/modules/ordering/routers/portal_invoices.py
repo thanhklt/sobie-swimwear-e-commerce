@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
+from app.database.dependencies import SessionFactoryDep
 from app.error.handlers import register_validation_page, render_not_found_page
 from app.modules.identity.facade import AuthenticatedSession, Role
 from app.modules.ordering.routers._portal import _NO_STORE, _reason_message
@@ -23,9 +24,13 @@ register_validation_page("staff_invoice_detail", *_NOT_FOUND)
 
 # UC-27 Xem hóa đơn — danh sách main–sub của Nhân viên (specs/use-cases/ordering/UC-27-view-invoice.md)
 @router.get("", response_class=HTMLResponse, name="staff_invoices")
-async def staff_invoices(request: Request, _actor: Employee, query: Annotated[StaffInvoicesPageQuery, Query()]):
+async def staff_invoices(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    _actor: Employee,
+    query: Annotated[StaffInvoicesPageQuery, Query()],
+):
     htmx = request.headers.get("HX-Request") == "true"
-    session_factory = request.app.state.shopping_session_factory
     error = None
     try:
         invoice_query = StaffInvoicesQuery.model_validate(query.model_dump(exclude_none=True))
@@ -69,9 +74,14 @@ async def staff_invoices(request: Request, _actor: Employee, query: Annotated[St
 
 # Liên kết trực tiếp tới một hóa đơn: chuyển sang danh sách với ?selected={mã hóa đơn}
 @router.get("/{invoice_id}", name="staff_invoice_detail")
-async def staff_invoice_detail(request: Request, _actor: Employee, params: Annotated[StaffInvoiceParams, Path()]):
+async def staff_invoice_detail(
+    session_factory: SessionFactoryDep,
+    request: Request,
+    _actor: Employee,
+    params: Annotated[StaffInvoiceParams, Path()],
+):
     invoice = await invoices.get_staff_invoice_by_id(
-        request.app.state.shopping_session_factory, params.invoice_id,
+        session_factory, params.invoice_id,
     )
     if invoice is None:
         return await render_not_found_page(request, *_NOT_FOUND)

@@ -11,7 +11,7 @@
       <a href="{{ request.url_for('root').path }}">Trang chủ</a> / {{ title }}
     </nav>
     <div class="catalog-listing-layout">
-      {% include "catalog/_partials/filter-sidebar.html" %}
+      {% include "catalog/storefront/products/_filter_sidebar.html" %}
       <div class="catalog-listing-main">
         <div class="page-heading">
           <div>
@@ -34,7 +34,7 @@
         {% if items %}
           <div class="home-product-grid home-product-grid--new">
             {% set card_size = "small" %}
-            {% for product in items %}{% include "catalog/_partials/product_card.html" %}{% endfor %}
+            {% for product in items %}{% include "catalog/_common/_product_card.html" %}{% endfor %}
           </div>
         {% else %}
           <div class="catalog-empty">

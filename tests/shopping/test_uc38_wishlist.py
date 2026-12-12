@@ -166,7 +166,7 @@ def test_uc38_ac10_wishlist_badge_includes_unavailable_products(monkeypatch):
 
     with TestClient(app) as client:
         client.cookies.set("storefront_session", "customer")
-        for path, status in (("/api/v1/about", 200), ("/admin/khong-ton-tai", 404)):
+        for path, status in (("/pages/about", 200), ("/admin/khong-ton-tai", 404)):
             response = client.get(path, headers={"Accept": "text/html"})
             assert response.status_code == status
             assert re.search(

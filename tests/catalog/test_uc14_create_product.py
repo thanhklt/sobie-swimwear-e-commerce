@@ -9,7 +9,7 @@ from app.modules.catalog import cache
 from app.modules.catalog.repository import CatalogRepository
 
 
-PRODUCTS = "/api/v1/catalog/staff/products"
+PRODUCTS = "/portal/catalog/products"
 PRICES = {"S": 300_000, "M": 320_000}
 
 
@@ -77,7 +77,7 @@ def test_uc14_ac32_rolls_back_product_and_variants(pr25, monkeypatch):
         raise SQLAlchemyError("variant insert failed")
 
     invalidate = AsyncMock()
-    monkeypatch.setattr(CatalogRepository, "insert_variants", fail_second_variant)
+    monkeypatch.setattr(CatalogRepository, "create_variants", fail_second_variant)
     monkeypatch.setattr(cache, "invalidate", invalidate)
     data = product_form(pr25)
     response = pr25.staff_client().post(f"{PRODUCTS}/new", headers=pr25.origin, data=data)

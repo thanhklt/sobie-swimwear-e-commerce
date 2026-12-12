@@ -337,7 +337,7 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
                     now = datetime.now(UTC)
                     product = await repository.create_promotion(db, {
                         "promotion_type": "PRODUCT", "discount_percentage": Decimal("10"),
-                        "product_key": (await catalog_repository.active_product_key(db, "SP-0002")), "quantity": None,
+                        "product_key": (await catalog_repository.read_a_product_active_key(db, "SP-0002")), "quantity": None,
                         "start_date": None, "end_date": None,
                     })
                     order = await repository.create_promotion(db, {

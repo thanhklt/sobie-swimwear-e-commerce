@@ -5,13 +5,13 @@
 <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
 {{ super() }}
 {% endblock %}
-{% from "catalog/staff/components.html" import status_badge, field_error, field_attributes %}
-{% from "catalog/staff/_gallery_picker.html" import gallery_picker %}
-{% from "catalog/staff/_size_price_grid.html" import size_price_grid %}
+{% from "catalog/_common/_components.html" import status_badge, field_error, field_attributes %}
+{% from "catalog/portal/products/_gallery_picker.html" import gallery_picker %}
+{% from "catalog/portal/products/_size_price_grid.html" import size_price_grid %}
 
 {% block account_content %}
 <div class="staff-content">
-{% include "catalog/staff/_feedback.html" %}
+{% include "catalog/_common/_feedback.html" %}
 {% if product and request.method == "GET" and request.query_params.get("product_created") == "1" %}<p class="success" role="status">Thêm sản phẩm thành công</p>{% endif %}
 {% set products_path = request.url_for('staff_products').path %}
 {% set product_form = form if form_section == 'product' else {} %}
@@ -78,7 +78,7 @@
       </dl>
     {% else %}
       {% set selected_sizes = product_form.getlist('size_key') if form_section == 'product' else [] %}
-      {% include "catalog/staff/_product_size_options.html" %}
+      {% include "catalog/portal/products/_product_size_options.html" %}
       {{ gallery_picker([], product_errors, initial=true, reselect=select_gallery_images_again) }}
     {% endif %}
     <div class="form-actions">

@@ -12,8 +12,8 @@ sequenceDiagram
     participant ShoppingFacade as shopping.facade
     participant Shopping as shopping.service
     participant ShoppingRepo as shopping.repository
-    participant Main as main.root
-    participant Router as catalog.router
+    participant Main as catalog.routers.storefront_home.root
+    participant Router as catalog.routers.storefront_home
     participant Service as catalog.service
     participant CatalogRepo as catalog.repository
     participant Reporting as reporting.facade
@@ -37,7 +37,7 @@ sequenceDiagram
         Service->>Reporting: get_top_sellers(db)
         Note over Reporting: Đọc Redis hoặc tính qua DB nếu cache thiếu, hỏng hoặc lỗi
         Reporting-->>Service: Top 15 trong 168 giờ
-        Service->>CatalogRepo: home_product_rows(db, 15, product_ids)
+        Service->>CatalogRepo: read_products_for_home(db, 15, product_ids)
         CatalogRepo->>DB: Lọc sản phẩm ACTIVE có biến thể giá dương, giữ thứ tự trong top 15
         CatalogRepo-->>Service: Tên, giá thấp nhất, ảnh thứ nhất và khóa biến thể hợp lệ
         Service->>Redis: GET catalog:products
@@ -45,12 +45,12 @@ sequenceDiagram
             Service->>CatalogRepo: Dựng toàn bộ danh sách đang bán hợp lệ
             CatalogRepo->>DB: SELECT sản phẩm, biến thể hợp lệ theo thứ tự size, ảnh, danh mục của từng sản phẩm và các bộ sưu tập
             Service->>Promotion: Lấy giảm giá theo sản phẩm
-            Service->>CatalogRepo: get_stock(db, variant_keys)
+            Service->>CatalogRepo: read_variants_stock(db, variant_keys)
             CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
             Service->>Redis: SET catalog:products gồm categories và variants EX 3600
         end
         Service->>Promotion: product_promotions_for_products(db, keys bán chạy)
-        Service->>CatalogRepo: get_stock(db, variant_keys bán chạy)
+        Service->>CatalogRepo: read_variants_stock(db, variant_keys bán chạy)
         CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
         Service->>Service: Xếp còn hàng trước, giữ hạng trong mỗi nhóm rồi lấy 4 thẻ Bán chạy
         Service->>Service: Xếp còn hàng trước rồi theo ngày tạo và mã, lấy 8 thẻ Hàng mới
@@ -74,10 +74,10 @@ sequenceDiagram
             Service-->>Router: CatalogError
             Note over Router: Giữ khung trang và truyền home_error
         end
-        Router->>Render: home.html + home + home_error + request
+        Router->>Render: catalog/storefront/home/home.html + home + home_error + request
         Note over Render: Trang chủ và footer dùng chung chỉ giới thiệu QR khi QR_PAYMENT_ENABLED bật.
         Note over Render: Từ hai banner thì hiện khung trượt điều khiển thủ công
-        Note over Render: Render quick_add.html trên thẻ còn hàng có tùy chọn
+        Note over Render: Render catalog/_public/quick_add.html trên thẻ còn hàng có tùy chọn
         Render-->>Router: HTML (khu vực tài khoản dựa trên phiên middleware đã xác thực)
         Router-->>Main: HTML (private, no-cache; Vary: Accept)
         Main-->>Browser: 200 HTML

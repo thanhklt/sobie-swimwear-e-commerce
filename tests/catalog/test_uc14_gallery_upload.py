@@ -13,7 +13,7 @@ from app.config.settings import Config
 from app.modules.catalog import cache, gallery_storage
 from app.modules.catalog.repository import CatalogRepository
 
-PRODUCTS = "/api/v1/catalog/staff/products"
+PRODUCTS = "/portal/catalog/products"
 R2_URL = "https://images.sobie.test"
 
 
@@ -111,7 +111,7 @@ def test_uc14_ac33_uploads_product_images_on_create(pr25, r2):
         detail = pr25.client().get(f"/products/{product_id}")
         assert detail.status_code == 200
         assert rows[0]["gallery_url"] in detail.text
-        assert rows[0]["gallery_url"] in pr25.client().get("/api/v1/catalog/search", params={"q": draft["name"]}).text
+        assert rows[0]["gallery_url"] in pr25.client().get("/products", params={"q": draft["name"]}).text
     finally:
         pr25.sql("DELETE FROM catalog.variant WHERE variant_product_key = $1", key)
         pr25.sql("DELETE FROM catalog.product WHERE product_key = $1", key)
@@ -222,12 +222,12 @@ def test_uc14_ac35_cleans_new_objects_after_failure(pr25, r2, monkeypatch, failu
     if failure == "r2":
         r2.fail_on = 2
     else:
-        replace = CatalogRepository.replace_gallery
+        replace = CatalogRepository.update_galleries
         async def fail_after_write(repo, db, product_key, rows):
             await replace(repo, db, product_key, rows)
             await db.flush()
             raise SQLAlchemyError("Gallery write failed")
-        monkeypatch.setattr(CatalogRepository, "replace_gallery", fail_after_write)
+        monkeypatch.setattr(CatalogRepository, "update_galleries", fail_after_write)
 
     response = pr25.staff_client().post(
         f"{PRODUCTS}/{product.key}/gallery", headers=pr25.origin,

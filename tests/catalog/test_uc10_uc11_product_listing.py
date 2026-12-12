@@ -31,7 +31,7 @@ def test_uc10_ac31_32_uc11_ac20_21_name_order_and_tiebreaker(sort, direction):
     repository = CatalogRepository()
     session = CompileOnlySession()
     filters = {"sort": sort, "q": r"A%_\B", "size_key": uuid4()}
-    asyncio.run(repository.search_products(session, filters))
+    asyncio.run(repository.read_products(session, filters))
     statement = session.statement
     sql = str(statement)
 
@@ -51,16 +51,16 @@ class FixtureRepository(CatalogRepository):
     def __init__(self, category_key):
         self.category_key = category_key
 
-    async def list_taxonomy(self, db, kind):
+    async def read_taxonomies(self, db, kind):
         return [{"key": self.category_key, "name": "Đồ bơi"}] if kind == "categories" else []
 
-    async def list_staff_collections(self, db):
+    async def read_collections_for_staff(self, db):
         return []
 
-    async def list_navigation_groups(self, db):
+    async def read_taxonomies_for_navigation(self, db):
         return []
 
-    async def storefront_product_rows(self, db):
+    async def read_products_for_storefront(self, db):
         created_at = datetime.now(UTC)
         return [
             SimpleNamespace(
@@ -73,7 +73,7 @@ class FixtureRepository(CatalogRepository):
             for index in range(1, 15)
         ]
 
-    async def product_taxa(self, db, kind, product_keys):
+    async def read_products_taxonomies(self, db, kind, product_keys):
         if kind == "categories":
             return {key: [{"key": self.category_key, "name": "Đồ bơi"}] for key in product_keys}
         return {}
@@ -147,7 +147,7 @@ class DiscountFixtureRepository(FixtureRepository):
             for product_id, price in prices.items()
         ]
 
-    async def storefront_product_rows(self, db):
+    async def read_products_for_storefront(self, db):
         return self.rows
 
 
@@ -230,7 +230,7 @@ def test_uc10_ac19_invalid_page_displays_first_page(monkeypatch, page):
     catalog = CatalogService(session, repository=FixtureRepository(uuid4()))
     monkeypatch.setitem(app.state._state, "catalog", catalog)
     with TestClient(app, base_url="https://testserver") as client:
-        response = client.get("/api/v1/catalog/search", params={"category": "Đồ bơi", "page": page})
+        response = client.get("/products", params={"category": "Đồ bơi", "page": page})
     assert response.status_code == 200
     assert response.context["page"] == 1
     assert len(response.context["items"]) == 12

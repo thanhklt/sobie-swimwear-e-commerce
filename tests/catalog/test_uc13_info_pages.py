@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 
-ABOUT = "/api/v1/about"
-POLICY = "/api/v1/policy"
-FAQ = "/api/v1/faq"
-SIZE_GUIDE = "/api/v1/size-guide"
+ABOUT = "/pages/about"
+POLICY = "/pages/policy"
+FAQ = "/pages/faq"
+SIZE_GUIDE = "/pages/size-guide"
 UNKNOWN_PATH = "/api/v1/khong-ton-tai"
 HTMX_HEADERS = {"HX-Request": "true"}
 INFO_PAGES = (

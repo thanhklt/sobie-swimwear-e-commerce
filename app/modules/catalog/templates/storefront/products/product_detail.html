@@ -143,7 +143,7 @@
           <p class="detail-intro">{{ guide.intro }}</p>
           {% if guide.tip %}<p class="detail-tip">{{ guide.tip }}</p>{% endif %}
           {% with table_id="guide-table", table_label="Bảng kích cỡ sản phẩm" %}
-            {% include "catalog/_partials/size-guide-table.html" %}
+            {% include "catalog/_common/_size_guide_table.html" %}
           {% endwith %}
           <p class="detail-note"><em>Bảng size mang tính tham khảo. Nếu chưa chắc về kích cỡ, anh chị có thể ghé cửa hàng để thử hoặc liên hệ SOBIE để được tư vấn.</em></p>
           {% if guide.show_fit_note %}
@@ -174,7 +174,7 @@
       <div class="home-product-grid home-product-grid--new">
         {% set card_size = "small" %}
         {% for product in product.related %}
-          {% include "catalog/_partials/product_card.html" %}
+          {% include "catalog/_common/_product_card.html" %}
         {% endfor %}
       </div>
     </div>

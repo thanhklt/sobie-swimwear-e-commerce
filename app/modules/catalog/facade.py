@@ -12,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.database.engine import session_factory
 from app.redis.engine import get_redis
 
-from . import cache, schemas
+from . import cache, schemas, service
 from .schemas import VariantSummary
 
 if TYPE_CHECKING:
@@ -32,10 +32,7 @@ __all__ = (
 
 @lru_cache
 def _get_catalog_service() -> "CatalogService":
-    # Import lúc gọi để tránh vòng import catalog.service → inventory → catalog.facade.
-    from .service import CatalogService
-
-    return CatalogService(session_factory)
+    return service.CatalogService(session_factory)
 
 
 async def get_cart_variants(db: AsyncSession, variant_keys: Iterable[UUID]):
@@ -59,14 +56,10 @@ async def get_product_variant_prices(db: AsyncSession, product_keys: Iterable[UU
 
 
 async def active_products_for_promotion(db: AsyncSession):
-    from . import service
-
     return await service.active_products_for_promotion(db)
 
 
 async def active_product_key(db: AsyncSession, product_id: str):
-    from . import service
-
     return await service.active_product_key(db, product_id)
 
 
@@ -129,53 +122,37 @@ async def get_product_thumbnails(db: AsyncSession, product_codes: set[str]) -> d
 
 
 async def get_stock(db: AsyncSession, variant_keys: Iterable[UUID]) -> dict[UUID, int]:
-    from . import service
-
     return await service.get_stock(db, variant_keys)
 
 
 async def lock_stock(
     db: AsyncSession, variant_keys: Iterable[UUID], *, mode: Literal["share", "update"],
 ) -> dict[UUID, dict]:
-    from . import service
-
     return await service.lock_stock(db, variant_keys, mode=mode)
 
 
 async def deduct_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> None:
-    from . import service
-
     await service.deduct_stock(db, variant_key, quantity)
 
 
 async def restore_stock(db: AsyncSession, variant_key: UUID, quantity: int) -> bool:
-    from . import service
-
     return await service.restore_stock(db, variant_key, quantity)
 
 
 async def get_cost_price(db: AsyncSession, variant_key: UUID) -> Decimal:
-    from . import service
-
     return await service.get_cost_price(db, variant_key)
 
 
 async def set_stock(
     db: AsyncSession, variant_key: UUID, *, quantity: int, cost_price: int | Decimal,
 ) -> None:
-    from . import service
-
     await service.set_stock(db, variant_key, quantity=quantity, cost_price=cost_price)
 
 
 async def invoice_variant_details(db: AsyncSession, variant_keys):
-    from . import service
-
     return await service.invoice_variant_details(db, variant_keys)
 
 
 # UC-41 – bước 2 (specs/use-cases/search/UC-41-portal-global-search.md)
 async def search_staff_products(db, q, limit) -> tuple[list[dict], int]:
-    from . import service
-
     return await service.search_staff_products(db, q, limit)

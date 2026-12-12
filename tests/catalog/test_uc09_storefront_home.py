@@ -21,7 +21,7 @@ from app.modules.reporting import service as reporting
 
 
 HOME_HEADERS = {"Accept": "text/html"}
-SEARCH = "/api/v1/catalog/search"
+SEARCH = "/products"
 SOLD_OUT_VARIANT = (("M", 300_000, 0),)
 STOCKED_VARIANT = (("M", 300_000, 5),)
 BANNER_IMAGE = "/static/images/collections/he-2026.jpg"

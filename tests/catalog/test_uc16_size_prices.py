@@ -14,7 +14,7 @@ from app.modules.catalog import cache
 from app.modules.catalog.repository import CatalogRepository
 
 
-PRODUCTS = "/api/v1/catalog/staff/products"
+PRODUCTS = "/portal/catalog/products"
 
 
 def price_payload(pr25, entries):
@@ -119,7 +119,7 @@ def test_uc16_ac9_price_endpoint_requires_employee(pr25, monkeypatch, role):
 # UC-16 AC-13: Rollback toàn bộ khi lỗi ghi database giữa chừng
 def test_uc16_ac13_rolls_back_price_batch(pr25, monkeypatch):
     product = pr25.product(variants=(("S", 300_000, 2), ("M", 320_000, 2)))
-    update = CatalogRepository.update_variant_prices
+    update = CatalogRepository.update_variants_prices
 
     async def fail_after_first(repo, db, prices):
         key, price = next(iter(prices.items()))
@@ -127,7 +127,7 @@ def test_uc16_ac13_rolls_back_price_batch(pr25, monkeypatch):
         raise SQLAlchemyError("Price update failed")
 
     invalidate = AsyncMock()
-    monkeypatch.setattr(CatalogRepository, "update_variant_prices", fail_after_first)
+    monkeypatch.setattr(CatalogRepository, "update_variants_prices", fail_after_first)
     monkeypatch.setattr(cache, "invalidate", invalidate)
     response = pr25.staff_client().post(
         f"{PRODUCTS}/{product.key}/variants", headers=pr25.origin,

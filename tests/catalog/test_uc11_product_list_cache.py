@@ -15,8 +15,8 @@ from app.modules.reporting import facade as reporting
 from app.modules.reporting.schemas import TopSeller
 
 
-SEARCH = "/api/v1/catalog/search"
-STAFF = "/api/v1/catalog/staff"
+SEARCH = "/products"
+STAFF = "/portal/catalog"
 HTML = {"Accept": "text/html"}
 
 

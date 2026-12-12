@@ -1,4 +1,4 @@
-# C14 — POST /api/v1/catalog/staff/products/{product_key}/variants
+# C14 — POST /portal/catalog/products/{product_key}/variants
 
 Nhận `size_key` lặp và `sell_price_<size_key>`. UC-15 tạo biến thể có giá cho size mới và sửa giá size đã có trong một giao dịch. Khi có size được tick, giao dịch khóa phạm vi danh mục trước khóa sản phẩm. PostgreSQL đặt tồn kho và giá vốn mặc định bằng 0. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -6,11 +6,11 @@ Nhận `size_key` lặp và `sell_price_<size_key>`. UC-15 tạo biến thể c�
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.service
+    participant Repo as catalog.repository
     participant DB as PostgreSQL
-    Client->>Session: POST /api/v1/catalog/staff/products/{product_key}/variants
+    Client->>Session: POST /portal/catalog/products/{product_key}/variants
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -60,11 +60,11 @@ sequenceDiagram
         Service-->>Route: (0, skipped, 0)
     else Có size mới hoặc giá thay đổi
         opt Có size mới
-            Service->>Repo: insert_variants(db, variants)
+            Service->>Repo: create_variants(db, variants)
             Repo->>DB: INSERT catalog.variant kèm variant_sell_price
         end
         opt Có giá thay đổi
-            Service->>Repo: update_variant_prices(db, prices)
+            Service->>Repo: update_variants_prices(db, prices)
             Repo->>DB: UPDATE variant_sell_price
         end
         Service->>DB: COMMIT

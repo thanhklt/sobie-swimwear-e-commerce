@@ -23,12 +23,12 @@ from app.modules.shopping import service as shopping_service
 
 
 CATALOG_KEY = UUID("00000000-0000-0000-0000-000000000001")
-SEARCH = "/api/v1/catalog/search"
+SEARCH = "/products"
 CATEGORY = f"{SEARCH}?{urlencode({'category': 'Kính bơi'})}"
 COLLECTION = f"{SEARCH}?{urlencode({'collection': 'Mùa hè'})}"
 FINS = f"{SEARCH}?{urlencode({'category': 'Chân vịt'})}"
 PRODUCT = "/products/SP-0001"
-ABOUT = "/api/v1/about"
+ABOUT = "/pages/about"
 PROFILE = "/api/v1/identity/account/profile"
 ORDERS = "/account/orders"
 
@@ -40,16 +40,16 @@ def storefront_app(monkeypatch):
         yield object()
 
     repo = SimpleNamespace(
-        list_taxonomy=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Kính bơi"}]),
-        list_staff_collections=AsyncMock(return_value=[
+        read_taxonomies=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Kính bơi"}]),
+        read_collections_for_staff=AsyncMock(return_value=[
             {
                 "key": CATALOG_KEY, "name": "Mùa hè",
                 "banner_image": "/static/images/collections/he-2026.jpg",
                 "banner_description": None, "home_order_no": None,
             },
         ]),
-        storefront_product_rows=AsyncMock(return_value=[]),
-        list_navigation_groups=AsyncMock(return_value=()),
+        read_products_for_storefront=AsyncMock(return_value=[]),
+        read_taxonomies_for_navigation=AsyncMock(return_value=()),
     )
     catalog = CatalogService(session_factory, repository=repo)
     product = ProductDetail(
@@ -90,7 +90,7 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
         client.cookies.set("storefront_session", "customer")
         paths = {
             "/": 200, CATEGORY: 200, COLLECTION: 200, FINS: 200, SEARCH: 200, PRODUCT: 200,
-            ABOUT: 200, "/api/v1/policy": 200, "/api/v1/faq": 200, PROFILE: 200,
+            ABOUT: 200, "/pages/policy": 200, "/pages/faq": 200, PROFILE: 200,
             "/checkout": 200, ORDERS: 200, ORDERS + "/UNKNOWN": 404,
             "/khong-ton-tai": 404,
         }
@@ -109,7 +109,7 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
 
         counts.reset_mock()
         assert client.get(ABOUT, headers=html | {"HX-Request": "true"}).status_code == 200
-        assert client.get("/api/v1/catalog/navigation", headers=html).status_code == 200
+        assert client.get("/api/v1/storefront/catalog/navigation", headers=html).status_code == 200
         assert client.get("/").status_code == 200
         client.cookies.set("storefront_session", "employee")
         assert client.get(ABOUT, headers=html).status_code == 200

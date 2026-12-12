@@ -1,12 +1,12 @@
-# GET /api/v1/catalog/staff/taxonomy/{kind}/{key}
+# GET /portal/catalog/taxonomy/{kind}/{key}
 
 UC-17 luồng 2c. Liên kết chi tiết cũ của Danh mục và Bộ sưu tập chuyển về trang hai khung. Khung Danh mục hiển thị loại size và thao tác chuyển sản phẩm.
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as catalog.staff_router
-    participant S as CatalogService
+    participant R as catalog.routers.portal_taxonomy
+    participant S as catalog.service
     NV->>R: GET chi tiết với q và page
     R->>R: Kiểm tra phiên Nhân viên, loại mục và UUID
     R->>S: get_taxonomy_detail(kind, key, query)

@@ -1,4 +1,4 @@
-# C03 — GET /api/v1/catalog/search
+# C03 — GET /products
 
 Trả HTML với `Cache-Control: private, no-cache`. `q` là tùy chọn. Sau khi cắt khoảng trắng ở hai đầu, hệ thống tự lấy 100 ký tự đầu nếu `q` còn dài hơn 100 ký tự. Khi thiếu `q` hoặc từ khóa rỗng sau khi cắt khoảng trắng, truy vấn lấy toàn bộ sản phẩm hợp lệ theo bộ lọc.
 
@@ -16,13 +16,13 @@ sequenceDiagram
     participant ShoppingFacade as shopping.facade
     participant Shopping as shopping.service
     participant ShoppingRepo as shopping.repository
-    participant Route as catalog.router
-    participant Service as CatalogService
+    participant Route as catalog.routers.storefront_products
+    participant Service as catalog.service
     participant Reporting as reporting.facade
-    participant Repo as CatalogRepository
+    participant Repo as catalog.repository
     participant DB as PostgreSQL
     participant Redis
-    Client->>Route: GET /api/v1/catalog/search (category và collection có thể lặp)
+    Client->>Route: GET /products (category và collection có thể lặp)
     Route->>ShoppingFacade: load_header_counts(request)
     Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
     opt Phiên Khách hàng, Accept có text/html và không phải HTMX
@@ -39,11 +39,11 @@ sequenceDiagram
     alt Có best_sellers=week
         Service->>Reporting: get_top_sellers(db)
         Reporting-->>Service: Top 15 từ Redis hoặc tính qua DB
-        Service->>Repo: home_product_rows(db, 10, product_ids)
+        Service->>Repo: read_products_for_home(db, 10, product_ids)
         Repo->>DB: Lọc sản phẩm và biến thể hợp lệ rồi cắt 10 theo hạng
         Service->>Repo: Đọc phân loại và tìm trong tối đa 10 sản phẩm
         Repo->>DB: Lọc và sắp xếp bằng SQL theo tiêu chí nhận được
-        Service->>Repo: get_stock(db, variant_keys)
+        Service->>Repo: read_variants_stock(db, variant_keys)
         Repo->>DB: SELECT variant_quantity FROM catalog.variant
         Service->>Service: Dựng thẻ với giá sau giảm và tồn hiện tại
         opt Có sản phẩm bán chạy hợp lệ
@@ -71,7 +71,7 @@ else Tìm kiếm thông thường
             Service->>Repo: Dựng toàn bộ danh sách sản phẩm đang bán hợp lệ
             Repo->>DB: SELECT tập sản phẩm, biến thể hợp lệ theo thứ tự size, giá, ảnh, danh mục và bộ sưu tập
             Repo-->>Service: Danh sách vừa đọc
-            Service->>Repo: get_stock(db, variant_keys)
+            Service->>Repo: read_variants_stock(db, variant_keys)
             Repo->>DB: SELECT variant_quantity FROM catalog.variant
             Service->>Service: Bổ sung khuyến mãi và tồn hiện tại
             Service->>Redis: SET catalog:products gồm categories và variants EX 3600
@@ -83,8 +83,8 @@ else Tìm kiếm thông thường
     Service->>Service: Tính miền thanh giá trên tập đã lọc danh mục và tiêu chí khác
     Service->>Service: Lọc theo giá sau giảm trên thẻ, đếm và phân trang 12 sản phẩm
     Service-->>Route: Kết quả, bộ lọc, miền thanh giá và tham số phân trang
-    Note over Route: Render quick_add.html trên thẻ còn hàng có tùy chọn
-    Route-->>Client: HTML 200, search.html
+    Note over Route: Render catalog/_public/quick_add.html trên thẻ còn hàng có tùy chọn
+    Route-->>Client: HTML 200, catalog/storefront/products/search.html
     Note over Client,Route: page không hợp lệ về 1; xóa bộ lọc giữ q
     opt Khách mở danh mục từ footer qua HTMX
         Client->>Client: Chèn nội dung danh sách cùng CSS và JS bộ lọc vào main-content

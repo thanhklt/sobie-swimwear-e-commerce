@@ -235,7 +235,7 @@ And: nếu gửi thêm `category` theo tên thì chỉ giữ các sản phẩm t
 
 ### AC-25: Lọc sản phẩm bán chạy trong tuần
 Given: top 15 có hơn 10 sản phẩm hợp lệ, và sản phẩm hợp lệ thứ 11 khớp một bộ lọc bổ sung
-When: người dùng mở `/api/v1/catalog/search?best_sellers=week` rồi áp dụng bộ lọc
+When: người dùng mở `/products?best_sellers=week` rồi áp dụng bộ lọc
 Then: mặc định lấy tối đa 10 sản phẩm hợp lệ theo hạng tuần, hiển thị còn hàng trước và giữ hạng trong từng nhóm
 And: tiêu chí bổ sung áp dụng theo AND trong tập 10 sản phẩm đã chọn, không lấy bù từ sản phẩm hợp lệ thứ 11
 And: đổi sắp xếp, phân trang hoặc áp dụng bộ lọc giữ `best_sellers=week`
@@ -243,7 +243,7 @@ And: đổi sắp xếp, phân trang hoặc áp dụng bộ lọc giữ `best_se
 ### AC-26: Xóa toàn bộ bộ lọc
 Given: trang tìm kiếm có từ khóa và các bộ lọc khác
 When: người dùng bấm "Xóa bộ lọc"
-Then: mở `/api/v1/catalog/search` ở trang 1, giữ `q` nếu có, xóa các tham số còn lại và áp dụng thứ tự mặc định
+Then: mở `/products` ở trang 1, giữ `q` nếu có, xóa các tham số còn lại và áp dụng thứ tự mặc định
 
 ## Dependencies
 - **Upstream UC:** UC-14 Quản lý sản phẩm, UC-16 Quản lý giá bán theo size, UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính, UC-28 Quản lý khuyến mãi theo sản phẩm

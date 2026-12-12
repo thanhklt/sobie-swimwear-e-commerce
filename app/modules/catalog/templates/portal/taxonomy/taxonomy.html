@@ -21,7 +21,7 @@
 {% endmacro %}
 {% block account_content %}
 <div class="staff-content taxonomy-content">
-{% include "catalog/staff/_feedback.html" %}
+{% include "catalog/_common/_feedback.html" %}
 {% set is_collection = kind == 'collections' %}
 {% set kind_label = 'Bộ sưu tập' if is_collection else 'Danh mục' %}
 {% set label = kind_label|lower %}
@@ -83,8 +83,8 @@
     </form>
   </section>
 {% endif %}
-{% include "catalog/staff/_taxonomy_create.html" %}
-{% include "catalog/staff/_taxonomy_workspace.html" %}
+{% include "catalog/portal/taxonomy/_taxonomy_create.html" %}
+{% include "catalog/portal/taxonomy/_taxonomy_workspace.html" %}
 </div>
 <script defer src="{{ request.url_for('static_js', path='/staff-taxonomy.js').path }}"></script>
 {% if kind == 'collections' %}

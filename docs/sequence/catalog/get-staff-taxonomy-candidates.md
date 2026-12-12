@@ -1,13 +1,13 @@
-# GET /api/v1/catalog/staff/taxonomy/{kind}/{key}/candidates
+# GET /portal/catalog/taxonomy/{kind}/{key}/candidates
 
 UC-17 luồng 2d.1. Ngăn chọn tải lại fragment khi nhập tên hoặc mã sản phẩm hay đổi danh mục.
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as catalog.staff_router
-    participant S as CatalogService
-    participant P as CatalogRepository
+    participant R as catalog.routers.portal_taxonomy
+    participant S as catalog.service
+    participant P as catalog.repository
     participant DB as PostgreSQL
     NV->>R: GET candidates với q và category_key qua htmx
     R->>R: Kiểm tra phiên Nhân viên và tham số
@@ -25,7 +25,7 @@ sequenceDiagram
         end
         P-->>S: Danh sách ứng viên và danh mục hiện tại
         S-->>R: Context fragment
-        R-->>NV: HTML _taxonomy_candidates.html
+        R-->>NV: HTML catalog/portal/taxonomy/_taxonomy_candidates.html
     else Mục không tồn tại
         R-->>NV: Fragment 404 với thông báo
     end

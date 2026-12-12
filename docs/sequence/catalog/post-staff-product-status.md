@@ -1,4 +1,4 @@
-# C11 — POST /api/v1/catalog/staff/products/{product_key}/status
+# C11 — POST /portal/catalog/products/{product_key}/status
 
 Nhận `status=ACTIVE|INACTIVE`. Nhân viên có thể mở bán hoặc ngừng bán bất cứ lúc nào, kể cả sau khi xác nhận nhập kho hoặc khi chưa có biến thể, giá, ảnh hay tồn kho. Ngừng bán chặn mua tất cả size. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -6,12 +6,12 @@ Nhận `status=ACTIVE|INACTIVE`. Nhân viên có thể mở bán hoặc ngừng 
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.service
+    participant Repo as catalog.repository
     participant DB as PostgreSQL
     participant Redis
-    Client->>Session: POST /api/v1/catalog/staff/products/{product_key}/status
+    Client->>Session: POST /portal/catalog/products/{product_key}/status
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -33,7 +33,7 @@ sequenceDiagram
     Service->>Repo: Khóa sản phẩm
     Repo->>DB: SELECT sản phẩm FOR UPDATE
     Repo-->>Service: Sản phẩm hoặc lỗi 404
-    Service->>Repo: update_product
+    Service->>Repo: update_a_product
     Repo->>DB: UPDATE trạng thái và thời điểm sửa
     alt Thành công
         Service->>Service: Commit transaction

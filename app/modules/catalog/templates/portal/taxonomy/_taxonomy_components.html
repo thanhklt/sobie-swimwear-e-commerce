@@ -1,4 +1,4 @@
-{% from "catalog/staff/components.html" import field_error, field_attributes %}
+{% from "catalog/_common/_components.html" import field_error, field_attributes %}
 {% macro banner_fields(description, errors, field_prefix, required=false, multiline=false, preview=false) %}
   <label>Ảnh banner{% if required %} <span class="required" aria-hidden="true">*</span>{% endif %}
     {% if preview %}<span class="collection-banner-upload" data-banner-upload>{% endif %}

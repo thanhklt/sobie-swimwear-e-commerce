@@ -56,7 +56,7 @@
         <div class="home-product-grid home-product-grid--best">
           {% set card_size = "large" %}
           {% for product in home.best_sellers[:4] %}
-            {% include "catalog/_partials/product_card.html" %}
+            {% include "catalog/_common/_product_card.html" %}
           {% endfor %}
         </div>
       </section>
@@ -71,7 +71,7 @@
         <div class="home-product-grid home-product-grid--new">
           {% set card_size = "small" %}
           {% for product in home.new_arrivals[:8] %}
-            {% include "catalog/_partials/product_card.html" %}
+            {% include "catalog/_common/_product_card.html" %}
           {% endfor %}
         </div>
       </section>

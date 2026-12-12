@@ -1,5 +1,5 @@
-{% from "catalog/staff/components.html" import field_error %}
-{% from "catalog/staff/_size_price_grid.html" import size_price_grid %}
+{% from "catalog/_common/_components.html" import field_error %}
+{% from "catalog/portal/products/_size_price_grid.html" import size_price_grid %}
 {% set product_form = product_form|default({}) %}
 {% set product_errors = product_errors|default({}) %}
 {% set selected_sizes = selected_sizes|default([]) %}

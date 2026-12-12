@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 
-SEARCH = "/api/v1/catalog/search"
+SEARCH = "/products"
 
 
 # UC-10 AC-33: Duyệt một danh mục bằng tên trên trang tìm kiếm
@@ -69,7 +69,7 @@ def test_uc10_ac34_menu_lists_all_categories(pr25):
         assert 'aria-controls="category-menu">Danh mục</button>' in home.text
         assert f'class="store-mega-menu__all" href="{SEARCH}">Tất cả' in home.text
         assert 'aria-label="Xem chân vịt"' in home.text and 'category=Ch%C3%A2n+v%E1%BB%8Bt' in home.text
-        response = client.get("/api/v1/catalog/navigation")
+        response = client.get("/api/v1/storefront/catalog/navigation")
         assert response.status_code == 200
         items = response.json()["danh-muc"]
         expected = pr25.sql("SELECT category_name FROM catalog.category ORDER BY category_name, category_key")

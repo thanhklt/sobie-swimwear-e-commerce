@@ -1,4 +1,4 @@
-# C05 — GET /api/v1/about, /api/v1/policy, /api/v1/faq, /api/v1/size-guide
+# C05 — GET /pages/about, /pages/policy, /pages/faq, /pages/size-guide
 
 Nội dung được render bằng template Jinja. [Trang Bảng size](get-size-guide.md) đọc bảng số đo dùng chung với trang chi tiết, gồm tab Chân vịt và giày. Trang đầy đủ và mảnh HTML đều có `Cache-Control: private, no-cache` và `Vary: HX-Request`.
 
@@ -11,14 +11,14 @@ sequenceDiagram
     participant Shopping as shopping.service
     participant ShoppingRepo as shopping.repository
     participant DB as PostgreSQL
-    participant Router as FastAPI router
-    participant Route as Catalog route
-    participant Service as CatalogService
+    participant Router as catalog.routers.storefront_pages
+    participant Route as catalog.routers.storefront_pages
+    participant Service as catalog.service
     participant Error as Handler 404
     participant Identity as identity.facade
     participant Template as Jinja
     Client->>Router: GET URL trang thông tin
-    alt Khớp /api/v1/about, /api/v1/policy, /api/v1/faq hoặc /api/v1/size-guide
+    alt Khớp /pages/about, /pages/policy, /pages/faq hoặc /pages/size-guide
         Router->>Route: Gọi endpoint theo URL
         Route->>ShoppingFacade: load_header_counts(request)
     Note over Route: Dependency identity.facade nạp tên Khách hàng để render header storefront
@@ -29,9 +29,9 @@ sequenceDiagram
             Shopping-->>ShoppingFacade: cart_count và wishlist_count
         end
         Route->>Service: get_info_page(slug)
-        Service-->>Route: Tiêu đề, tên template và dữ liệu bảng size nếu cần
+        Service-->>Route: Tiêu đề và dữ liệu bảng size nếu cần
         alt HX-Request là true
-            Route->>Template: Render catalog/info/_fragment.html
+            Route->>Template: Render catalog/storefront/pages/_fragment.html
             Template-->>Route: Mảnh HTML
             Route-->>Client: 200, mảnh HTML
             Client->>Client: Thay nội dung #main-content và cập nhật URL
@@ -41,7 +41,7 @@ sequenceDiagram
                 Client->>Client: Cuộn lên đầu trang
             end
         else Truy cập trực tiếp
-            Route->>Template: Render catalog/info_page.html
+            Route->>Template: Render catalog/storefront/pages/info_page.html
             Template-->>Route: Trang HTML đầy đủ
             Route-->>Client: 200, trang HTML đầy đủ
         end

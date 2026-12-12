@@ -526,7 +526,7 @@ def test_uc19_ac14_rejects_stale_checkout_after_product_stops_selling(pr25):
     fields = dict(re.findall(r'name="(quote_token|quoted_subtotal|quoted_discount|quoted_source)" value="([^"]*)"', before.text))
     assert len(fields) == 4 and fields["quote_token"]
     status = staff.post(
-        f"/api/v1/catalog/staff/products/{product.key}/status",
+        f"/portal/catalog/products/{product.key}/status",
         headers=pr25.origin, data={"status": "INACTIVE"},
     )
     assert status.status_code == 303
@@ -577,7 +577,7 @@ def test_uc16_ac7_ac8_checkout_reconfirms_current_price_and_keeps_order_snapshot
         add()
         old_quote = quote(shopper.get(checkout_path))
 
-        saved = staff.post(f"/api/v1/catalog/staff/products/{product.key}/variants", headers=pr25.origin, data={
+        saved = staff.post(f"/portal/catalog/products/{product.key}/variants", headers=pr25.origin, data={
             f"sell_price_{size_key}": "350000",
         })
         assert saved.status_code == 303, saved.text

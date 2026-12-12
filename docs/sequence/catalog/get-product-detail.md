@@ -25,10 +25,10 @@ sequenceDiagram
     actor Browser as Trình duyệt
     participant ShoppingFacade as shopping.facade
     participant ShoppingRepo as shopping.repository
-    participant Route as Catalog router
-    participant Service as Catalog service
+    participant Route as catalog.routers.storefront_products
+    participant Service as catalog.service
     participant SizeData as _hard_code_value.py
-    participant Repo as Catalog repository
+    participant Repo as catalog.repository
     participant Promotion as promotion.facade
     participant Shopping as shopping.service
     participant DB as PostgreSQL
@@ -49,7 +49,7 @@ sequenceDiagram
         Error-->>Browser: 404 theo định dạng request
     end
     Route->>Service: get_product_detail(product_id)
-    Service->>Repo: find_product(product_id) và đọc tên danh mục qua product_category_key
+    Service->>Repo: read_a_product(product_id) và đọc tên danh mục qua product_category_key
     Repo->>DB: Đọc sản phẩm ACTIVE
     alt Sản phẩm không tồn tại hoặc INACTIVE
         Service-->>Route: Không có sản phẩm
@@ -67,13 +67,13 @@ sequenceDiagram
     else Sản phẩm ACTIVE
         Service->>Repo: Đọc ảnh và biến thể
         Repo->>DB: Đọc bảng Catalog
-        Service->>Repo: get_stock(variant_keys)
+        Service->>Repo: read_variants_stock(variant_keys)
         Repo->>DB: SELECT variant_quantity FROM catalog.variant
         opt Có biến thể giá dương
             Service->>Promotion: product_promotions_for_products(product_key)
             Service->>Service: Tính giá giảm từng size và khoảng giá bằng ROUND_HALF_UP, kể cả size ACTIVE đã hết hàng
         end
-        Service->>Repo: list_related_products(product_key, gender_key)
+        Service->>Repo: read_products_related(product_key, gender_key)
         Repo->>DB: Chọn tối đa 4 sản phẩm ACTIVE có biến thể có giá
         Note over Repo,DB: Ưu tiên cùng bộ sưu tập, rồi cùng giới tính và chung danh mục, rồi cùng giới tính còn lại
         DB-->>Repo: Sản phẩm đề xuất với ảnh đầu tiên và giá thấp nhất
@@ -93,9 +93,9 @@ sequenceDiagram
             Shopping-->>ShoppingFacade: Trạng thái đã thích
             ShoppingFacade-->>Route: Trạng thái đã thích
         end
-        Route->>Render: catalog/product_detail.html với giá gốc, giá giảm, discountPercent và trạng thái yêu thích
+        Route->>Render: catalog/storefront/products/product_detail.html với giá gốc, giá giảm, discountPercent và trạng thái yêu thích
         Note over Render: Thông tin thanh toán chỉ giới thiệu VietQR khi QR_PAYMENT_ENABLED bật.
-        Note over Render: Breadcrumb dùng đường dẫn tương đối; thẻ đề xuất dùng product_card.html
+        Note over Render: Breadcrumb dùng đường dẫn tương đối; thẻ đề xuất dùng catalog/_common/_product_card.html
         Route-->>Browser: 200 HTML
         opt Khách chọn size
             Browser->>Browser: Cập nhật giá bán, giá gốc gạch ngang và nhãn giảm

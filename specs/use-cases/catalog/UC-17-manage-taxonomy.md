@@ -430,9 +430,9 @@ And: đổi bộ hoặc bộ lọc sản phẩm về trang sản phẩm 1. Các 
 And: trang phân biệt danh sách bộ trống, lọc không tìm thấy bộ, bộ được chọn chưa có sản phẩm và lọc sản phẩm không có kết quả
 
 ### AC-64: Chuyển hướng liên kết chi tiết Bộ sưu tập cũ
-Given: liên kết `GET /api/v1/catalog/staff/taxonomy/collections/{key}` có thể kèm `q` và `page`
+Given: liên kết `GET /portal/catalog/taxonomy/collections/{key}` có thể kèm `q` và `page`
 When: Nhân viên mở liên kết
-Then: hệ thống trả 303 về `/api/v1/catalog/staff/taxonomy/collections` với `collection_key` lấy từ đường dẫn, `q` chuyển thành `product_q` và giữ `page`
+Then: hệ thống trả 303 về `/portal/catalog/taxonomy/collections` với `collection_key` lấy từ đường dẫn, `q` chuyển thành `product_q` và giữ `page`
 And: khi khóa còn khớp bộ lọc, khung phải mở đúng bộ và khung trái hiển thị trang có bộ đó. Khi khóa không còn khớp, áp dụng luồng 2c
 
 ### AC-65: Chọn và gỡ nhiều sản phẩm trong bộ sưu tập
@@ -478,9 +478,9 @@ Then: ngăn chỉ hiển thị sản phẩm của các danh mục SHOES khác v�
 
 ## Notes
 - Giao diện: hai mục "Danh mục" và "Bộ sưu tập" nằm ngay dưới "Sản phẩm" trong sidebar chung của portal nhân viên. Danh mục dùng hai khung theo mẫu B. Bộ sưu tập dùng hai khung theo mẫu A dưới khối "Hiển thị trên trang chủ". Đầu trang Bộ sưu tập có tiêu đề, mô tả và nút vàng "+ Thêm bộ sưu tập". Chọn mục, menu ⋯, bộ lọc, biểu mẫu và hộp xác nhận dùng được bằng bàn phím.
-- `GET /api/v1/catalog/staff/taxonomy/categories` dùng `q`, `availability` (`all`, `with_products`, `empty`) và `sort` (mặc định `count_desc`) cho khung trái. Khung phải dùng `category_key`, `product_q`, `product_status` (`all`, `active`, `inactive`) và `page`. Mặc định cả hai bộ lọc chip là `all` và `page=1`.
-- `GET /api/v1/catalog/staff/taxonomy/collections` dùng `q`, `availability`, `sort` như Danh mục, thêm `home` (`all`, `shown`, `hidden`) và `collection_page` cho khung trái. Khung phải dùng `collection_key`, `product_q`, `product_status` và `page`. Mặc định `home=all`, `collection_page=1` và `page=1`.
-- Gỡ sản phẩm chỉ dùng POST /api/v1/catalog/staff/taxonomy/collections/{key}/products/remove. Tạo, đổi tên, thêm và gỡ thành công chuyển về trang hai khung với khóa danh mục được thao tác và các tham số lọc. Tạo, xóa hoặc đổi danh mục đang mở hiển thị trang sản phẩm 1. Thêm hoặc gỡ giữ trang yêu cầu và số trang được giới hạn theo kết quả mới.
+- `GET /portal/catalog/taxonomy/categories` dùng `q`, `availability` (`all`, `with_products`, `empty`) và `sort` (mặc định `count_desc`) cho khung trái. Khung phải dùng `category_key`, `product_q`, `product_status` (`all`, `active`, `inactive`) và `page`. Mặc định cả hai bộ lọc chip là `all` và `page=1`.
+- `GET /portal/catalog/taxonomy/collections` dùng `q`, `availability`, `sort` như Danh mục, thêm `home` (`all`, `shown`, `hidden`) và `collection_page` cho khung trái. Khung phải dùng `collection_key`, `product_q`, `product_status` và `page`. Mặc định `home=all`, `collection_page=1` và `page=1`.
+- Gỡ sản phẩm chỉ dùng POST /portal/catalog/taxonomy/collections/{key}/products/remove. Tạo, đổi tên, thêm và gỡ thành công chuyển về trang hai khung với khóa danh mục được thao tác và các tham số lọc. Tạo, xóa hoặc đổi danh mục đang mở hiển thị trang sản phẩm 1. Thêm hoặc gỡ giữ trang yêu cầu và số trang được giới hạn theo kết quả mới.
 - Với Bộ sưu tập, các thao tác ghi chuyển về trang hai khung theo luồng tương ứng. Form lưu Trang chủ vẫn gửi các khóa được xếp thứ tự trong body và gửi trạng thái hai khung qua query của form.
 - Giới tính và Size là danh sách cố định, không có trang quản lý trên portal. Nhân viên chọn giới tính và size khi tạo sản phẩm (UC-14); thêm hoặc đổi giá trị chỉ qua dữ liệu seed.
 - Danh mục lưu ở `catalog.product.product_category_key` (NOT NULL, ON DELETE RESTRICT). Liên kết bộ sưu tập lưu trong `catalog.product_collection` (ON DELETE CASCADE).

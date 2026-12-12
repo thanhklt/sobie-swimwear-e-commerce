@@ -1,5 +1,5 @@
-{% from "catalog/staff/_taxonomy_components.html" import product_image, banner_fields %}
-{% from "catalog/staff/components.html" import field_error, field_attributes, status_badge %}
+{% from "catalog/portal/taxonomy/_taxonomy_components.html" import product_image, banner_fields %}
+{% from "catalog/_common/_components.html" import field_error, field_attributes, status_badge %}
 {% set selected_keys = create_form.getlist('product_key') if is_collection and form_section == 'create' else [] %}
 <dialog id="category-create-dialog" class="category-create-dialog{% if is_collection %} collection-create-dialog{% endif %}" aria-labelledby="category-create-title" data-reopen="{{ 'true' if form_section == 'create' else 'false' }}">
   <form method="post" action="{{ create_url|default(index_url) }}" id="category-create-form" novalidate{% if is_collection %} enctype="multipart/form-data"{% endif %}>

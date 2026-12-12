@@ -13,7 +13,7 @@ from app.main import app
 from app.modules.catalog import cache, models, service
 
 
-COLLECTIONS = "/api/v1/catalog/staff/taxonomy/collections"
+COLLECTIONS = "/portal/catalog/taxonomy/collections"
 HOME_ORDER = f"{COLLECTIONS}/home-order"
 PNG = b"\x89PNG\r\n\x1a\n" + b"test banner"
 JPEG = b"\xff\xd8\xff" + b"replacement banner"
@@ -209,13 +209,13 @@ def test_uc17_ac56_rolls_back_collection_and_banner(pr25, monkeypatch, tmp_path,
     delete = AsyncMock()
     monkeypatch.setattr(cache, "get_redis", lambda: SimpleNamespace(delete=delete))
     if not missing_product:
-        original = CatalogRepository.add_collection_products
+        original = CatalogRepository.create_product_collections
 
         async def fail_after_insert(repo, db, key, keys):
             await original(repo, db, key, keys)
             raise SQLAlchemyError("Simulated membership write failure")
 
-        monkeypatch.setattr(CatalogRepository, "add_collection_products", fail_after_insert)
+        monkeypatch.setattr(CatalogRepository, "create_product_collections", fail_after_insert)
     response = pr25.staff_client().post(
         COLLECTIONS, headers=pr25.origin,
         data={"name": name, "banner_description": "Mô tả giữ lại", "product_key": [str(product.key), str(uuid4())] if missing_product else [str(product.key)]},

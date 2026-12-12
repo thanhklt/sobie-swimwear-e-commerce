@@ -1,13 +1,13 @@
-# POST /api/v1/catalog/staff/taxonomy/collections/{key}/products/remove
+# POST /portal/catalog/taxonomy/collections/{key}/products/remove
 
 UC-17 luồng 2e. Gỡ một hoặc nhiều liên kết đã xác nhận. Chỉ áp dụng cho bộ sưu tập.
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as catalog.staff_router
-    participant S as CatalogService
-    participant P as CatalogRepository
+    participant R as catalog.routers.portal_taxonomy
+    participant S as catalog.service
+    participant P as catalog.repository
     participant DB as PostgreSQL
     participant Redis
     NV->>R: POST product_key và confirm=yes

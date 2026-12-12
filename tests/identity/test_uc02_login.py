@@ -202,7 +202,7 @@ def test_uc02_ac7_checkout_merges_cart_once(world, monkeypatch, branch):
 
 @pytest.mark.parametrize("target", [
     "https://example.org", "//example.org", "/%2fexample.org", "/%255cexample.org",
-    "/\\example.org", "/api/v1/catalog/search?q=%250A", "/api/v1/catalog/../catalog/search", "/admin",
+    "/\\example.org", "/products?q=%250A", "/products/../products", "/admin",
 ])
 # UC-02 AC-24: Bỏ qua đích quay lại không an toàn hoặc ngoài phạm vi
 def test_uc02_ac24_storefront_login_ignores_invalid_return_url(monkeypatch, target):

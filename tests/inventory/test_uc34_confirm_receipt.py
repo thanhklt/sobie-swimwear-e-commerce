@@ -131,7 +131,7 @@ def test_uc34_ac16_confirm_and_catalog_edit_share_product_lock(inventory, monkey
     supplier_key = inventory.supplier(confirm_client)
     product = inventory.product(variants=[("M", 250_000, 0)])
     receipt_path = inventory.receipt(confirm_client, supplier_key, product.sizes["M"], 1, 100_000)
-    catalog_path = f"/api/v1/catalog/staff/products/{product.key}/edit"
+    catalog_path = f"/portal/catalog/products/{product.key}/edit"
     gender = inventory.sql("""
         SELECT product_gender_key FROM catalog.product WHERE product_key = $1
     """, product.key)[0][0]
@@ -180,7 +180,7 @@ def test_uc14_ac6b_staff_can_toggle_product_after_confirming_receipt(inventory, 
     variant_key = product.sizes["M"]
     receipt = inventory.receipt(staff, inventory.supplier(staff), variant_key, 2, 90_000)
     assert staff.post(receipt + "/confirm", headers=inventory.origin, data={"confirm": "yes"}).status_code == 303
-    product_path = f"/api/v1/catalog/staff/products/{product.key}"
+    product_path = f"/portal/catalog/products/{product.key}"
     editor = staff.get(product_path + "/edit")
     assert editor.status_code == 200
     assert '<button class="button-secondary">Cập nhật trạng thái</button>' in editor.text
@@ -205,7 +205,7 @@ def test_uc34_ac18_uc16_ac17_prices_are_independent_of_receipt(inventory, monkey
     sizes = [str(row[0]) for row in inventory.sql("""
         SELECT variant_size_key FROM catalog.variant WHERE variant_product_key = $1 ORDER BY variant_sell_price NULLS LAST
     """, product.key)]
-    path = f"/api/v1/catalog/staff/products/{product.key}"
+    path = f"/portal/catalog/products/{product.key}"
     assert staff.get(path + "/edit").status_code == 200  # Mở bảng giá trước khi xác nhận nhập.
     receipt = inventory.receipt(staff, inventory.supplier(staff), variant_key, 2, 90_000)
     assert staff.post(receipt + "/confirm", headers=inventory.origin, data={"confirm": "yes"}).status_code == 303
@@ -245,7 +245,7 @@ def test_uc34_ac18_concurrent_confirm_receipt_and_sell_price(inventory, monkeypa
                 client.post(receipt + "/confirm", data={"confirm": "yes"}, headers=inventory.origin | {
                     "Cookie": f"portal_session={receipt_token}",
                 }),
-                client.post(f"/api/v1/catalog/staff/products/{product.key}/variants", data={
+                client.post(f"/portal/catalog/products/{product.key}/variants", data={
                     f"sell_price_{size_key}": "275000",
                 }, headers=inventory.origin | {"Cookie": f"portal_session={pricing_token}"}),
             ), timeout=15)
@@ -272,7 +272,7 @@ def test_uc14_ac35_confirmed_receipt_blocks_stale_gallery_upload(inventory, monk
     client = inventory.staff_client()
     original = "https://legacy.test/cover.jpg"
     product = inventory.product(variants=(("M", 250_000, 0),), images=((1, original),))
-    path = f"/api/v1/catalog/staff/products/{product.key}"
+    path = f"/portal/catalog/products/{product.key}"
     assert client.get(path + "/edit").status_code == 200
     receipt = inventory.receipt(client, inventory.supplier(client), product.sizes["M"], 1, 90_000)
     assert client.post(receipt + "/confirm", headers=inventory.origin, data={"confirm": "yes"}).status_code == 303

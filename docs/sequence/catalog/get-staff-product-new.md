@@ -1,4 +1,4 @@
-# C07 — GET /api/v1/catalog/staff/products/new
+# C07 — GET /portal/catalog/products/new
 
 Mở mẫu tạo sản phẩm. Trang staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -6,11 +6,11 @@ Mở mẫu tạo sản phẩm. Trang staff trả `Cache-Control: no-store` và `
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.service
+    participant Repo as catalog.repository
     participant DB as PostgreSQL
-    Client->>Session: GET /api/v1/catalog/staff/products/new
+    Client->>Session: GET /portal/catalog/products/new
     Session->>Route: Xác thực portal_session và chuyển yêu cầu
     break Thiếu phiên
         Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới portal login
@@ -19,26 +19,26 @@ sequenceDiagram
         Route-->>Client: HTML 403
     end
     Route->>Service: get_new_product_page()
-    Service->>Repo: list_taxonomy
+    Service->>Repo: read_taxonomies
     Repo->>DB: SELECT giới tính và danh mục
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Giới tính và danh mục bắt buộc, khối size và giá tải sau khi chọn danh mục
-    Route-->>Client: HTML 200, staff/edit.html trong portal chung
+    Route-->>Client: HTML 200, catalog/portal/products/edit.html trong portal chung
 ```
 
-## GET /api/v1/catalog/staff/products/new/sizes
+## GET /portal/catalog/products/new/sizes
 
 UC-14 bước 3. Form tạo gọi HTMX khi đổi `category_key` và thay toàn bộ khối size và giá. Lựa chọn size và giá đã nhập bị xóa khi đổi danh mục. Xóa lựa chọn danh mục đưa khối về trạng thái ban đầu.
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.service
+    participant Repo as catalog.repository
     participant DB as PostgreSQL
-    NV->>Route: GET /api/v1/catalog/staff/products/new/sizes?category_key=UUID
+    NV->>Route: GET /portal/catalog/products/new/sizes?category_key=UUID
     Route->>Route: Kiểm tra phiên Nhân viên và query
     Route->>Service: get_product_size_options(category_key)
     opt Đã chọn danh mục

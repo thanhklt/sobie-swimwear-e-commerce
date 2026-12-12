@@ -16,7 +16,7 @@ from app.modules.promotion import service as promotion_service
 from app.modules.shopping import service as shopping
 
 
-SEARCH = "/api/v1/catalog/search"
+SEARCH = "/products"
 HTML = {"Accept": "text/html"}
 
 
@@ -108,11 +108,11 @@ def test_uc18_ac21_quick_add_on_wishlist_and_related(storefront, monkeypatch):
         gender_name=row.gender.name,
         product_gender_key=row.gender.key,
     )
-    repo.find_product = AsyncMock(return_value=parent)
-    repo.product_taxa = AsyncMock(return_value={parent.product_key: [row.categories[0].model_dump()]})
-    repo.find_product_images = AsyncMock(return_value=())
-    repo.find_product_variants = AsyncMock(return_value=[])
-    repo.list_related_products = AsyncMock(return_value=[
+    repo.read_a_product = AsyncMock(return_value=parent)
+    repo.read_products_taxonomies = AsyncMock(return_value={parent.product_key: [row.categories[0].model_dump()]})
+    repo.read_galleries_for_product = AsyncMock(return_value=())
+    repo.read_variants_for_product = AsyncMock(return_value=[])
+    repo.read_products_related = AsyncMock(return_value=[
         SimpleNamespace(product_id=row.product_id, product_name=row.product_name, gallery_url=None,
                         minimum_price=row.min_price),
     ])

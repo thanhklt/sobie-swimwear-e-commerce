@@ -1,5 +1,5 @@
-{% from "catalog/staff/components.html" import status_badge, field_error, field_attributes %}
-{% from "catalog/staff/_taxonomy_components.html" import edit_form %}
+{% from "catalog/_common/_components.html" import status_badge, field_error, field_attributes %}
+{% from "catalog/portal/taxonomy/_taxonomy_components.html" import edit_form %}
 {% set has_left_filters = q or availability != 'all' or sort != 'count_desc' or (is_collection and home != 'all') %}
 {% set pane_prefix = 'collection' if is_collection else 'category' %}
 {% set item_key_param = pane_prefix ~ '_key' %}
@@ -247,7 +247,7 @@
       </form>
     </dialog>
     {% set filters = taxonomy_query_string %}
-    {% include "catalog/staff/_taxonomy_drawer.html" %}
+    {% include "catalog/portal/taxonomy/_taxonomy_drawer.html" %}
     {% else %}
     <div class="category-pane-heading"><h2 id="{{ pane_prefix }}-products-heading">Sản phẩm trong {{ label }}</h2></div>
     <div class="empty-state category-empty"><h3>Chọn {{ label }} để xem sản phẩm</h3></div>

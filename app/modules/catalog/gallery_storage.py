@@ -18,7 +18,7 @@ from PIL import Image
 
 from app.config.settings import Config
 
-from .schemas import CatalogError
+from .errors import CatalogError
 
 _logger = logging.getLogger(__name__)
 _MAX_IMAGE_BYTES = 5 * 1024 * 1024

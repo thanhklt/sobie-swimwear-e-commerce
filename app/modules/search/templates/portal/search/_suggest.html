@@ -1,4 +1,4 @@
-{% from "search/_rows.html" import rows with context %}
+{% from "search/portal/search/_rows.html" import rows with context %}
 {% for group in groups %}
   <div role="group" aria-labelledby="ps-{{ group.kind }}">
     <div class="ps-heading" id="ps-{{ group.kind }}">{{ group.label }} <span>{{ group.total }}</span></div>

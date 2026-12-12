@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import get_args
 
 from app.modules.ordering import facade as ordering
-from app.modules.ordering.facade import ShippingStatusConflict as ShippingStatusConflict
 from app.modules.shipping.schemas import (
     ShippingAction,
     ShippingOrderView,

@@ -6,13 +6,13 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from .smtp import send_message
+from app.modules.notification.services.smtp import send_message
 
 
 class EmailService:
     def __init__(self) -> None:
         self.environment = Environment(
-            loader=FileSystemLoader(Path(__file__).parent / "templates" / "email"),
+            loader=FileSystemLoader(Path(__file__).parents[1] / "templates" / "email"),
             autoescape=False,
             undefined=StrictUndefined,
             keep_trailing_newline=False,

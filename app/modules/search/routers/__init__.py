@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.modules.search.router import router as _router_0
+from . import portal_search
 
 router = APIRouter()
-router.include_router(_router_0)
+router.include_router(portal_search.router)

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.modules.shipping.router import router as _router_0
+from . import internal_shipping
 
 router = APIRouter()
-router.include_router(_router_0)
+router.include_router(internal_shipping.router)

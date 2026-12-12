@@ -13,6 +13,11 @@ ShippingAction = Literal["received", "delivered", "failed"]
 OrderCode = Annotated[str, StringConstraints(pattern=r"^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{8}$")]
 
 
+class SimulatorOrdersQuery(BaseModel):
+    q: str | None = None
+    status: str | None = None
+
+
 class ShippingActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     order_code: OrderCode

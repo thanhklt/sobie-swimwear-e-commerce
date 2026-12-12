@@ -1,16 +1,16 @@
-# GET /admin/search/suggest
+# GET /portal/search/suggestions
 
 [UC-41](../../../specs/use-cases/search/UC-41-portal-global-search.md) · Gợi ý trên header
 
 ```mermaid
 sequenceDiagram
     actor U as Người dùng
-    participant R as Portal / Route
-    participant S as Search Service
+    participant R as search.routers.portal_search
+    participant S as search.services.global_search
     participant F as Facade của từng module
     participant M as Service của module
     participant D as Repository / PostgreSQL
-    U->>R: GET /admin/search/suggest?q=…
+    U->>R: GET /portal/search/suggestions?q=…
     R->>R: Xác thực phiên portal và kiểm tra vai trò
     alt Thiếu phiên hoặc sai quyền
         R-->>U: 303 đăng nhập hoặc 403

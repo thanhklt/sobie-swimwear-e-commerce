@@ -6,10 +6,10 @@ from urllib.parse import urlencode
 import pytest
 
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.search import router
+from app.modules.search.routers import portal_search as router
 
-PAGE = "/admin/search"
-SUGGEST = PAGE + "/suggest"
+PAGE = "/portal/search"
+SUGGEST = PAGE + "/suggestions"
 
 
 @pytest.fixture
@@ -117,7 +117,7 @@ def test_uc41_ac7_no_results(staff):
 def test_uc41_ac8_results_page_limit_and_see_all_links(staff, products):
     html = staff.get(PAGE, params={"q": "  " + products.replace(" ", "   ")}).text
     assert html.count('class="ps-row"') == 10
-    assert "/staff/products?" + urlencode({"q": products}) in html
+    assert "/portal/catalog/products?" + urlencode({"q": products}) in html
     assert f'value="{products.replace("&", "&amp;")}"' in html
 
 

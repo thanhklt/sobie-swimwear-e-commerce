@@ -4,7 +4,7 @@ from app.modules.catalog import facade as catalog
 from app.modules.identity import facade as identity
 from app.modules.ordering import facade as ordering
 
-from .schemas import SearchGroup
+from app.modules.search.schemas import SearchGroup
 
 
 # UC-41 – bước 2, 3 và luồng 1a (specs/use-cases/search/UC-41-portal-global-search.md)

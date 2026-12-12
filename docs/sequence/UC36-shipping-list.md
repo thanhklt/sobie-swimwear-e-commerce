@@ -4,8 +4,8 @@
 sequenceDiagram
     actor Demo as Người demo
     participant Mock as Shipping Simulator
-    participant R as API Shipping (Sobie)
-    participant SS as Shipping Service
+    participant R as shipping.routers.internal_shipping
+    participant SS as shipping.services.simulator
     participant F as ordering.facade
     participant O as Ordering Service
     participant P as Ordering Repository

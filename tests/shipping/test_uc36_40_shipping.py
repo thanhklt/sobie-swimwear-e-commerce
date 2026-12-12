@@ -147,7 +147,7 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
     from fastapi.testclient import TestClient
     from app.config.settings import Config
     from app.main import app
-    from app.modules.shipping import router as shipping_router
+    from app.modules.shipping.routers import internal_shipping as shipping_router
 
     async def update(_db, _code, _action):
         raise errors.ShippingStatusConflict("DELIVERED")
@@ -204,7 +204,7 @@ def test_uc40_e2_reports_not_found_distinct_from_e1(monkeypatch):
 
 
 def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
-    from app.modules.shipping import service as shipping_service
+    from app.modules.shipping.services import simulator as shipping_service
 
     async def orders(_db):
         return [

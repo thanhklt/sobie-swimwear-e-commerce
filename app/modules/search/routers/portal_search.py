@@ -1,3 +1,5 @@
+"""UC-41 – trang kết quả và mảnh gợi ý tìm kiếm toàn cục của portal."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -5,13 +7,12 @@ from fastapi.responses import HTMLResponse
 
 from app.database.engine import session_factory
 from app.modules.identity.facade import AuthenticatedSession, Role
+from app.modules.search.schemas import GlobalSearchQuery
+from app.modules.search.services import global_search as search_service
 from app.security.session import require_roles
 from app.shared.web.rendering import templates
 
-from . import service
-from .schemas import GlobalSearchQuery
-
-router = APIRouter(prefix="/admin/search", tags=["search"])
+router = APIRouter(prefix="/portal/search", tags=["search"])
 Actor = Annotated[AuthenticatedSession, Depends(require_roles(
     Role.EMPLOYEE, Role.ADMIN, login_route="portal_login",
 ))]
@@ -23,17 +24,17 @@ async def _render(request: Request, actor: AuthenticatedSession, q: str, *, sugg
     if suggest and len(q) < 2:
         return HTMLResponse("", headers=_NO_STORE)
     async with session_factory() as db:
-        groups = await service.search(db, actor.role, q, limit=5 if suggest else 10)
+        groups = await search_service.search(db, actor.role, q, limit=5 if suggest else 10)
     return templates.TemplateResponse(
         request=request,
-        name="search/_suggest.html" if suggest else "search/results.html",
+        name="search/portal/search/_suggest.html" if suggest else "search/portal/search/results.html",
         context={"portal_query": q, "groups": groups, "active_nav": "search"},
         headers=_NO_STORE,
     )
 
 
 # UC-41 – bước 2, 3 (specs/use-cases/search/UC-41-portal-global-search.md)
-@router.get("/suggest", response_class=HTMLResponse, name="portal_search_suggest")
+@router.get("/suggestions", response_class=HTMLResponse, name="portal_search_suggest")
 async def search_suggest(request: Request, actor: Actor, query: SearchQuery):
     return await _render(request, actor, query.q, suggest=True)
 

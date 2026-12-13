@@ -4,39 +4,33 @@ from uuid import UUID
 
 from app.modules.catalog import facade as catalog
 from app.modules.inventory.errors import InventoryError
-from app.modules.inventory.services._database import _PAGE_SIZE, _database, _page
+from app.modules.inventory.services._database import _database
 
 
-LOW_STOCK_THRESHOLD = 5
+_PRODUCTS_PER_PAGE = 8
 
 
 # UC-39 Xem tồn kho — Đọc số lượng hiện tại và đánh dấu tồn kho thấp (specs/use-cases/inventory/UC-39-view-stock.md)
 async def list_stock(
     session_factory,
-    *, mode: str = "list", status: str = "", q: str = "", category_key: UUID | None = None, page: int = 1, sort: str = "name_asc", low_stock: bool = False,
+    *, status: str = "", q: str = "", category_key: UUID | None = None,
+    page: int = 1, sort: str = "name_asc", low_stock: bool = False,
 ) -> dict:
-    offset = _page(page)
+    if low_stock and not status:
+        status = "warning"
     async with _database(session_factory) as db:
         categories = await catalog.inventory_categories(db)
         if category_key is not None and category_key not in {row["category_key"] for row in categories}:
             raise InventoryError("Danh mục không hợp lệ")
-        if mode == "products":
-            products, total = await catalog.inventory_products(
-                db, q=q, category_key=category_key, sort=sort, status=status,
-                offset=(page - 1) * 8, limit=8,
-            )
-            return dict(mode=mode, products=products, total=total, page=page, page_size=8,
-                        categories=categories, category_names={c["category_key"]: c["category_name"] for c in categories},
-                        q=q.strip(), category_key=category_key, sort=sort, status=status)
-        variants, total = await catalog.list_inventory_variants(db, q=q, category_key=category_key,
-                                                               offset=offset, limit=_PAGE_SIZE, sort=sort,
-                                                               max_quantity=LOW_STOCK_THRESHOLD if low_stock else None)
-        rows = [
-            variant | {"is_low_stock": variant["quantity"] <= LOW_STOCK_THRESHOLD}
-            for variant in variants
-        ]
-        return dict(mode=mode, stocks=rows, total=total, page=page, page_size=_PAGE_SIZE, q=q.strip(),
-                    category_key=category_key, categories=categories, sort=sort, low_stock=low_stock)
+        products, total = await catalog.inventory_products(
+            db, q=q, category_key=category_key, sort=sort, status=status,
+            offset=(page - 1) * _PRODUCTS_PER_PAGE, limit=_PRODUCTS_PER_PAGE,
+        )
+        return dict(
+            products=products, total=total, page=page, page_size=_PRODUCTS_PER_PAGE,
+            categories=categories, category_names={c["category_key"]: c["category_name"] for c in categories},
+            q=q.strip(), category_key=category_key, sort=sort, status=status,
+        )
 
 
 # UC-35 Tự cộng lại tồn kho khi giao không thành công — Nhận biết tồn chuyển từ 0 lên dương (specs/use-cases/inventory/UC-35-restock-failed-delivery.md)

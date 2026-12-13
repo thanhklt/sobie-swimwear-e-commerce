@@ -3,7 +3,6 @@
   <img src="{{ product.image or fallback }}" alt="" data-fallback="{{ fallback }}" referrerpolicy="no-referrer">
 {% endmacro %}
 <form class="stock-tools" method="get" action="{{ prefix }}/stock">
-  <input type="hidden" name="mode" value="products">
   <label>{{ icon('search') }}<input name="q" aria-label="Tên hoặc mã sản phẩm" placeholder="Tìm theo tên hoặc mã sản phẩm" value="{{ q }}"></label>
   <select name="category_key" aria-label="Danh mục" id="stock-category">
     <option value="">Tất cả danh mục</option>
@@ -35,7 +34,7 @@
     </button>
     {% endfor %}
     {% set pages = (total + page_size - 1) // page_size %}
-    {% set url = request.url.include_query_params(mode='products') %}
+    {% set url = request.url.remove_query_params("mode") %}
     <nav aria-label="Phân trang sản phẩm">
       <span>{{ (page-1)*page_size+1 }}–{{ (page-1)*page_size+products|length }} / {{ total }} sản phẩm</span>
       {% if page > 1 %}<a href="{{ url.include_query_params(page=page-1) }}" aria-label="Trang trước">‹</a>{% endif %}

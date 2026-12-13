@@ -1,10 +1,8 @@
-.stock-top, .stock-top nav, .stock-tools label, .stock-master header, .stock-master button,
+.stock-tools label, .stock-master header, .stock-master button,
 .stock-master nav, .stock-detail header, .stock-caption { display:flex; align-items:center; gap:12px; }
-.stock-top, .stock-master header, .stock-caption { justify-content:space-between; }
-.stock-top nav { gap:4px; }
-.stock-top a, .stock-master a { text-decoration:none; font-weight:700; padding:12px 17px; border-radius:9px; }
-.stock-top a:hover, .stock-master a:hover, .stock-master button:hover { background:#f3f7e6; }
-.stock-top [aria-current] { background:var(--brand-lime); }
+.stock-master header, .stock-caption { justify-content:space-between; }
+.stock-master a { text-decoration:none; font-weight:700; padding:12px 17px; border-radius:9px; }
+.stock-master a:hover, .stock-master button:hover { background:#f3f7e6; }
 .stock-tools { display:grid; grid-template-columns:2.5fr repeat(3,1fr) auto; gap:12px; margin:18px 0; }
 .stock-tools > :is(label,select,button) { background:white; border:1px solid #cfd9de; border-radius:9px; height:48px; min-width:0; padding:0 14px; color:inherit; }
 .stock-tools label svg { flex:none; }
@@ -48,12 +46,6 @@
 .level-0 { background:#fce7e6; color:#ad302c; }
 .level-1 { background:#fff1d8; color:#945308; }
 .level-2 { background:#e4f5ed; color:#12654e; }
-.stock-columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
-.stock-columns section { background:#fae7e5; border-radius:14px; padding:0 14px 14px; max-height:58vh; overflow:auto; }
-.stock-columns section:nth-child(2) { background:#fff1db; }
-.stock-columns section:last-child { background:#e4f5ed; }
-.stock-columns h2 { position:sticky; top:0; margin:0; padding:16px 0; background:inherit; }
-.stock-columns article { background:white; margin:8px 0; border-radius:12px; padding:14px; overflow-wrap:anywhere; }
 @media(max-width:1250px) {
   .stock-tools { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .stock-tools label { grid-column:span 2; }
@@ -64,9 +56,7 @@
   .stock-master button { padding:9px 12px; gap:8px; }
 }
 @media(max-width:900px) {
-  .stock-top { flex-direction:column; align-items:start; }
-  .stock-top a { font-size:12px; padding:10px 7px; }
-  .stock-split, .stock-columns { grid-template-columns:minmax(0,1fr); }
+  .stock-split { grid-template-columns:minmax(0,1fr); }
   .stock-master { max-height:350px; overflow:auto; }
   .stock-detail { scroll-margin-top:90px; }
   .stock-tools { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }

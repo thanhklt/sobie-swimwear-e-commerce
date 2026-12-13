@@ -19,9 +19,6 @@ router = APIRouter(prefix="/portal/inventory/stock", dependencies=[Depends(_staf
 @router.get("", name="inventory_stock")
 # UC-39 Xem tồn kho — Tải danh sách tồn kho theo bộ lọc (specs/use-cases/inventory/UC-39-view-stock.md)
 async def stock(session_factory: SessionFactoryDep, request: Request, query: Annotated[StockQuery, Query()]):
-    # Preserve existing bookmarked variant filters. A fresh visit opens the product view.
-    if not query.model_fields_set:
-        query.mode = "products"
     try:
         return _render(request, "stock", await stock_service.list_stock(session_factory, **query.model_dump()))
     except InventoryError as exc:

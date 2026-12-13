@@ -146,7 +146,6 @@ class ReceiptStatus(StrEnum):
 
 
 class StockQuery(BaseModel):
-    mode: Literal["products", "list", "status"] = "list"
     status: Literal["", "empty", "low", "available", "warning"] = ""
     q: Annotated[str, BeforeValidator(_strip_text)] = ""
     category_key: UUID | None = None

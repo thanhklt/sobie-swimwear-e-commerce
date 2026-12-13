@@ -1,6 +1,6 @@
 (() => {
   const root = document.getElementById('inventory-content');
-  root.querySelectorAll('#stock-category, #stock-sort, #stock-low, #stock-status').forEach(control => {
+  root.querySelectorAll('#stock-category, #stock-sort, #stock-status').forEach(control => {
     control.addEventListener('change', () => control.form.requestSubmit());
   });
   const split = root.querySelector('.stock-split');

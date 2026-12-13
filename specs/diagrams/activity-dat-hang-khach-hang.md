@@ -2,6 +2,7 @@
 
 - **Nguồn:** [BR-GIAIDOAN1](../business-requirements/BR-GIAIDOAN1.md) (BR-003, BR-004, BR-006).
 - **Ngày lập:** 20/11/2026. Cập nhật luồng checkout ngày 27/11/2026 và phạm vi thanh toán ngày 09/12/2026.
+- **Cập nhật 13/12/2026:** Dev quyết định thống nhất một nhãn cho mỗi trạng thái đơn và tách tab “Đang xử lý” thành “Đã xác nhận” và “Chờ lấy hàng”.
 
 ## 1. Đặt hàng và thanh toán COD ở giai đoạn 1
 
@@ -31,7 +32,7 @@ flowchart LR
     B -->|"Nhân viên bàn giao"| C["Chờ lấy hàng"]
     C -->|"Trang giả lập nhận hàng"| D["Đang giao"]
     D -->|"Đã giao"| E["Giao thành công: ghi nhận đã thanh toán và xuất hóa đơn"]
-    D -->|"Giao thất bại"| F["Giao không thành công: cộng lại tồn kho"]
+    D -->|"Giao không thành công"| F["Giao không thành công: cộng lại tồn kho"]
     A -->|"Khách hoặc Nhân viên hủy"| G["Đã hủy"]
     B -->|"Nhân viên hủy"| G
     C -->|"Nhân viên hủy"| G

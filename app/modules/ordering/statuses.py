@@ -13,6 +13,3 @@ ORDER_STATUS_LABELS = {
     "DELIVERY_FAILED": "Giao không thành công",
     "CANCELLED": "Đã hủy",
 }
-
-# UC-21 3d: bước cuối thanh tiến trình đơn của khách khi giao không thành công.
-ORDER_PROGRESS_FAILED_LABEL = "Giao thất bại"

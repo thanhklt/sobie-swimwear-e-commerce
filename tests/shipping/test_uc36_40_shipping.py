@@ -217,7 +217,7 @@ def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
     filtered = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="7K3M", status="AWAITING_PICKUP"))
     assert [row["order_code"] for row in filtered] == ["7K3M9Q2X"]
     failed = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="", status="DELIVERY_FAILED"))
-    assert [(row["order_code"], row["status_label"]) for row in failed] == [("6M3P9Q2X", "Giao hàng thất bại")]
+    assert [(row["order_code"], row["status_label"]) for row in failed] == [("6M3P9Q2X", "Giao không thành công")]
     all_orders = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="", status=""))
     assert [row["order_code"] for row in all_orders] == ["7K3M9Q2X", "4HZP8W1N", "6M3P9Q2X"]
 

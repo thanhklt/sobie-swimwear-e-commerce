@@ -19,7 +19,6 @@ ACTION_TARGET_STATUS: dict[str, tuple[str, bool]] = {
 }
 
 TERMINAL_STATUSES = frozenset({"DELIVERED", "DELIVERY_FAILED", "CANCELLED"})
-FAILED_DELIVERY_LABEL = "Giao hàng thất bại"
 
 
 def _match_order_code(order_code: str, query: str | None) -> bool:
@@ -41,20 +40,20 @@ async def list_simulator_orders(session_factory, *, q: str | None = None, status
             views = [row for row in views if row["status"] == status]
         if q:
             views = [row for row in views if _match_order_code(row["order_code"], q)]
+        labels = ordering.order_status_labels()
         for row in views:
-            if row["status"] == "DELIVERY_FAILED":
-                row["status_label"] = FAILED_DELIVERY_LABEL
+            row["status_label"] = labels[row["status"]]
         return views
 
 
 async def update_simulator_status(session_factory, order_code: str, action: ShippingAction) -> ShippingStatusUpdateResult:
     """Apply a carrier status transition through the ordering service."""
     async with session_factory() as db:
-        status_label = await ordering.update_shipping_status(db, order_code, action)
+        await ordering.update_shipping_status(db, order_code, action)
         new_status, is_terminal = ACTION_TARGET_STATUS[action]
         return ShippingStatusUpdateResult(
             order_code=order_code.strip().upper(),
             status=new_status,
-            status_label=FAILED_DELIVERY_LABEL if new_status == "DELIVERY_FAILED" else status_label,
+            status_label=ordering.order_status_labels()[new_status],
             is_terminal=is_terminal,
         )

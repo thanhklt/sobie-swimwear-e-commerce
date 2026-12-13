@@ -16,13 +16,13 @@ Người demo mở website giả lập vận chuyển riêng để xem các đơ
 - Đơn đã được Nhân viên bàn giao cho vận chuyển (UC-40). Các thao tác cập nhật áp dụng cho đơn "Chờ lấy hàng" hoặc "Đang giao".
 
 ## Main Flow
-1. Người demo mở trang giả lập vận chuyển; trang không yêu cầu đăng nhập.
-2. Trang hiển thị mã đơn và trạng thái của các đơn "Chờ lấy hàng", "Đang giao" và "Giao không thành công". Có thể lọc theo mã đơn và trạng thái. Chọn "Tất cả đơn đang giao nhận" và để trống mã đơn sẽ hiển thị toàn bộ danh sách vận chuyển. Không hiển thị thông tin cá nhân hoặc số tiền của khách trên website giả lập công khai. Nút theo trạng thái:
+1. Người demo mở trang giả lập vận chuyển (GHTK); trang không yêu cầu đăng nhập.
+2. Trang đọc danh sách vận đơn từ kho dữ liệu SQLite riêng của GHTK (chỉ gồm mã đơn và trạng thái đã nhận từ Sobie qua UC-40), lọc theo mã đơn và trạng thái (`Chờ lấy hàng`, `Đang giao`, `Giao không thành công`). Chọn "Tất cả đơn đang giao nhận" và để trống mã đơn sẽ hiển thị toàn bộ danh sách vận chuyển. Không hiển thị thông tin cá nhân hoặc số tiền của khách trên website giả lập công khai. Nút theo trạng thái:
    - Đơn "Chờ lấy hàng": nút "Đã nhận hàng" (đơn vị vận chuyển đã lấy được hàng từ cửa hàng).
    - Đơn "Đang giao": nút "Đã giao" và "Giao không thành công".
    - Đơn "Giao không thành công": chỉ hiển thị trạng thái.
 3. Người demo bấm một nút cho một đơn.
-4. Hệ thống kiểm tra đơn vẫn ở trạng thái tương ứng với nút, cập nhật đơn trên website sang trạng thái mới và lưu lịch sử trạng thái đơn.
+4. GHTK gửi HTTP POST Webhook tới `POST /api/v1/webhooks/shipping` của Sobie (kèm Bearer token). Sobie xác thực token, kiểm tra đơn vẫn ở trạng thái tương ứng với nút, cập nhật đơn sang trạng thái mới và lưu lịch sử trạng thái đơn; sau khi Sobie xác nhận thành công, GHTK cập nhật trạng thái trong SQLite của mình.
 5. Trang cập nhật lại danh sách; khách thấy trạng thái mới khi theo dõi đơn (UC-21).
 
 ## Alternative Flows
@@ -122,3 +122,4 @@ Then: trang chỉ hiển thị các đơn giao thất bại và không hiện n�
 - v4 (2026-11-20): thêm trạng thái "Chờ lấy hàng" và nút "Đã nhận hàng"; thêm AC-3, AC-7, AC-8
 - v5 (2026-11-23): xác định đây là website riêng; chỉ hiển thị mã đơn và trạng thái, không công khai thông tin cá nhân hoặc tiền COD
 - v6 (2026-12-13): Dev quyết định thống nhất một nhãn cho mỗi trạng thái đơn và tách tab “Đang xử lý” thành “Đã xác nhận” và “Chờ lấy hàng”.
+- v7 (2026-12-13): GHTK lưu vận đơn trên SQLite riêng và cập nhật trạng thái về Sobie qua `POST /api/v1/webhooks/shipping` thay vì gọi `GET` đọc DB của Sobie (Issue #110).

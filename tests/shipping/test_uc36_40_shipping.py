@@ -36,13 +36,21 @@ def _shipping_order(status):
             "payment_name": "COD"}
 
 
-def test_uc36_ac2_public_simulator_data_contains_no_customer_pii(monkeypatch):
-    async def rows(_db):
-        return [{"order_code": "7K3M9Q2X", "order_status": "AWAITING_PICKUP"}]
+def test_uc36_webhook_payload_contains_no_customer_pii(monkeypatch):
     _patch_tx(monkeypatch, shipping_status)
-    monkeypatch.setattr(order_repository, "read_orders_for_shipping", rows)
-    result = asyncio.run(shipping_status.list_shipping_orders(object()))
-    assert result == [{"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"}]
+    monkeypatch.setattr(order_repository, "read_a_order_for_shipping_update",
+                        lambda *_args: asyncio.sleep(0, result=_shipping_order("AWAITING_PICKUP")))
+    monkeypatch.setattr(order_repository, "update_a_order_shipping_status", lambda *_args: asyncio.sleep(0))
+    from app.modules.shipping.services import simulator as shipping_service
+    result = asyncio.run(shipping_service.update_simulator_status(
+        lambda: nullcontext(object()), "7k3m9q2x", "received",
+    ))
+    assert result.model_dump() == {
+        "order_code": "7K3M9Q2X",
+        "status": "SHIPPING",
+        "status_label": "Đang giao",
+        "is_terminal": False,
+    }
 
 
 def test_uc36_ac3_received_order_changes_to_shipping(monkeypatch):
@@ -160,10 +168,10 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
     monkeypatch.setattr(shipping_status, "update_shipping_status", update)
     monkeypatch.setitem(app.dependency_overrides, get_session_factory, fake_db)
     client = TestClient(app)
-    path = shipping_router.SIMULATOR_STATUS_PATH
+    path = shipping_router.WEBHOOK_SHIPPING_PATH
     payload = {"order_code": "7K3M9Q2X", "action": "failed"}
     assert client.post(path, json=payload).status_code == 401
-    assert client.get(shipping_router.SIMULATOR_ORDERS_PATH).status_code == 401
+    assert client.get("/api/v1/internal/shipping/orders").status_code == 404
     headers = {"Authorization": "Bearer test-token"}
     assert client.post(path, json={**payload, "action": "invalid"}, headers=headers).status_code == 422
     response = client.post(path, json=payload, headers=headers)
@@ -174,13 +182,101 @@ def test_uc36_api_auth_and_stale_status(monkeypatch):
 
 def test_uc40_ac1_handoff_writes_only_confirmed_order(monkeypatch):
     _patch_tx(monkeypatch, staff_orders)
-    calls = []
+    calls, pushed = [], []
     async def handoff(_db, code, employee_key):
         calls.append((code, employee_key))
         return "order-key"
+    async def push(code):
+        pushed.append(code)
     monkeypatch.setattr(order_repository, "update_a_order_to_awaiting_pickup", handoff)
+    monkeypatch.setattr(staff_orders.shipping_facade, "notify_order_handed_off", push)
     assert asyncio.run(staff_orders.handoff_order(_savepoint, "7k3m9q2x", "employee-key"))
     assert calls == [("7K3M9Q2X", "employee-key")]
+    assert pushed == ["7K3M9Q2X"]
+
+
+def test_uc40_e3_handoff_rolls_back_when_carrier_unavailable(monkeypatch):
+    from app.modules.shipping.errors import ShippingCarrierError
+
+    tx_events = []
+
+    @asynccontextmanager
+    async def tracked_tx(_db):
+        tx_events.append("enter")
+        try:
+            yield _db
+        except Exception:
+            tx_events.append("rollback")
+            raise
+        tx_events.append("commit")
+
+    monkeypatch.setattr(staff_orders, "transaction", tracked_tx)
+    monkeypatch.setattr(order_repository, "update_a_order_to_awaiting_pickup",
+                        lambda *_a, **_k: asyncio.sleep(0, result="order-key"))
+
+    async def fail_push(_code):
+        raise ShippingCarrierError("Không thể kết nối hệ thống GHTK, vui lòng thử lại.")
+
+    monkeypatch.setattr(staff_orders.shipping_facade, "notify_order_handed_off", fail_push)
+    with pytest.raises(ShippingCarrierError, match="GHTK"):
+        asyncio.run(staff_orders.handoff_order(_savepoint, "7K3M9Q2X", "employee-key"))
+    assert tx_events == ["enter", "rollback"]
+
+
+def test_shipping_carrier_webhook_outbound_push_and_cancel(monkeypatch):
+    from app.config.settings import Config
+    from app.modules.shipping.errors import ShippingCarrierError
+    from app.modules.shipping.services import carrier_webhook
+
+    sent = []
+
+    async def fake_post(url, *, payload, token, timeout=5.0):
+        sent.append((url, payload, token))
+        return 201 if url.endswith("/api/shipments") else 200
+
+    monkeypatch.setattr(Config, "SHIPPING_CARRIER_BASE_URL", "http://ghtk.test:8001/")
+    monkeypatch.setattr(Config, "SHIPPING_MOCK_TOKEN", "shared-secret")
+    monkeypatch.setattr(carrier_webhook, "_post_to_carrier", fake_post)
+
+    asyncio.run(carrier_webhook.notify_order_handed_off("7k3m9q2x"))
+    asyncio.run(carrier_webhook.notify_order_cancelled("7k3m9q2x"))
+    assert sent == [
+        ("http://ghtk.test:8001/api/shipments", {"order_code": "7K3M9Q2X"}, "shared-secret"),
+        ("http://ghtk.test:8001/api/shipments/7K3M9Q2X/cancel", None, "shared-secret"),
+    ]
+
+    async def unavailable(_url, *, payload, token, timeout=5.0):
+        raise ShippingCarrierError("timeout")
+
+    monkeypatch.setattr(carrier_webhook, "_post_to_carrier", unavailable)
+    with pytest.raises(ShippingCarrierError):
+        asyncio.run(carrier_webhook.notify_order_handed_off("7K3M9Q2X"))
+
+
+def test_uc40_e3_handoff_route_shows_carrier_unavailable_flash(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.modules.identity.facade import Role
+    from app.modules.ordering.routers import portal_orders
+    from app.modules.shipping.errors import ShippingCarrierError
+
+    async def fail_handoff(_sf, _code, _emp):
+        raise ShippingCarrierError("Không thể kết nối hệ thống GHTK, vui lòng thử lại.")
+
+    monkeypatch.setitem(app.dependency_overrides, portal_orders._employee_auth, lambda: SimpleNamespace(
+        account_key="emp-key", role=Role.EMPLOYEE,
+    ))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: lambda: nullcontext(object()))
+    monkeypatch.setattr(portal_orders.staff_orders, "handoff_order", fail_handoff)
+
+    client = TestClient(app, follow_redirects=False)
+    response = client.post(
+        "/portal/ordering/orders/7K3M9Q2X/handoff",
+        headers={"Origin": "http://testserver"},
+        data={"next": "/portal/ordering/orders?status=CONFIRMED"},
+    )
+    assert response.status_code == 303
+    assert "error=carrier_unavailable" in response.headers["location"]
 
 
 def test_uc40_e1_reports_actual_status_when_already_awaiting_pickup(monkeypatch):
@@ -204,22 +300,25 @@ def test_uc40_e2_reports_not_found_distinct_from_e1(monkeypatch):
         asyncio.run(staff_orders.handoff_order(_savepoint, "ZZZZZZZZ", "employee-key"))
 
 
-def test_uc36_search_filters_by_code_fragment_and_status(monkeypatch):
-    from app.modules.shipping.services import simulator as shipping_service
+def test_uc36_webhook_updates_order_and_rejects_missing_order(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.config.settings import Config
+    from app.main import app
+    from app.modules.shipping.routers import internal_shipping as shipping_router
 
-    async def orders(_db):
-        return [
-            {"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"},
-            {"order_code": "4HZP8W1N", "status": "SHIPPING", "status_label": "Đang giao"},
-            {"order_code": "6M3P9Q2X", "status": "DELIVERY_FAILED", "status_label": "Giao không thành công"},
-        ]
-    monkeypatch.setattr(shipping_status, "list_shipping_orders", orders)
-    filtered = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="7K3M", status="AWAITING_PICKUP"))
-    assert [row["order_code"] for row in filtered] == ["7K3M9Q2X"]
-    failed = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="", status="DELIVERY_FAILED"))
-    assert [(row["order_code"], row["status_label"]) for row in failed] == [("6M3P9Q2X", "Giao không thành công")]
-    all_orders = asyncio.run(shipping_service.list_simulator_orders(lambda: nullcontext(object()), q="", status=""))
-    assert [row["order_code"] for row in all_orders] == ["7K3M9Q2X", "4HZP8W1N", "6M3P9Q2X"]
+    async def missing(_db, _code, _action):
+        raise LookupError("Không tìm thấy đơn hàng.")
+
+    monkeypatch.setattr(Config, "SHIPPING_MOCK_TOKEN", "test-token")
+    monkeypatch.setattr(shipping_status, "update_shipping_status", missing)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: lambda: nullcontext(object()))
+    client = TestClient(app)
+    response = client.post(
+        shipping_router.WEBHOOK_SHIPPING_PATH,
+        json={"order_code": "7K3M9Q2X", "action": "received"},
+        headers={"Authorization": "Bearer test-token"},
+    )
+    assert response.status_code == 404
 
 
 def test_delivery_invoice_cod_guard_in_postgresql():

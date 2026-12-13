@@ -1,26 +1,14 @@
-# UC-36 — Danh sách đơn trên trang vận chuyển
+# UC-36 — Danh sách đơn trên trang vận chuyển GHTK
+
+Trang giả lập vận chuyển (GHTK) là hệ thống độc lập có kho SQLite riêng, nhận đơn bàn giao từ Sobie qua HTTP (`POST /api/shipments`) và đọc trực tiếp dữ liệu từ SQLite khi hiển thị danh sách (không gọi API đọc DB của Sobie).
 
 ```mermaid
 sequenceDiagram
     actor Demo as Người demo
-    participant Mock as Shipping Simulator
-    participant R as shipping.routers.internal_shipping
-    participant SS as shipping.services.simulator
-    participant F as ordering.facade
-    participant O as Ordering Service
-    participant P as Ordering Repository
-    participant DB as PostgreSQL
+    participant Mock as Shipping Simulator (GHTK :8001)
+    participant Store as GHTK SQLite (shipping.db)
     Demo->>Mock: GET /?q=…&status=…
-    Mock->>R: GET /api/v1/internal/shipping/orders (Bearer token)
-    R->>R: Xác thực token
-    R->>SS: list_simulator_orders(db)
-    SS->>F: list_shipping_orders(db)
-    F->>O: list_shipping_orders(db)
-    O->>P: Đọc đơn AWAITING_PICKUP / SHIPPING / DELIVERY_FAILED
-    P->>DB: SELECT mã đơn và trạng thái
-    DB-->>SS: Mã và trạng thái qua Repository và Ordering
-    Note over SS: Mã và trạng thái trống trả toàn bộ danh sách vận chuyển
-    SS-->>R: Danh sách đã lọc
-    R-->>Mock: JSON mã và trạng thái
+    Mock->>Store: list_shipments(q, status)
+    Store-->>Mock: Các vận đơn AWAITING_PICKUP / SHIPPING / DELIVERY_FAILED (chỉ mã đơn và trạng thái)
     Mock-->>Demo: HTML hoặc JSON của trang giả lập
 ```

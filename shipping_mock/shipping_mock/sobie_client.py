@@ -1,9 +1,9 @@
-"""HTTP client for the Sobie shipping endpoints."""
+"""HTTP webhook client gửi cập nhật trạng thái giao hàng từ GHTK về Sobie."""
 
 import httpx
 
-_API = "/api/v1/internal/shipping"
-_UNAVAILABLE = "Không thể kết nối hệ thống vận đơn. Hãy tải lại danh sách để kiểm tra trạng thái đơn."
+_WEBHOOK_PATH = "/api/v1/webhooks/shipping"
+_UNAVAILABLE = "Không thể kết nối webhook Sobie. Vui lòng thử lại để đồng bộ trạng thái đơn."
 
 
 class SobieError(Exception):
@@ -17,15 +17,12 @@ class SobieClient:
     def __init__(self, http: httpx.AsyncClient):
         self.http = http
 
-    async def list_orders(self, *, q: str, status: str) -> list[dict]:
-        body = await self._request("GET", f"{_API}/orders", params={"q": q, "status": status})
-        orders = body.get("orders")
-        if not isinstance(orders, list):
-            raise SobieError(_UNAVAILABLE, 503)
-        return orders
-
     async def update_status(self, order_code: str, action: str) -> dict:
-        return await self._request("POST", f"{_API}/status", json={"order_code": order_code, "action": action})
+        return await self._request(
+            "POST",
+            _WEBHOOK_PATH,
+            json={"order_code": order_code, "action": action},
+        )
 
     async def _request(self, method: str, url: str, **kwargs) -> dict:
         try:

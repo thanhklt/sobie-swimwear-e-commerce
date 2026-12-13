@@ -142,7 +142,15 @@ def test_uc22_ac1_ac2_ac3_ac4_ac14_customer_cancels_once(pr25, orders, discount)
 
 
 @pytest.mark.parametrize("status", ["CONFIRMED", "AWAITING_PICKUP"])
-def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders, status):
+def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders, status, monkeypatch):
+    from app.modules.ordering.services import cancellation as cancel_svc
+
+    carrier_cancelled = []
+    monkeypatch.setattr(
+        cancel_svc.shipping_facade,
+        "notify_order_cancelled",
+        lambda code: asyncio.sleep(0, result=carrier_cancelled.append(code)),
+    )
     employee_key, employee_browser = orders.employee()
     owner = pr25.customer()
     order = orders.create(owner, status=status)
@@ -159,13 +167,9 @@ def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders
     assert reason in detail.text
     assert reason not in pr25.client(owner).get(order.detail).text
     if status == "AWAITING_PICKUP":
-        from app.modules.ordering.services import shipping_status
-
-        async def shipping_codes():
-            async with pr25.sessions() as db:
-                return {entry["order_code"] for entry in await shipping_status.list_shipping_orders(db)}
-
-        assert order.code not in asyncio.run(shipping_codes())
+        assert carrier_cancelled == [order.code]
+    else:
+        assert carrier_cancelled == []
 
 
 def test_uc22_ac5_ac9_ac11_e4_reject_invalid_cancellation(pr25, orders):

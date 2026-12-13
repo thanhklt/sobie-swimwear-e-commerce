@@ -16,6 +16,9 @@ htmlcov/
 # Generated from infra/postgres/seed_catalog_demo.py
 .artifact/catalog-demo-seed.sql
 
+# SQLite của Shipping Simulator
+shipping_mock/shipping.db*
+
 # IDE
 .idea/
 .vscode/

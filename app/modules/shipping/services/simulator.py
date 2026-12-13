@@ -1,14 +1,10 @@
-"""Public shipping workflows delegated to the ordering module."""
+"""Nhận webhook trạng thái giao hàng từ GHTK; giao ordering xử lý transaction và ghi lịch sử."""
 
 from __future__ import annotations
-
-from typing import get_args
 
 from app.modules.ordering import facade as ordering
 from app.modules.shipping.schemas import (
     ShippingAction,
-    ShippingOrderView,
-    ShippingStatus,
     ShippingStatusUpdateResult,
 )
 
@@ -21,33 +17,11 @@ ACTION_TARGET_STATUS: dict[str, tuple[str, bool]] = {
 TERMINAL_STATUSES = frozenset({"DELIVERED", "DELIVERY_FAILED", "CANCELLED"})
 
 
-def _match_order_code(order_code: str, query: str | None) -> bool:
-    if not query:
-        return True
-    needle = query.strip().upper()
-    if not needle:
-        return True
-    hay = order_code.upper()
-    return hay == needle or needle in hay
-
-
-async def list_simulator_orders(session_factory, *, q: str | None = None, status: str | None = None):
-    """Return only public order codes and statuses for UC-36, optionally filtered."""
-    async with session_factory() as db:
-        rows = await ordering.list_shipping_orders(db)
-        views = [ShippingOrderView.model_validate(row).model_dump() for row in rows]
-        if status in get_args(ShippingStatus):
-            views = [row for row in views if row["status"] == status]
-        if q:
-            views = [row for row in views if _match_order_code(row["order_code"], q)]
-        labels = ordering.order_status_labels()
-        for row in views:
-            row["status_label"] = labels[row["status"]]
-        return views
-
-
-async def update_simulator_status(session_factory, order_code: str, action: ShippingAction) -> ShippingStatusUpdateResult:
-    """Apply a carrier status transition through the ordering service."""
+# UC-36 — Nhận webhook cập nhật trạng thái từ GHTK (specs/use-cases/shipping/UC-36-update-shipment-status.md)
+async def update_simulator_status(
+    session_factory, order_code: str, action: ShippingAction,
+) -> ShippingStatusUpdateResult:
+    """Áp dụng chuyển trạng thái giao nhận thông qua ordering service."""
     async with session_factory() as db:
         await ordering.update_shipping_status(db, order_code, action)
         new_status, is_terminal = ACTION_TARGET_STATUS[action]

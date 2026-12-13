@@ -25,8 +25,8 @@
    - Khách hàng: chỉ hỏi xác nhận.
    - Nhân viên: bắt buộc nhập lý do hủy, tối đa 500 ký tự `[GD]`.
 3. Người thao tác bấm xác nhận.
-4. Trong cùng một transaction, hệ thống: khóa và kiểm tra lại trạng thái đơn còn được phép hủy theo vai trò, chuyển đơn sang "Đã hủy", cộng lại tồn kho các dòng hàng, hoàn lượt của voucher hoặc khuyến mãi theo hóa đơn đã áp cho đơn, và lưu lịch sử trạng thái đơn (kèm lý do nếu Nhân viên hủy). Sau khi commit thành công, gửi `DEL catalog:products` nếu biến thể chuyển tồn từ 0 lên dương. [GD] Gửi `DEL catalog:home_vouchers` nếu hoàn lượt làm voucher từ hết lượt thành còn lượt. Nếu Redis lỗi, ghi log cảnh báo và giữ kết quả đã lưu.
-5. Hệ thống báo hủy thành công. Nếu đơn đang "Chờ lấy hàng", đơn biến mất khỏi Trang giả lập vận chuyển.
+4. Trong cùng một transaction, hệ thống: khóa và kiểm tra lại trạng thái đơn còn được phép hủy theo vai trò, chuyển đơn sang "Đã hủy", cộng lại tồn kho các dòng hàng, hoàn lượt của voucher hoặc khuyến mãi theo hóa đơn đã áp cho đơn, và lưu lịch sử trạng thái đơn (kèm lý do nếu Nhân viên hủy). Nếu đơn đang ở trạng thái "Chờ lấy hàng", hệ thống gửi HTTP thông báo hủy vận đơn sang hệ thống vận chuyển GHTK (nếu cấu hình GHTK và mất kết nối thì rollback transaction). Sau khi commit thành công, gửi `DEL catalog:products` nếu biến thể chuyển tồn từ 0 lên dương. [GD] Gửi `DEL catalog:home_vouchers` nếu hoàn lượt làm voucher từ hết lượt thành còn lượt. Nếu Redis lỗi, ghi log cảnh báo và giữ kết quả đã lưu.
+5. Hệ thống báo hủy thành công. Nếu đơn đang "Chờ lấy hàng", vận đơn bị gỡ khỏi kho của Trang giả lập vận chuyển (GHTK).
 
 ## Alternative Flows
 - **2a. Giai đoạn 2 — đơn QR đã thanh toán:** popup hiển thị thêm lưu ý "Đơn đã được thanh toán. Việc hoàn tiền xử lý ngoài hệ thống" (với khách: "vui lòng liên hệ cửa hàng để được hỗ trợ hoàn tiền"); vẫn hủy được. Hệ thống không xử lý hoàn tiền.
@@ -154,3 +154,4 @@ Then: hệ thống từ chối và không hoàn tồn kho hoặc lượt khuyế
 - v9 (2026-11-24): chuyển hoàn lượt khuyến mãi theo hóa đơn từ giả định sang quyết định đã chốt (đồng bộ UC-31 / data model v2)
 - v10 (2026-12-03): đặc tả DEL sau commit khi hủy đơn làm sản phẩm có hàng hoặc voucher có lượt trở lại.
 - v11 (2026-12-09): đưa nhánh hủy đơn QR đã thanh toán sang giai đoạn 2.
+- v12 (2026-12-13): đồng bộ hủy vận đơn sang hệ thống GHTK (`shipping_mock`) qua HTTP khi hủy đơn "Chờ lấy hàng" (Issue #110).

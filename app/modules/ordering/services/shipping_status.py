@@ -18,19 +18,6 @@ from app.modules.ordering.services import invoice_jobs
 logger = logging.getLogger(__name__)
 
 
-async def list_shipping_orders(db):
-    async with transaction(db):
-        rows = await order_repository.read_orders_for_shipping(db)
-    return [
-        {
-            "order_code": row["order_code"],
-            "status": row["order_status"],
-            "status_label": statuses.ORDER_STATUS_LABELS[row["order_status"]],
-        }
-        for row in rows
-    ]
-
-
 # UC-36 Cập nhật trạng thái giao hàng — Xóa cache sau khi cộng tồn thành công (specs/use-cases/shipping/UC-36-update-shipment-status.md)
 # UC-35 Tự cộng lại tồn kho khi giao không thành công — Hoàn tồn cùng transaction cập nhật đơn (specs/use-cases/inventory/UC-35-restock-failed-delivery.md)
 async def update_shipping_status(db, order_code: str, action: str) -> str:

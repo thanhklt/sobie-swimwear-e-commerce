@@ -20,13 +20,14 @@ Nhân viên chọn một đơn "Đã xác nhận" trong trang quản lý đơn h
 1. Nhân viên mở trang quản lý đơn hàng và lọc các đơn "Đã xác nhận".
 2. Nhân viên chọn một đơn và bấm "Bàn giao vận chuyển".
 3. Hệ thống kiểm tra đơn vẫn ở "Đã xác nhận".
-4. Hệ thống chuyển đơn sang "Chờ lấy hàng" và lưu lịch sử trạng thái đơn.
-5. Đơn xuất hiện trên Trang giả lập vận chuyển (UC-36) với nút "Đã nhận hàng"; khách thấy trạng thái "Chờ lấy hàng" khi theo dõi đơn (UC-21).
-6. Khi đơn vị vận chuyển bấm "Đã nhận hàng" trên trang giả lập, đơn chuyển sang "Đang giao" (UC-36).
+4. Trong cùng transaction, hệ thống chuyển đơn sang "Chờ lấy hàng", lưu lịch sử trạng thái đơn và gọi HTTP đẩy thông tin đơn bàn giao (`order_code`) sang hệ thống vận chuyển GHTK (`shipping_mock`). Nếu GHTK không phản hồi hoặc trả lỗi, hệ thống rollback transaction, giữ nguyên đơn ở "Đã xác nhận" và thông báo lỗi kết nối.
+5. Sau khi bàn giao thành công, đơn được lưu trên kho dữ liệu của GHTK với trạng thái "Chờ lấy hàng" và nút "Đã nhận hàng"; khách thấy trạng thái "Chờ lấy hàng" khi theo dõi đơn (UC-21).
+6. Khi đơn vị vận chuyển bấm "Đã nhận hàng" trên trang giả lập, GHTK bắn webhook về Sobie chuyển đơn sang "Đang giao" (UC-36).
 
 ## Exceptions
 - **E1. Đơn không ở "Đã xác nhận":** đơn đang "Chưa xử lý", đã "Chờ lấy hàng", "Đang giao" hoặc đã ở trạng thái kết thúc — hệ thống từ chối, báo trạng thái hiện tại, đơn không đổi.
 - **E2. Đơn không tồn tại:** hệ thống báo không tìm thấy đơn.
+- **E3. Mất kết nối hệ thống vận chuyển GHTK:** không đẩy được đơn bàn giao sang GHTK — rollback giao dịch, đơn giữ nguyên ở "Đã xác nhận" và báo lỗi kết nối GHTK.
 
 ## Postconditions
 - Đơn ở trạng thái "Chờ lấy hàng" và có trong danh sách của Trang giả lập vận chuyển.
@@ -79,3 +80,4 @@ Then: khách A mở chi tiết đơn thấy trạng thái "Chờ lấy hàng"
 - v2 (2026-11-20): bàn giao chuyển đơn sang "Chờ lấy hàng" (không còn sang thẳng "Đang giao"); đơn vị vận chuyển bấm "Đã nhận hàng" mới sang "Đang giao" (UC-36)
 - v3 (2026-11-23): mỗi lần chỉ bàn giao một đơn; bỏ luồng và AC bàn giao nhiều đơn chưa được xác nhận
 - v4 (2026-11-24): đồng bộ Notes với UC-36 — trang giả lập chỉ mã đơn và trạng thái; ghi rõ mỗi lần bàn giao một đơn; chốt E1/E2 trả lỗi khác nhau
+- v5 (2026-12-13): tách GHTK thành hệ thống ngoài độc lập nhận đơn bàn giao qua HTTP từ Sobie; lỗi kết nối GHTK rollback giữ nguyên "Đã xác nhận" (Issue #110).

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
 
     SHIPPING_FEE: str
     SHIPPING_MOCK_TOKEN: str = Field(default="", repr=False)
+    # Địa chỉ dịch vụ vận chuyển GHTK (ví dụ http://127.0.0.1:8001) để đẩy đơn bàn giao/hủy đơn.
+    SHIPPING_CARRIER_BASE_URL: str = ""
     SEPAY_API_KEY: str
     # Bật khi có webhook SePay (UC-25).
     QR_PAYMENT_ENABLED: bool = False

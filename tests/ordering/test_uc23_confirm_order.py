@@ -216,7 +216,6 @@ def test_uc23_ac1_confirm_cod_records_employee_and_stays_off_simulator(monkeypat
         "source": "EMPLOYEE",
         "changed_by": "employee-key",
     }]
-    assert "CANCELLED" not in inspect.getsource(ordering_repository.read_orders_for_shipping)
 
 
 # UC-23 AC-2: Không có nút "Từ chối"
@@ -454,9 +453,15 @@ def test_uc40_ac1_handoff_from_selected_order(monkeypatch):
             **portal_service._staff_actions(status),
         )
 
+    pushed = []
+
+    async def push_handoff(code):
+        pushed.append(code)
+
     monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: _sf(db))
     monkeypatch.setattr(portal_service, "transaction", transaction)
     monkeypatch.setattr(ordering_repository, "update_a_order_to_awaiting_pickup", handoff)
+    monkeypatch.setattr(portal_service.shipping_facade, "notify_order_handed_off", push_handoff)
 
     selection = "/portal/ordering/orders?status=CONFIRMED&page=2&selected=7K3M9Q2X"
     handoff_url = "/portal/ordering/orders/7K3M9Q2X/handoff"

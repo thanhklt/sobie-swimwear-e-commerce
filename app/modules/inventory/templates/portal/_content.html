@@ -19,10 +19,15 @@
   {% include 'inventory/portal/goods_receipts/_receipts.html' %}
 
   {% elif view == 'stock' %}
-{% include 'inventory/portal/stock/_list.html' %}
+    {% include "inventory/portal/stock/_views.html" %}
+    {% if mode == 'products' %}
+      {% include "inventory/portal/stock/_products.html" %}
+    {% else %}
+      {% include "inventory/portal/stock/_list.html" %}
+    {% endif %}
   {% elif view == 'error' %}<div class="page-heading"><div><h1 id="inventory-heading">Không thể thực hiện</h1></div></div><a class="button button-secondary" href="{{ prefix }}/stock">{{ icon('back') }} Về tồn kho</a>{% endif %}
 
-  {% if view in ['suppliers','stock'] and page is defined %}{{ pagination(request,page,total,page_size) }}{% endif %}
+  {% if view in ['suppliers','stock'] and mode != 'products' and page is defined %}{{ pagination(request,page,total,page_size) }}{% endif %}
   <footer class="portal-footer">SOBIE · Quản lý kho</footer>
   <dialog id="inventory-confirmation" class="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message"><h2 id="confirmation-title">Xác nhận thao tác</h2><p id="confirmation-message"></p><div class="dialog-actions"><button class="button button-secondary" type="button" data-confirm-cancel autofocus>Quay lại</button><button class="button button-primary" type="button" data-confirm-accept>Xác nhận</button></div></dialog>
   <script src="{{ request.url_for('static_js', path='/inventory-staff.js').path }}"></script>

@@ -139,6 +139,20 @@ async def list_inventory_variants(
     )
 
 
+async def inventory_products(db: AsyncSession, **filters):
+    products, variants, count = await variant_repository.read_products_for_inventory(db, **filters)
+    images = await product_repository.read_products_by_keys(db, [p.product_key for p in products])
+    sizes = defaultdict(list)
+    for variant in variants:
+        sizes[variant.variant_product_key].append(variant)
+    return [
+        dict(product_id=p.product_id, product_name=p.product_name, total=p.total,
+             category_key=p.product_category_key, image=images[p.product_key].gallery_url,
+             sizes=sizes[p.product_key])
+        for p in products
+    ], count
+
+
 async def inventory_categories(db: AsyncSession) -> list[dict]:
     return await taxonomy_repository.read_categories_for_inventory(db)
 

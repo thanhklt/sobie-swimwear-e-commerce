@@ -1,0 +1,75 @@
+{% macro thumb(product) %}
+  {% set fallback = '/static/images/products/placeholder.svg' %}
+  <img src="{{ product.image or fallback }}" alt="" data-fallback="{{ fallback }}" referrerpolicy="no-referrer">
+{% endmacro %}
+<form class="stock-tools" method="get" action="{{ prefix }}/stock">
+  <input type="hidden" name="mode" value="products">
+  <label>{{ icon('search') }}<input name="q" aria-label="Tên hoặc mã sản phẩm" placeholder="Tìm theo tên hoặc mã sản phẩm" value="{{ q }}"></label>
+  <select name="category_key" aria-label="Danh mục" id="stock-category">
+    <option value="">Tất cả danh mục</option>
+    {% for c in categories %}<option value="{{ c.category_key }}" {% if c.category_key == category_key %}selected{% endif %}>{{ c.category_name }}</option>{% endfor %}
+  </select>
+  <select name="sort" aria-label="Sắp xếp" id="stock-sort">
+    {% for key, label in [('name_asc','Tên sản phẩm A–Z'),('name_desc','Tên sản phẩm Z–A'),('quantity_desc','Tổng tồn cao–thấp'),('quantity_asc','Tổng tồn thấp–cao')] %}
+      <option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="status" aria-label="Trạng thái tồn kho" id="stock-status">
+    {% for key, label in [('', 'Trạng thái tồn kho'), ('empty','Hết hàng'), ('low','Sắp hết'), ('available','Còn hàng'), ('warning','Tồn kho thấp (≤ 5)')] %}
+      <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button>Tìm kiếm</button>
+</form>
+{% if q or category_key or status or sort != 'name_asc' or not products %}
+  <div class="stock-reset">{% if status %}Sản phẩm có ít nhất một size khớp bộ lọc · {% endif %}<a href="{{ prefix }}/stock">Xóa bộ lọc</a></div>
+{% endif %}
+{% if products %}
+<div class="stock-split">
+  <section class="stock-master" aria-label="Danh sách sản phẩm">
+    <header><span>Sản phẩm　·　{{ total }}</span><span>Tổng tồn</span></header>
+    {% for p in products %}
+    <button type="button" aria-controls="sizes-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
+      {{ thumb(p) }}<span>{{ p.product_name }}<small>{{ p.product_id }}</small></span>
+      <b>{{ p.total }}</b>{{ icon('arrow') }}
+    </button>
+    {% endfor %}
+    {% set pages = (total + page_size - 1) // page_size %}
+    {% set url = request.url.include_query_params(mode='products') %}
+    <nav aria-label="Phân trang sản phẩm">
+      <span>{{ (page-1)*page_size+1 }}–{{ (page-1)*page_size+products|length }} / {{ total }} sản phẩm</span>
+      {% if page > 1 %}<a href="{{ url.include_query_params(page=page-1) }}" aria-label="Trang trước">‹</a>{% endif %}
+      {% for n in range(1,pages+1) %}
+        {% if n in [1,pages,page-1,page,page+1] %}
+          <a href="{{ url.include_query_params(page=n) }}" {% if n == page %}aria-current="page"{% endif %}>{{ n }}</a>
+        {% elif n == page-2 or n == page+2 %}…{% endif %}
+      {% endfor %}
+      {% if page < pages %}<a href="{{ url.include_query_params(page=page+1) }}" aria-label="Trang sau">›</a>{% endif %}
+    </nav>
+  </section>
+  <div aria-live="polite">
+    {% for p in products %}
+    <section class="stock-detail" id="sizes-{{ loop.index }}" tabindex="-1" aria-label="{{ p.product_name }}" {% if not loop.first %}hidden{% endif %}>
+      <header>
+        {{ thumb(p) }}
+        <div><h2>{{ p.product_name }}</h2><span>{{ p.product_id }}　·　{{ category_names[p.category_key] }}　·　{{ p.sizes|length }} size</span></div>
+        <div><strong>{{ p.total }} <small>chiếc</small></strong>Tổng tồn kho</div>
+      </header>
+      <div class="stock-caption"><b>Chi tiết tồn kho</b><span>Cảnh báo khi còn ≤ 5 chiếc</span></div>
+      <div class="stock-sizes">
+        <table aria-label="Tồn kho theo size">
+          <thead><tr><th>Size</th><th>Mã biến thể</th><th>Tồn kho</th><th>Trạng thái</th></tr></thead>
+          <tbody>
+          {% for v in p.sizes %}
+            {% set level = 0 if v.quantity == 0 else 1 if v.quantity <= 5 else 2 %}
+            <tr><td><b>{{ v.size_name }}</b></td><td>{{ v.variant_id }}</td><td>{{ v.quantity }}</td>
+              <td><span class="stock-level level-{{ level }}">{{ ['Hết hàng','Sắp hết','Còn hàng'][level] }}</span></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% else %}<p class="empty-state">Không tìm thấy biến thể</p>{% endif %}

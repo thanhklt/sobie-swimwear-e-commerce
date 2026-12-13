@@ -70,12 +70,8 @@ async def read_variants_for_inventory(
     return [dict(row) for row in rows.mappings()]
 
 
-async def read_variants_for_inventory_page(
-    db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
-    offset: int = 0, limit: int | None = 20, sort: str = "name_asc", max_quantity: int | None = None,
-) -> tuple[list[dict], int]:
+def _stock_filters(q: str, category_key: UUID | None):
     product = models.Product
-    variant = models.Variant
     conditions = []
     if term := q.strip():
         pattern = f"%{_queries._escape_like(term)}%"
@@ -86,6 +82,45 @@ async def read_variants_for_inventory_page(
         ))
     if category_key is not None:
         conditions.append(models.Product.product_category_key == category_key)
+    return conditions
+
+
+async def read_products_for_inventory(
+    db: AsyncSession, *, q: str, category_key: UUID | None, sort: str, status: str, offset: int, limit: int,
+):
+    product, variant = models.Product, models.Variant
+    qty = variant.variant_quantity
+    total = func.sum(qty)
+    grouped = (
+        select(product.product_key, product.product_name, product.product_id,
+               product.product_category_key, total.label("total"))
+        .join(variant, variant.variant_product_key == product.product_key)
+        .where(*_stock_filters(q, category_key))
+        .group_by(product.product_key)
+    )
+    if status:
+        match = {"empty": qty == 0, "low": qty.between(1, 5), "available": qty > 5, "warning": qty <= 5}
+        grouped = grouped.having(func.bool_or(match[status]))
+    order = [product.product_name.desc() if sort == "name_desc" else product.product_name, product.product_id]
+    if sort.startswith("quantity"):
+        order.insert(0, total.desc() if sort == "quantity_desc" else total)
+    count = (await db.exec(select(func.count()).select_from(grouped.subquery()))).one()
+    products = (await db.exec(grouped.order_by(*order).offset(offset).limit(limit))).all()
+    keys = [p.product_key for p in products]
+    variants = (
+        _inventory_variants_query().where(variant.variant_product_key.in_(keys))
+        .order_by(variant.variant_product_key, *_variant_size_order())
+    )
+    return products, (await db.exec(variants)).all(), count
+
+
+async def read_variants_for_inventory_page(
+    db: AsyncSession, *, q: str = "", category_key: UUID | None = None,
+    offset: int = 0, limit: int | None = 20, sort: str = "name_asc", max_quantity: int | None = None,
+) -> tuple[list[dict], int]:
+    product = models.Product
+    variant = models.Variant
+    conditions = _stock_filters(q, category_key)
     if max_quantity is not None:
         conditions.append(variant.variant_quantity <= max_quantity)
 

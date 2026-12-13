@@ -20,10 +20,18 @@ sequenceDiagram
     Service->>DB: BEGIN (shared transaction)
     participant Catalog as catalog.facade
     participant CatalogRepo as Catalog repository
+    alt Product view (default for unfiltered entry or mode=products)
+        Service->>Catalog: inventory_categories and inventory_products(q,category_key,sort,status,page)
+        Catalog->>CatalogRepo: Group by product, match any size for status, order and page 8 products
+        CatalogRepo->>DB: Load all sizes and first gallery image for page keys in batches
+        Catalog-->>Service: Products, quantities and SKU details
+        Note over Staff,Web: Selecting another product on the page swaps details locally
+    else Variant list or status columns
     Service->>Catalog: inventory_categories and list_inventory_variants (max_quantity=5 when low_stock, same session)
     Catalog->>CatalogRepo: read Catalog-owned tables
     CatalogRepo->>DB: SELECT product name, size, SKU and variant_quantity; filter by unaccented whole-word name OR partial product_id, AND category, AND quantity <= max_quantity when provided; ORDER BY selected sort then stable tie-breakers; LIMIT/OFFSET
     Catalog-->>Service: Page of variants with current quantities
+    end
     Service->>Service: Flag quantities at or below 5
     Service->>DB: COMMIT
     Service-->>Web: result

@@ -105,7 +105,7 @@ async def _account_list(
     )
     return _protected_page(
         request,
-        "identity/portal/accounts/accounts.html",
+        "identity/portal/accounts/list.html",
         {
             "accounts": account_rows,
             "has_next": has_next,

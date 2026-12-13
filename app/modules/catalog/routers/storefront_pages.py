@@ -16,7 +16,7 @@ async def _render_info_page(
     request: Request, slug: schemas.InfoPageSlug,
 ) -> Response:
     is_htmx = request.headers.get("HX-Request") == "true"
-    template = "catalog/storefront/pages/_fragment.html" if is_htmx else "catalog/storefront/pages/info_page.html"
+    template = "catalog/storefront/pages/_fragment.html" if is_htmx else "catalog/storefront/pages/page.html"
     page = await info_pages_service.get_info_page(slug)
     page["template"] = f"catalog/storefront/pages/_{slug.replace('-', '_')}.html"
     return templates.TemplateResponse(

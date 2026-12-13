@@ -17,7 +17,7 @@ sequenceDiagram
             Route->>Registration: Lấy thông báo đăng ký một lần
             Registration->>Redis: Đọc và xóa thông báo
         end
-        Route-->>Browser: 200 strict-origin và biểu mẫu đăng nhập (identity/storefront/login/login.html)
+        Route-->>Browser: 200 strict-origin và biểu mẫu đăng nhập (identity/storefront/login/page.html)
         Note over Browser,Route: Giữ đích hợp lệ trong action của form và liên kết Google, Đăng ký
     end
 ```

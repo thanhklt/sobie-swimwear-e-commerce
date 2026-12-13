@@ -16,7 +16,7 @@ sequenceDiagram
     Repo->>DB: SELECT tài khoản và vai trò, loại Khách hàng và Admin
     DB-->>Service: Các tài khoản khớp và tổng hợp trạng thái
     Service-->>Route: Hồ sơ công khai, trang kế tiếp và KPI trạng thái
-    Route-->>Browser: 200 giao diện Main/Sub chỉ đọc (bảng trái + sub-panel chi tiết đầy đủ bên phải), Cache-Control no-store (identity/portal/directory/accounts.html)
+    Route-->>Browser: 200 giao diện Main/Sub chỉ đọc (bảng trái + sub-panel chi tiết đầy đủ bên phải), Cache-Control no-store (identity/portal/directory/list.html)
 ```
 
 Danh sách và sub-panel hiển thị mã tài khoản, họ tên, ngày sinh, địa chỉ, email, số điện thoại, vai trò và trạng thái ở chế độ chỉ đọc.

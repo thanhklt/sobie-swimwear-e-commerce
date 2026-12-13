@@ -19,7 +19,7 @@ sequenceDiagram
         Route->>Service: Yêu cầu thống kê tổng số Khách hàng theo trạng thái
         Service->>Data: Đếm tài khoản theo vai trò và trạng thái
         Service-->>Route: Tổng số, số hoạt động và số bị khóa
-        Route-->>Browser: 200 giao diện hai khung, Cache-Control no-store (identity/portal/directory/accounts.html)
+        Route-->>Browser: 200 giao diện hai khung, Cache-Control no-store (identity/portal/directory/list.html)
         Note over Browser: Nếu khách vừa thao tác còn trên trang, chọn khách đó và hiện thông báo trong khung hồ sơ của họ
         Note over Browser: Khách đang Hoạt động có nút Khóa; khách Bị khóa có nút Mở khóa, đều yêu cầu xác nhận
     end

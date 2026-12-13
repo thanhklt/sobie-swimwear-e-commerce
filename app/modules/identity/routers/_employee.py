@@ -73,7 +73,7 @@ async def _account_list(
     summary = await admin.account_status_summary(session_factory, roles=(role,))
     return _protected_page(
         request,
-        "identity/portal/directory/accounts.html",
+        "identity/portal/directory/list.html",
         {
             "accounts": accounts,
             "has_next": has_next,
@@ -115,7 +115,7 @@ async def _account_page(
         list_url += "?" + urlencode(list_query.model_dump(include={"q", "status", "page"}))
     return _protected_page(
         request,
-        "identity/portal/directory/account.html",
+        "identity/portal/directory/detail.html",
         {
             "account": account,
             "fields": PROFILE_FIELDS,

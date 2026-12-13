@@ -27,7 +27,7 @@ _CUSTOMER_PROFILE_FIELDS = {
 
 
 def storefront_identity_home(request: Request) -> Response:
-    response = _protected_page(request, "identity/storefront/account/home.html", {})
+    response = _protected_page(request, "identity/storefront/account/page.html", {})
     response.headers["Vary"] = "Accept"
     return response
 

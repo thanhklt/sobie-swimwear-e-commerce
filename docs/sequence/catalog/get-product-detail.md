@@ -95,7 +95,7 @@ sequenceDiagram
             Shopping-->>ShoppingFacade: Trạng thái đã thích
             ShoppingFacade-->>Route: Trạng thái đã thích
         end
-        Route->>Render: catalog/storefront/products/product_detail.html với giá gốc, giá giảm, discountPercent và trạng thái yêu thích
+        Route->>Render: catalog/storefront/products/detail.html với giá gốc, giá giảm, discountPercent và trạng thái yêu thích
         Note over Render: Thông tin thanh toán chỉ giới thiệu VietQR khi QR_PAYMENT_ENABLED bật.
         Note over Render: Breadcrumb dùng đường dẫn tương đối; thẻ đề xuất dùng catalog/_common/_product_card.html
         Route-->>Browser: 200 HTML

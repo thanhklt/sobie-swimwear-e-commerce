@@ -32,7 +32,7 @@ def _login_page(
 ) -> Response:
     result = result or RegistrationResult()
     portal = request.state.auth_portal == SessionPortal.PORTAL
-    template = "identity/portal/login/portal_login.html" if portal else "identity/storefront/login/login.html"
+    template = "identity/portal/login/page.html" if portal else "identity/storefront/login/page.html"
     submit_route = "portal_password_login" if portal else "storefront_password_login"
     return_url = None
     if not portal:

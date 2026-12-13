@@ -58,7 +58,7 @@ async def dashboard(
     elif is_htmx:
         template_name = "reporting/portal/dashboard/_dashboard.html"
     else:
-        template_name = "reporting/portal/dashboard/dashboard.html"
+        template_name = "reporting/portal/dashboard/page.html"
 
     return templates.TemplateResponse(
         request,

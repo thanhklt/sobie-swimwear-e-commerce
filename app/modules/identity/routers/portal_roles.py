@@ -18,7 +18,7 @@ router = APIRouter(prefix="/portal/identity/roles", tags=["identity:admin"])
 async def admin_roles(request: Request, session_factory: SessionFactoryDep, actor: Admin) -> Response:
     return _protected_page(
         request,
-        "identity/portal/roles/roles.html",
+        "identity/portal/roles/list.html",
         {
             "roles": await admin.list_roles(session_factory),
         },

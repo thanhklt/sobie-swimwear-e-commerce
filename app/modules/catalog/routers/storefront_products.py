@@ -31,7 +31,7 @@ def _storefront_error(
 ) -> Response:
     return templates.TemplateResponse(
         request,
-        "catalog/storefront/pages/info_page.html",
+        "catalog/storefront/pages/page.html",
         {"title": message, "errors": errors or {}},
         status_code=status,
         headers=_CATALOG_CACHE,
@@ -102,7 +102,7 @@ async def storefront_product_detail(
         "loginUrl": login_url,
     }
     return templates.TemplateResponse(
-        request, "catalog/storefront/products/product_detail.html",
+        request, "catalog/storefront/products/detail.html",
         {"product": product, "page_data": page_data},
         headers=_NO_STORE,
     )
@@ -122,5 +122,5 @@ async def storefront_search(
 ) -> Response:
     context = await browse_service.search_products(session_factory, query)
     return templates.TemplateResponse(
-        request, "catalog/storefront/products/search.html", context, headers=_CATALOG_CACHE,
+        request, "catalog/storefront/products/list.html", context, headers=_CATALOG_CACHE,
     )

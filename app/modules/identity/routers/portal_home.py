@@ -26,7 +26,7 @@ async def portal_home(
     is_admin = actor.role == Role.ADMIN
     return _protected_page(
         request,
-        "identity/portal/overview/overview.html",
+        "identity/portal/overview/page.html",
         {
             "role_label": _ROLE_LABELS[actor.role],
             "management_route": "admin_accounts" if is_admin else "employee_customers",

@@ -76,7 +76,7 @@ sequenceDiagram
             Service-->>Router: CatalogError
             Note over Router: Giữ khung trang và truyền home_error
         end
-        Router->>Render: catalog/storefront/home/home.html + home + home_error + request
+        Router->>Render: catalog/storefront/home/page.html + home + home_error + request
         Note over Render: Trang chủ và footer dùng chung chỉ giới thiệu QR khi QR_PAYMENT_ENABLED bật.
         Note over Render: Từ hai banner thì hiện khung trượt điều khiển thủ công
         Note over Render: Render catalog/_public/quick_add.html trên thẻ còn hàng có tùy chọn

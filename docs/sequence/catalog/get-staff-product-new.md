@@ -24,7 +24,7 @@ sequenceDiagram
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Giới tính và danh mục bắt buộc, khối size và giá tải sau khi chọn danh mục
-    Route-->>Client: HTML 200, catalog/portal/products/edit.html trong portal chung
+    Route-->>Client: HTML 200, catalog/portal/products/form.html trong portal chung
 ```
 
 ## GET /portal/catalog/products/new/sizes

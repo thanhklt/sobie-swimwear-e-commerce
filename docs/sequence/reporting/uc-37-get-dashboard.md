@@ -40,7 +40,7 @@ sequenceDiagram
         Catalog-->>Report: Ảnh đại diện theo mã sản phẩm
         Report-->>Route: Doanh thu, lợi nhuận gộp, đơn theo trạng thái, Top 10 theo số lượng và tiền nhập
         alt Khoảng ngày hợp lệ hoặc dùng mặc định
-            Route-->>Employee: HTTP 200, mảnh HTMX reporting/portal/dashboard/_dashboard.html (#dashboard-results + OOB #period-filter), mảnh trang reporting/portal/dashboard/_dashboard_page.html (#main-content + OOB sidebar), hoặc HTML đầy đủ reporting/portal/dashboard/dashboard.html, no-store
+            Route-->>Employee: HTTP 200, mảnh HTMX reporting/portal/dashboard/_dashboard.html (#dashboard-results + OOB #period-filter), mảnh trang reporting/portal/dashboard/_dashboard_page.html (#main-content + OOB sidebar), hoặc HTML đầy đủ reporting/portal/dashboard/page.html, no-store
             Note over Route,Employee: Hai tab Tổng quan và Sản phẩm bán chạy. Tổng quan có ba thẻ và ba khung, bảng bán chạy hiển thị ba dòng đầu.
         else Khoảng ngày sai trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, trang kèm lỗi và kết quả kỳ trước nếu có, no-store

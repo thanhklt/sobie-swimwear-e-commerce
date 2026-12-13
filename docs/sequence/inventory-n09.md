@@ -2,7 +2,7 @@
 
 Coverage: UC-33 AC-6. Authority: Inventory Todoist endpoint N09 and specs/use-cases/inventory/.
 
-Full pages render `inventory/portal/_page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/portal/_content.html`. Both show the filtered, paginated receipt list on the left and a detail/form subform on the right. The list endpoint shows a selection prompt until a receipt is opened. List links, form actions and redirects retain the current filter/page query string.
+Full pages render `inventory/portal/page.html` in the shared employee portal (`active_nav=receipts`). HTMX responses render `inventory/portal/_content.html`. Both show the filtered, paginated receipt list on the left and a detail/form subform on the right. The list endpoint shows a selection prompt until a receipt is opened. List links, form actions and redirects retain the current filter/page query string.
 
 ```mermaid
 sequenceDiagram

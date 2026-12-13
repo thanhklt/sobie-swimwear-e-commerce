@@ -26,7 +26,7 @@ async def _render(session_factory, request: Request, actor: AuthenticatedSession
     groups = await search_service.search(session_factory, actor.role, q, limit=5 if suggest else 10)
     return templates.TemplateResponse(
         request=request,
-        name="search/portal/search/_suggest.html" if suggest else "search/portal/search/results.html",
+        name="search/portal/search/_suggest.html" if suggest else "search/portal/search/list.html",
         context={"portal_query": q, "groups": groups, "active_nav": "search"},
         headers=_NO_STORE,
     )

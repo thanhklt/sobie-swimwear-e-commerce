@@ -41,7 +41,7 @@ async def _submit_editor(
 ) -> Response:
     return await _submit(
         submission, request, model, save, _edit_url(request, product_key),
-        page="portal/products/edit", load=partial(products_service.get_product_editor, session_factory, product_key),
+        page="portal/products/form", load=partial(products_service.get_product_editor, session_factory, product_key),
         section=section, repeated=repeated,
     )
 
@@ -51,13 +51,13 @@ async def _submit_editor(
 async def staff_products(
     request: Request, query: Annotated[schemas.StaffProductListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    return await _page(request, "portal/products/products", products_service.list_staff_products(session_factory, query))
+    return await _page(request, "portal/products/list", products_service.list_staff_products(session_factory, query))
 
 
 @router.get("/new")
 # UC-14 Quản lý sản phẩm — Bước 2–3, mở form chọn danh mục và size (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_new(request: Request, session_factory: SessionFactoryDep) -> Response:
-    return await _page(request, "portal/products/edit", products_service.get_new_product_page(session_factory))
+    return await _page(request, "portal/products/form", products_service.get_new_product_page(session_factory))
 
 
 @router.post("/new")
@@ -69,7 +69,7 @@ async def staff_product_create(
     return await _submit(
         submission, request, schemas.ProductCreate, partial(products_service.create_product, session_factory),
         lambda key: _edit_url(request, key) + "?product_created=1",
-        page="portal/products/edit", load=partial(products_service.get_new_product_page, session_factory), section="product",
+        page="portal/products/form", load=partial(products_service.get_new_product_page, session_factory), section="product",
         repeated=("size_key",), load_sizes=partial(products_service.get_product_size_options, session_factory),
     )
 
@@ -87,7 +87,7 @@ async def staff_product_new_sizes(
 async def staff_product_edit(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], session_factory: SessionFactoryDep,
 ) -> Response:
-    return await _page(request, "portal/products/edit", products_service.get_product_editor(session_factory, params.product_key))
+    return await _page(request, "portal/products/form", products_service.get_product_editor(session_factory, params.product_key))
 
 
 @router.post("/{product_key}/edit")
@@ -143,6 +143,6 @@ async def staff_variants_create(
 
     return await _submit(
         submission, request, schemas.VariantBatchSubmission, partial(products_service.create_variants, session_factory, product_key), destination,
-        page="portal/products/edit", load=partial(products_service.get_product_editor, session_factory, product_key), section="variants",
+        page="portal/products/form", load=partial(products_service.get_product_editor, session_factory, product_key), section="variants",
         repeated=("size_key",),
     )

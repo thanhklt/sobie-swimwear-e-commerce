@@ -14,7 +14,7 @@ sequenceDiagram
     Route->>Route: Kiểm tra đích quay lại theo danh sách cho phép của storefront
     Route->>Route: Đọc phiên storefront do middleware xác thực
     alt Có phiên hợp lệ
-        Route-->>Browser: Chuyển về trang chủ (identity/storefront/register/register.html)
+        Route-->>Browser: Chuyển về trang chủ (identity/storefront/register/page.html)
     else Khách vãng lai
         opt Có cookie đăng ký và không yêu cầu bắt đầu lại
             Route->>Service: Đọc bước đăng ký hiện tại
@@ -30,7 +30,7 @@ sequenceDiagram
             end
             Service-->>Route: Kết quả bước đăng ký
         end
-        Route-->>Browser: Biểu mẫu tương ứng, đếm ngược và khóa nút gửi lại nếu còn thời gian chờ OTP (identity/storefront/register/register.html)
+        Route-->>Browser: Biểu mẫu tương ứng, đếm ngược và khóa nút gửi lại nếu còn thời gian chờ OTP (identity/storefront/register/page.html)
         Note over Browser,Route: Giữ đích hợp lệ trong form OTP và các liên kết điều hướng đăng ký, đăng nhập, Google
     end
 ```

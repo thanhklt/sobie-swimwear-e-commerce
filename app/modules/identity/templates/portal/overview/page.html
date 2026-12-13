@@ -3,6 +3,11 @@
 {% set active_nav = 'overview' %}
 {% set report_navigation = portal_role == 'employee' %}
 {% block title %}Tổng quan {{ role_label }} · Sobie{% endblock %}
+{% block layout_head %}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin.css').path }}">
+  <script defer src="{{ request.url_for('static_js', path='/admin-account-create.js').path }}"></script>
+{% endblock %}
+{% block layout_dialogs %}{% include "identity/portal/accounts/_create_dialog.html" %}{% endblock %}
 {% block head %}
   {{ super() }}
   {% if portal_role == 'admin' %}<link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin-overview.css').path }}">{% endif %}

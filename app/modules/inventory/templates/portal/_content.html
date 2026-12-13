@@ -1,4 +1,4 @@
-{% from 'inventory/portal/_components.html' import icon, badge, money, feedback, input_field, pagination, receipt_line %}
+{% from 'inventory/portal/_components.html' import icon, badge, money, feedback, input_field, pagination, receipt_product, receipt_size %}
 {% set prefix = '/portal/inventory' %}
 {% set area = 'suppliers' if view in ['suppliers','supplier_form'] else 'goods-receipts' if view in ['receipts','receipt_form','receipt_detail'] else 'stock' %}
 {% set area_title = 'Nhà cung cấp' if area == 'suppliers' else 'Phiếu nhập hàng' if area == 'goods-receipts' else 'Tồn kho' %}

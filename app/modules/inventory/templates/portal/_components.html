@@ -50,33 +50,39 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro receipt_line(line, variants, index, errors) -%}
+{% macro receipt_size(line, index, errors) -%}
 {% set quantity = line.get('goods_receipt_detail_quantity', line.get('quantity', '')) %}
 {% set unit_price = line.get('unit_price', line.goods_receipt_detail_unit_price|int if line.goods_receipt_detail_unit_price is defined else '') %}
 {% set selected_variant = line.get('variant_key', line.get('goods_receipt_detail_variant_key', ''))|string %}
-{% set selected = namespace(product_key='') %}
-{% for variant in variants if variant.variant_key|string == selected_variant %}{% set selected.product_key = variant.variant_product_key|string %}{% endfor %}
+{% set variant_error = 'lines.' ~ index ~ '.variant_key' %}{% set quantity_error = 'lines.' ~ index ~ '.quantity' %}{% set price_error = 'lines.' ~ index ~ '.unit_price' %}
+<div class="receipt-size" data-receipt-size role="group" aria-label="Size không hợp lệ">
+  <label class="receipt-size-choice"><input type="checkbox" data-receipt-variant{% if selected_variant %} checked{% endif %} {% if errors and errors.get(variant_error) %}aria-invalid="true" aria-describedby="error-{{ variant_error|replace('.', '-') }}"{% endif %}><span data-size-name>Size không hợp lệ</span></label>
+  <input type="hidden" name="variant_key" value="{{ selected_variant }}"{% if not selected_variant %} disabled{% endif %}>
+  {{ feedback(variant_error, errors) }}
+  <div class="form-field"><label><span class="receipt-size-label">Số lượng</span>
+    <input name="quantity" type="number" placeholder="Số lượng" min="1" max="2147483647" step="1" required value="{{ quantity }}"{% if not selected_variant %} disabled{% endif %} {% if errors and errors.get(quantity_error) %}aria-invalid="true" aria-describedby="error-{{ quantity_error|replace('.', '-') }}"{% endif %}>
+  </label>{{ feedback(quantity_error, errors) }}</div>
+  <div class="form-field"><label><span class="receipt-size-label">Giá nhập <small>(VND)</small></span>
+    <input name="unit_price" type="number" placeholder="Giá nhập" min="0" max="999999999999" step="1" required value="{{ unit_price }}"{% if not selected_variant %} disabled{% endif %} {% if errors and errors.get(price_error) %}aria-invalid="true" aria-describedby="error-{{ price_error|replace('.', '-') }}"{% endif %}>
+  </label>{{ feedback(price_error, errors) }}</div>
+  <small class="field-hint"><span class="visually-hidden">Thành tiền</span><output data-line-total>{{ money(line.get('goods_receipt_detail_total_price', 0)) }}</output></small>
+</div>
+{%- endmacro %}
+
+{% macro receipt_product(product_key, saved_lines, variants, errors) -%}
 <fieldset class="receipt-line" data-line>
-  <legend>{{ 'Dòng nhập' if index == 'new' else 'Dòng ' ~ (index + 1) }}</legend>
-  <div class="receipt-line-grid">
-    {% set variant_error = 'lines.' ~ index ~ '.variant_key' %}{% set quantity_error = 'lines.' ~ index ~ '.quantity' %}{% set price_error = 'lines.' ~ index ~ '.unit_price' %}
+  <legend>Sản phẩm nhập</legend>
     <div class="form-field"><label>Sản phẩm <span class="required" aria-hidden="true">*</span>
       <select data-receipt-product required>
         <option value="">Chọn sản phẩm</option>
-        {% for product in variants|groupby('variant_product_key')|sort(attribute='list.0.product_name') %}<option value="{{ product.grouper }}"{% if selected.product_key == product.grouper|string %} selected{% endif %}>{{ product.list[0].product_name }}</option>{% endfor %}
+        {% for product in variants|groupby('variant_product_key')|sort(attribute='list.0.product_name') %}<option value="{{ product.grouper }}"{% if product_key == product.grouper|string %} selected{% endif %}>{{ product.list[0].product_name }}</option>{% endfor %}
       </select></label>
-      <input type="hidden" name="variant_key" value="{{ selected_variant }}">
-      <fieldset class="receipt-variant-picker" data-variant-picker hidden {% if errors and errors.get(variant_error) %}aria-invalid="true" aria-describedby="error-{{ variant_error|replace('.', '-') }}"{% endif %}>
-        <legend>Biến thể (size) <span class="required" aria-hidden="true">*</span></legend>
-        <div class="receipt-variant-options" data-variant-options></div>
-      </fieldset>{{ feedback(variant_error, errors) }}</div>
-    <div class="form-field"><label>Số lượng <span class="required" aria-hidden="true">*</span>
-      <input name="quantity" type="number" min="1" max="2147483647" step="1" required value="{{ quantity }}" {% if errors and errors.get(quantity_error) %}aria-invalid="true" aria-describedby="error-{{ quantity_error|replace('.', '-') }}"{% endif %}>
-    </label>{{ feedback(quantity_error, errors) }}</div>
-    <div class="form-field"><label>Giá nhập (VND) <span class="required" aria-hidden="true">*</span>
-      <input name="unit_price" type="number" min="0" max="999999999999" step="1" required value="{{ unit_price }}" {% if errors and errors.get(price_error) %}aria-invalid="true" aria-describedby="error-{{ price_error|replace('.', '-') }}"{% endif %}>
-    </label>{{ feedback(price_error, errors) }}<small class="field-hint">Số nguyên VND, có thể bằng 0.</small></div>
-  </div>
-  <div class="line-footer"><span class="line-amount">Thành tiền <output data-line-total aria-label="Thành tiền (VND)">{{ money(line.get('goods_receipt_detail_total_price', 0)) }}</output></span><button class="button button-plain button-small" type="button" data-remove-line>{{ icon('close') }} Xóa dòng</button></div>
+    </div>
+    <fieldset class="receipt-variant-picker" data-variant-picker{% if not product_key and not saved_lines %} hidden{% endif %}>
+      <legend>Size <span class="required" aria-hidden="true">*</span></legend>
+      <p class="field-hint">Tick size cần nhập, điền số lượng và giá nhập (VND) cho từng size. Giá nhập có thể bằng 0.</p>
+      <div class="receipt-variant-options" data-variant-options>{% for item in saved_lines %}{{ receipt_size(item.line, item.index, errors) }}{% endfor %}</div>
+    </fieldset>
+  <div class="line-footer"><span class="line-amount">Thành tiền <output data-product-total aria-label="Thành tiền sản phẩm (VND)">0 ₫</output></span><button class="button button-plain button-small" type="button" data-remove-line>{{ icon('close') }} Xóa sản phẩm</button></div>
 </fieldset>
 {%- endmacro %}

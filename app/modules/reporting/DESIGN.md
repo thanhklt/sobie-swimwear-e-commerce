@@ -54,7 +54,7 @@ Trên điện thoại, sidebar chuyển lên đầu trang, các tab cuộn ngang
 
 Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab đánh dấu báo cáo đang xem bằng vạch xanh nước. Bộ lọc ngày có ở cả hai tab. Trên màn hình hẹp, bảng chi tiết có thể cuộn ngang.
 
-Đường dẫn giữ kỳ báo cáo và mã tab đang mở, `#tong-quan` hoặc `#ban-chay`. Khi gửi bộ lọc, tải lại trang hay dùng nút Quay lại của trình duyệt, người xem quay về đúng tab. Khoảng ngày sai hiển thị thông báo dưới bộ lọc và giữ kết quả kỳ trước ngay trong tab đó. [GD] [Sơ đồ R01](../../../docs/sequence/reporting/uc-37-get-dashboard.md)
+Đường dẫn giữ kỳ báo cáo và mã tab đang mở, `#tong-quan` hoặc `#ban-chay`. Khi gửi bộ lọc, tải lại trang hay dùng nút Quay lại của trình duyệt, người xem quay về đúng tab. Khoảng ngày sai hiển thị thông báo dưới bộ lọc và giữ kết quả kỳ trước ngay trong tab đó. [GD] [Sơ đồ R01](../../../docs/sequence/reporting/portal_dashboard/get-dashboard.md)
 
 ## Dữ liệu hiển thị theo UC-37
 
@@ -73,11 +73,11 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
 - **Chọn nhanh** — **Hôm nay** và **Hôm qua** lấy một ngày theo giờ Việt Nam. **7 ngày trước** lấy 7 ngày kết thúc vào hôm qua. **Tháng trước** và **Quý trước** lấy trọn kỳ lịch trước đó. Mỗi lựa chọn tải báo cáo ngay và giữ tab đang mở. Trên màn hình hẹp, các lựa chọn nhanh xuống hàng riêng.
 - **Khoảng ngày sai** — Khi thiếu mốc, sai định dạng hoặc ngày bắt đầu lớn hơn hay bằng ngày kết thúc, hiển thị lỗi ngay dưới bộ lọc và giữ kết quả kỳ hợp lệ trước đó nếu có. Endpoint trả HTTP `400`.
 - **Kỳ trống** — Doanh thu, lợi nhuận và số đơn hiển thị `0`. Sản phẩm bán chạy và tiền nhập có thông báo trống ở từng khu vực.
-- **Quyền truy cập** — Màn hình dành cho phiên Nhân viên. Luồng từ chối truy cập thực hiện theo UC-37 và màn hình xác thực hiện tại. [Sơ đồ R01](../../../docs/sequence/reporting/uc-37-get-dashboard.md)
+- **Quyền truy cập** — Màn hình dành cho phiên Nhân viên. Luồng từ chối truy cập thực hiện theo UC-37 và màn hình xác thực hiện tại. [Sơ đồ R01](../../../docs/sequence/reporting/portal_dashboard/get-dashboard.md)
 
 ## Tab Thống kê (Sidebar dưới Tổng quan)
 
-- **Đường dẫn:** `GET /portal/reporting/statistics` (phiên Nhân viên). [Sơ đồ R02](../../../docs/sequence/reporting/uc-37-get-statistics.md)
+- **Đường dẫn:** `GET /portal/reporting/statistics` (phiên Nhân viên). [Sơ đồ R02](../../../docs/sequence/reporting/portal_statistics/get-statistics.md)
 - **Điều hướng & Đầu trang:** Dùng chung sidebar trái với màn hình Tổng quan (`SOBIE`, `Tổng quan`, **Thống kê** nằm ngay dưới `Tổng quan`, cùng các nhóm quản trị), tiêu đề `THỐNG KÊ`, nút lime **In báo cáo** (`window.print()`) và nút viền **Xuất Excel**.
 - **Hàng 1 (2 khối tổng hợp 3 năm):**
   1. **Thu, chi và lợi nhuận (3 năm gần nhất):** Bảng `Tổng thu`, `Tổng chi`, `Lợi nhuận ròng` cho 3 năm gần nhất với đơn vị `đ` trực tiếp trong từng ô giá (`[GD]` Tổng chi đang tính theo giá vốn hàng bán của đơn giao thành công).
@@ -88,7 +88,7 @@ Tab chi tiết mở bảng ở toàn bộ chiều rộng nội dung. Hàng tab �
   - Khi chọn **Theo tháng:** Hiện thêm `Số tháng` (`3`, `6`, `9`, `12 tháng`) và `Từ tháng` (tự động giới hạn trong `Tháng 1 .. Tháng (13 - Số tháng)` để không vượt quá Tháng 12); bảng hiển thị đầy đủ số tiền kèm đơn vị `đ` ở mọi ô giá, biểu đồ cột nhóm hiển thị đúng các tháng hợp lệ đã chọn.
   - Khi chọn **Theo năm:** Khóa `Năm` ở năm hiện tại, bảng hiển thị `Doanh thu YYYY` kèm đơn vị `đ` và `Tỷ trọng %`, biểu đồ tròn tối đa 344px hiển thị tổng năm chính xác ở tâm. Chú giải bên dưới liệt kê Top 5 và phần còn lại với doanh thu, tỷ trọng. Lát dưới 6% chỉ hiện tỷ trọng trong chú giải và tooltip để tránh chồng chữ. Khi xem theo năm, tính tổng năm và tỷ trọng trên toàn bộ dữ liệu trước khi giới hạn số dòng. Chỉ thêm dòng Tổng Top N khi còn đối tượng ngoài bảng.
 - **Tooltip:** Rê chuột hoặc dùng Tab trên toàn bộ chiều cao cột hoặc lát biểu đồ tròn để xem số tiền chính xác (`1.900.000 ₫`), nhấn Escape để ẩn.
-- **Xuất Excel:** Nút nhận đầy đủ bộ lọc đang hiển thị (`year`, `group_by`, `limit`, `period_type`, `month_count`, `start_month`) và được cập nhật qua OOB khi đổi bộ lọc. Tên file gợi ý phản ánh bộ lọc (ví dụ `thong-ke-2026-san-pham-theo-quy-top10.xlsx`), gồm một sheet có viền bảng rõ ràng với bảng thu–chi 3 năm và bảng theo kỳ đang lọc (giữ cột Mã `Mã SP`/`Mã NV`/`Mã KH`, bỏ cột `Đơn vị`, định dạng tiền `#,##0 "đ"`, cột `Tỷ trọng` text khi `Theo năm`, và giờ xuất theo giờ Việt Nam). [Sơ đồ R03](../../../docs/sequence/reporting/uc-37-export-statistics.md)
+- **Xuất Excel:** Nút nhận đầy đủ bộ lọc đang hiển thị (`year`, `group_by`, `limit`, `period_type`, `month_count`, `start_month`) và được cập nhật qua OOB khi đổi bộ lọc. Tên file gợi ý phản ánh bộ lọc (ví dụ `thong-ke-2026-san-pham-theo-quy-top10.xlsx`), gồm một sheet có viền bảng rõ ràng với bảng thu–chi 3 năm và bảng theo kỳ đang lọc (giữ cột Mã `Mã SP`/`Mã NV`/`Mã KH`, bỏ cột `Đơn vị`, định dạng tiền `#,##0 "đ"`, cột `Tỷ trọng` text khi `Theo năm`, và giờ xuất theo giờ Việt Nam). [Sơ đồ R03](../../../docs/sequence/reporting/portal_statistics/get-statistics-export.md)
 - **Xử lý lỗi bộ lọc:** Khi `year` không hợp lệ (`< 1900`, `> 9999` hoặc sai định dạng) hoặc `month_count`/`start_month` vi phạm ràng buộc, trả HTTP `400`, hiển thị thông báo lỗi và giữ kết quả hợp lệ trước đó.
 
 Nhãn chữ, số lượng hoặc dấu trừ đi cùng màu trạng thái. Vòng focus bàn phím dùng lime trên nền tối và xanh nước trên nền sáng. Dữ liệu tiền hiển thị đầy đủ dạng `1.900.000 ₫` để tiện đối chiếu.

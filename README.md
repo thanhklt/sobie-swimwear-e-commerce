@@ -23,15 +23,17 @@ Do [infra/postgres/seed.sql](infra/postgres/seed.sql) tạo khi khởi tạo dat
 |---|---|---|---|
 | Admin | `admin123@gmail.com` | `admin123` | Portal nội bộ |
 | Nhân viên | `nhanvien123@gmail.com` | `nhanvien123` | Portal nội bộ |
+| Nhân viên | `nhanvien2@example.com`, `nhanvien3@example.com` | `nhanvien2`, `nhanvien3` | Portal nội bộ |
 | Khách hàng | `khachhang123@gmail.com` | `khachhang123` | Storefront |
 | Khách hàng | `khachhang2@example.com` | `khachhang2` | Storefront |
 | Khách hàng | `khachhang3@example.com` | `khachhang3` | Storefront |
 | Khách hàng (đã khóa) | `khachhang4@example.com` | `khachhang4` | Storefront |
 
-Tài khoản `khachhang123@gmail.com` có sẵn giỏ hàng (SP-0001 và SP-0002), 15 sản phẩm yêu thích và 27 đơn hàng, gồm 15 đơn `D3M…` và 12 đơn `S5D…`. Danh sách yêu thích có đủ sản phẩm còn hàng, hết hàng và ngừng bán (SP-0200). Ba khách mới có giỏ và danh sách yêu thích rỗng, cùng 18 đơn đã giao để xem báo cáo theo quý trong ba năm.
+Mọi sản phẩm đều lấy từ sobie.vn và dùng ảnh trên Cloudflare R2; seed không còn sản phẩm dùng ảnh local. Tài khoản `khachhang123@gmail.com` có sẵn giỏ hàng (SP-0006 và SP-0045), 15 sản phẩm yêu thích, 12 đơn mẫu cố định `S5D…` và các đơn sinh tự động. Danh sách yêu thích có đủ sản phẩm còn hàng, hết hàng và ngừng bán (SP-0022). Các khách `khachhang2`–`khachhang24@example.com` đăng ký rải từ trước năm dữ liệu đầu tiên đến gần đây, có giỏ và danh sách yêu thích rỗng.
 
-- Tồn kho có sản phẩm hết hàng, còn một size, tồn thấp và tồn thường. Có phiếu nhập đã xác nhận, nháp và đã hủy, cùng nhà cung cấp đang hợp tác và đã ngừng hợp tác. SP-0001 vẫn có giá 2.000₫ cho mọi size để demo QR.
-- Đơn mẫu bao phủ bảy trạng thái. Hai đơn chờ xác nhận của khách demo có ba và năm dòng. Đơn QR mẫu gồm một đơn đã thanh toán và giao thành công, một đơn bị hệ thống hủy do quá hạn. Mọi đơn giao thành công đều có hóa đơn.
+- Đơn hàng sinh tự động (mã `H…`) trải từ 01/01 của năm (hiện tại − 2) đến lúc chạy seed, khoảng 2.000 đơn: tăng dần theo năm, cao điểm tháng 5–8, nhiều hơn vào cuối tuần và ngày đôi (6/6, 12/12…). Khoảng 90% giao thành công, 7% bị hủy, 3% giao thất bại; đơn vài ngày gần nhất còn ở các bước đang xử lý. Đơn chia cho ba nhân viên để thống kê theo nhân viên có dữ liệu. Số đơn đổi theo ngày chạy seed.
+- Tồn kho có sản phẩm hết hàng, còn một size, tồn thấp và tồn thường. PN-0001 là tồn đầu kỳ, mỗi tháng có một phiếu nhập bù đã xác nhận (ngày 1, 8h sáng), thêm một phiếu nháp và một phiếu đã hủy. Có nhà cung cấp đang hợp tác và đã ngừng hợp tác.
+- Đơn mẫu `S5D…` bao phủ các trạng thái. Hai đơn chờ xác nhận của khách demo có ba và năm dòng. Đơn QR mẫu gồm một đơn đã thanh toán và giao thành công, một đơn bị hệ thống hủy do quá hạn. Mọi đơn giao thành công đều có hóa đơn.
 - Khuyến mãi mẫu gồm giảm theo sản phẩm (SP-0024 giảm 20%, SP-0057 giảm 10%), giảm theo đơn (5% từ 1.000.000₫, 8% từ 2.000.000₫) và voucher. `HE2026` (15%, từ 300.000₫), `SOBIE10` (10%, từ 500.000₫), `Sobie15` (15%, từ 500.000₫) có thứ tự trang chủ 1–3. `HETHAN5` đã hết hạn. Seed có thêm ví dụ sắp diễn ra, hết lượt và đã tắt.
 - Cả chín bộ sưu tập đều có ảnh. Seed đặt vị trí trang chủ lần lượt cho Seaside Holidays, So Hot, LANE, Ocean và Sibling. Hè 2026, Demo, Chubby và Phụ kiện đi biển để trống vị trí. Chubby có ảnh và chưa có sản phẩm.
 

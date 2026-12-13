@@ -55,7 +55,7 @@
 ## 5. Bảo mật & Quản lý Source Code
 - **Bảo vệ Secret & Cấu hình**: Không bao giờ hardcode credentials, tokens, secrets vào mã nguồn. Luôn nạp qua biến môi trường (`.env`, `pydantic-settings`).
 - **Phạm vi tác động tối thiểu**: Chỉ chỉnh sửa đúng phạm vi task được yêu cầu; bảo toàn comments, docstrings và cấu trúc code có sẵn không liên quan.
-- Mỗi 1 endpoint phải gắn liền với 1 sơ đồ sequence. Vị trí của lược đồ sequence tại /docs/sequence/..... .md, nếu logic của endpoint bị thay đổi, phải cập nhật lại lược đồ sequence.
+- Mỗi 1 endpoint phải gắn liền với 1 sơ đồ sequence. Vị trí của lược đồ sequence: `docs/sequence/<module>/<router>/<method>-<đường-dẫn>.md` (mỗi file một khối mermaid cho đúng một endpoint; luồng không phải endpoint đặt ở `docs/sequence/<module>/_jobs/`, `_shared/` hoặc `_external/` (luồng nằm hẳn ở hệ thống ngoài như GHTK)), nếu logic của endpoint bị thay đổi, phải cập nhật lại lược đồ sequence.
 
 ## 6. Việc tồn đọng (thực hiện sau)
 - (Không còn việc tồn đọng. Refactor facade đã làm theo `docs/plans/facade-layering-cleanup.md`, 12/12/2026.)

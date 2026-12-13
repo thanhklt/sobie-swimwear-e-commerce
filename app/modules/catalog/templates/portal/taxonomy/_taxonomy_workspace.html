@@ -40,6 +40,7 @@
 
 <div class="panel category-workspace{% if is_collection %} collection-workspace{% endif %}"
      data-taxonomy-query="{{ taxonomy_query_string }}"
+     hx-sync="this:drop" hx-indicator="closest .category-workspace" aria-busy="false"
      hx-boost="true" hx-target="this" hx-select=".category-workspace" hx-swap="outerHTML show:none">
   <section id="{{ pane_prefix }}-list" class="category-pane category-list-pane" aria-labelledby="{{ pane_prefix }}-list-heading">
     <div class="category-pane-heading">

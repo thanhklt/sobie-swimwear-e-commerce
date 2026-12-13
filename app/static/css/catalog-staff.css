@@ -338,6 +338,13 @@ th.numeric,td.numeric{text-align:right}
   border-color: var(--line);
   color: var(--ink);
 }
+.category-workspace.htmx-request :is(
+  [data-category-select-all], [form="taxonomy-remove-selected"],
+  .category-selection-bar button, #taxonomy-remove-selected button[type="submit"]
+) {
+  pointer-events: none;
+  opacity: .5;
+}
 .category-workspace .category-pane { min-width: 0; }
 .category-workspace .category-list-pane { align-self: stretch; border-right: 1px solid var(--line); }
 .category-pane-heading {

@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog_facade
 from app.modules.identity import facade as identity_facade
-from app.modules.ordering import errors
+from app.modules.ordering import statuses
 from app.modules.ordering.repository import invoices as invoice_repository
 from app.modules.ordering.repository import orders as order_repository
 from app.modules.ordering.services import customer_orders
@@ -25,15 +25,6 @@ from app.modules.ordering.services._staff_listing import (
     _vnd,
 )
 
-STAFF_ORDER_STATUS_LABELS = {
-    "PENDING": "Chưa xử lý",
-    "CONFIRMED": "Đã xác nhận",
-    "AWAITING_PICKUP": "Chờ lấy hàng",
-    "SHIPPING": "Đang giao hàng",
-    "DELIVERED": "Đã giao hàng",
-    "DELIVERY_FAILED": "Giao không thành công",
-    "CANCELLED": "Đã hủy",
-}
 STAFF_CANCELLABLE = frozenset({"PENDING", "CONFIRMED", "AWAITING_PICKUP"})
 STAFF_PAGE_SIZE = 10
 STAFF_PAYMENT_COMBOS = (
@@ -106,7 +97,7 @@ async def list_staff_orders(
     selected: str | None = None,
 ):
     """`page` bỏ trống + có `selected` thì mở đúng trang chứa đơn đó trong danh sách đã lọc."""
-    if status is not None and status not in STAFF_ORDER_STATUS_LABELS:
+    if status is not None and status not in statuses.ORDER_STATUS_LABELS:
         raise ValueError("Trạng thái đơn không hợp lệ.")
     method = (payment_method or "").strip() or None
     pay_status = (payment_status or "").strip() or None
@@ -166,7 +157,7 @@ async def list_staff_orders(
             "payment_name": row["payment_name"],
             "payment_label": _payment_label(row["payment_name"]),
             "order_status": status_code,
-            "status_label": STAFF_ORDER_STATUS_LABELS.get(status_code, status_code),
+            "status_label": statuses.ORDER_STATUS_LABELS.get(status_code, status_code),
             "order_payment_status": row["order_payment_status"],
             "payment_status_label": _payment_status_label(row["order_payment_status"]),
             "paid_qr": row["payment_name"] == "QR" and row["order_payment_status"] == "PAID",
@@ -210,7 +201,7 @@ async def list_staff_orders(
         "range_to": range_to,
         "pager_items": pager_items,
         "filters": filters,
-        "statuses": tuple(STAFF_ORDER_STATUS_LABELS.items()),
+        "statuses": tuple(statuses.ORDER_STATUS_LABELS.items()),
         "presets": STAFF_TIME_PRESETS,
         "amount_presets": STAFF_INVOICE_AMOUNT_PRESETS,
         "payment_combos": STAFF_PAYMENT_COMBOS,
@@ -234,7 +225,7 @@ def empty_staff_orders_page(filters: dict[str, str]) -> dict:
         "range_to": 0,
         "pager_items": [],
         "filters": filters,
-        "statuses": tuple(STAFF_ORDER_STATUS_LABELS.items()),
+        "statuses": tuple(statuses.ORDER_STATUS_LABELS.items()),
         "presets": STAFF_TIME_PRESETS,
         "amount_presets": STAFF_INVOICE_AMOUNT_PRESETS,
         "payment_combos": STAFF_PAYMENT_COMBOS,
@@ -288,8 +279,8 @@ async def get_staff_order(session_factory, order_code: str):
         note = (row.get("order_status_history_note") or "").strip()
         history.append({
             "to_value": to_value,
-            "from_label": STAFF_ORDER_STATUS_LABELS.get(from_value, "—") if from_value else "—",
-            "to_label": STAFF_ORDER_STATUS_LABELS.get(to_value, to_value),
+            "from_label": statuses.ORDER_STATUS_LABELS.get(from_value, "—") if from_value else "—",
+            "to_label": statuses.ORDER_STATUS_LABELS.get(to_value, to_value),
             "source_label": _HISTORY_SOURCE_LABELS.get(
                 row["order_status_history_source"], row["order_status_history_source"],
             ),
@@ -312,7 +303,7 @@ async def get_staff_order(session_factory, order_code: str):
     return {
         "order_code": order["order_code"],
         "order_status": status,
-        "status_label": STAFF_ORDER_STATUS_LABELS.get(status, status),
+        "status_label": statuses.ORDER_STATUS_LABELS.get(status, status),
         "payment_name": order["payment_name"],
         "payment_label": _payment_label(order["payment_name"]),
         "order_payment_status": order["order_payment_status"],
@@ -352,7 +343,7 @@ async def confirm_order(session_factory, order_code: str, employee_key):
             raise LookupError("Không tìm thấy đơn hàng.")
         status = order["order_status"]
         if status != "PENDING":
-            label = STAFF_ORDER_STATUS_LABELS.get(status, status)
+            label = statuses.ORDER_STATUS_LABELS.get(status, status)
             raise ValueError(f"Đơn đang ở trạng thái «{label}».")
         if order["payment_name"] == "QR" and order["order_payment_status"] != "PAID":
             raise ValueError("Đơn chưa được thanh toán")
@@ -376,7 +367,7 @@ async def handoff_order(session_factory, order_code: str, employee_key) -> bool:
         current_status = await order_repository.read_a_order_status_by_code(db, normalized_code)
         if current_status is None:
             raise LookupError("Không tìm thấy đơn.")
-        label = errors.ORDER_STATUS_LABELS.get(current_status, current_status)
+        label = statuses.ORDER_STATUS_LABELS.get(current_status, current_status)
         raise ValueError(
             f"Đơn đang ở trạng thái «{label}»; chỉ bàn giao được khi đơn «Đã xác nhận»."
         )
@@ -389,5 +380,5 @@ async def search_staff_orders(db, q: str, limit: int) -> tuple[list[dict], int]:
     total = await order_repository.read_a_staff_order_count(db, q=q)
     for row in rows:
         status = row["order_status"]
-        row["status_label"] = STAFF_ORDER_STATUS_LABELS.get(status, status)
+        row["status_label"] = statuses.ORDER_STATUS_LABELS.get(status, status)
     return rows, total

@@ -74,7 +74,7 @@ async def dashboard(
             if date_error
             else period.end_date.strftime("%d/%m/%Y"),
             "date_error": date_error,
-            "order_status_labels": dashboard_service.ORDER_STATUS_LABELS,
+            "order_status_labels": dashboard_service.order_status_labels(),
             "bestseller_limit": dashboard_service.DASHBOARD_BESTSELLERS_LIMIT,
             "active_nav": "overview",
             "oob_sidebar": is_page_swap,

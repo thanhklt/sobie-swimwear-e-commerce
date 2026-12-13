@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database.dependencies import get_session_factory
 from app.modules.identity import facade as identity_facade
+from app.modules.ordering import statuses
 from app.modules.ordering.repository import _search
 from app.modules.ordering.repository import invoices as invoice_repository
 from app.modules.ordering.repository import orders as ordering_repository
@@ -449,7 +450,7 @@ def test_uc40_ac1_handoff_from_selected_order(monkeypatch):
         status = "AWAITING_PICKUP" if calls else "CONFIRMED"
         return _view(
             order_status=status,
-            status_label=portal_service.STAFF_ORDER_STATUS_LABELS[status],
+            status_label=statuses.ORDER_STATUS_LABELS[status],
             **portal_service._staff_actions(status),
         )
 
@@ -773,7 +774,7 @@ def test_uc23_ac17_amount_filter_uses_order_total_price(monkeypatch):
             "amount_preset": "all", "amount_from": "", "amount_to": "",
             "payment_method": "", "payment_status": "", "payment_combo": "all",
         },
-        "statuses": tuple(portal_service.STAFF_ORDER_STATUS_LABELS.items()),
+        "statuses": tuple(statuses.ORDER_STATUS_LABELS.items()),
         "presets": portal_service.STAFF_TIME_PRESETS,
         "amount_presets": portal_service.STAFF_INVOICE_AMOUNT_PRESETS,
         "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,
@@ -915,7 +916,7 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
             "amount_preset": "all", "amount_from": "", "amount_to": "",
             "payment_method": "",
         },
-        "statuses": tuple(portal_service.STAFF_ORDER_STATUS_LABELS.items()),
+        "statuses": tuple(statuses.ORDER_STATUS_LABELS.items()),
         "presets": portal_service.STAFF_TIME_PRESETS,
         "amount_presets": portal_service.STAFF_INVOICE_AMOUNT_PRESETS,
         "payment_combos": portal_service.STAFF_PAYMENT_COMBOS,

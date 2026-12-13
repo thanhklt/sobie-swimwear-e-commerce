@@ -9,26 +9,19 @@ from zoneinfo import ZoneInfo
 from app.config.settings import Config
 from app.modules.catalog import facade as catalog_facade
 from app.modules.catalog.facade import get_cart_variants
+from app.modules.ordering import statuses as order_statuses
 from app.modules.ordering.repository import orders as order_repository
 
 
-LIST_STATUS_LABELS = {
-    "PENDING": "Chờ xác nhận",
-    "CONFIRMED": "Đang xử lý",
-    "AWAITING_PICKUP": "Đang xử lý",
-    "SHIPPING": "Đang giao",
-    "DELIVERED": "Đã giao",
-    "DELIVERY_FAILED": "Giao thất bại",
-    "CANCELLED": "Đã hủy",
-}
-
+# Tab lọc trang "Đơn hàng của tôi": tab gom nhiều trạng thái hoặc được UC-21 đặt tên riêng
+# thì giữ chữ của tab, còn lại dùng nhãn trạng thái theo đặc tả.
 LIST_TAB_LABELS = {
-    "PENDING": "Chờ xác nhận",
+    "PENDING": order_statuses.ORDER_STATUS_LABELS["PENDING"],
     "PROCESSING": "Đang xử lý",
-    "SHIPPING": "Đang giao",
-    "DELIVERED": "Đã giao",
-    "DELIVERY_FAILED": "Giao thất bại",
-    "CANCELLED": "Đã hủy",
+    "SHIPPING": order_statuses.ORDER_STATUS_LABELS["SHIPPING"],
+    "DELIVERED": order_statuses.ORDER_STATUS_LABELS["DELIVERED"],
+    "DELIVERY_FAILED": "Giao thất bại",  # UC-21 bước 1: tab "Giao thất bại".
+    "CANCELLED": order_statuses.ORDER_STATUS_LABELS["CANCELLED"],
 }
 
 _LIST_TAB_STATUSES = {
@@ -44,9 +37,9 @@ _ORDERS_PAGE_SIZE = 10
 
 _TIMELINE_STEPS = (
     ("PENDING", "Đã đặt hàng"),
-    ("CONFIRMED", "Đã xác nhận"),
-    ("SHIPPING", "Đang giao hàng"),
-    ("DELIVERED", "Đã giao hàng"),
+    ("CONFIRMED", order_statuses.ORDER_STATUS_LABELS["CONFIRMED"]),
+    ("SHIPPING", order_statuses.ORDER_STATUS_LABELS["SHIPPING"]),
+    ("DELIVERED", order_statuses.ORDER_STATUS_LABELS["DELIVERED"]),
 )
 
 _TIMELINE_INDEX = {
@@ -115,7 +108,7 @@ async def list_customer_orders(
                 thumbs.append(image)
         orders.append({
             **row,
-            "status_label": LIST_STATUS_LABELS.get(row["order_status"], row["order_status"]),
+            "status_label": order_statuses.ORDER_STATUS_LABELS.get(row["order_status"], row["order_status"]),
             "payment_status_label": _payment_status_label(row["order_payment_status"]),
             "created_label": row["order_created_date"].astimezone(tz).strftime("%d/%m/%Y %H:%M"),
             "total_label": f'{int(row["order_total_price"]):,}'.replace(",", ".") + "₫",
@@ -194,7 +187,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
     timeline = []
     steps = _TIMELINE_STEPS
     if status == "DELIVERY_FAILED":
-        steps = steps[:-1] + ((status, LIST_STATUS_LABELS[status]),)
+        steps = steps[:-1] + ((status, order_statuses.ORDER_PROGRESS_FAILED_LABEL),)
     for idx, (step_code, label) in enumerate(steps):
         done = cur_idx >= 0 and idx < cur_idx
         current = cur_idx >= 0 and idx == cur_idx
@@ -230,7 +223,7 @@ async def get_customer_order(session_factory, account_key, order_code: str):
             payment_note = "Chờ xác nhận chuyển khoản."
     return {
         **order,
-        "status_label": LIST_STATUS_LABELS.get(status, status),
+        "status_label": order_statuses.ORDER_STATUS_LABELS.get(status, status),
         "created_label": order["order_created_date"].astimezone(tz).strftime("%d/%m/%Y lúc %H:%M"),
         "total_label": f"{total:,}".replace(",", ".") + "₫",
         "subtotal": original_subtotal,

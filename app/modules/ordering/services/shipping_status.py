@@ -9,7 +9,7 @@ import logging
 from app.database.transaction import transaction
 from app.modules.catalog import facade as catalog_facade
 from app.modules.inventory import facade as inventory_facade
-from app.modules.ordering import errors
+from app.modules.ordering import errors, statuses
 from app.modules.ordering.repository import invoices as invoice_repository
 from app.modules.ordering.repository import orders as order_repository
 from app.modules.ordering.services import invoice_jobs
@@ -25,7 +25,7 @@ async def list_shipping_orders(db):
         {
             "order_code": row["order_code"],
             "status": row["order_status"],
-            "status_label": errors.ORDER_STATUS_LABELS[row["order_status"]],
+            "status_label": statuses.ORDER_STATUS_LABELS[row["order_status"]],
         }
         for row in rows
     ]
@@ -65,4 +65,4 @@ async def update_shipping_status(db, order_code: str, action: str) -> str:
             logger.exception("Could not run invoice task for order %s", order_code)
     if stock_restored:
         await catalog_facade.invalidate_product_list()
-    return errors.ORDER_STATUS_LABELS[new_status]
+    return statuses.ORDER_STATUS_LABELS[new_status]

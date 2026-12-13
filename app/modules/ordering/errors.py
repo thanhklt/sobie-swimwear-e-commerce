@@ -4,15 +4,7 @@ Router bắt `errors.X`; service ném `errors.X`. Module khác chỉ thấy các
 facade xuất lại (ví dụ `ShippingStatusConflict`).
 """
 
-ORDER_STATUS_LABELS = {
-    "PENDING": "Chờ xác nhận",
-    "CONFIRMED": "Đã xác nhận",
-    "AWAITING_PICKUP": "Chờ lấy hàng",
-    "SHIPPING": "Đang giao",
-    "DELIVERED": "Đã giao",
-    "DELIVERY_FAILED": "Giao thất bại",
-    "CANCELLED": "Đã hủy",
-}
+from app.modules.ordering import statuses
 
 # Mã lỗi hủy đơn (CancellationError.code) → câu báo cho khách và Nhân viên (UC-22).
 CUSTOMER_CANCELLATION_MESSAGES = {
@@ -20,7 +12,7 @@ CUSTOMER_CANCELLATION_MESSAGES = {
     "failed": "Hủy đơn không thành công. Vui lòng thử lại.",
     **{
         f"status_{status.lower()}": f"Đơn đang ở trạng thái {label}. Không thể hủy đơn."
-        for status, label in ORDER_STATUS_LABELS.items() if status != "PENDING"
+        for status, label in statuses.ORDER_STATUS_LABELS.items() if status != "PENDING"
     },
 }
 
@@ -46,7 +38,7 @@ class DiscountChangedError(Exception):
 class ShippingStatusConflict(ValueError):
     def __init__(self, status: str):
         self.status = status
-        self.status_label = ORDER_STATUS_LABELS[status]
+        self.status_label = statuses.ORDER_STATUS_LABELS[status]
         super().__init__(f"Đơn đang ở trạng thái {self.status_label}; không thể thực hiện thao tác này.")
 
 

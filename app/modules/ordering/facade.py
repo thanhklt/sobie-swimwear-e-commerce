@@ -2,8 +2,14 @@
 
 from datetime import datetime
 
+from . import statuses
 from .errors import ShippingStatusConflict as ShippingStatusConflict
 from .services import sales_stats, shipping_status, staff_orders
+
+
+def order_status_labels() -> dict[str, str]:
+    """Nhãn trạng thái đơn theo đặc tả (mã trạng thái → nhãn), bản sao để nơi gọi không sửa được nguồn."""
+    return dict(statuses.ORDER_STATUS_LABELS)
 
 
 async def delivered_variant_sales(db, since: datetime):

@@ -259,7 +259,7 @@ def test_uc22_ac11_shipping_order_rejects_direct_cancel(monkeypatch):
 def test_uc22_ac11_shipping_detail_has_no_cancel_button(monkeypatch):
     async def detail(_session_factory, _code):
         return {
-            "order_code": "B6TQ2R5D", "order_status": "SHIPPING", "status_label": "Đang giao hàng",
+            "order_code": "B6TQ2R5D", "order_status": "SHIPPING", "status_label": "Đang giao",
             "payment_label": "COD", "payment_status_label": "Chưa thanh toán",
             "customer_name": "A", "phone": "090", "email": "a@example.test", "address": "HCM",
             "created_label": "01/12/2026 10:00", "lines": [], "line_count": 0, "history": [],

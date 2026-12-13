@@ -234,6 +234,14 @@
   const checkoutUrl = {{ request.url_for('checkout').path | tojson }};
 
   if (form) {
+    function rememberVoucher(code) {
+      try {
+        if (code) sessionStorage.setItem("sobie.voucher", code);
+        else sessionStorage.removeItem("sobie.voucher");
+      } catch {}
+    }
+    // Khi tạo đơn thất bại, server trả lại form cùng mã để khách thử lại.
+    {% if flash_error %}rememberVoucher(placeVoucher.value);{% endif %}
     const placeButton = document.querySelector('[type="submit"][form="place-form"]');
     const quotedLines = {{ quote.lines | tojson }};
     const lineState = ({variant_key, quantity, sellable, available, original_unit_price, line_total, product_promotion_key}) =>
@@ -368,7 +376,7 @@
           notice.textContent = appliedText;
         }
         notice.hidden = !notice.textContent;
-        try { localStorage.setItem("sobie.voucher", quote.voucher_code); } catch {}
+        rememberVoucher(quote.voucher_code);
       } catch {
         notice.replaceChildren();
         notice.classList.remove("is-applied", "is-mixed");
@@ -394,6 +402,7 @@
       const method = form.querySelector('input[name="pay_method"]:checked').value;
       form.action = method === "qr" ? qr : cod;
       {% endif %}
+      rememberVoucher("");
       placeButton.disabled = true;
     });
     window.addEventListener("pageshow", (event) => {

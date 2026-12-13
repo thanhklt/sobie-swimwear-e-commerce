@@ -36,7 +36,7 @@
 
   function readVoucher() {
     try {
-      return (localStorage.getItem(voucherKey) || "").trim();
+      return (sessionStorage.getItem(voucherKey) || "").trim();
     } catch {
       return "";
     }
@@ -44,8 +44,8 @@
 
   function saveVoucher(code) {
     try {
-      if (code) localStorage.setItem(voucherKey, code);
-      else localStorage.removeItem(voucherKey);
+      if (code) sessionStorage.setItem(voucherKey, code);
+      else sessionStorage.removeItem(voucherKey);
     } catch {}
   }
 
@@ -155,6 +155,7 @@
     cartData = data;
     setBadge(data.cart_count || 0);
     if (!data.items?.length) {
+      saveVoucher("");
       body.innerHTML = "<p class='cart-drawer__empty'>Giỏ hàng trống.</p>";
       resetFooter();
       return;
@@ -408,6 +409,8 @@
 
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
+    if (voucherInput) voucherInput.value = readVoucher();
+    syncCheckoutLink(readVoucher());
     if (drawer.classList.contains("is-open")) loadCart();
     else if (isCustomer) refreshCustomerBadge();
     else updateGuestBadge();

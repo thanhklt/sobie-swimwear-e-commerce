@@ -1,3 +1,17 @@
+.admin-shell .account-table { min-width: 1000px; }
+.admin-shell .account-table tbody th { min-width: 220px; }
+.admin-shell .account-table thead th:last-child { text-align: center; }
+.admin-shell .account-email { max-width: 280px; overflow-wrap: anywhere; }
+.admin-shell .account-actions { display: flex; align-items: flex-start; gap: 8px; min-width: 180px; }
+.admin-shell .account-panel nav { display: flex; flex-wrap: wrap; gap: 12px; }
+.admin-shell .account-table-hint { display: none; margin: 0; font-size: 12px; }
+@media (max-width: 1150px) {
+  .admin-shell .account-table-hint { display: block; }
+}
+@media (max-width: 635px) {
+  .admin-shell .identity-form { padding: 16px; }
+}
+
 .account-create-dialog { width: min(620px, calc(100% - 32px)); max-height: calc(100dvh - 48px); padding: 24px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
 .account-create-dialog::backdrop { background: rgb(4 32 40 / .45); }
 .account-create-dialog [hidden] { display: none !important; }

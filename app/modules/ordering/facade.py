@@ -16,10 +16,6 @@ async def delivered_variant_sales(db, since: datetime):
     return await sales_stats.delivered_variant_sales(db, since)
 
 
-async def list_shipping_orders(db):
-    return await shipping_status.list_shipping_orders(db)
-
-
 async def update_shipping_status(db, order_code: str, action: str) -> str:
     return await shipping_status.update_shipping_status(db, order_code, action)
 

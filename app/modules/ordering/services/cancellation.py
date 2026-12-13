@@ -14,6 +14,7 @@ from app.modules.ordering import errors
 from app.modules.ordering.repository import orders as order_repository
 from app.modules.ordering.schemas import EmployeeCancellation
 from app.modules.promotion import facade as promotion_facade
+from app.modules.shipping import facade as shipping_facade
 
 
 logger = logging.getLogger(__name__)
@@ -66,9 +67,11 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
                 db, order_key=order.order_key, old_status=old_status,
                 actor_key=actor.account_key, source=source, reason=note,
             )
+            if old_status == "AWAITING_PICKUP":
+                await shipping_facade.notify_order_cancelled(code)
     except (errors.OrderNotFound, errors.CancellationError):
         raise
-    except (SQLAlchemyError, ValueError) as exc:
+    except (SQLAlchemyError, ValueError, shipping_facade.ShippingCarrierError) as exc:
         logger.warning("Hủy đơn %s thất bại (%s)", code, type(exc).__name__)
         raise errors.CancellationError(errors.CUSTOMER_CANCELLATION_MESSAGES["failed"]) from exc
 

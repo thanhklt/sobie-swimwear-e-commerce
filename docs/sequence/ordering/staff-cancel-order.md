@@ -12,6 +12,8 @@ sequenceDiagram
     participant P as ordering.repository.orders
     participant K as inventory.facade → services
     participant M as promotion.facade
+    participant SF as shipping.facade
+    participant GHTK as Shipping Simulator (GHTK :8001)
     participant DB as PostgreSQL
     NV->>R: POST lý do hủy (+ next)
     R->>R: EMPLOYEE, OrderCodeParams
@@ -33,7 +35,11 @@ sequenceDiagram
             S->>K: restore_failed_delivery_stock
             S->>M: refund_promotion (voucher hoặc khuyến mãi hóa đơn)
             S->>P: Đổi Đã hủy + lịch sử kèm lý do
-            alt Hoàn tồn, hoàn lượt hoặc lịch sử lỗi
+            opt Trạng thái trước hủy là Chờ lấy hàng (AWAITING_PICKUP)
+                S->>SF: notify_order_cancelled(code)
+                SF->>GHTK: POST /api/shipments/{code}/cancel (Bearer token)
+            end
+            alt Hoàn tồn, hoàn lượt, lịch sử hoặc đồng bộ GHTK lỗi
                 DB-->>S: rollback toàn bộ
                 R-->>NV: 303 ?cancel_error=failed
             else Thành công

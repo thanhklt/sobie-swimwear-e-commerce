@@ -30,8 +30,8 @@ from app.security.session import SessionMiddleware
 from app.shared.web.rendering import register_templates, templates
 
 version = "v1"
-# Route máy gọi máy không có Origin (trang giả lập vận chuyển).
-SIMULATOR_STATUS_PATH = "/api/v1/internal/shipping/status"
+# Route webhook máy gọi máy không có Origin (từ hệ thống vận chuyển GHTK).
+WEBHOOK_SHIPPING_PATH = "/api/v1/webhooks/shipping"
 API_PREFIX = f"/api/{version}"
 OPENAPI_TAGS = [
     {"name": "identity:registration", "description": "UC-01 Đăng ký tài khoản (email OTP, Google)."},
@@ -43,7 +43,7 @@ OPENAPI_TAGS = [
     {"name": "shopping", "description": "Giỏ hàng và danh sách yêu thích."},
     {"name": "ordering", "description": "Checkout và đơn hàng của khách."},
     {"name": "promotion", "description": "Nhân viên: quản lý khuyến mãi và voucher."},
-    {"name": "shipping", "description": "API nội bộ cho trang giả lập vận chuyển."},
+    {"name": "shipping", "description": "Webhook giao nhận hai chiều với hệ thống GHTK."},
 ]
 
 
@@ -80,7 +80,7 @@ app.state.session_factory = session_factory
 app.add_middleware(
     SessionMiddleware,
     api_prefix=API_PREFIX,
-    origin_exempt_paths={SIMULATOR_STATUS_PATH},
+    origin_exempt_paths={WEBHOOK_SHIPPING_PATH},
     public_path_prefixes=("/static/",),
 )
 app_dir = Path(__file__).parent

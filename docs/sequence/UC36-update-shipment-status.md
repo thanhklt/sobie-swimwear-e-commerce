@@ -5,7 +5,8 @@ Nhánh giao không thành công thực hiện UC-35 trong cùng transaction cậ
 ```mermaid
 sequenceDiagram
     actor Demo as Người demo
-    participant Mock as Shipping Simulator
+    participant Mock as Shipping Simulator (GHTK)
+    participant Store as GHTK SQLite (shipping.db)
     participant R as shipping.routers.internal_shipping
     participant S as shipping.services.simulator
     participant F as ordering.facade
@@ -18,7 +19,7 @@ sequenceDiagram
     participant Redis
     Demo->>Mock: POST /orders/{code}/status
     Mock->>Mock: Kiểm tra Origin của trình duyệt
-    Mock->>R: POST /api/v1/internal/shipping/status (Bearer token, mã đơn, thao tác)
+    Mock->>R: POST /api/v1/webhooks/shipping (Bearer token, mã đơn, thao tác)
     R->>R: Xác thực token và kiểm tra payload
     R->>S: update_simulator_status(code, action)
     S->>F: update_shipping_status(code, action)
@@ -57,7 +58,10 @@ sequenceDiagram
     end
     Note over O,Redis: Rollback bỏ qua DEL. DEL lỗi ghi log cảnh báo và giữ kết quả đã commit.
     Note over R,O: Trả 404 khi thiếu đơn, 409 kèm trạng thái hiện tại khi thao tác đã cũ.
-    R-->>Mock: Trạng thái đã cập nhật hoặc lỗi
+    R-->>Mock: Trạng thái đã cập nhật hoặc lỗi 409/404
+    alt Webhook trả 200 hoặc 409 kèm trạng thái thực tế
+        Mock->>Store: apply_shipment_status(code, status)
+    end
     Mock-->>Demo: Cập nhật danh sách hoặc hiện lỗi
     Note over Demo,Mock: Đơn giao thất bại hiện khi bộ lọc phù hợp; dòng không còn nút thao tác.
 ```

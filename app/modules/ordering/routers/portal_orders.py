@@ -26,6 +26,7 @@ from app.modules.ordering.schemas import (
     StaffOrdersQuery,
 )
 from app.modules.ordering.services import cancellation, invoices, staff_orders
+from app.modules.shipping import facade as shipping_facade
 from app.security.origin import has_allowed_origin
 from app.security.session import require_roles
 from app.shared.web.rendering import templates
@@ -48,6 +49,7 @@ ERROR_MESSAGES = {
     "not_found": "Không tìm thấy đơn hàng.",
     "forbidden": "Yêu cầu không hợp lệ.",
     "handoff_failed": "Không bàn giao được. Chỉ bàn giao khi đơn Đã xác nhận.",
+    "carrier_unavailable": "Không thể kết nối hệ thống GHTK, vui lòng thử lại.",
 }
 
 
@@ -260,6 +262,8 @@ async def employee_handoff_order(
         )
     except LookupError:
         return _action_redirect(request, code, {"error": "not_found"}, form.next_url)
+    except shipping_facade.ShippingCarrierError:
+        return _action_redirect(request, code, {"error": "carrier_unavailable"}, form.next_url)
     except ValueError:
         return _action_redirect(request, code, {"error": "handoff_failed"}, form.next_url)
     return _action_redirect(request, code, {"notice": "handed_off"}, form.next_url)

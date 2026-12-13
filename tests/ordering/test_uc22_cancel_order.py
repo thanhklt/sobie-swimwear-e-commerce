@@ -223,19 +223,22 @@ def test_uc22_ac9_blank_reason_is_shown_on_the_reason_field(monkeypatch):
 # UC-22 AC-10: Nhân viên hủy đơn "Chờ lấy hàng"
 def test_uc22_ac10_awaiting_pickup_cancel_leaves_the_simulator(monkeypatch):
     _patch_tx(monkeypatch)
-    restocked, history, refunds = [], [], []
+    restocked, history, refunds, carrier_cancelled = [], [], [], []
     order = _order(
         order_status="AWAITING_PICKUP",
         order_order_promotion_key=None,
         order_code_promotion_key=None,
     )
     _wire_cancel(monkeypatch, order, [], restocked, history, refunds)
+    monkeypatch.setattr(
+        cancel_svc.shipping_facade,
+        "notify_order_cancelled",
+        lambda code: asyncio.sleep(0, result=carrier_cancelled.append(code)),
+    )
     asyncio.run(cancel_svc.cancel_order(_sf(), order.order_code, actor=_employee(), reason="Hết bao bì"))
     assert history[0]["old_status"] == "AWAITING_PICKUP"
     assert order.order_status == "CANCELLED"
-    source = inspect.getsource(ordering_repository.read_orders_for_shipping)
-    assert "AWAITING_PICKUP" in source
-    assert "CANCELLED" not in source
+    assert carrier_cancelled == [order.order_code]
 
 
 # UC-22 AC-11: Không hủy được sau khi vận chuyển đã nhận hàng

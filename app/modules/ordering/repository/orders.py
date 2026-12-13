@@ -45,16 +45,6 @@ def create_a_order_status_history_for_cancellation(db, *, order_key: UUID, old_s
     ))
 
 
-async def read_orders_for_shipping(db) -> list[dict[str, Any]]:
-    o = models.Order
-    query = (
-        select(o.order_code, o.order_status)
-        .where(o.order_status.in_(("AWAITING_PICKUP", "SHIPPING", "DELIVERY_FAILED")))
-        .order_by(o.order_created_date)
-    )
-    return [dict(row) for row in (await db.exec(query)).mappings()]
-
-
 async def read_a_order_for_shipping_update(db, order_code: str):
     o, payment = models.Order, models.Payment
     query = (

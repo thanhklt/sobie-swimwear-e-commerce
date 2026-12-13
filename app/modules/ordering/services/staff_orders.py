@@ -12,6 +12,7 @@ from app.modules.ordering import statuses
 from app.modules.ordering.repository import invoices as invoice_repository
 from app.modules.ordering.repository import orders as order_repository
 from app.modules.ordering.services import customer_orders
+from app.modules.shipping import facade as shipping_facade
 from app.modules.ordering.services._staff_listing import (
     STAFF_INVOICE_AMOUNT_PRESETS,
     STAFF_TIME_PRESETS,
@@ -358,11 +359,12 @@ async def confirm_order(session_factory, order_code: str, employee_key):
 
 
 async def handoff_order(session_factory, order_code: str, employee_key) -> bool:
-    """UC-40 bàn giao từ chi tiết đơn: E2 LookupError khi không có đơn; E1 ValueError kèm trạng thái thực tế."""
+    """UC-40 bàn giao từ chi tiết đơn: E2 LookupError khi không có đơn; E1 ValueError; E3 ShippingCarrierError."""
     async with session_factory() as db, transaction(db):
         normalized_code = order_code.strip().upper()
         order_key = await order_repository.update_a_order_to_awaiting_pickup(db, normalized_code, employee_key)
         if order_key is not None:
+            await shipping_facade.notify_order_handed_off(normalized_code)
             return True
         current_status = await order_repository.read_a_order_status_by_code(db, normalized_code)
         if current_status is None:

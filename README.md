@@ -71,28 +71,23 @@ soobin-swimwear-e-commerce/
 │   │   └── transaction.py          # Transaction đi qua nhiều module
 │   ├── redis/engine.py             # Client Redis dùng chung, tạo lười khi dùng lần đầu
 │   ├── security/session.py         # Middleware phiên, kiểm tra vai trò
-│   ├── shared/web/                 # Template và cấu hình render HTML dùng chung
-│   │   ├── rendering.py
-│   │   └── templates/base.html
+│   ├── shared/                     # Dùng chung, không mang nghiệp vụ, không import app.modules
+│   │   ├── money.py                # VND / Decimal, ROUND_HALF_UP
+│   │   ├── formatting.py           # Định dạng tiền, ngày giờ hiển thị
+│   │   └── web/                    # rendering.py, query.py, schemas.py (ErrorMessage),
+│   │                               # templates/layouts/, templates/components/
 │   ├── static/css/
-│   ├── money.py                    # VND / Decimal, ROUND_HALF_UP
 │   └── modules/
-│       ├── identity/
-│       │   ├── facade.py
-│       │   ├── router/
-│       │   ├── service/
-│       │   ├── repository/
-│       │   ├── css/
-│       │   └── templates/
-│       ├── notification/           # facade.py, service.py, smtp.py, templates/email/
+│       ├── identity/               # routers/, services/, repository/, css/, templates/
+│       ├── notification/           # facade.py, services/, templates/email/
 │       ├── catalog/
 │       ├── shopping/
 │       ├── ordering/               # có thêm jobs.py (tự hủy đơn QR quá hạn)
 │       ├── payment/
 │       ├── promotion/
 │       ├── inventory/
-│       ├── shipping/               # không có repository.py, models.py
-│       └── reporting/              # không có repository.py, models.py
+│       ├── shipping/               # không có repository/, models/
+│       └── reporting/              # không có repository/, models/; có presenters/
 ├── tests/<module>/                 # Test theo module: test_ucXX_acN_<slug>
 ├── specs/                          # BR, use case, data model
 ├── infra/                          # Hạ tầng PostgreSQL
@@ -106,16 +101,21 @@ soobin-swimwear-e-commerce/
 ```text
 app/modules/<module>/
 ├── __init__.py      # Phạm vi, bảng sở hữu, use case, phụ thuộc
-├── router.py        # Nhận request, kiểm tra dữ liệu, gọi service
-├── service.py       # Nghiệp vụ và transaction
-├── repository.py    # Truy vấn bảng do module sở hữu
-├── schemas.py       # Schema đầu vào / đầu ra API
-└── models.py        # Model lưu trữ (schema PostgreSQL cùng tên module)
+├── facade.py        # Cửa công khai duy nhất cho module khác
+├── errors.py        # Exception nghiệp vụ
+├── schemas.py       # Model Pydantic cho mọi đầu vào và JSON trả về
+├── models/          # Lớp ORM, một file cho mỗi nhóm bảng
+├── routers/         # <storefront|portal|api|internal>_<tài-nguyên>.py; __init__.py gom một router
+├── services/        # Hàm cấp module, chia theo nhóm use case
+├── repository/      # Hàm cấp module, chia theo nhóm bảng; tên create_/read_/update_/delete_
+├── presenters/      # (khi cần) định dạng, biểu đồ, PDF, Excel
+├── jobs.py          # (khi cần) job nền
+└── templates/       # storefront/<tài-nguyên>/, portal/<tài-nguyên>/, _common/, _public/
 ```
 
-`identity` tổ chức router, service và repository thành các package cùng tên. Module có `facade.py` và giữ template, CSS trong `templates/` và `css/`.
+Khuôn đầy đủ và lý do: `docs/plans/module-structure-sample.md`; luật chi tiết trong `AGENTS.md` mục 2–3. URL theo phương án B (`docs/plans/route-contract-b.md`): storefront `/<tài-nguyên>`, portal `/portal/<module>/<tài-nguyên>`, JSON `/api/v1/<storefront|portal>/<module>/...`.
 
-Request đi theo luồng `Route → Service → Repository → Database`. Module gọi qua `facade.py` khi module đích có facade. Các module còn lại cung cấp service công khai. Repository, model và bảng chỉ được truy cập trong module sở hữu. Service truyền cùng session cho các module tham gia một transaction, chẳng hạn khi trừ tồn kho, áp khuyến mãi và tạo đơn.
+Request đi theo luồng `Route → Service → Repository → Database`. Module khác chỉ gọi qua `facade.py`. Repository, model và bảng chỉ được truy cập trong module sở hữu. Router nhận `session_factory` qua `SessionFactoryDep` rồi truyền xuống service. Service truyền cùng session cho các module tham gia một transaction, chẳng hạn khi trừ tồn kho, áp khuyến mãi và tạo đơn.
 
 ## Trạng thái và phần còn chờ
 

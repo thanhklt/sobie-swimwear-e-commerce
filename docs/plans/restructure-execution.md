@@ -209,15 +209,13 @@ poetry run pytest -q -p no:cacheprovider tests                      # một lầ
 - Test identity, catalog, ordering, inventory, promotion, search, reporting sau khi gọn middleware (Claude chạy): 581 passed, 2 skipped, 8 errors baseline (6 UC-03, 2 UC-14 AC-35).
 - App dev: 39 URL công khai, khách hàng và portal (Nhân viên) theo URL mới đều 200; URL cũ trả 404; 467 link trên 9 trang không còn URL cũ; log server không lỗi.
 
-### Việc còn lại và câu hỏi mở `[GD]`
-- **Giai đoạn 5** (chưa làm): `CatalogService`, `CatalogRepository` và các service class của identity sang hàm cấp module (GD-A, GD-E5).
-- **[GD]** Tên file trang chưa thống nhất: ordering `list.html`/`detail.html`/`page.html`, catalog `products.html`/`home.html`/`product_detail.html`. Thống nhất theo ordering?
-- **[GD]** Tên router JSON: ordering `api_storefront.py`, promotion `api_portal_promotions.py`, shopping `api_carts.py`/`api_wishlists.py`. Chọn một mẫu.
-- **[GD]** `ORDER_STATUS_LABELS` còn hai bản (`ordering/errors.py`, `reporting/services/dashboard.py`); ordering đặt nhãn trong `errors.py`. Đề xuất: ordering xuất qua facade, reporting dùng lại.
-- **[GD]** shopping (và vài chỗ catalog) vẫn dùng SQL thuần `text(...)`, trái AGENTS §3; shopping chưa có ORM cho `cart`, `cart_item`, `cart_merge`.
-- **[GD]** promotion: nhánh lỗi giải mã UTF-8 của body thô không còn (Starlette đọc form theo latin-1); multipart nay được parse đúng; JSON danh sách giữ `discount_percentage` dạng số.
-- **[GD]** ordering: tham số lạ trên URL `next` không còn giữ; ô form không phải chuỗi coi như không gửi; file phụ `_*.py` trong routers/services/repository.
-- **[GD]** Layout `shared/layouts/admin.html` còn hộp thoại tạo tài khoản và `identity_css /admin.css` của identity; chưa gộp 2 bộ icon.
-- Dev cần đổi `GOOGLE_REDIRECT_URI` (`.env`, Google Console) sang `/login/google/callback`.
-- Dọn môi trường: 8 DB `uc01test_<module>` và 4 worktree của sub-agent (`.claude/worktrees/agent-*`) còn giữ; `uc37_test` nên giữ để chạy test reporting.
-
+### Việc còn lại và câu hỏi mở `[GD]` (cập nhật 13/12/2026)
+- Giai đoạn 5 đã xong: xem `docs/plans/phase5-catalog-identity-functions.md`.
+- Các câu hỏi mở còn lại dev đồng ý xử lý theo `docs/plans/restructure-followups.md` (đã duyệt 13/12/2026):
+  - F1 tên file trang, F2 tên router JSON, F3 nhãn trạng thái đơn theo đặc tả (phát hiện 3 bộ nhãn khác nhau, không phải bản trùng), F4 bỏ SQL thuần (31 truy vấn), F5 tách phần identity khỏi layout admin (giữ 2 bộ icon).
+  - F7 dọn môi trường: đã xóa 8 DB `uc01test_<module>` và 4 worktree sub-agent ngày 13/12/2026; giữ `uc01test`, `uc37_test`.
+- **Đã chấp nhận 13/12/2026 (F6), không đổi code:**
+  - promotion: không còn nhánh lỗi giải mã UTF-8 của body thô (Starlette đọc form theo latin-1); multipart được parse đúng; JSON danh sách giữ `discount_percentage` dạng số.
+  - ordering: tham số lạ trên URL `next` không còn giữ; ô form không phải chuỗi coi như không gửi; file phụ `_*.py` trong `routers/`, `services/`, `repository/`.
+  - giai đoạn 5: `default_session()` trong `app/database/dependencies.py`; `catalog/repository/_queries.py`; facade identity nhận thêm session factory (middleware truyền vào); hàm nội bộ identity `search_accounts_page`.
+- Dev tự làm: đổi `GOOGLE_REDIRECT_URI` sang `/login/google/callback`; review, merge PR #106.

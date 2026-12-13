@@ -108,7 +108,7 @@ def test_uc39_ac22_ac23_sorting_and_pagination(inventory, sort):
     form = re.search(r'<form class="toolbar".*?</form>', second.text, re.S).group()
     assert f'action="{PATH}"' in form
     assert 'name="page"' not in form
-    assert f'href="{PATH}">Xóa bộ lọc' in second.text
+    assert f'href="{PATH}?mode=list">Xóa bộ lọc' in second.text
 
 
 def test_uc39_ac21_combines_product_code_with_category(inventory):
@@ -207,3 +207,20 @@ def test_uc39_ac23_browser_submits_filters_from_second_page(inventory, live_serv
             expect(page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp")).not_to_be_checked()
         finally:
             browser.close()
+
+
+
+def test_uc39_product_view_preserves_all_sizes_when_filtering(inventory):
+    product = inventory.product(variants=[("M", 100_000, 0), ("S", 100_000, 5), ("L", 100_000, 12)])
+    client = inventory.staff_client()
+    assert 'class="stock-master"' in client.get(PATH).text
+    params = {"mode": "products", "q": product.id, "status": "empty"}
+    response = client.get(PATH, params=params)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.text.count('aria-controls="sizes-') == 1
+    assert "<strong>17 <small>chiếc</small>" in response.text
+    assert re.findall(r'<td><b>([^<]+)</b></td>', response.text) == ["S", "M", "L"]
+    for level in range(3):
+        assert response.text.count(f'stock-level level-{level}') == 1
+    assert "Không tìm thấy biến thể" in client.get(PATH, params=params | {"q": "impossible-uc39-zz"}).text

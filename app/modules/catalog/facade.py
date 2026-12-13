@@ -96,6 +96,10 @@ async def list_inventory_variants(
     )
 
 
+async def inventory_products(db: AsyncSession, **filters) -> tuple[list[dict], int]:
+    return await lookups.inventory_products(db, **filters)
+
+
 async def inventory_categories(db: AsyncSession) -> list[dict]:
     return await lookups.inventory_categories(db)
 

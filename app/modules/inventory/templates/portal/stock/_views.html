@@ -1,0 +1,8 @@
+<div class="stock-top">
+  <h1 id="inventory-heading">Tồn kho</h1>
+  <nav aria-label="Cách xem tồn kho">
+    {% for value, label in [('list','Danh sách'), ('status','Theo trạng thái'), ('products','Theo sản phẩm')] %}
+      <a href="{{ request.url.remove_query_params(['page','status','low_stock']).include_query_params(mode=value) }}" {% if mode == value %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>

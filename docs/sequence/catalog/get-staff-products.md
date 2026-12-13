@@ -27,5 +27,10 @@ sequenceDiagram
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Danh sách phân trang và bộ lọc
-    Route-->>Client: HTML 200, catalog/portal/products/list.html trong portal chung
+    opt Có kết quả
+        Route->>Service: get_product_editor cho sản phẩm đầu trang
+        Service-->>Route: Chi tiết và quyền chỉnh sửa theo phiếu nhập
+    end
+    Route-->>Client: HTML 200, list.html chứa danh sách và chi tiết hoặc trạng thái rỗng
+    Note over Route,Client: HTMX thay vùng #products và lưu URL vào lịch sử
 ```

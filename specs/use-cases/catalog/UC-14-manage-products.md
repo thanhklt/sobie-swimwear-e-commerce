@@ -63,6 +63,9 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
   - Điều kiện vào: Nhân viên nhập từ khóa tìm kiếm (theo tên hoặc mã `SP-xxxx`), chọn bộ lọc (trạng thái, danh mục, giới tính) hoặc chuyển trang tại danh sách sản phẩm.
   - Xử lý: Hệ thống truy vấn trực tiếp Database (không cache theo quy định portal quản trị), trả về danh sách sản phẩm thỏa mãn điều kiện tìm kiếm/lọc và phân trang tương ứng (20 sản phẩm/trang). Lọc theo danh mục giữ sản phẩm có `product_category_key` bằng khóa danh mục đã chọn.
 
+  - Danh sách mở sẵn sản phẩm đầu trang khi có kết quả. Chọn sản phẩm hoặc tab giữ bộ lọc và trang trên URL. Trên màn hình hẹp, chi tiết nằm dưới danh sách và có liên kết quay lại.
+  - Chi tiết gồm Thông tin, Trạng thái, Bộ ảnh và Biến thể & giá. Khi có JavaScript, hỏi trước khi bỏ thay đổi chưa lưu. Sau khi lưu hoặc khi form có lỗi, giữ sản phẩm và tab đang thao tác.
+
 - **2a. Sửa sản phẩm:**
   - Điều kiện vào: Nhân viên chọn sửa một sản phẩm từ danh sách hoặc màn hình chi tiết.
   - Xử lý:

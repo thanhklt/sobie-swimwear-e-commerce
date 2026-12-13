@@ -5,6 +5,7 @@ Nhận `size_key` lặp và `sell_price_<size_key>`. UC-15 tạo biến thể c�
 ```mermaid
 sequenceDiagram
     actor Client as Nhân viên
+    Note over Client: Khi lỗi, giữ tab, bộ lọc, trang và dữ liệu form đã nhập
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
     participant Service as catalog.services.products
@@ -74,6 +75,6 @@ sequenceDiagram
         Service->>Redis: DEL catalog:products
         Service-->>Route: (created, skipped, updated)
     end
-    Route-->>Client: Chuyển hướng đến khung biến thể và báo kết quả
+    Route-->>Client: Chuyển hướng đến tab=variants, giữ bộ lọc và báo kết quả
     Note over Service,DB: Lỗi ghi hoặc commit rollback cả lô. DEL chỉ chạy sau commit thành công.
 ```

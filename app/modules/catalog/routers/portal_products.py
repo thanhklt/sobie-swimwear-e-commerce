@@ -28,11 +28,22 @@ def _edit_url(request: Request, product_key: UUID) -> str:
     return request.url_for("staff_product_edit", product_key=product_key).path
 
 
+async def _workspace(session_factory: SessionFactoryDep, query: schemas.StaffProductListQuery,
+                     product_key: UUID | None = None) -> dict:
+    context = await products_service.list_staff_products(session_factory, query)
+    if product_key is None and context["items"]:
+        product_key = context["items"][0]["product_key"]
+    if product_key:
+        context.update(await products_service.get_product_editor(session_factory, product_key))
+    return context
+
+
 async def _submit_editor(
     submission: schemas.StaffSubmission,
     request: Request,
     session_factory: SessionFactoryDep,
     product_key: UUID,
+    query: schemas.StaffProductListQuery,
     model: type[_FormModel],
     save: Callable[[_FormModel], Awaitable[Any]],
     section: str,
@@ -40,8 +51,11 @@ async def _submit_editor(
     repeated: tuple[str, ...] = (),
 ) -> Response:
     return await _submit(
-        submission, request, model, save, _edit_url(request, product_key),
-        page="portal/products/form", load=partial(products_service.get_product_editor, session_factory, product_key),
+        submission, request, model, save,
+        lambda _: _edit_url(request, product_key) + "?" + urlencode({
+            **query.model_dump(exclude_defaults=True), "tab": section, "saved": 1,
+        }),
+        page="portal/products/list", load=partial(_workspace, session_factory, query, product_key),
         section=section, repeated=repeated,
     )
 
@@ -51,7 +65,7 @@ async def _submit_editor(
 async def staff_products(
     request: Request, query: Annotated[schemas.StaffProductListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    return await _page(request, "portal/products/list", products_service.list_staff_products(session_factory, query))
+    return await _page(request, "portal/products/list", _workspace(session_factory, query))
 
 
 @router.get("/new")
@@ -86,8 +100,9 @@ async def staff_product_new_sizes(
 # UC-14 Quản lý sản phẩm — Mở trang chỉnh sửa sản phẩm (specs/use-cases/catalog/UC-14-manage-products.md)
 async def staff_product_edit(
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], session_factory: SessionFactoryDep,
+    query: Annotated[schemas.StaffProductListQuery, Query()],
 ) -> Response:
-    return await _page(request, "portal/products/form", products_service.get_product_editor(session_factory, params.product_key))
+    return await _page(request, "portal/products/list", _workspace(session_factory, query, params.product_key))
 
 
 @router.post("/{product_key}/edit")
@@ -95,9 +110,10 @@ async def staff_product_edit(
 async def staff_product_update(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], session_factory: SessionFactoryDep,
+    query: Annotated[schemas.StaffProductListQuery, Query()],
 ) -> Response:
     return await _submit_editor(
-        submission, request, session_factory, params.product_key, schemas.ProductUpdate,
+        submission, request, session_factory, params.product_key, query, schemas.ProductUpdate,
         partial(products_service.update_product, session_factory, params.product_key), "product",
     )
 
@@ -107,9 +123,10 @@ async def staff_product_update(
 async def staff_product_status(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], session_factory: SessionFactoryDep,
+    query: Annotated[schemas.StaffProductListQuery, Query()],
 ) -> Response:
     return await _submit_editor(
-        submission, request, session_factory, params.product_key, schemas.ProductStatusForm,
+        submission, request, session_factory, params.product_key, query, schemas.ProductStatusForm,
         partial(products_service.change_product_status, session_factory, params.product_key), "status",
     )
 
@@ -119,9 +136,10 @@ async def staff_product_status(
 async def staff_product_gallery(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], session_factory: SessionFactoryDep,
+    query: Annotated[schemas.StaffProductListQuery, Query()],
 ) -> Response:
     return await _submit_editor(
-        submission, request, session_factory, params.product_key, schemas.GalleryForm,
+        submission, request, session_factory, params.product_key, query, schemas.GalleryForm,
         partial(products_service.replace_gallery, session_factory, params.product_key), "gallery",
         repeated=("gallery_key", "order_no", "upload_order_no"),
     )
@@ -132,17 +150,21 @@ async def staff_product_gallery(
 async def staff_variants_create(
     submission: Annotated[schemas.StaffSubmission, Form()],
     request: Request, params: Annotated[schemas.ProductKeyParams, Path()], session_factory: SessionFactoryDep,
+    query: Annotated[schemas.StaffProductListQuery, Query()],
 ) -> Response:
     product_key = params.product_key
     edit_url = _edit_url(request, product_key)
 
     def destination(counts: tuple[int, int, int]) -> str:
         created, skipped, updated = counts
-        query = urlencode({"created": created, "skipped": skipped, "updated": updated})
-        return f"{edit_url}?{query}#product-variants"
+        params = urlencode({
+            **query.model_dump(exclude_defaults=True), "tab": "variants",
+            "created": created, "skipped": skipped, "updated": updated,
+        })
+        return f"{edit_url}?{params}#product-variants"
 
     return await _submit(
         submission, request, schemas.VariantBatchSubmission, partial(products_service.create_variants, session_factory, product_key), destination,
-        page="portal/products/form", load=partial(products_service.get_product_editor, session_factory, product_key), section="variants",
+        page="portal/products/list", load=partial(_workspace, session_factory, query, product_key), section="variants",
         repeated=("size_key",),
     )

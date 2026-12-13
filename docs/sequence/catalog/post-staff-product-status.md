@@ -5,6 +5,7 @@ Nhận `status=ACTIVE|INACTIVE`. Nhân viên có thể mở bán hoặc ngừng 
 ```mermaid
 sequenceDiagram
     actor Client as Nhân viên
+    Note over Client: Khi lỗi, giữ tab, bộ lọc, trang và dữ liệu form đã nhập
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
     participant Service as catalog.services.products
@@ -39,7 +40,7 @@ sequenceDiagram
         Service->>Service: Commit transaction
         Service->>Redis: DEL catalog:products catalog:taxa
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa sản phẩm?saved=1
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa với tab=status, saved=1 và bộ lọc hiện tại
     else Lỗi nghiệp vụ hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         Service-->>Route: CatalogError với status tương ứng

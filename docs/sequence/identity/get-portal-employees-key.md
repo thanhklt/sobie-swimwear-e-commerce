@@ -16,5 +16,5 @@ sequenceDiagram
     Repo->>DB: SELECT theo khóa
     DB-->>Service: Tài khoản nếu có
     Service-->>Route: Đầy đủ trường hồ sơ Nhân viên hoặc không tìm thấy nếu sai vai trò
-    Route-->>Browser: 200 hồ sơ chỉ đọc gồm mã, họ tên, ngày sinh, địa chỉ, email, điện thoại, vai trò và trạng thái hoặc 404 (identity/portal/directory/account.html)
+    Route-->>Browser: 200 hồ sơ chỉ đọc gồm mã, họ tên, ngày sinh, địa chỉ, email, điện thoại, vai trò và trạng thái hoặc 404 (identity/portal/directory/detail.html)
 ```

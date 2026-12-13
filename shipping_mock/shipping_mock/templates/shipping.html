@@ -68,7 +68,7 @@
             <strong class="kpi-card__value" id="kpi-shipping">{{ shipping_count }}</strong>
           </div>
           <div class="kpi-card kpi-card--failed">
-            <span class="kpi-card__label">Giao hàng thất bại</span>
+            <span class="kpi-card__label">Giao không thành công</span>
             <strong class="kpi-card__value" id="kpi-failed">{{ failed_count }}</strong>
           </div>
         </section>
@@ -99,7 +99,7 @@
                 <option value="">Tất cả đơn đang giao nhận</option>
                 <option value="AWAITING_PICKUP" {{ 'selected' if status == 'AWAITING_PICKUP' }}>Chờ lấy hàng</option>
                 <option value="SHIPPING" {{ 'selected' if status == 'SHIPPING' }}>Đang giao</option>
-                <option value="DELIVERY_FAILED" {{ 'selected' if status == 'DELIVERY_FAILED' }}>Giao hàng thất bại</option>
+                <option value="DELIVERY_FAILED" {{ 'selected' if status == 'DELIVERY_FAILED' }}>Giao không thành công</option>
               </select>
             </label>
             <div class="toolbar-actions">
@@ -156,12 +156,12 @@
                           <span class="stepper__node"><span class="stepper__dot"></span>Kết thúc</span>
                         </div>
                       {% else %}
-                        <div class="stepper" aria-label="Đã kết thúc: Giao hàng thất bại">
+                        <div class="stepper" aria-label="Đã kết thúc: Giao không thành công">
                           <span class="stepper__node is-done"><span class="stepper__dot"></span>Chờ lấy</span>
                           <span class="stepper__line is-done"></span>
                           <span class="stepper__node is-done"><span class="stepper__dot"></span>Đang giao</span>
                           <span class="stepper__line is-done"></span>
-                          <span class="stepper__node is-failed"><span class="stepper__dot"></span>Giao thất bại</span>
+                          <span class="stepper__node is-failed"><span class="stepper__dot"></span>Giao không thành công</span>
                         </div>
                       {% endif %}
                     </td>
@@ -255,12 +255,12 @@
         `;
       }
       return html`
-        <div className="stepper" aria-label="Đã kết thúc: Giao hàng thất bại">
+        <div className="stepper" aria-label="Đã kết thúc: Giao không thành công">
           <span className="stepper__node is-done"><span className="stepper__dot" />Chờ lấy</span>
           <span className="stepper__line is-done" />
           <span className="stepper__node is-done"><span className="stepper__dot" />Đang giao</span>
           <span className="stepper__line is-done" />
-          <span className="stepper__node is-failed"><span className="stepper__dot" />Giao thất bại</span>
+          <span className="stepper__node is-failed"><span className="stepper__dot" />Giao không thành công</span>
         </div>
       `;
     }
@@ -469,7 +469,7 @@
               <strong className="kpi-card__value" id="kpi-shipping">${kpis.shipping}</strong>
             </div>
             <div className="kpi-card kpi-card--failed">
-              <span className="kpi-card__label">Giao hàng thất bại</span>
+              <span className="kpi-card__label">Giao không thành công</span>
               <strong className="kpi-card__value" id="kpi-failed">${kpis.failed}</strong>
             </div>
           </section>
@@ -550,7 +550,7 @@
                   <option value="">Tất cả đơn đang giao nhận</option>
                   <option value="AWAITING_PICKUP">Chờ lấy hàng</option>
                   <option value="SHIPPING">Đang giao</option>
-                  <option value="DELIVERY_FAILED">Giao hàng thất bại</option>
+                  <option value="DELIVERY_FAILED">Giao không thành công</option>
                 </select>
               </label>
               <div className="toolbar-actions">

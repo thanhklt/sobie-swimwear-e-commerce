@@ -65,7 +65,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as ordering.routers.api_storefront
+    participant Route as ordering.routers.api_storefront_discount_preview
     participant Service as ordering.services.checkout
     participant DB as PostgreSQL
     Browser->>Route: Voucher và giỏ local nếu là khách vãng lai

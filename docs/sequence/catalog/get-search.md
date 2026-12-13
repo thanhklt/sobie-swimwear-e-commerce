@@ -86,7 +86,7 @@ else Tìm kiếm thông thường
     Service->>Service: Lọc theo giá sau giảm trên thẻ, đếm và phân trang 12 sản phẩm
     Service-->>Route: Kết quả, bộ lọc, miền thanh giá và tham số phân trang
     Note over Route: Render catalog/_public/quick_add.html trên thẻ còn hàng có tùy chọn
-    Route-->>Client: HTML 200, catalog/storefront/products/search.html
+    Route-->>Client: HTML 200, catalog/storefront/products/list.html
     Note over Client,Route: page không hợp lệ về 1; xóa bộ lọc giữ q
     opt Khách mở danh mục từ footer qua HTMX
         Client->>Client: Chèn nội dung danh sách cùng CSS và JS bộ lọc vào main-content

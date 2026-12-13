@@ -2,6 +2,9 @@
 {% extends {'admin': 'layouts/admin.html', 'employee': 'layouts/portal.html'}.get(portal_role, 'identity/_common/_account.html') %}
 {% set active_nav = 'customers' %}
 {% block title %}{{ title }} · Sobie{% endblock %}
+{% block layout_head %}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin.css').path }}">
+{% endblock %}
 {% block account_content %}
   <h1 id="identity-title">{{ title }}</h1>
   {% if saved %}<p role="status">Đã lưu thông tin tài khoản.</p>{% endif %}

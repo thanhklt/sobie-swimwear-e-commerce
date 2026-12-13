@@ -55,7 +55,9 @@ def test_uc21_ac1_filtered_orders_page_shows_payment(customer_browser, monkeypat
     assert response.context["page"] == current
     assert response.context["total_count"] == sum(response.context["counts"].values()) == 13
     assert response.text.count('class="order-card"') == number_of_orders
-    assert "Giao thất bại" in response.text
+    assert "status=CONFIRMED" in response.text and "Đã xác nhận" in response.text
+    assert "status=AWAITING_PICKUP" in response.text and "Chờ lấy hàng" in response.text
+    assert "Giao không thành công" in response.text
     assert "Chuyển khoản QR" in response.text and "Đã thanh toán" in response.text
     assert "status=DELIVERY_FAILED&amp;page=" in response.text
 
@@ -80,4 +82,4 @@ def test_uc21_ac3_detail_shows_failed_delivery_timeline(customer_browser, monkey
     assert [step["code"] for step in timeline if step["done"]] == ["PENDING", "CONFIRMED", "SHIPPING"]
     assert timeline[-1]["code"] == "DELIVERY_FAILED" and timeline[-1]["current"]
     assert timeline[-1]["time_label"] == "07:00 - 05/12"
-    assert "Giao thất bại" in response.text
+    assert "Giao không thành công" in response.text

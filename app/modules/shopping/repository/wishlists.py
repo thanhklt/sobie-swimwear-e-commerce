@@ -6,7 +6,8 @@ Không truy vấn bảng của module khác.
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Uuid, bindparam, text
+from sqlalchemy import delete, func
+from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import select
 
 from app.modules.shopping import models
@@ -15,45 +16,38 @@ if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 
-_INSERT_WISHLIST = text(
-    "INSERT INTO shopping.wishlist (wishlist_account_key) VALUES (:account_key)"
-).bindparams(bindparam("account_key", type_=Uuid()))
-
-
 async def create_a_wishlist(db: "AsyncSession", *, account_key: UUID) -> None:
-    await db.exec(_INSERT_WISHLIST, params={"account_key": account_key})
+    await db.exec(insert(models.Wishlist).inline().values(wishlist_account_key=account_key))
 
 
 async def read_a_wishlist_key(db, account_key: UUID) -> UUID | None:
-    rows = await db.execute(text("""
-        SELECT wishlist_key FROM shopping.wishlist WHERE wishlist_account_key = :account_key
-    """), {"account_key": account_key})
-    return rows.scalar_one_or_none()
+    query = select(models.Wishlist.wishlist_key).where(models.Wishlist.wishlist_account_key == account_key)
+    return (await db.exec(query)).one_or_none()
 
 
 async def read_a_wishlist_item_exists(db, wishlist_key: UUID, product_key: UUID) -> bool:
-    rows = await db.execute(text("""
-        SELECT EXISTS (
-            SELECT 1 FROM shopping.wishlist_item
-            WHERE wishlist_item_wishlist_key = :wishlist_key AND wishlist_item_product_key = :product_key
-        )
-    """), {"wishlist_key": wishlist_key, "product_key": product_key})
-    return rows.scalar_one()
+    item = select(1).where(
+        models.WishlistItem.wishlist_item_wishlist_key == wishlist_key,
+        models.WishlistItem.wishlist_item_product_key == product_key,
+    )
+    return (await db.exec(select(item.exists()))).one()
 
 
 async def create_a_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> None:
-    await db.execute(text("""
-        INSERT INTO shopping.wishlist_item (wishlist_item_wishlist_key, wishlist_item_product_key)
-        VALUES (:wishlist_key, :product_key)
-        ON CONFLICT (wishlist_item_wishlist_key, wishlist_item_product_key) DO NOTHING
-    """), {"wishlist_key": wishlist_key, "product_key": product_key})
+    await db.exec(
+        insert(models.WishlistItem).inline().values(
+            wishlist_item_wishlist_key=wishlist_key, wishlist_item_product_key=product_key,
+        ).on_conflict_do_nothing(index_elements=[
+            models.WishlistItem.wishlist_item_wishlist_key, models.WishlistItem.wishlist_item_product_key,
+        ])
+    )
 
 
 async def delete_a_wishlist_item(db, wishlist_key: UUID, product_key: UUID) -> None:
-    await db.execute(text("""
-        DELETE FROM shopping.wishlist_item
-        WHERE wishlist_item_wishlist_key = :wishlist_key AND wishlist_item_product_key = :product_key
-    """), {"wishlist_key": wishlist_key, "product_key": product_key})
+    await db.exec(delete(models.WishlistItem).where(
+        models.WishlistItem.wishlist_item_wishlist_key == wishlist_key,
+        models.WishlistItem.wishlist_item_product_key == product_key,
+    ))
 
 
 async def read_wishlist_item_product_keys(db, account_key: UUID, *, newest_first: bool = False) -> list[UUID]:
@@ -69,10 +63,10 @@ async def read_wishlist_item_product_keys(db, account_key: UUID, *, newest_first
 
 
 async def read_a_wishlist_item_count(db, account_key: UUID) -> int:
-    rows = await db.execute(text("""
-        SELECT COUNT(*)
-        FROM shopping.wishlist
-        JOIN shopping.wishlist_item ON wishlist_item_wishlist_key = wishlist_key
-        WHERE wishlist_account_key = :account_key
-    """), {"account_key": account_key})
-    return int(rows.scalar_one() or 0)
+    query = (
+        select(func.count())
+        .select_from(models.Wishlist)
+        .join(models.WishlistItem, models.WishlistItem.wishlist_item_wishlist_key == models.Wishlist.wishlist_key)
+        .where(models.Wishlist.wishlist_account_key == account_key)
+    )
+    return int((await db.exec(query)).one() or 0)

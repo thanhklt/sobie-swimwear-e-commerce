@@ -5,7 +5,7 @@
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.routers.api_carts
+  participant Router as shopping.routers.api_storefront_carts
   participant Service as shopping.services.carts
   participant Repo as shopping.repository.carts
   participant Catalog as catalog.facade
@@ -33,7 +33,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.routers.api_carts
+  participant Router as shopping.routers.api_storefront_carts
   participant Service as shopping.services.carts
   participant Catalog as catalog.facade
   participant Promotion as promotion.facade → service
@@ -66,7 +66,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.routers.api_carts
+  participant Router as shopping.routers.api_storefront_carts
   participant Service as shopping.services.carts
   participant Catalog as catalog.facade
 
@@ -93,7 +93,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.routers.api_carts
+  participant Router as shopping.routers.api_storefront_carts
   participant Service as shopping.services.carts
   participant Repo as shopping.repository.carts
   participant Catalog as catalog.facade

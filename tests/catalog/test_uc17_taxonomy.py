@@ -1141,6 +1141,8 @@ def test_uc17_ac65_selects_current_collection_product_page_and_removes_only_chec
         status.get_by_role("link", name="Tất cả").press("Enter")
         expect(checked).to_have_count(0)
         status.get_by_role("link", name="Đang bán").press("Enter")
+        # Chờ HTMX áp xong bộ lọc trước khi chọn, để form gỡ mang đúng bộ lọc hiện tại.
+        expect(page).to_have_url(re.compile(r"[?&]product_status=active(&|$)"))
         removed = [rows.nth(index).get_attribute("value") for index in (1, 3)]
         rows.nth(1).check()
         rows.nth(3).check()

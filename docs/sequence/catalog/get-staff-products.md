@@ -27,5 +27,5 @@ sequenceDiagram
     DB-->>Repo: Kết quả
     Repo-->>Service: Dữ liệu catalog
     Service-->>Route: Danh sách phân trang và bộ lọc
-    Route-->>Client: HTML 200, catalog/portal/products/products.html trong portal chung
+    Route-->>Client: HTML 200, catalog/portal/products/list.html trong portal chung
 ```

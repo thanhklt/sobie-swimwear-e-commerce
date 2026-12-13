@@ -25,6 +25,6 @@ sequenceDiagram
         Repo->>DB: SELECT tài khoản và vai trò
         DB-->>Service: Hồ sơ tài khoản
         Service-->>Route: Thông tin tài khoản
-        Route-->>Browser: 200 HTML, no-store; header chung, email chỉ xem và biểu mẫu (identity/portal/account/portal_account.html)
+        Route-->>Browser: 200 HTML, no-store; header chung, email chỉ xem và biểu mẫu (identity/portal/account/page.html)
     end
 ```

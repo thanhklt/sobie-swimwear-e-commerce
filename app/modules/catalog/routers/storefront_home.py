@@ -24,7 +24,7 @@ async def storefront_home(request: Request, session_factory: SessionFactoryDep) 
         home_error = exc.message
     return templates.TemplateResponse(
         request,
-        "catalog/storefront/home/home.html",
+        "catalog/storefront/home/page.html",
         {"home": home, "home_error": home_error},
         headers={
             "Cache-Control": "private, no-cache",

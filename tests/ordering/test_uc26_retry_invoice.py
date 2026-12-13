@@ -66,7 +66,7 @@ def test_uc26_invoice_failure_keeps_cod_paid_and_worker_retries(pr25, monkeypatc
     try:
         with monkeypatch.context() as config:
             config.setattr(invoice_jobs.invoice_repository, "create_a_invoice", fail_invoice_insert)
-            assert asyncio.run(deliver()) == "Đã giao"
+            assert asyncio.run(deliver()) == "Giao thành công"
 
         assert tuple(pr25.sql(
             'SELECT order_status, order_payment_status FROM ordering."order" WHERE order_key = $1', key,

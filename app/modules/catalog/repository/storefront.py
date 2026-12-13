@@ -1,7 +1,7 @@
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, literal, or_, text, true, union_all
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy import Uuid, and_, any_, bindparam, case, func, literal, or_, true, union_all
+from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -172,14 +172,19 @@ async def read_taxonomies_for_navigation(db: AsyncSession):
 
 
 async def read_variants_for_cart(db, variant_keys):
-    rows = await db.execute(
-        text("""
-            SELECT v.variant_key, v.variant_id, p.product_name,
-                   (p.product_status = 'ACTIVE' AND v.variant_sell_price > 0) AS sellable
-            FROM catalog.variant v
-            JOIN catalog.product p ON p.product_key = v.variant_product_key
-            WHERE v.variant_key = ANY(:variant_keys)
-        """),
-        {"variant_keys": list(variant_keys)},
+    keys = bindparam("variant_keys", list(variant_keys), type_=ARRAY(Uuid))
+    query = (
+        select(
+            models.Variant.variant_key,
+            models.Variant.variant_id,
+            models.Product.product_name,
+            and_(
+                models.Product.product_status == "ACTIVE",
+                models.Variant.variant_sell_price > 0,
+            ).label("sellable"),
+        )
+        .join(models.Product, models.Product.product_key == models.Variant.variant_product_key)
+        .where(models.Variant.variant_key == any_(keys))
     )
+    rows = await db.exec(query)
     return {row.variant_key: row for row in rows}

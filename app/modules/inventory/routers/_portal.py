@@ -14,7 +14,7 @@ def _render(request: Request, view: str, context: dict | None = None, *, status:
     name = (
         "inventory/portal/_content.html"
         if request.headers.get("HX-Request") == "true"
-        else "inventory/portal/_page.html"
+        else "inventory/portal/page.html"
     )
     return templates.TemplateResponse(request, name, {"view": view, **(context or {})}, status_code=status, headers=_HEADERS)
 

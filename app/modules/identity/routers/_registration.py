@@ -52,7 +52,7 @@ def _render_registration(
         browser = browser or token_urlsafe(32)
         response = templates.TemplateResponse(
             request,
-            "identity/storefront/register/register.html",
+            "identity/storefront/register/page.html",
             {
                 "result": result,
                 "return_query": return_query,

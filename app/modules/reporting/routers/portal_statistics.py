@@ -94,7 +94,7 @@ async def statistics(
     elif is_htmx:
         template_name = "reporting/portal/statistics/_statistics.html"
     else:
-        template_name = "reporting/portal/statistics/statistics.html"
+        template_name = "reporting/portal/statistics/page.html"
 
     return templates.TemplateResponse(
         request,

@@ -29,7 +29,7 @@ sequenceDiagram
             Client->>Client: Cuộn lên đầu trang
         end
     else Truy cập trực tiếp
-        Route->>Template: Render catalog/storefront/pages/info_page.html gồm catalog/storefront/pages/_size_guide.html
+        Route->>Template: Render catalog/storefront/pages/page.html gồm catalog/storefront/pages/_size_guide.html
         Template-->>Route: Trang HTML đầy đủ
         Route-->>Client: 200, trang HTML đầy đủ
     end

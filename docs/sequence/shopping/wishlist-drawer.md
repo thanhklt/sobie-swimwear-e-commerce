@@ -5,7 +5,7 @@
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.routers.api_wishlists
+  participant Router as shopping.routers.api_storefront_wishlists
   participant Service as shopping.services.wishlists
   participant Repo as shopping.repository.wishlists
   participant Catalog as catalog.facade
@@ -45,7 +45,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.routers.api_wishlists
+  participant Router as shopping.routers.api_storefront_wishlists
   participant Service as shopping.services.wishlists
 
   Browser->>Router: PUT/DELETE /wishlist/items/{product_id}

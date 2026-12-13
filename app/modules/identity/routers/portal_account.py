@@ -33,7 +33,7 @@ def _portal_account_page(
 ) -> Response:
     return _protected_page(
         request,
-        "identity/portal/account/portal_account.html",
+        "identity/portal/account/page.html",
         {
             "account": account,
             "values": values,

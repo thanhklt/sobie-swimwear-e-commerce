@@ -2,7 +2,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Integer, Uuid, any_, bindparam, cast, delete, func, literal, text, true
+from sqlalchemy import Integer, Uuid, any_, bindparam, cast, delete, func, literal, true
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -237,15 +237,11 @@ async def read_products_thumbnails(
 
 
 async def read_a_product_active_key(db, product_id: str):
-    result = await db.exec(
-        text("""
-            SELECT product_key FROM catalog.product
-            WHERE product_id = :product_id AND product_status = 'ACTIVE'
-        """),
-        params={"product_id": product_id},
+    query = select(models.Product.product_key).where(
+        models.Product.product_id == product_id,
+        models.Product.product_status == "ACTIVE",
     )
-    row = result.first()
-    return row[0] if row else None
+    return (await db.exec(query)).first()
 
 
 async def read_products_for_promotion(db):
@@ -301,8 +297,7 @@ async def read_products_for_promotion(db):
 async def read_products_ids_by_keys(db, product_keys):
     if not product_keys:
         return {}
-    stmt = text(
-        "SELECT product_key, product_id FROM catalog.product WHERE product_key IN :keys"
-    ).bindparams(bindparam("keys", expanding=True))
-    result = await db.exec(stmt, params={"keys": product_keys})
-    return {row["product_key"]: row["product_id"] for row in result.mappings().all()}
+    query = select(models.Product.product_key, models.Product.product_id).where(
+        models.Product.product_key.in_(product_keys)
+    )
+    return dict((await db.exec(query)).all())

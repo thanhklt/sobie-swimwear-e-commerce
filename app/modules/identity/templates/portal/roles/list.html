@@ -1,6 +1,9 @@
 {% extends "layouts/admin.html" %}
 {% from "components/icons.html" import icon %}
 {% block title %}Vai trò · Sobie{% endblock %}
+{% block layout_head %}
+  <link rel="stylesheet" href="{{ request.url_for('identity_css', path='/admin.css').path }}">
+{% endblock %}
 {% block head %}
   {{ super() }}
   <script defer src="{{ request.url_for('static_js', path='/admin-roles.js').path }}"></script>

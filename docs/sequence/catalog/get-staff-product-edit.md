@@ -31,7 +31,7 @@ sequenceDiagram
     alt Sản phẩm tồn tại
         Service->>Service: Ghép từng size của danh mục với trạng thái đã có biến thể và giá hiện tại
         Service-->>Route: Context của form
-        Route-->>Client: HTML 200, catalog/portal/products/edit.html có một khung chung với các dòng size và ô giá
+        Route-->>Client: HTML 200, catalog/portal/products/form.html có một khung chung với các dòng size và ô giá
         Note over Route,Client: Size đã có hiện giá hiện tại. Sau nhập kho chỉ khóa các size chưa có biến thể.
     else Sản phẩm không tồn tại
         Service-->>Route: CatalogError 404

@@ -71,7 +71,7 @@ sequenceDiagram
     Note over Client: Popup Danh mục chỉ có tên và loại size. Ngăn chuyển dùng danh mục khác cùng loại size làm bộ lọc.
     Note over Client: Popup Bộ sưu tập có tên, banner, mô tả và danh sách sản phẩm. Tìm theo tên/mã, lọc theo danh mục, bộ sưu tập hoặc Chưa thuộc bộ sưu tập nào giữ checkbox, kể cả dòng ẩn.
     Service-->>Route: Dữ liệu của loại mục và popup tạo
-    Route-->>Client: HTML 200, catalog/portal/taxonomy/taxonomy.html trong portal chung
+    Route-->>Client: HTML 200, catalog/portal/taxonomy/page.html trong portal chung
     Note over Client: Bộ lọc hai khung độc lập. Đổi mục hoặc bộ lọc sản phẩm đưa khung phải về trang 1. Tiêu đề dùng số thành viên và chân bảng dùng tổng sau lọc.
     Note over Client: Khối Trang chủ ở trên cùng, giữ đủ các bộ theo thứ tự đã lưu. Có thể kéo thả hoặc dùng Lên/Xuống/Gỡ/Thêm trước khi lưu.
 ```

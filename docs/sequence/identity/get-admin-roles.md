@@ -20,7 +20,7 @@ sequenceDiagram
         DB-->>Repository: Các vai trò
         Repository-->>Service: Danh sách ORM
         Service-->>Route: Tên và mã vai trò
-        Route-->>Browser: 200 HTML, Cache-Control no-store, nút thêm disabled (identity/portal/roles/roles.html)
+        Route-->>Browser: 200 HTML, Cache-Control no-store, nút thêm disabled (identity/portal/roles/list.html)
         Browser->>Browser: Tìm theo tên/mã không phân biệt hoa thường; sắp xếp tên A–Z hoặc Z–A
         Note over Browser: Lọc và sắp xếp danh sách đã tải bằng JavaScript; không gửi yêu cầu thay đổi dữ liệu
     else Phiên đăng nhập không có quyền Admin

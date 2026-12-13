@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import Uuid, and_, any_, bindparam, case, func, or_, text, update
+from sqlalchemy import Uuid, and_, any_, bindparam, case, func, null, or_, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -280,26 +280,32 @@ async def read_variants(
     }
 
 
-_INVOICE_VARIANTS = text("""
-    SELECT v.variant_key, v.variant_id, p.product_id, p.product_name, NULL AS color_name, s.size_name,
-           (
-             SELECT g.gallery_url
-             FROM catalog.gallery g
-             WHERE g.gallery_product_key = p.product_key
-             ORDER BY g.gallery_order_no, g.gallery_key
-             LIMIT 1
-           ) AS image_url
-    FROM catalog.variant v
-    JOIN catalog.product p ON p.product_key = v.variant_product_key
-    JOIN catalog.size s ON s.size_key = v.variant_size_key
-    WHERE v.variant_key IN :variant_keys
-""").bindparams(bindparam("variant_keys", expanding=True))
-
-
 async def read_variants_for_invoice(db, variant_keys):
     if not variant_keys:
         return {}
-    result = await db.exec(_INVOICE_VARIANTS, params={"variant_keys": variant_keys})
+    image_url = (
+        select(models.Gallery.gallery_url)
+        .where(models.Gallery.gallery_product_key == models.Product.product_key)
+        .order_by(models.Gallery.gallery_order_no, models.Gallery.gallery_key)
+        .limit(1)
+        .scalar_subquery()
+    )
+    query = (
+        select(
+            models.Variant.variant_key,
+            models.Variant.variant_id,
+            models.Product.product_id,
+            models.Product.product_name,
+            null().label("color_name"),
+            models.Size.size_name,
+            image_url.label("image_url"),
+        )
+        .select_from(models.Variant)
+        .join(models.Product, models.Product.product_key == models.Variant.variant_product_key)
+        .join(models.Size, models.Size.size_key == models.Variant.variant_size_key)
+        .where(models.Variant.variant_key.in_(variant_keys))
+    )
+    result = await db.exec(query)
     return {row["variant_key"]: dict(row) for row in result.mappings().all()}
 
 

@@ -10,15 +10,11 @@ from app.modules.reporting.schemas import (
 )
 
 DASHBOARD_BESTSELLERS_LIMIT = 10
-ORDER_STATUS_LABELS = {
-    "PENDING": "Chưa xử lý",
-    "CONFIRMED": "Đã xác nhận",
-    "AWAITING_PICKUP": "Chờ lấy hàng",
-    "SHIPPING": "Đang giao",
-    "DELIVERED": "Giao thành công",
-    "DELIVERY_FAILED": "Giao không thành công",
-    "CANCELLED": "Đã hủy",
-}
+
+
+def order_status_labels() -> dict[str, str]:
+    """Nhãn trạng thái đơn theo đặc tả, lấy từ ordering (thứ tự dùng cho biểu đồ và chú giải)."""
+    return ordering_facade.order_status_labels()
 
 
 # UC-37 Xem dashboard — Main Flow 3, AC-1–AC-3, AC-5–AC-6 và AC-9 (specs/use-cases/reporting/UC-37-view-dashboard.md)
@@ -52,7 +48,7 @@ async def get_dashboard(session_factory, period: ReportPeriod) -> Dashboard:
         gross_profit=sales.revenue - sales.cost_of_goods,
         orders_by_status={
             status: sales.orders_by_status.get(status, 0)
-            for status in ORDER_STATUS_LABELS
+            for status in order_status_labels()
         },
         top_products=[
             TopProduct(code, product_names[code], quantity, thumbnails.get(code))

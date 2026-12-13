@@ -44,7 +44,7 @@ sequenceDiagram
     end
     Service->>Repo: Đếm đơn theo trạng thái với bộ lọc tài khoản, từ khóa và thời gian
     Repo->>DB: Tìm theo mã đơn hoặc dòng có biến thể khớp rồi đếm theo trạng thái
-    Service->>Service: Chốt trang theo tab, tối đa 10 đơn/trang
+    Service->>Service: Đếm riêng từng trạng thái, chốt trang theo tab, tối đa 10 đơn/trang
     Service->>Repo: Đọc trang đơn và thông tin thanh toán với cùng bộ lọc và tab đang chọn
     Repo->>DB: Áp bộ lọc trước LIMIT/OFFSET, đọc dòng hàng của trang
     DB-->>Repo: rows
@@ -139,7 +139,7 @@ sequenceDiagram
   Repo->>DB: SELECT order / detail / history
   Service->>Catalog: get_cart_variants (ảnh dòng)
   Service->>Service: net_line_amounts: phân bổ order_detail_net_amount thành một hoặc hai nhóm đơn giá nguyên VND
-  Note over Service: DELIVERY_FAILED kết thúc bằng bước Giao thất bại với thời điểm trong lịch sử trạng thái
+  Note over Service: DELIVERY_FAILED kết thúc bằng bước Giao không thành công với thời điểm trong lịch sử trạng thái
   Note over Service: Tạm tính lấy giá gốc từng dòng; suy ra giảm theo sản phẩm từ tổng đơn đã lưu, phí vận chuyển và giảm giá đơn
   Note over Service: VietQR chỉ hiện khi QR chưa trả tiền, PENDING và chưa đến hạn UTC
   Service-->>Router: timeline + lines + QR
@@ -281,7 +281,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as ordering.routers.api_storefront
+  participant Router as ordering.routers.api_storefront_discount_preview
   participant Service as ordering.services.checkout
   participant Shopping as shopping.facade
   participant Identity as identity.facade

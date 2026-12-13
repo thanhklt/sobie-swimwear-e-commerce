@@ -98,6 +98,19 @@
     workspaceListeners?.abort();
     workspaceListeners = new AbortController();
     const { signal } = workspaceListeners;
+    const syncBusy = () => {
+      const busy = categoryWorkspace.classList.contains('htmx-request');
+      categoryWorkspace.setAttribute('aria-busy', String(busy));
+      for (const control of categoryWorkspace.querySelectorAll(
+        '[data-category-select-all], [form="taxonomy-remove-selected"], .category-selection-bar button'
+      )) control.disabled = busy;
+      const confirm = categoryWorkspace.querySelector('#taxonomy-remove-selected button[type="submit"]');
+      if (confirm) confirm.disabled = busy || !categoryWorkspace.querySelector('[form="taxonomy-remove-selected"]:checked');
+    };
+    const observer = new MutationObserver(syncBusy);
+    observer.observe(categoryWorkspace, { attributeFilter: ['class'] });
+    signal.addEventListener('abort', () => observer.disconnect());
+    syncBusy();
     initFilters(categoryWorkspace);
     initMenu(categoryWorkspace, signal);
     initSelection(categoryWorkspace, signal);
@@ -135,6 +148,7 @@
       for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-open]')) {
         const dialog = document.getElementById(button.dataset.categoryDialogOpen);
         button.addEventListener('click', () => {
+          if (button.closest('.category-selection-bar') && categoryWorkspace.classList.contains('htmx-request')) return;
           if (categoryMenu.contains(button)) {
             categoryMenu.open = false;
             summary.focus();
@@ -153,6 +167,10 @@
     const removeForm = categoryWorkspace.querySelector('#taxonomy-remove-selected');
     const selectAll = categoryWorkspace.querySelector('[data-category-select-all]');
     if (removeForm && selectAll) {
+      // Form gỡ dùng POST thường vì dialog tắt hx-boost.
+      removeForm.addEventListener('submit', event => {
+        if (categoryWorkspace.classList.contains('htmx-request')) event.preventDefault();
+      });
       const checkboxes = Array.from(removeForm.elements).filter(input => input.matches('[name="product_key"]'));
       const selectionBar = categoryWorkspace.querySelector('.category-selection-bar');
       const count = selectionBar.querySelector('[data-category-selection-count]');

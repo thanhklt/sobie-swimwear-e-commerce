@@ -20,13 +20,13 @@ sequenceDiagram
         Note over Data: ORDER BY account_created_at DESC, account_key DESC
         Data-->>AdminService: Thống kê toàn hệ thống và danh sách mới tạo
         AdminService-->>Route: Chỉ số, phân bố vai trò, trạng thái và hồ sơ công khai
-        Route-->>Browser: 200 Tổng quan Admin, Cache-Control no-store; ngày hiển thị Asia/Ho_Chi_Minh (identity/portal/overview/overview.html)
+        Route-->>Browser: 200 Tổng quan Admin, Cache-Control no-store; ngày hiển thị Asia/Ho_Chi_Minh (identity/portal/overview/page.html)
         Note over Browser: Tab Tất cả / Khách hàng / Nhân viên / Admin tải lại GET ?role=...<br/>Chỉ lọc bảng mới tạo; các thống kê giữ phạm vi toàn hệ thống<br/>Mã, tên và mũi tên tài khoản mở GET /portal/identity/accounts?selected=account_key<br/>Danh sách và subform hiển thị tài khoản được chọn
     else Phiên Nhân viên hợp lệ
-        Route-->>Browser: 200 Khung trang Tổng quan Nhân viên với sidebar và liên kết khách hàng (identity/portal/overview/overview.html)
+        Route-->>Browser: 200 Khung trang Tổng quan Nhân viên với sidebar và liên kết khách hàng (identity/portal/overview/page.html)
         Browser->>Route: GET /portal/reporting/dashboard (HTMX, HX-Target: main-content)
         alt Tải Tổng quan bán hàng thành công
-            Route-->>Browser: 200 Nội dung Tổng quan bán hàng kèm sidebar OOB (identity/portal/overview/overview.html)
+            Route-->>Browser: 200 Nội dung Tổng quan bán hàng kèm sidebar OOB (identity/portal/overview/page.html)
         else Lỗi tải Tổng quan bán hàng
             Browser->>Browser: Ẩn dòng Đang tải và hiện thông báo Không tải được tổng quan bán hàng. Vui lòng tải lại trang.
         end

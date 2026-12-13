@@ -67,7 +67,7 @@ sequenceDiagram
         alt Request HTMX đổi bộ lọc qua #statistics-results
             Route-->>Employee: HTTP 200, mảnh reporting/portal/statistics/_statistics.html #statistics-results và link #statistics-export OOB kèm query bộ lọc + tên file mới, no-store
         else Tham số hợp lệ hoặc dùng mặc định
-            Route-->>Employee: HTTP 200, mảnh trang reporting/portal/statistics/_statistics_page.html (#main-content + OOB sidebar) hoặc HTML đầy đủ reporting/portal/statistics/statistics.html kèm nút Xuất Excel, no-store
+            Route-->>Employee: HTTP 200, mảnh trang reporting/portal/statistics/_statistics_page.html (#main-content + OOB sidebar) hoặc HTML đầy đủ reporting/portal/statistics/page.html kèm nút Xuất Excel, no-store
         else Tham số không hợp lệ trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, HTML trang kèm thông báo lỗi, no-store
         end

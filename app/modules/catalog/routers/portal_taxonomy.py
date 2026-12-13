@@ -65,7 +65,7 @@ async def staff_taxonomy(
     request: Request, params: Annotated[schemas.TaxonomyKindParams, Path()],
     query: Annotated[schemas.TaxonomyListQuery, Query()], session_factory: SessionFactoryDep,
 ) -> Response:
-    return await _page(request, "portal/taxonomy/taxonomy", _taxonomy_page(request, session_factory, params.kind, query))
+    return await _page(request, "portal/taxonomy/page", _taxonomy_page(request, session_factory, params.kind, query))
 
 
 @router.post("/{kind}")
@@ -86,7 +86,7 @@ async def staff_taxonomy_create(
     return await _submit(
         submission, request, model, save,
         lambda current: _taxonomy_url(request, params.kind, current, page=1, created=1),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, query),
+        page="portal/taxonomy/page", load=partial(_taxonomy_page, request, session_factory, params.kind, query),
         section="create", redirect_303=True,
         repeated=("product_key",) if params.kind == "collections" else (),
     )
@@ -137,7 +137,7 @@ async def staff_taxonomy_edit(
     return await _submit(
         submission, request, model, partial(taxonomy_service.rename_taxonomy, session_factory, params.kind, params.key),
         lambda _: _taxonomy_url(request, params.kind, current, saved=1),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, current),
+        page="portal/taxonomy/page", load=partial(_taxonomy_page, request, session_factory, params.kind, current),
         section="edit", item_key=params.key,
     )
 
@@ -154,7 +154,7 @@ async def staff_taxonomy_delete(
     return await _submit(
         submission, request, schemas.ConfirmForm, partial(taxonomy_service.delete_taxonomy, session_factory, params.kind, params.key),
         lambda _: _taxonomy_url(request, params.kind, query, **{selection: None, "page": 1, "deleted": 1}),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, current),
+        page="portal/taxonomy/page", load=partial(_taxonomy_page, request, session_factory, params.kind, current),
         section="delete", item_key=params.key,
     )
 
@@ -199,7 +199,7 @@ async def _submit_membership(
     return await _submit(
         submission, request, model, save,
         lambda count: _taxonomy_url(request, params.kind, current, **{feedback: count}),
-        page="portal/taxonomy/taxonomy", load=partial(_taxonomy_page, request, session_factory, params.kind, current, required_key=required_key),
+        page="portal/taxonomy/page", load=partial(_taxonomy_page, request, session_factory, params.kind, current, required_key=required_key),
         section="membership", repeated=("product_key",),
         missing_destination=(
             _taxonomy_url(request, params.kind, query, category_key=None, page=1, missing=1) if required_key else None

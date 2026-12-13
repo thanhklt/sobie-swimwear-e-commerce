@@ -61,7 +61,7 @@ def test_uc36_failed_filter_and_blank_filters(monkeypatch):
     orders = [
         {"order_code": "7K3M9Q2X", "status": "AWAITING_PICKUP", "status_label": "Chờ lấy hàng"},
         {"order_code": "4HZP8W1N", "status": "SHIPPING", "status_label": "Đang giao"},
-        {"order_code": "6M3P9Q2X", "status": "DELIVERY_FAILED", "status_label": "Giao hàng thất bại"},
+        {"order_code": "6M3P9Q2X", "status": "DELIVERY_FAILED", "status_label": "Giao không thành công"},
     ]
 
     def upstream(request):
@@ -76,7 +76,7 @@ def test_uc36_failed_filter_and_blank_filters(monkeypatch):
     assert response.json()["orders"] == orders
     page = client.get("/?q=&status=DELIVERY_FAILED")
     assert 'value="DELIVERY_FAILED" selected' in page.text
-    assert "Giao hàng thất bại" in page.text
+    assert "Giao không thành công" in page.text
     assert "6M3P9Q2X" in page.text
     assert 'action="/orders/6M3P9Q2X/status"' not in page.text
     assert "7K3M9Q2X" not in page.text

@@ -30,6 +30,8 @@ sequenceDiagram
     Service-->>Route: Dữ liệu danh sách
     Route-->>Browser: 200 HTML danh sách và form lập phiếu
     Staff->>Browser: Chọn sản phẩm, tick nhiều size
+    Browser->>Browser: Khóa sản phẩm đã chọn trong các dropdown khác, ghi nhãn Đã thêm vào phiếu
+    Note over Browser: Xóa hoặc đổi sản phẩm mở lại lựa chọn. Khóa nút Thêm sản phẩm khi đã chọn hết sản phẩm; mở lại khi còn sản phẩm chưa chọn.
     Note over Browser: Nếu sản phẩm chỉ có một biến thể và chưa có dữ liệu dòng, tự chọn biến thể đó.
     Browser->>Browser: Mở ô size và bật số lượng, giá nhập cho các size đã chọn
     Note over Browser: Size chưa chọn chỉ hiện checkbox và tên. Bỏ tick thu gọn ô, giữ nội dung đã nhập khi tick lại.

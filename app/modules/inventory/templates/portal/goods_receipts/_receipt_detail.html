@@ -66,12 +66,27 @@
         const selected = row.querySelector('[data-receipt-variant]:checked');
         row.querySelector('[data-receipt-product]').setCustomValidity(selected ? '' : 'Chọn ít nhất một size cần nhập.');
       }
+      function updateProductOptions() {
+        const selects = Array.from(lines.querySelectorAll('[data-receipt-product]'));
+        const selected = new Set(selects.map(select => select.value));
+        for (const select of selects) {
+          for (const option of select.options) {
+            if (!option.value) continue;
+            option.dataset.productName ??= option.textContent;
+            option.disabled = option.value !== select.value && selected.has(option.value);
+            option.textContent = option.dataset.productName + (option.disabled ? ' (Đã thêm vào phiếu)' : '');
+          }
+        }
+        document.getElementById('add-receipt-line').disabled = !variants.some(option => !selected.has(option.dataset.product));
+      }
       lines.querySelectorAll('[data-line]').forEach(showVariants);
+      updateProductOptions();
       form.addEventListener('change', event => {
         const row = event.target.closest('[data-line]');
         if (event.target.matches('[data-receipt-product]')) {
           row.querySelector('[data-variant-options]').replaceChildren();
           showVariants(row);
+          updateProductOptions();
         } else if (event.target.matches('[data-receipt-variant]')) {
           const card = event.target.closest('[data-receipt-size]');
           card.querySelectorAll('[name]').forEach(input => { input.disabled = !event.target.checked; });
@@ -97,10 +112,10 @@
       }
       document.getElementById('add-receipt-line').onclick = () => {
         lines.append(document.getElementById('receipt-line-template').content.cloneNode(true));
-        showVariants(lines.lastElementChild); totals();
+        showVariants(lines.lastElementChild); updateProductOptions(); totals();
         lines.lastElementChild.querySelector('[data-receipt-product]').focus();
       };
-      form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); totals(); } });
+      form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); updateProductOptions(); totals(); } });
       form.addEventListener('input', totals); totals();
     })();
     </script>

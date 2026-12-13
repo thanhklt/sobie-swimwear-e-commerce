@@ -1,4 +1,4 @@
-# POST /api/v1/catalog/staff/taxonomy/collections/home-order
+# POST /portal/catalog/taxonomy/collections/home-order
 
 Luồng 2b của UC-17. Form gửi `collection_key` lặp lại theo thứ tự hiển thị. Danh sách có từ 0 đến 5 khóa.
 Query của form giữ trạng thái hai khung để dùng cho URL chuyển hướng.
@@ -9,9 +9,9 @@ không in nguyên văn chuỗi trên URL.
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_taxonomy
+    participant Service as catalog.services.taxonomy
+    participant Repo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     Client->>Session: POST danh sách collection_key theo thứ tự, kèm query hai khung

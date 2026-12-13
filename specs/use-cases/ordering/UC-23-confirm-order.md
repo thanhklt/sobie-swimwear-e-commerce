@@ -29,7 +29,7 @@ Giai đoạn 1 nghiệm thu quy trình xác nhận và bộ lọc với đơn CO
      - (D) Khách hàng & giao hàng: khách hàng, SĐT, email, người nhận, địa chỉ giao hàng; desktop chia 2 cột.
      - (E) Lịch sử trạng thái dạng timeline dọc, mới nhất ở trên: thời gian, người thực hiện, ghi chú/lý do hủy; bước thường màu teal, Đã hủy / Giao không thành công màu cảnh báo.
    - Sau khi Xác nhận / Hủy / Bàn giao, hệ thống quay lại đúng danh sách đang xem (bộ lọc, trang) và giữ đơn vừa thao tác ở khung chi tiết. Lý do hủy không hợp lệ thì mở lại hộp thoại hủy kèm lỗi, không đổi danh sách đang xem.
-   - URL chi tiết cũ `/admin/orders/{mã}` chuyển hướng sang `/admin/orders?selected={mã}`; không còn trang chi tiết riêng hay popup chi tiết.
+   - URL chi tiết cũ `/portal/ordering/orders/{mã}` chuyển hướng sang `/portal/ordering/orders?selected={mã}`; không còn trang chi tiết riêng hay popup chi tiết.
 2. Hệ thống cho phép Nhân viên kết hợp đồng thời các nhóm điều kiện theo AND:
    - lọc theo trạng thái đơn;
    - lọc theo phương thức thanh toán (`payment.payment_name`: `COD` ở giai đoạn 1, thêm `QR` ở giai đoạn 2);
@@ -251,7 +251,7 @@ Given: Nhân viên mở danh sách đơn có dữ liệu
 When: xem màn hình "Quản lý đơn hàng"
 Then: danh sách bên trái có đúng 5 cột theo thứ tự Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT; ngày đặt chỉ hiện `DD/MM/YYYY` dưới mã đơn; SĐT dưới tên khách; tối đa 10 đơn/trang kèm "Hiển thị X–Y / N đơn"
 And: đơn đầu trang được chọn sẵn (dòng tô nổi bật) và khung chi tiết bên phải hiện "Chi tiết đơn hàng #MÃ" cùng các nút thao tác hợp lệ
-And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó mà không mở popup, giữ bộ lọc và trang; mở `/admin/orders/{mã}` thì chuyển sang `/admin/orders?selected={mã}`
+And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó mà không mở popup, giữ bộ lọc và trang; mở `/portal/ordering/orders/{mã}` thì chuyển sang `/portal/ordering/orders?selected={mã}`
 
 ## Dependencies
 - **Upstream UC:** UC-19 Đặt hàng thanh toán COD. Giai đoạn 2: UC-20 Đặt hàng QR và UC-25 Đối soát qua SePay
@@ -278,7 +278,7 @@ And: bấm dòng/mã đơn khác thì khung chi tiết đổi theo đơn đó m�
 - Bộ lọc tổng thanh toán đơn: Tất cả giá trị (mặc định); Dưới 500.000đ; 500.000đ–dưới 1.000.000đ; 1.000.000đ–dưới 2.000.000đ; 2.000.000đ–dưới 5.000.000đ; Từ 5.000.000đ; Tùy chỉnh Giá trị từ–đến; nguồn `order_total_price` (đã chốt 01/12/2026).
 - UI bộ lọc danh sách đơn: hàng chính (Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại; sắp xếp lại 07/12/2026) + vùng tùy chỉnh bên dưới; ẩn/xóa state khi rời Tùy chỉnh; ngày UI DD/MM/YYYY (API YYYY-MM-DD); cấm ngày tương lai; copy lỗi ngày/tiền thống nhất FE/BE; format tiền Việt + `đ` trên input; debounce 300ms ô tiền; Đặt lại chỉ tab đơn (đã chốt 01/12/2026; sắp xếp lại & bỏ Thanh toán 04/12/2026).
 - Bỏ dropdown lọc trạng thái thanh toán / dropdown Thanh toán kết hợp trên trang Quản lý đơn hàng; giữ bộ lọc Phương thức TT (đã chốt 04/12/2026). Giai đoạn 1 nghiệm thu COD, giai đoạn 2 nghiệm thu thêm QR.
-- ~~Layout bảng danh sách đơn: 8 cột fixed % mục tiêu; khách 20%; ngày/giờ 2 dòng; ellipsis tên; không áp dụng cho bảng hóa đơn (đã chốt 01/12/2026).~~ Thay bằng màn hình main–sub: danh sách 5 cột (Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT), 10 đơn/trang, chi tiết đơn đang chọn bên phải; bỏ trang chi tiết riêng và popup, `/admin/orders/{mã}` chuyển hướng sang `?selected={mã}`; hàng lọc: Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại (đã chốt 07/12/2026).
+- ~~Layout bảng danh sách đơn: 8 cột fixed % mục tiêu; khách 20%; ngày/giờ 2 dòng; ellipsis tên; không áp dụng cho bảng hóa đơn (đã chốt 01/12/2026).~~ Thay bằng màn hình main–sub: danh sách 5 cột (Mã đơn / Ngày đặt, Khách hàng, Tổng tiền, Trạng thái, PTTT), 10 đơn/trang, chi tiết đơn đang chọn bên phải; bỏ trang chi tiết riêng và popup, `/portal/ordering/orders/{mã}` chuyển hướng sang `?selected={mã}`; hàng lọc: Tìm kiếm → Ngày đặt → Trạng thái → PTTT → Tổng thanh toán → Đặt lại (đã chốt 07/12/2026).
 
 ### Giả định [GD]
 - UI debounce 300ms trước khi gọi Backend khi nhập ô tìm hoặc ô tiền tùy chỉnh.

@@ -6,15 +6,13 @@ from urllib.parse import urlencode
 import pytest
 
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.search import router
 
-PAGE = "/admin/search"
-SUGGEST = PAGE + "/suggest"
+PAGE = "/portal/search"
+SUGGEST = PAGE + "/suggestions"
 
 
 @pytest.fixture
-def staff(pr25, monkeypatch):
-    monkeypatch.setattr(router, "session_factory", pr25.sessions)
+def staff(pr25):
     return pr25.staff_client()
 
 
@@ -46,18 +44,18 @@ def test_uc41_ac1_employee_finds_order_by_code(staff, order):
     code, _, _ = order
     result = staff.get(SUGGEST, params={"q": "#" + code})
     assert result.status_code == 200
-    assert f'href="/admin/orders/{code}"' in result.text
+    assert f'href="/portal/ordering/orders/{code}"' in result.text
     assert "Chưa xử lý" in result.text and "250.000 đ" in result.text
-    assert f"/admin/orders/{code}" not in staff.get(SUGGEST, params={"q": "##"}).text
+    assert f"/portal/ordering/orders/{code}" not in staff.get(SUGGEST, params={"q": "##"}).text
 
 
 def test_uc41_ac2_employee_finds_customer_in_orders_and_customers(staff, order):
     code, customer, phone = order
     result = staff.get(SUGGEST, params={"q": phone, "role": "admin"}).text
     assert f"/customers/{customer.key}" in result and "Bị khóa" in result
-    assert f"/admin/orders/{code}" in result
+    assert f"/portal/ordering/orders/{code}" in result
     folded = staff.get(SUGGEST, params={"q": "Hai " + code}).text
-    assert f"/admin/orders/{code}" in folded and str(customer.key) not in folded
+    assert f"/portal/ordering/orders/{code}" in folded and str(customer.key) not in folded
     assert str(customer.key) in staff.get(SUGGEST, params={"q": customer.email}).text
     assert "/customers/" not in staff.get(SUGGEST, params={"q": "test-pr25-staff-"}).text
 
@@ -117,7 +115,7 @@ def test_uc41_ac7_no_results(staff):
 def test_uc41_ac8_results_page_limit_and_see_all_links(staff, products):
     html = staff.get(PAGE, params={"q": "  " + products.replace(" ", "   ")}).text
     assert html.count('class="ps-row"') == 10
-    assert "/staff/products?" + urlencode({"q": products}) in html
+    assert "/portal/catalog/products?" + urlencode({"q": products}) in html
     assert f'value="{products.replace("&", "&amp;")}"' in html
 
 

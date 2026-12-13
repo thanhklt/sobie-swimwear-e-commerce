@@ -16,26 +16,26 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ �
 - Website đang hoạt động.
 
 ## Main Flow
-1. Người dùng bấm "Giới thiệu" (`/api/v1/about`), "Chính sách" (`/api/v1/policy`) hoặc "FAQ" (`/api/v1/faq`) ở chân trang, hoặc "Bảng size" (`/api/v1/size-guide`) ở header.
+1. Người dùng bấm "Giới thiệu" (`/pages/about`), "Chính sách" (`/pages/policy`) hoặc "FAQ" (`/pages/faq`) ở chân trang, hoặc "Bảng size" (`/pages/size-guide`) ở header.
 2. Trình duyệt gửi request HTMX (kèm header `HX-Request: true`) đến endpoint tương ứng của hệ thống.
 3. Hệ thống tiếp nhận và render nội dung template HTML tĩnh của trang thông tin được yêu cầu.
 4. Hệ thống trả về mảnh HTML nội dung tương ứng kèm HTTP header `Cache-Control: private, no-cache` và `Vary: HX-Request` (không có header `ETag`).
 5. Trình duyệt nạp mảnh nội dung vào vùng hiển thị chính (`#main-content`) và cập nhật URL trên thanh địa chỉ theo đường dẫn của trang (`hx-push-url="true"`). Trước khi rời trang, layout chứa nội dung gắn với phiên phải có `hx-history="false"` để HTMX không lưu DOM vào lịch sử `localStorage`, kể cả khi điều hướng từ checkout sang FAQ; `Cache-Control: no-store` không thay thế cơ chế này.
 6. Nội dung trang thông tin hiển thị hoàn chỉnh theo đúng loại trang được chọn:
-   - **Trang Giới thiệu (`/api/v1/about`):** Thông tin thương hiệu đồ bơi Soobie, sứ mệnh, hotline và thông tin liên hệ của cửa hàng.
-   - **Trang Chính sách (`/api/v1/policy`):** Quy định mua hàng, vận chuyển, bảo mật thông tin và hướng dẫn giải quyết đổi/trả ngoài hệ thống.
-   - **Trang FAQ (`/api/v1/faq`):** Danh sách các câu hỏi thường gặp và câu trả lời liên quan đến sản phẩm, chọn size, cách đặt hàng và thanh toán.
-   - **Trang Bảng size (`/api/v1/size-guide`):** Nội dung cố định gồm tab Nữ, Nam, Trẻ em và Chân vịt và giày. Ba tab giới tính dùng chung bảng số đo với trang chi tiết sản phẩm. Tab Chân vịt và giày gồm bảng chân vịt, bảng giày đi biển và ghi chú về các sản phẩm dùng Free size.
+   - **Trang Giới thiệu (`/pages/about`):** Thông tin thương hiệu đồ bơi Soobie, sứ mệnh, hotline và thông tin liên hệ của cửa hàng.
+   - **Trang Chính sách (`/pages/policy`):** Quy định mua hàng, vận chuyển, bảo mật thông tin và hướng dẫn giải quyết đổi/trả ngoài hệ thống.
+   - **Trang FAQ (`/pages/faq`):** Danh sách các câu hỏi thường gặp và câu trả lời liên quan đến sản phẩm, chọn size, cách đặt hàng và thanh toán.
+   - **Trang Bảng size (`/pages/size-guide`):** Nội dung cố định gồm tab Nữ, Nam, Trẻ em và Chân vịt và giày. Ba tab giới tính dùng chung bảng số đo với trang chi tiết sản phẩm. Tab Chân vịt và giày gồm bảng chân vịt, bảng giày đi biển và ghi chú về các sản phẩm dùng Free size.
 
 ## Alternative Flows
 - **1a. Truy cập trực tiếp qua đường dẫn URL (Direct URL / Full page reload):**
-  - 1a1. Người dùng nhập trực tiếp URL `/api/v1/about`, `/api/v1/policy`, `/api/v1/faq` hoặc `/api/v1/size-guide` trên thanh địa chỉ trình duyệt (hoặc mở từ bookmark, chia sẻ liên kết, tải lại trang F5).
+  - 1a1. Người dùng nhập trực tiếp URL `/pages/about`, `/pages/policy`, `/pages/faq` hoặc `/pages/size-guide` trên thanh địa chỉ trình duyệt (hoặc mở từ bookmark, chia sẻ liên kết, tải lại trang F5).
   - 1a2. Trình duyệt gửi request HTTP thông thường (không có header `HX-Request`).
   - 1a3. Hệ thống render toàn bộ trang HTML hoàn chỉnh (bao gồm layout chung: header, thanh menu, giỏ hàng, thông tin phiên người dùng, nội dung trang thông tin tương ứng và footer).
   - 1a4. Hệ thống trả về toàn bộ trang HTML hoàn chỉnh kèm HTTP header `Cache-Control: private, no-cache` và `Vary: HX-Request`.
   - 1a5. Trình duyệt hiển thị toàn bộ trang web; tiếp tục như bước 6 của Main Flow.
 - **6a. Chuyển đổi giữa các trang thông tin:**
-  - 6a1. Người dùng đang ở một trang thông tin (ví dụ `/api/v1/about`) và bấm liên kết tới trang thông tin khác (ví dụ `/api/v1/faq` ở Footer hoặc menu phụ).
+  - 6a1. Người dùng đang ở một trang thông tin (ví dụ `/pages/about`) và bấm liên kết tới trang thông tin khác (ví dụ `/pages/faq` ở Footer hoặc menu phụ).
   - 6a2. Hệ thống thực hiện nạp mảnh nội dung từ bước 2 của Main Flow để thay thế nội dung trang mới mà không cần tải lại toàn bộ trang.
 
 ## Exceptions
@@ -55,29 +55,29 @@ Người dùng bấm vào liên kết Giới thiệu, Chính sách hoặc FAQ �
 ### AC-1: Xem trang Giới thiệu qua liên kết Footer (HTMX)
 Given: người dùng đang ở bất kỳ trang nào của storefront  
 When: người dùng bấm liên kết "Giới thiệu" ở chân trang  
-Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/api/v1/about`  
+Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/pages/about`  
 And: hệ thống trả về mảnh HTML nội dung trang giới thiệu cửa hàng  
-And: thanh địa chỉ trình duyệt cập nhật URL thành `/api/v1/about`  
+And: thanh địa chỉ trình duyệt cập nhật URL thành `/pages/about`  
 And: nội dung giới thiệu thương hiệu và sứ mệnh của Soobie được hiển thị  
 
 ### AC-2: Xem trang Chính sách qua liên kết Footer (HTMX)
 Given: người dùng đang ở bất kỳ trang nào của storefront  
 When: người dùng bấm liên kết "Chính sách" ở chân trang  
-Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/api/v1/policy`  
+Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/pages/policy`  
 And: hệ thống trả về mảnh HTML nội dung trang chính sách chung  
-And: thanh địa chỉ trình duyệt cập nhật URL thành `/api/v1/policy`  
+And: thanh địa chỉ trình duyệt cập nhật URL thành `/pages/policy`  
 And: nội dung chính sách mua hàng, giao nhận, bảo mật và hướng dẫn quy định chung được hiển thị  
 
 ### AC-3: Xem trang FAQ qua liên kết Footer (HTMX)
 Given: người dùng đang ở bất kỳ trang nào của storefront  
 When: người dùng bấm liên kết "FAQ" ở chân trang  
-Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/api/v1/faq`  
+Then: request gửi đi chứa header `HX-Request: true` đến đường dẫn `/pages/faq`  
 And: hệ thống trả về mảnh HTML nội dung câu hỏi thường gặp  
-And: thanh địa chỉ trình duyệt cập nhật URL thành `/api/v1/faq`  
+And: thanh địa chỉ trình duyệt cập nhật URL thành `/pages/faq`  
 And: danh sách câu hỏi và câu trả lời thường gặp được hiển thị  
 
 ### AC-4: Truy cập trực tiếp đường dẫn URL của trang thông tin (Full page reload)
-Given: người dùng nhập trực tiếp đường dẫn `/api/v1/about`, `/api/v1/policy`, hoặc `/api/v1/faq` trên thanh địa chỉ trình duyệt  
+Given: người dùng nhập trực tiếp đường dẫn `/pages/about`, `/pages/policy`, hoặc `/pages/faq` trên thanh địa chỉ trình duyệt  
 When: người dùng gửi request không có header `HX-Request`  
 Then: hệ thống trả về toàn bộ trang HTML hoàn chỉnh với mã trạng thái HTTP 200  
 And: trang hiển thị đầy đủ layout chung (header, menu, footer) cùng nội dung của trang thông tin tương ứng  
@@ -97,14 +97,14 @@ And: nội dung thông báo "Không tìm thấy trang" thực sự xuất hiện
 And: nút quay về Trang chủ hiển thị và hoạt động  
 
 ### AC-7: Kiểm tra HTTP response headers cho trang thông tin
-Given: request hợp lệ đến bất kỳ trang thông tin nào (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`, `/api/v1/size-guide`)\
+Given: request hợp lệ đến bất kỳ trang thông tin nào (`/pages/about`, `/pages/policy`, `/pages/faq`, `/pages/size-guide`)\
 When: hệ thống phản hồi kết quả  
 Then: response có header `Cache-Control: private, no-cache`  
 And: response có header `Vary: HX-Request`  
 And: response không có header `ETag`  
 
 ### AC-8: Không thay đổi dữ liệu nghiệp vụ
-Given: người dùng duyệt qua các trang thông tin (`/api/v1/about`, `/api/v1/policy`, `/api/v1/faq`, `/api/v1/size-guide`)\
+Given: người dùng duyệt qua các trang thông tin (`/pages/about`, `/pages/policy`, `/pages/faq`, `/pages/size-guide`)\
 When: thao tác xem trang hoàn tất  
 Then: không có bất kỳ dữ liệu nghiệp vụ nào (thông tin trang, sản phẩm, giỏ hàng, đơn hàng...) bị thay đổi hoặc thêm mới  
 And: ngoại trừ thao tác kỹ thuật gia hạn phiên đăng nhập (`identity.session`) đối với người dùng đã đăng nhập theo quy định tại BR-GIAIDOAN1  
@@ -124,7 +124,7 @@ Then: cả ba trả HTTP 404 và hiển thị cùng một bố cục trang 404 c
 And: biểu tượng giỏ hàng ở header hiển thị 2
 
 ### AC-11: Xem trang bảng size
-Given: người dùng mở trang `/api/v1/size-guide` trực tiếp hoặc từ liên kết Bảng size ở header
+Given: người dùng mở trang `/pages/size-guide` trực tiếp hoặc từ liên kết Bảng size ở header
 When: hệ thống phản hồi yêu cầu thông thường hoặc HTMX
 Then: phản hồi HTTP 200 hiển thị đủ bốn tab Nữ, Nam, Trẻ em và Chân vịt và giày
 And: bảng Trẻ em có hàng 2XL với chiều cao 132–140 cm
@@ -144,7 +144,7 @@ And: tab Chân vịt và giày có bảng chân vịt và bảng giày đi biể
 ### Quyết định đã chốt
 - Nội dung trang giới thiệu, chính sách, FAQ và bảng size cố định, không chỉnh sửa trên hệ thống; chỉ thông tin sản phẩm là sửa được (đã chốt 15/11/2026).
 - Chỉ có một trang chính sách chung duy nhất (đã chốt 22/11/2026, giải quyết [GD]).
-- Đường dẫn URL cố định: `/api/v1/about`, `/api/v1/policy`, `/api/v1/faq` (dev chốt 30/11/2026) và `/api/v1/size-guide` (dev chốt 03/12/2026). Trang không tồn tại trả HTTP 404 và hiển thị thông báo kèm liên kết quay lại trang chủ.
+- Đường dẫn URL cố định: `/pages/about`, `/pages/policy`, `/pages/faq` (dev chốt 30/11/2026) và `/pages/size-guide` (dev chốt 03/12/2026). Trang không tồn tại trả HTTP 404 và hiển thị thông báo kèm liên kết quay lại trang chủ.
 - Cơ chế render: hỗ trợ cả truy cập URL trực tiếp (render đầy đủ layout) và nạp mảnh nội dung qua HTMX (kèm `hx-push-url="true"`) khi bấm liên kết từ footer; HTTP response header gồm `Cache-Control: private, no-cache` và `Vary: HX-Request`, không dùng `ETag` (đã chốt 22/11/2026 theo BR-GIAIDOAN1).
 - Lưu trữ nội dung: nội dung được render từ template HTML/Jinja tĩnh phía backend. Số đo của trang Bảng size lấy từ cùng nguồn hardcode với trang chi tiết. Nội dung cố định không cần bảng database hoặc Redis.
 - Xử lý lỗi 404 khi điều hướng HTMX: Sử dụng sự kiện `htmx:beforeSwap` trên giao diện storefront, khi `evt.detail.xhr.status === 404` và target là `#main-content` thì đặt `detail.shouldSwap = true` và `detail.isError = false` để nạp mảnh lỗi vào DOM. Không bật swap cho toàn bộ 4xx/5xx, giữ nguyên xử lý lỗi session 401/403 (đã chốt 23/11/2026).

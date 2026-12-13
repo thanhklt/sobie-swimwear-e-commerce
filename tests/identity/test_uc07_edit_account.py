@@ -18,8 +18,8 @@ def test_uc07_ac1_account_list_paginates_25_accounts(world):
     for n in range(24):
         world.seed_member(f"customer{n:02}@example.com", phone=f"09023456{n:02}")
     admin = signed_in(world, email, portal=True)
-    first = admin.get("/api/v1/identity/portal/accounts")
-    second = admin.get("/api/v1/identity/portal/accounts?page=2")
+    first = admin.get("/portal/identity/accounts")
+    second = admin.get("/portal/identity/accounts?page=2")
     assert first.status_code == second.status_code == 200
     assert first.headers["cache-control"] == second.headers["cache-control"] == "no-store"
     assert first.text.count("data-account-row") == 20 and second.text.count("data-account-row") == 5
@@ -37,7 +37,7 @@ def test_uc07_ac2_ac3_list_search(world, search):
     world.seed_member("contact@example.com", phone="0981234567")
     world.seed_member("staff@example.com", role="employee", phone="0987654321")
     admin = signed_in(world, email, portal=True)
-    path = "/api/v1/identity/portal/accounts"
+    path = "/portal/identity/accounts"
     index = admin.get(path, params={"group": "customers"})
     assert index.headers["cache-control"] == "no-store"
     assert all(text in index.text for text in ("contact@example.com", "0981234567", "Khách hàng", "Hoạt động"))
@@ -64,7 +64,7 @@ def test_uc07_ac4_ac6_edit_fields_and_reject_duplicate(world):
     key = world.seed_member("contact@example.com", role="employee", phone="0981234567")
     world.seed_member("duplicate@example.com", role="employee", phone="0981234568")
     admin = signed_in(world, email, portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     saved = submit(admin, path, **profile(role="employee"))
     assert saved.status_code == 303
     saved_path = saved.headers["location"]
@@ -85,9 +85,9 @@ def test_uc07_ac5_ac10_promotion_renumbers_and_revokes(world):
     key = world.seed_member("staff@example.com", role="employee", phone="0981234567")
     staff = signed_in(world, "staff@example.com", portal=True)
     admin = signed_in(world, email, portal=True)
-    response = submit(admin, f"/api/v1/identity/portal/accounts/{key}/edit", role="admin")
+    response = submit(admin, f"/portal/identity/accounts/{key}/edit", role="admin")
     assert response.status_code == 303
-    assert staff.get("/api/v1/identity/portal/customers", follow_redirects=False).headers["location"] == "/api/v1/identity/portal/login"
+    assert staff.get("/portal/identity/customers", follow_redirects=False).headers["location"] == "/portal/identity/login"
     rows = world.sql("""SELECT account_id, role_code, account_email, account_phone_number,
           crypt('123456', account_hash_password) = account_hash_password
           FROM identity.account JOIN identity.role ON account_role_key=role_key WHERE account_key=$1""", key)
@@ -100,7 +100,7 @@ def test_uc07_ac4_ac5_ac10_profile_and_role_save_together(world):
     key = world.seed_member("staff@example.com", role="employee", phone="0981234567")
     staff = signed_in(world, "staff@example.com", portal=True)
     admin = signed_in(world, email, portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     page = admin.get(path)
     edit_form = page.text.split('<form method="post" class="identity-form">', 1)[1].split("</form>", 1)[0]
     assert 'name="name"' in edit_form and 'name="role"' in edit_form and ">Lưu</button>" in edit_form
@@ -110,7 +110,7 @@ def test_uc07_ac4_ac5_ac10_profile_and_role_save_together(world):
         FROM identity.account JOIN identity.role ON account_role_key=role_key WHERE account_key=$1""", key)
     assert rows[0][0].startswith("AD-NGUYENMINHANH-19990105-")
     assert tuple(rows[0])[1:] == ("admin", "Nguyễn Minh Anh", "new@example.com", "0912345678")
-    assert staff.get("/api/v1/identity/portal", follow_redirects=False).headers["location"] == "/api/v1/identity/portal/login"
+    assert staff.get("/portal", follow_redirects=False).headers["location"] == "/portal/identity/login"
 
 
 @pytest.mark.parametrize("before,after", [("customer", "admin"), ("employee", "customer"), ("admin", "customer")])
@@ -118,7 +118,7 @@ def test_uc07_ac7_ac8_no_transition_between_customer_and_staff(world, before, af
     _, email = seed_admin(world)
     key = world.seed_member("target@example.com", role=before, phone="0981234567")
     admin = signed_in(world, email, portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     if before == "customer":
         assert 'name="role"' not in admin.get(path).text
     assert submit(admin, path, role=after).status_code == 400
@@ -131,26 +131,26 @@ def test_uc07_ac9_ac14_ac15_employee_customer_access_only(world):
     staff_key = world.seed_member("staff@example.com", role="employee", phone="0981234567")
     customer_key = world.seed_member("customer@example.com")
     staff = signed_in(world, "staff@example.com", portal=True)
-    page = staff.get("/api/v1/identity/portal/customers")
+    page = staff.get("/portal/identity/customers")
     assert "customer@example.com" in page.text and "admin1@example.com" not in page.text
-    assert staff.get(f"/api/v1/identity/portal/customers/{customer_key}").status_code == 200
-    assert staff.get("/api/v1/identity/portal/accounts").status_code == 403
-    assert staff.get(f"/api/v1/identity/portal/customers/{admin_key}").status_code == 404
-    assert staff.get(f"/api/v1/identity/portal/customers/{staff_key}").status_code == 404
-    form_page = staff.get("/api/v1/identity/portal/password")
-    edit_path = f"/api/v1/identity/portal/accounts/{customer_key}/edit"
+    assert staff.get(f"/portal/identity/customers/{customer_key}").status_code == 200
+    assert staff.get("/portal/identity/accounts").status_code == 403
+    assert staff.get(f"/portal/identity/customers/{admin_key}").status_code == 404
+    assert staff.get(f"/portal/identity/customers/{staff_key}").status_code == 404
+    form_page = staff.get("/portal/identity/password")
+    edit_path = f"/portal/identity/accounts/{customer_key}/edit"
     assert post_from_page(staff, form_page, edit_path, **profile()).status_code == 403
 
 
 def test_uc07_ac11_ac13_self_demotion_requires_another_admin(world):
     key, email = seed_admin(world)
     admin = signed_in(world, email, portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     assert submit(admin, path, role="employee").status_code == 400
     assert admin.get(path).status_code == 200
     seed_admin(world, 2)
     response = submit(admin, path, role="employee")
-    assert response.status_code == 303 and response.headers["location"] == "/api/v1/identity/portal/login?role_changed=1"
+    assert response.status_code == 303 and response.headers["location"] == "/portal/identity/login?role_changed=1"
     assert not admin.cookies.get("portal_session")
 
 
@@ -166,11 +166,11 @@ def test_uc07_ac12_failure_keeps_existing_role_code_and_sessions(world):
     before = world.sql(query, key)
     counter_before = world.sql(counter_query)
     with world.fail_at("save_account"):
-        response = submit(admin, f"/api/v1/identity/portal/accounts/{key}/edit", **profile(role="admin"))
+        response = submit(admin, f"/portal/identity/accounts/{key}/edit", **profile(role="admin"))
     assert response.status_code == 500
     assert world.sql(query, key) == before
     assert world.sql(counter_query) == counter_before
-    assert staff.get("/api/v1/identity/portal/customers").status_code == 200
+    assert staff.get("/portal/identity/customers").status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert response.headers["cache-control"] == "no-store"
     assert "Cập nhật không thành công." in response.text
@@ -181,7 +181,7 @@ def test_uc07_ac17_employee_edits_customer_profile_and_preserves_email(world):
     key = world.seed_member("customer@example.com", phone="0901000002")
     staff = signed_in(world, "staff@example.com", portal=True)
     customer = signed_in(world, "customer@example.com")
-    path = f"/api/v1/identity/portal/customers/{key}/edit"
+    path = f"/portal/identity/customers/{key}/edit"
     page = staff.get(path)
     assert page.status_code == 200
     assert '<input id="email" value="customer@example.com" type="email" readonly>' in page.text
@@ -200,7 +200,7 @@ def test_uc07_ac17_employee_edits_customer_profile_and_preserves_email(world):
         data["name"], date(1997, 2, 3), data["house_number"], data["ward"], data["city"], data["phone_number"],
     )
     assert after[6:] == before[6:]
-    assert customer.get("/api/v1/identity/account/profile").status_code == 200
+    assert customer.get("/account/profile").status_code == 200
 
 
 @pytest.mark.parametrize(("search", "new_name", "stays_listed"), [
@@ -215,7 +215,7 @@ def test_uc07_ac17_employee_sees_updated_customer_after_edit_from_list(world, se
     if search == "Khách Cần Sửa":
         world.sql("UPDATE identity.account SET account_name=$1 WHERE account_key=$2", search, key, fetch=False)
     staff = signed_in(world, "staff@example.com", portal=True)
-    listing = "/api/v1/identity/portal/customers"
+    listing = "/portal/identity/customers"
     detail = f"{listing}/{key}"
     params = {"q": search, "status": "active", "page": "1"}
     page = staff.get(listing, params=params)
@@ -251,7 +251,7 @@ def test_uc07_ac18_ac19_employee_rejected_edit_keeps_customer_profile(world, fie
     key = world.seed_member("customer@example.com", phone="0901000002")
     world.seed_member("other@example.com", phone="0901000003")
     staff = signed_in(world, "staff@example.com", portal=True)
-    path = f"/api/v1/identity/portal/customers/{key}/edit"
+    path = f"/portal/identity/customers/{key}/edit"
     query = """SELECT account_name, account_email, account_phone_number FROM identity.account WHERE account_key = $1"""
     before = world.sql(query, key)
     response = post_from_page(staff, staff.get(path), path, name="Attempted update", **fields)
@@ -267,7 +267,7 @@ def test_uc07_ac18_employee_edit_from_list_retains_invalid_values_for_correct_cu
     world.seed_member("other@example.com", phone="0901000002")
     key = world.seed_member("customer@example.com", phone="0901000003")
     staff = signed_in(world, "staff@example.com", portal=True)
-    listing = "/api/v1/identity/portal/customers"
+    listing = "/portal/identity/customers"
     params = {"q": "Sobie Test", "status": "active", "page": "1"}
     page = staff.get(listing, params=params)
     response = post_from_page(
@@ -297,7 +297,7 @@ def test_uc07_ac15_ac16_ac20_employee_directory_shows_complete_read_only_profile
         WHERE account_key=$1
     """, key, fetch=False)
     staff = signed_in(world, "staff@example.com", portal=True)
-    prefix = "/api/v1/identity/portal"
+    prefix = "/portal/identity"
     directory = staff.get(f"{prefix}/employees")
     assert directory.status_code == 200
     customers = staff.get(f"{prefix}/customers")
@@ -331,7 +331,7 @@ def test_uc07_ac4_admin_can_still_change_customer_email(world):
     _, admin_email = seed_admin(world)
     key = world.seed_member("customer@example.com")
     admin = signed_in(world, admin_email, portal=True)
-    path = f"/api/v1/identity/portal/accounts/{key}/edit"
+    path = f"/portal/identity/accounts/{key}/edit"
     response = submit(admin, path, email="updated-customer@example.com")
     assert response.status_code == 303
     assert world.sql("SELECT account_email FROM identity.account WHERE account_key=$1", key)[0][0] == "updated-customer@example.com"
@@ -377,7 +377,7 @@ def _portal_profile(world, key):
 def _assert_own_profile_saved(world, role):
     key = world.seed_member("self@example.com", role=role, phone="0901000001")
     client = signed_in(world, "self@example.com", portal=True)
-    path = "/api/v1/identity/portal/account"
+    path = "/portal/identity/account"
     before = _portal_profile(world, key)
     token = client.cookies["portal_session"]
     sessions = world.sql("SELECT * FROM identity.session WHERE session_account_key=$1", key)
@@ -412,7 +412,7 @@ def test_uc07_ac22_admin_updates_own_profile(world):
 def test_uc07_ac23_own_profile_email_readonly(world, role):
     key = world.seed_member("self@example.com", role=role, phone="0901000001")
     client = signed_in(world, "self@example.com", portal=True)
-    path = "/api/v1/identity/portal/account"
+    path = "/portal/identity/account"
     page = client.get(path)
     assert page.status_code == 200
     inputs = _Inputs(page.text)
@@ -432,7 +432,7 @@ def test_uc07_ac24_own_profile_validation_and_duplicate_phone(world, role):
     key = world.seed_member("self@example.com", role=role, phone="0901000001")
     world.seed_member("other@example.com", phone="0901000002")
     client = signed_in(world, "self@example.com", portal=True)
-    path = "/api/v1/identity/portal/account"
+    path = "/portal/identity/account"
     before = _portal_profile(world, key)
     for field, value, message in (
         ("name", "", "Vui lòng nhập họ tên"),
@@ -460,7 +460,7 @@ def test_uc07_ac25_own_profile_only_self(world):
     world.seed_member("customer@example.com", phone="0901000003")
     staff = signed_in(world, "self@example.com", portal=True)
     customer = signed_in(world, "customer@example.com")
-    path = "/api/v1/identity/portal/account"
+    path = "/portal/identity/account"
     own_before = _portal_profile(world, key)
     other_before = _portal_profile(world, other)
     data = profile()
@@ -478,9 +478,9 @@ def test_uc07_ac25_own_profile_only_self(world):
                         follow_redirects=False),
         ):
             assert response.status_code == 401
-            assert response.headers["HX-Redirect"] == "/api/v1/identity/portal/login"
+            assert response.headers["HX-Redirect"] == "/portal/identity/login"
         browser_response = client.get(path, headers={"Accept": "text/html"}, follow_redirects=False)
         assert browser_response.status_code == 303
-        assert browser_response.headers["location"] == "/api/v1/identity/portal/login"
+        assert browser_response.headers["location"] == "/portal/identity/login"
     assert _portal_profile(world, key) == expected
     assert _portal_profile(world, other) == other_before

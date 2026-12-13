@@ -8,7 +8,7 @@
 import asyncio
 import logging
 
-from . import service
+from .services import invoice_jobs
 
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ def start_invoice_job(session_factory) -> asyncio.Task[None]:
             await asyncio.sleep(_INVOICE_POLL_SECONDS)
             try:
                 async with session_factory() as db:
-                    while await service.process_pending_invoice(db):
+                    while await invoice_jobs.process_pending_invoice(db):
                         pass
             except Exception:
                 logger.exception("Could not process pending invoice tasks")

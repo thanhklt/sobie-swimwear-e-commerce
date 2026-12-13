@@ -10,10 +10,13 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from app.database.dependencies import get_session_factory
 from app.modules.identity import facade as identity_facade
-from app.modules.ordering import repository as ordering_repository
-from app.modules.ordering import service as ordering_service
-from app.modules.ordering import staff_portal_service as portal_service
+from app.modules.ordering.repository import _search
+from app.modules.ordering.repository import invoices as invoice_repository
+from app.modules.ordering.repository import orders as ordering_repository
+from app.modules.ordering.services import cancellation, checkout
+from app.modules.ordering.services import staff_orders as portal_service
 
 _HCM = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -168,17 +171,17 @@ def _client(monkeypatch, **methods):
     from fastapi.testclient import TestClient
     from app.main import app
     from app.modules.identity.facade import Role
-    from app.modules.ordering import cancellation_router
+    from app.modules.ordering.routers import portal_orders
 
-    app.dependency_overrides[cancellation_router._employee_auth] = lambda: SimpleNamespace(
+    app.dependency_overrides[portal_orders._employee_auth] = lambda: SimpleNamespace(
         account_key="employee-key", role=Role.EMPLOYEE,
     )
     for name, value in methods.items():
-        monkeypatch.setattr(cancellation_router.portal, name, value)
+        monkeypatch.setattr(portal_orders.staff_orders, name, value)
     try:
         yield TestClient(app, follow_redirects=False)
     finally:
-        app.dependency_overrides.pop(cancellation_router._employee_auth, None)
+        app.dependency_overrides.pop(portal_orders._employee_auth, None)
 
 
 # UC-23 AC-1: Xác nhận đơn COD
@@ -200,10 +203,10 @@ def test_uc23_ac1_confirm_cod_records_employee_and_stays_off_simulator(monkeypat
     async def handoff(*_args, **_kwargs):
         raise AssertionError("confirmed order must not be handed to shipping")
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
-    monkeypatch.setattr(ordering_repository, "handoff_order", handoff)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_confirmed", confirm)
+    monkeypatch.setattr(ordering_repository, "create_a_order_status_history", add_history)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_awaiting_pickup", handoff)
     assert asyncio.run(portal_service.confirm_order(_sf(object()), "7k3m9q2x", "employee-key")) == "CONFIRMED"
     assert history == [{
         "order_key": "order-key",
@@ -212,7 +215,7 @@ def test_uc23_ac1_confirm_cod_records_employee_and_stays_off_simulator(monkeypat
         "source": "EMPLOYEE",
         "changed_by": "employee-key",
     }]
-    assert "CANCELLED" not in inspect.getsource(ordering_repository.shipping_orders)
+    assert "CANCELLED" not in inspect.getsource(ordering_repository.read_orders_for_shipping)
 
 
 # UC-23 AC-2: Không có nút "Từ chối"
@@ -231,10 +234,10 @@ def test_uc23_ac2_detail_actions_are_confirm_and_cancel(monkeypatch):
     async def no_invoice(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "list_order_details", empty)
-    monkeypatch.setattr(ordering_repository, "list_status_history", empty)
-    monkeypatch.setattr(ordering_repository, "get_invoice_by_order_code", no_invoice)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "read_order_details", empty)
+    monkeypatch.setattr(ordering_repository, "read_order_status_histories", empty)
+    monkeypatch.setattr(invoice_repository, "read_a_invoice_by_order_code", no_invoice)
     async def names(*_args, **_kwargs):
         return {}
 
@@ -255,7 +258,7 @@ def test_uc23_ac2_detail_page_has_no_reject_button(monkeypatch):
         return _view()
 
     with _client(monkeypatch, get_staff_order=detail, list_staff_orders=_empty_listing()) as client:
-        response = client.get("/admin/orders?selected=7K3M9Q2X")
+        response = client.get("/portal/ordering/orders?selected=7K3M9Q2X")
     assert response.status_code == 200
     assert "Từ chối" not in response.text
     panel = response.text.split("data-order-detail-scroll", 1)[1].split('<dialog id="list-cancel-dialog"', 1)[0]
@@ -271,10 +274,10 @@ def test_uc23_ac2_old_detail_url_opens_the_main_sub_screen(monkeypatch):
         return code == "7K3M9Q2X"
 
     with _client(monkeypatch, staff_order_exists=exists) as client:
-        found = client.get("/admin/orders/7K3M9Q2X?notice=confirmed")
-        missing = client.get("/admin/orders/ZZZZZZZZ")
+        found = client.get("/portal/ordering/orders/7K3M9Q2X?notice=confirmed")
+        missing = client.get("/portal/ordering/orders/ZZZZZZZZ")
     assert found.status_code == 303
-    assert found.headers["location"] == "/admin/orders?selected=7K3M9Q2X&notice=confirmed"
+    assert found.headers["location"] == "/portal/ordering/orders?selected=7K3M9Q2X&notice=confirmed"
     assert missing.status_code == 404
 
 
@@ -290,8 +293,8 @@ def test_uc23_ac3_unpaid_qr_is_rejected(monkeypatch):
         called.append(True)
         return 1
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_confirmed", confirm)
     with pytest.raises(ValueError, match="Đơn chưa được thanh toán"):
         asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert called == []
@@ -312,9 +315,9 @@ def test_uc23_ac4_paid_qr_can_be_confirmed(monkeypatch):
     async def add_history(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_confirmed", confirm)
+    monkeypatch.setattr(ordering_repository, "create_a_order_status_history", add_history)
     assert asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key")) == "CONFIRMED"
     assert confirmed == [True]
 
@@ -331,8 +334,8 @@ def test_uc23_ac5_cancelled_order_cannot_be_confirmed(monkeypatch):
         called.append(True)
         return 1
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_confirmed", confirm)
     with pytest.raises(ValueError, match="Đã hủy"):
         asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert called == []
@@ -382,11 +385,11 @@ def test_uc23_ac7_confirm_does_not_touch_stock(monkeypatch):
     async def stock(*_args, **_kwargs):
         stock_calls.append(True)
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
-    monkeypatch.setattr(ordering_service.catalog_facade, "deduct_stock", stock)
-    monkeypatch.setattr(ordering_service.inventory_facade, "restore_failed_delivery_stock", stock)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_confirmed", confirm)
+    monkeypatch.setattr(ordering_repository, "create_a_order_status_history", add_history)
+    monkeypatch.setattr(checkout.catalog_facade, "deduct_stock", stock)
+    monkeypatch.setattr(cancellation.inventory_facade, "restore_failed_delivery_stock", stock)
     asyncio.run(portal_service.confirm_order(_sf(object()), "7K3M9Q2X", "employee-key"))
     assert stock_calls == []
 
@@ -397,7 +400,7 @@ def test_uc23_ac8_history_failure_rolls_back_and_shows_error(monkeypatch):
 
     outcomes = []
     _tracking_tx(monkeypatch, outcomes)
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", _sf(object()))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: _sf(object()))
 
     async def get_order(*_args, **_kwargs):
         return _pending()
@@ -411,18 +414,18 @@ def test_uc23_ac8_history_failure_rolls_back_and_shows_error(monkeypatch):
     async def detail(*_args):
         return None
 
-    monkeypatch.setattr(ordering_repository, "get_order_by_code", get_order)
-    monkeypatch.setattr(ordering_repository, "confirm_order", confirm)
-    monkeypatch.setattr(ordering_repository, "add_status_history", add_history)
+    monkeypatch.setattr(ordering_repository, "read_a_order_by_code", get_order)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_confirmed", confirm)
+    monkeypatch.setattr(ordering_repository, "create_a_order_status_history", add_history)
     with _client(monkeypatch, list_staff_orders=_empty_listing(), get_staff_order=detail) as client:
         response = client.post(
-            "/admin/orders/7K3M9Q2X/confirm",
+            "/portal/ordering/orders/7K3M9Q2X/confirm",
             headers={"Origin": "http://testserver"},
-            data={"next": "/admin/orders?status=PENDING&page=2"},
+            data={"next": "/portal/ordering/orders?status=PENDING&page=2"},
         )
         assert response.status_code == 303
         location = response.headers["location"]
-        assert location == "/admin/orders?status=PENDING&page=2&selected=7K3M9Q2X&error=confirm_failed"
+        assert location == "/portal/ordering/orders?status=PENDING&page=2&selected=7K3M9Q2X&error=confirm_failed"
         assert "Xác nhận không thành công." in client.get(location).text
     assert outcomes == ["rollback"]
 
@@ -450,12 +453,12 @@ def test_uc40_ac1_handoff_from_selected_order(monkeypatch):
             **portal_service._staff_actions(status),
         )
 
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", _sf(db))
-    monkeypatch.setattr(ordering_service, "transaction", transaction)
-    monkeypatch.setattr(ordering_repository, "handoff_order", handoff)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: _sf(db))
+    monkeypatch.setattr(portal_service, "transaction", transaction)
+    monkeypatch.setattr(ordering_repository, "update_a_order_to_awaiting_pickup", handoff)
 
-    selection = "/admin/orders?status=CONFIRMED&page=2&selected=7K3M9Q2X"
-    handoff_url = "/admin/orders/7K3M9Q2X/handoff"
+    selection = "/portal/ordering/orders?status=CONFIRMED&page=2&selected=7K3M9Q2X"
+    handoff_url = "/portal/ordering/orders/7K3M9Q2X/handoff"
     with _client(monkeypatch, list_staff_orders=_empty_listing(), get_staff_order=detail) as client:
         before = client.get(selection)
         assert before.status_code == 200
@@ -583,7 +586,7 @@ def test_uc23_ac13_filter_form_does_not_keep_the_current_page(monkeypatch):
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        response = client.get("/admin/orders?page=2")
+        response = client.get("/portal/ordering/orders?page=2")
     assert response.status_code == 200
     assert seen == [2]
     form = response.text.split('id="staff-order-filters"', 1)[1].split("</form>", 1)[0]
@@ -619,7 +622,7 @@ def test_uc23_ac14_empty_result_shows_the_empty_message(monkeypatch):
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        response = client.get("/admin/orders")
+        response = client.get("/portal/ordering/orders")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert "Không tìm thấy đơn hàng phù hợp" in response.text
@@ -653,9 +656,9 @@ def test_uc23_search_htmx_returns_results_fragment_only(monkeypatch):
         }
 
     with _client(monkeypatch, list_staff_orders=listing) as client:
-        full = client.get("/admin/orders")
+        full = client.get("/portal/ordering/orders")
         partial = client.get(
-            "/admin/orders?q=7k",
+            "/portal/ordering/orders?q=7k",
             headers={"HX-Request": "true"},
         )
     assert full.status_code == 200
@@ -689,8 +692,8 @@ def test_uc23_ac16_search_ignores_vietnamese_diacritics(monkeypatch):
     sql = db.statements[-1][0].lower()
     assert "translate(lower(" in sql
     assert "order_customer_name" in sql
-    assert ordering_repository._fold_vi("Nguyễn Thái Thuỳ Dương") == "nguyen thai thuy duong"
-    assert ordering_repository._fold_vi("Nguyễn Thái Thùy") == "nguyen thai thuy"
+    assert _search._fold_vi("Nguyễn Thái Thuỳ Dương") == "nguyen thai thuy duong"
+    assert _search._fold_vi("Nguyễn Thái Thùy") == "nguyen thai thuy"
 
 
 # UC-23 AC-15: Sắp xếp mặc định theo created_at giảm dần
@@ -784,12 +787,12 @@ def test_uc23_ac17_amount_filter_uses_order_total_price(monkeypatch):
 
     with _client(monkeypatch, list_staff_orders=tracking) as client:
         bad = client.get(
-            "/admin/orders"
+            "/portal/ordering/orders"
             "?amount_preset=custom&amount_from=200000&amount_to=100000"
         )
-        page_html = client.get("/admin/orders")
+        page_html = client.get("/portal/ordering/orders")
         combined = client.get(
-            "/admin/orders"
+            "/portal/ordering/orders"
             "?status=PENDING&amount_preset=from_1m&q=7K3"
         )
     assert bad.status_code == 200
@@ -925,12 +928,12 @@ def test_uc23_ac23_payment_and_with_other_filters_and_ui(monkeypatch):
         return empty
 
     with _client(monkeypatch, list_staff_orders=tracking) as client:
-        page = client.get("/admin/orders")
+        page = client.get("/portal/ordering/orders")
         filtered = client.get(
-            "/admin/orders"
+            "/portal/ordering/orders"
             "?status=PENDING&payment_method=QR&payment_status=PAID&preset=last_7"
         )
-        cod_only = client.get("/admin/orders?payment_method=COD")
+        cod_only = client.get("/portal/ordering/orders?payment_method=COD")
     assert page.status_code == 200
     assert "Phương thức thanh toán" in page.text
     assert ">PTTT</option>" in page.text
@@ -985,7 +988,7 @@ def test_uc23_ac24_order_row_splits_date_and_time(monkeypatch):
         return _view(order_code=code)
 
     with _client(monkeypatch, list_staff_orders=listing, get_staff_order=detail) as client:
-        html = client.get("/admin/orders")
+        html = client.get("/portal/ordering/orders")
     assert html.status_code == 200
     assert opened == ["7K3M9Q2X"]
     head = html.text.split('class="order-list-table"', 1)[1].split("</thead>", 1)[0]

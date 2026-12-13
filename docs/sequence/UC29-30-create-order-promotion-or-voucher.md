@@ -3,37 +3,38 @@
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as Route Promotion
-    participant S as Promotion Service
-    participant P as Promotion Repository
+    participant RA as promotion.routers.api_portal_promotions
+    participant R as promotion.routers.portal_promotions
+    participant S as promotion.services.management
+    participant P as promotion.repository.promotions
     participant DB as PostgreSQL
-    NV->>R: POST /admin/promotions/validate
-    R->>R: Kiểm tra phiên Nhân viên, Origin và giải mã UTF-8
-    R->>S: validate_promotion(db, ORDER hoặc CODE)
+    NV->>RA: POST /api/v1/portal/promotion/promotions/validate
+    RA->>RA: Kiểm tra phiên Nhân viên, Origin và đọc form qua PromotionForm
+    RA->>S: validate_promotion(db, ORDER hoặc CODE)
     S->>S: Chuẩn hóa trường (kèm home_order_no nếu CODE), mã voucher in hoa và gom lỗi theo từng trường
     opt Là CODE và mã hợp lệ cú pháp
-        S->>P: code_promotion_exists(db, code)
+        S->>P: read_a_code_promotion_exists(db, code)
         P->>DB: Kiểm tra trùng mã không phân biệt hoa thường
         DB-->>P: Tồn tại / chưa tồn tại
     end
     alt Dữ liệu chưa hợp lệ hoặc trùng mã
-        R-->>NV: HTTP 422 JSON errors theo từng trường, không hiện popup
+        RA-->>NV: HTTP 422 JSON errors theo từng trường, không hiện popup
     else Dữ liệu hợp lệ
-        R-->>NV: HTTP 200 valid — hiện popup tóm tắt để xác nhận
+        RA-->>NV: HTTP 200 valid — hiện popup tóm tắt để xác nhận
         alt Nhân viên hủy
             NV->>NV: Giữ nguyên dữ liệu form, không ghi database
         else Nhân viên xác nhận
-            NV->>R: POST /admin/promotions/create
+            NV->>R: POST /portal/promotion/promotions/new
             R->>S: create_promotion(db, ORDER hoặc CODE)
-            S->>P: acquire_promotion_lock(db) trong transaction
+            S->>P: create_a_promotion_lock(db) trong transaction
             S->>S: Kiểm tra lại dữ liệu và tham chiếu
-            S->>P: create_promotion(db, data)
+            S->>P: create_a_promotion(db, data)
             P->>DB: INSERT promotion + bảng con; unique index bảo vệ mã voucher
             opt Loại CODE
                 S->>S: catalog.invalidate_home_vouchers() sau commit
             end
             DB-->>R: KM-xxxx
-            R-->>NV: HTTP 303 /admin/promotions
+            R-->>NV: HTTP 303 /portal/promotion/promotions
         end
     end
 ```

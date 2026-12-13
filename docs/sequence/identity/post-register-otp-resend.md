@@ -1,17 +1,17 @@
-# POST /api/v1/identity/register/otp/resend
+# POST /register/otp/resend
 
 UC-01 4a, E5, AC-18.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router storefront
-    participant Service as EmailRegistrationService
-    participant Store as ChallengeStore
+    participant Route as identity.routers.storefront_register
+    participant Service as identity.services.registration
+    participant Store as identity.repository.challenges
     participant Redis as Trạng thái đăng ký (Redis)
     participant Notification as notification
     participant Mail as Dịch vụ email
-    Browser->>Route: Yêu cầu gửi lại OTP kèm Origin và return_url tùy chọn
+    Browser->>Route: POST /register/otp/resend — Yêu cầu gửi lại OTP kèm Origin và return_url tùy chọn
     Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: HTTP 403 trước khi xác thực phiên hoặc gọi dịch vụ

@@ -1,6 +1,6 @@
 # UC-27 Xem hóa đơn
 
-## GET /api/v1/ordering/orders/{order_code}/invoice
+## GET /account/orders/{order_code}/invoice
 
 ```mermaid
 sequenceDiagram
@@ -30,30 +30,30 @@ sequenceDiagram
     end
 ```
 
-## GET /admin/invoices
+## GET /portal/ordering/invoices
 
 Giao diện quản lý hóa đơn (main–sub form): xem `staff-invoices-list.md`.
 
-## GET /admin/invoices/{invoice_id}
+## GET /portal/ordering/invoices/{invoice_id}
 
 Link cũ tới một hóa đơn; chuyển sang giao diện quản lý hóa đơn và chọn sẵn hóa đơn đó.
 
 ```mermaid
 sequenceDiagram
     actor Employee as Nhân viên
-    participant Route as invoice_router
-    participant Service as invoice_service
-    participant Repository as invoice_repository
+    participant Route as ordering.routers.portal_invoices
+    participant Service as ordering.services.invoices
+    participant Repository as ordering.repository.invoices
     participant DB as PostgreSQL
-    Employee->>Route: GET /admin/invoices/{invoice_id}
+    Employee->>Route: GET /portal/ordering/invoices/{invoice_id}
     Route->>Route: Kiểm tra phiên portal và vai trò nhân viên; mã sai định dạng thì trang 404
-    Route->>Service: get_staff_invoice(invoice_id)
-    Service->>Repository: staff_invoice_by_id
+    Route->>Service: get_staff_invoice_by_id(invoice_id)
+    Service->>Repository: read_a_invoice_by_id
     Repository->>DB: SELECT hóa đơn và mã đơn liên quan
     DB-->>Repository: Kết quả
     Repository-->>Service: Hóa đơn nếu có
     alt Hóa đơn tồn tại
-        Route-->>Employee: 303 tới /admin/invoices?selected={invoice_id}, no-store
+        Route-->>Employee: 303 tới /portal/ordering/invoices?selected={invoice_id}, no-store
     else Hóa đơn không tồn tại
         Route-->>Employee: 404, Không tìm thấy hóa đơn
     end

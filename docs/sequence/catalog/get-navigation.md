@@ -1,18 +1,18 @@
-# GET /api/v1/catalog/navigation
+# GET /api/v1/storefront/catalog/navigation
 
 Menu Danh mục và Bộ sưu tập tải lựa chọn ở lần mở đầu tiên trên mỗi trang. API trả danh mục theo tên, gồm cả danh mục trống. Bộ sưu tập vẫn lọc theo sản phẩm Đang bán. Tất cả mở tìm kiếm không lọc, ảnh chân vịt mở tìm kiếm theo danh mục Chân vịt.
 
-Trường `url` của nhóm `danh-muc` dẫn đến `/api/v1/catalog/search?category=<tên>`. Với nhóm `bo-suu-tap`, URL dùng `collection=<tên>`. Tên được mã hóa trước khi đưa vào JSON.
+Trường `url` của nhóm `danh-muc` dẫn đến `/products?category=<tên>`. Với nhóm `bo-suu-tap`, URL dùng `collection=<tên>`. Tên được mã hóa trước khi đưa vào JSON.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Catalog router
-    participant Service as Catalog service
-    participant Repo as Catalog repository
+    participant Route as catalog.routers.api_storefront_navigation
+    participant Service as catalog.services.browse
+    participant Repo as catalog.repository.storefront
     participant DB as PostgreSQL
     participant Redis
-    Browser->>Route: GET /api/v1/catalog/navigation
+    Browser->>Route: GET /api/v1/storefront/catalog/navigation
     Route->>Service: get_navigation_groups()
     Service->>Redis: GET catalog:taxa
     opt Thiếu key, payload hỏng hoặc GET lỗi

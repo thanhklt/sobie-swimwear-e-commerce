@@ -28,7 +28,7 @@ Nhân viên mở mục Sản phẩm trong portal quản trị.
    - Mô tả (tùy chọn).
    - Giới tính (bắt buộc, chọn đúng 1 giới tính từ danh sách giới tính cố định).
    - Danh mục (bắt buộc, chọn đúng một mục, đặt trước khối size).
-   - Khi chọn hoặc đổi danh mục, HTMX gọi `GET /api/v1/catalog/staff/products/new/sizes?category_key=<uuid>`, thay khối size và giá, bỏ lựa chọn và giá cũ. APPAREL cho chọn một hoặc nhiều size XS–4XL. SHOES cho chọn một hoặc nhiều size 36–44. FREE hiển thị Free size và tự tạo đúng một biến thể, không yêu cầu chọn.
+   - Khi chọn hoặc đổi danh mục, HTMX gọi `GET /portal/catalog/products/new/sizes?category_key=<uuid>`, thay khối size và giá, bỏ lựa chọn và giá cũ. APPAREL cho chọn một hoặc nhiều size XS–4XL. SHOES cho chọn một hoặc nhiều size 36–44. FREE hiển thị Free size và tự tạo đúng một biến thể, không yêu cầu chọn.
    - Giá bán cho từng size đã chọn (bắt buộc, số nguyên VND > 0, < 10^12). Free size cũng bắt buộc nhập giá.
    - Bộ sưu tập quản lý tại UC-17.
    - Bộ ảnh (gallery): có thể chọn một hoặc nhiều tệp JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh. Trước khi lưu, Nhân viên có thể xem trước, kéo thả hoặc bấm Lên/Xuống để đổi thứ tự và gỡ từng ảnh. Ảnh đầu là ảnh đại diện. Có thể để trống và thêm sau.

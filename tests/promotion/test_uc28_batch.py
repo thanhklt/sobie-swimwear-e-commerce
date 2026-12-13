@@ -2,28 +2,29 @@
 from unittest.mock import AsyncMock
 from urllib.parse import urlencode
 
-from app.modules.promotion import service
-from app.modules.promotion import router
+from app.modules.promotion.repository import promotions as promotion_repository
+from app.modules.promotion.routers import _portal
+from app.modules.promotion.services import management
 from app.main import app
+
+_URLS = {
+    "validate": "/api/v1/portal/promotion/promotions/validate",
+    "create": "/portal/promotion/promotions/new",
+}
 
 
 def test_uc28_batch(pr25, monkeypatch):
-    async def db():
-        async with pr25.sessions() as session:
-            yield session
-
-    monkeypatch.setitem(app.dependency_overrides, router._db, db)
-    monkeypatch.setitem(app.dependency_overrides, router.employee_only, lambda: None)
+    monkeypatch.setitem(app.dependency_overrides, _portal._employee_only, lambda: None)
     client = pr25.client()
     invalidate = AsyncMock()
-    monkeypatch.setattr(service.catalog, "invalidate_product_list", invalidate)
+    monkeypatch.setattr(management.catalog, "invalidate_product_list", invalidate)
     variants = [("M", 199_999, 3), ("L", 300_000, 1)]
     a = pr25.product(variants=variants, images=[(2, "/extra.jpg"), (1, "/cover.jpg")])
     b, c = pr25.product(variants=variants), pr25.product(variants=variants)
 
     def request(path, *ids, ajax=False):
         return client.post(
-            "/admin/promotions/" + path,
+            _URLS.get(path, "/portal/promotion/promotions/" + path),
             headers={**pr25.origin, "Accept": "application/json" if ajax else "text/html", "Content-Type": "application/x-www-form-urlencoded"},
             content=urlencode({"promotion_type": "PRODUCT", "product_batch": "1", "product_id": ids,
                                "discount_percentage": "15"}, doseq=True),
@@ -37,7 +38,7 @@ def test_uc28_batch(pr25, monkeypatch):
         """, a.key, b.key, c.key)
 
     try:
-        html = client.get("/admin/promotions").text
+        html = client.get("/portal/promotion/promotions").text
         assert html.count('src="/cover.jpg"') == 1
         assert 'src="/extra.jpg"' not in html
         assert 'src="/static/images/products/placeholder.svg"' in html
@@ -49,7 +50,7 @@ def test_uc28_batch(pr25, monkeypatch):
         assert {p["original_price"] - p["discounted_price"] for p in preview[0]["size_prices"]} == {30000, 45000}
         assert not saved()
         # AC-12: a failure after the first insert must roll back both programs.
-        create = service.repository.create_promotion
+        create = promotion_repository.create_a_promotion
 
         async def fail_second(db, data):
             if data["product_id"] == b.id:
@@ -57,7 +58,7 @@ def test_uc28_batch(pr25, monkeypatch):
             return await create(db, data)
 
         with monkeypatch.context() as patch:
-            patch.setattr(service.repository, "create_promotion", fail_second)
+            patch.setattr(promotion_repository, "create_a_promotion", fail_second)
             assert "error=" in request("create", a.id, b.id).headers["location"]
         assert not saved()
         invalidate.assert_not_awaited()
@@ -73,7 +74,7 @@ def test_uc28_batch(pr25, monkeypatch):
             assert set(conflict.json()["conflicts"]) == {a.id, b.id}
         assert len(saved()) == 2
         invalidate.assert_awaited_once()
-        assert "data-blocked" in client.get("/admin/promotions?kind=CODE").text
+        assert "data-blocked" in client.get("/portal/promotion/promotions?kind=CODE").text
         assert request(created[0]["promotion_id"] + "/end").status_code == 303
         assert sorted(r["promotion_status"] for r in saved()) == ["DISABLED", "ENABLED"]
         assert "notice=" in request("create", c.id, ajax=True).json()["redirect"]

@@ -6,14 +6,14 @@ UC-04 · Lưu hồ sơ của mình.
 sequenceDiagram
     actor Browser as Trình duyệt
     participant ShoppingFacade as shopping.facade
-    participant Shopping as shopping.service
-    participant ShoppingRepo as shopping.repository
+    participant Shopping as shopping.facade → services
+    participant ShoppingRepo as shopping.repository.carts + wishlists
     participant DB as PostgreSQL
-    participant Route as Router và middleware
+    participant Route as identity.routers.storefront_profile
     participant Identity as identity.facade
-    participant Service as AccountService
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin và các trường hồ sơ được sửa
+    participant Service as identity.services.accounts
+    participant Data as identity.repository.accounts
+    Browser->>Route: POST /account/profile — Gửi Origin và các trường hồ sơ được sửa
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end
@@ -24,8 +24,8 @@ sequenceDiagram
         ShoppingRepo->>DB: Truy vấn giỏ và danh sách yêu thích
         Shopping-->>ShoppingFacade: cart_count và wishlist_count
     end
-    Route->>Identity: load_account_summary(request)
-    Identity->>Service: get_account_details(account_key, customers_only=True)
+    Route->>Identity: load_account_summary(request, session_factory)
+    Identity->>Service: get_account_details(session_factory, account_key, customers_only=True)
     Service->>Data: Đọc hồ sơ theo khóa tài khoản
     Service-->>Identity: Hồ sơ tài khoản
     Identity-->>Route: Hồ sơ và request.state.account_summary

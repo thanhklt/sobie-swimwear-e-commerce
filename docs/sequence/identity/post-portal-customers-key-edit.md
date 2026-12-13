@@ -1,15 +1,15 @@
-# POST /api/v1/identity/portal/customers/{account_key}/edit
+# POST /portal/identity/customers/{account_key}/edit
 
 UC-07 AC-17, AC-18, AC-19 · Nhân viên chỉ sửa hồ sơ Khách hàng (từ trang sửa riêng hoặc sub-form trên danh sách).
 
 ```mermaid
 sequenceDiagram
     actor Browser as Nhân viên
-    participant Route as Router và middleware
-    participant Service as AdminAccountService
-    participant Repo as AccountRepository và SessionRepository
+    participant Route as identity.routers.portal_customers
+    participant Service as identity.services.admin
+    participant Repo as identity.repository.accounts + identity.repository.sessions
     participant DB as PostgreSQL
-    Browser->>Route: POST Origin, họ tên, ngày sinh, địa chỉ, số điện thoại (và source=customers, status, q, page nếu gửi từ sub-form)
+    Browser->>Route: POST /portal/identity/customers/{account_key}/edit — Origin, họ tên, ngày sinh, địa chỉ, số điện thoại (và source=customers, status, q, page nếu gửi từ sub-form)
     Route->>Route: Kiểm tra Origin, phiên Nhân viên, AccountParams và Khách hàng tồn tại
     Route->>Service: edit_managed_account(actor, key, fields)
     Service->>DB: BEGIN

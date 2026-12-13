@@ -130,7 +130,7 @@ def test_uc12_ac19_guest_login_url_targets_product(pr25):
     data = pr25.page_data(response)
     login = urlsplit(data["loginUrl"])
     assert not login.scheme and not login.netloc
-    assert login.path == "/api/v1/identity/login"
+    assert login.path == "/login"
     assert parse_qs(login.query) == {"return_url": [product.url]}
     assert data["liked"] is False and data["isCustomer"] is False
     assert data["wishlistUrl"] == product.wishlist_url

@@ -3,7 +3,7 @@
 import asyncio
 import logging
 
-from . import service
+from .services import top_sellers
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ def start_top_sellers_job(session_factory, redis_factory) -> asyncio.Task[None]:
     async def run() -> None:
         while True:
             try:
-                await service.refresh_top_sellers_cache(session_factory, redis_factory())
+                await top_sellers.refresh_top_sellers_cache(session_factory, redis_factory())
             except Exception:
                 logger.exception("Could not refresh top sellers cache")
             await asyncio.sleep(600)

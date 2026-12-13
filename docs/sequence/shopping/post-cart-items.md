@@ -1,4 +1,4 @@
-# POST /api/v1/shopping/cart/items
+# POST /api/v1/storefront/shopping/cart/items
 
 UC-18 kiểm tra trạng thái bán của sản phẩm cha, giá và tồn kho của size trước khi cập nhật giỏ. Khung thêm nhanh trên thẻ gửi số lượng 1 theo UC-18 1a. Khách vãng lai gửi số lượng đang có trong localStorage. Với Khách hàng, backend đọc và ghi giỏ cùng một transaction.
 
@@ -6,9 +6,9 @@ UC-18 kiểm tra trạng thái bán của sản phẩm cha, giá và tồn kho c
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Middleware as SessionMiddleware
-    participant Route as Shopping router
-    participant Service as Shopping service
-    participant Repo as Shopping repository
+    participant Route as shopping.routers.api_carts
+    participant Service as shopping.services.carts
+    participant Repo as shopping.repository.carts
     participant Catalog as catalog.facade
     opt Khách vãng lai
         Browser->>Browser: Lọc giỏ local và từ chối thêm biến thể mới nếu đã đủ 100 dòng

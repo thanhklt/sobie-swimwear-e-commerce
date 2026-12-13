@@ -1,4 +1,4 @@
-# C19 — POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/edit
+# C19 — POST /portal/catalog/taxonomy/{kind}/{key}/edit
 
 Bộ sưu tập dùng multipart với `name`, tệp `banner_image` tùy chọn và `banner_description`. Khi không chọn tệp mới, biểu mẫu giữ ảnh đã lưu. Danh mục nhận `name` và `size_type`. Nhân viên có thể sửa mục đang liên kết với sản phẩm đã nhập kho. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -8,13 +8,13 @@ Nếu đổi loại size, giao dịch kiểm tra size của mọi biến thể c
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_taxonomy
+    participant Service as catalog.services.taxonomy
+    participant Repo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     participant Files as Thư mục ảnh bộ sưu tập
-    Client->>Session: POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/edit
+    Client->>Session: POST /portal/catalog/taxonomy/{kind}/{key}/edit
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -41,7 +41,7 @@ sequenceDiagram
     Service->>Service: Mở transaction
     Service->>Repo: Khóa tên theo loại và khóa mục
     Repo->>DB: pg_advisory_xact_lock, SELECT FOR UPDATE trên mục phân loại
-    Service->>Repo: Kiểm tra trùng tên rồi update_collection hoặc update_taxonomy nếu hợp lệ
+    Service->>Repo: Kiểm tra trùng tên rồi update_a_collection hoặc update_taxonomy nếu hợp lệ
     Repo->>DB: SELECT tên và UPDATE mục phân loại
     alt Thành công
         Service->>Service: Commit transaction

@@ -1,4 +1,4 @@
-# C13 — POST /api/v1/catalog/staff/products/{product_key}/gallery
+# C13 — POST /portal/catalog/products/{product_key}/gallery
 
 Nhận các cặp `gallery_key` và `order_no` cho ảnh đã lưu, các tệp `gallery_image` và vị trí `upload_order_no` tùy chọn cho từng tệp qua multipart/form-data. Nếu không gửi `upload_order_no`, ảnh mới nối sau ảnh đã lưu còn giữ lại. Nội dung ảnh nằm trên Cloudflare R2, PostgreSQL lưu URL công khai. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -6,13 +6,13 @@ Nhận các cặp `gallery_key` và `order_no` cho ảnh đã lưu, các tệp `
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.products
     participant DB as PostgreSQL
     participant Redis
     participant R2 as Cloudflare R2
-    Client->>Session: POST /api/v1/catalog/staff/products/{product_key}/gallery
+    Client->>Session: POST /portal/catalog/products/{product_key}/gallery
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -37,7 +37,7 @@ sequenceDiagram
     Repo-->>Service: Sản phẩm hoặc lỗi 404
     participant Inventory as Inventory service
     Service->>Inventory: Kiểm tra phiếu CONFIRMED sau khi khóa sản phẩm, trả 409 nếu có
-    Service->>Repo: list_gallery
+    Service->>Repo: read_galleries
     Repo->>DB: SELECT các ảnh của sản phẩm
     Repo-->>Service: Ảnh và khóa hiện có
     Service->>Service: Kiểm tra khóa ảnh và quy tắc ảnh cuối cùng
@@ -50,7 +50,7 @@ sequenceDiagram
         Service->>Service: Nối ảnh mới sau các ảnh đã lưu còn giữ lại
     end
     Service->>Service: Đánh lại thứ tự từ 1 đến N, ảnh đầu là ảnh đại diện
-    Service->>Repo: replace_gallery với các khóa ảnh được giữ
+    Service->>Repo: update_galleries với các khóa ảnh được giữ
     Repo->>DB: DELETE bộ cũ và INSERT bộ mới theo thứ tự
     alt Thành công
         Service->>Service: Commit transaction

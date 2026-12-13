@@ -14,8 +14,8 @@ import pytest
 from sqlalchemy import func
 from sqlmodel import select
 
-from app.modules.ordering import cancellation_service
-from app.modules.promotion import service as promotion_service
+from app.modules.ordering.services import cancellation as cancellation_service
+from app.modules.promotion.services import discounts as promotion_service
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def orders(pr25, request):
         """, key, variant)
         return SimpleNamespace(
             key=key, code=code, variant=variant, promotion=discount_key,
-            detail=f"/api/v1/ordering/orders/{code}", employee_detail=f"/admin/orders/{code}",
+            detail=f"/account/orders/{code}", employee_detail=f"/portal/ordering/orders/{code}",
         )
 
     def employee():
@@ -159,12 +159,11 @@ def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders
     assert reason in detail.text
     assert reason not in pr25.client(owner).get(order.detail).text
     if status == "AWAITING_PICKUP":
-        from app.main import app
-        from app.modules.ordering import service
+        from app.modules.ordering.services import shipping_status
 
         async def shipping_codes():
-            async with app.state.shopping_session_factory() as db:
-                return {entry["order_code"] for entry in await service.list_shipping_orders(db)}
+            async with pr25.sessions() as db:
+                return {entry["order_code"] for entry in await shipping_status.list_shipping_orders(db)}
 
         assert order.code not in asyncio.run(shipping_codes())
 
@@ -226,13 +225,13 @@ def test_uc22_ac7_waits_for_concurrent_status_change(pr25, orders, monkeypatch):
     order = orders.create(owner)
     browser = pr25.client(owner)
     pid_queue = Queue()
-    original_lock = cancellation_service.repository.lock_order
+    original_lock = cancellation_service.order_repository.read_a_order_for_update
 
     async def report_pid(db, *args, **kwargs):
         pid_queue.put((await db.exec(select(func.pg_backend_pid()))).one())
         return await original_lock(db, *args, **kwargs)
 
-    monkeypatch.setattr(cancellation_service.repository, "lock_order", report_pid)
+    monkeypatch.setattr(cancellation_service.order_repository, "read_a_order_for_update", report_pid)
 
     async def race():
         conn = await asyncpg.connect(os.environ["UC01_TEST_DATABASE_URL"])

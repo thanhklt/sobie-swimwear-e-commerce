@@ -91,9 +91,9 @@ def test_uc37_ac1_revenue_and_gross_profit(employee_dashboard):
 def test_uc37_ac1_displays_cost_captured_at_checkout(
     employee_dashboard, monkeypatch, stock, incoming, unit_cost, expected_cost
 ):
-    from app.database.engine import session_factory
-    from app.modules.inventory import service as inventory
-    from app.modules.ordering import service as ordering
+    from app.modules.inventory.errors import InventoryError
+    from app.modules.inventory.services import goods_receipts as inventory
+    from app.modules.ordering.services import checkout as ordering
     from unittest.mock import AsyncMock
 
     client, data, path = employee_dashboard
@@ -108,9 +108,10 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
     monkeypatch.setattr(inventory.catalog, "bump_catalog_version", AsyncMock())
 
     async def receive_and_sell():
-        await inventory.confirm_receipt(first_receipt)
-        with pytest.raises(inventory.InventoryError, match="Nháp"):
-            await inventory.confirm_receipt(first_receipt)
+        session_factory = data.session_factory
+        await inventory.confirm_receipt(session_factory, first_receipt)
+        with pytest.raises(InventoryError, match="Nháp"):
+            await inventory.confirm_receipt(session_factory, first_receipt)
         quote = await ordering.build_checkout_quote(session_factory, account)
         assert (quote["subtotal"], quote["discount_amount"], quote["selected_source"]) == (300_000, 0, "NONE")
         placed = await ordering.place_cod_order(
@@ -122,7 +123,7 @@ def test_uc37_ac1_displays_cost_captured_at_checkout(
                 "selected_source": quote["selected_source"], "quote_token": quote["quote_token"],
             },
         )
-        await inventory.confirm_receipt(repricing_receipt)
+        await inventory.confirm_receipt(session_factory, repricing_receipt)
         return placed["order_key"]
 
     order = data.portal.call(receive_and_sell)
@@ -430,7 +431,7 @@ def test_uc37_ac11_renders_quick_period_options(employee_dashboard, monkeypatch,
         def now(cls, tz=None):
             return utc_now.astimezone(tz)
 
-    monkeypatch.setattr("app.modules.reporting.router.datetime", FixedClock)
+    monkeypatch.setattr("app.modules.reporting.routers.portal_dashboard.datetime", FixedClock)
     client, data, path = employee_dashboard
     variant, _ = data.product("Áo bơi A")
     # 17:00 UTC là đầu ngày theo giờ Việt Nam.

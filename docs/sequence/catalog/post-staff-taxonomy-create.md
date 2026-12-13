@@ -1,4 +1,4 @@
-# C18 — POST /api/v1/catalog/staff/taxonomy/{kind}
+# C18 — POST /portal/catalog/taxonomy/{kind}
 
 Popup Danh mục nhận `name` và `size_type`. Popup Bộ sưu tập nhận `name`, ảnh `banner_image` bắt buộc, `banner_description` và danh sách `product_key` tùy chọn qua multipart. Loại không hỗ trợ trả 404, tên trùng trả 409. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -6,13 +6,13 @@ Popup Danh mục nhận `name` và `size_type`. Popup Bộ sưu tập nhận `na
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_taxonomy
+    participant Service as catalog.services.taxonomy
+    participant Repo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     participant Files as Thư mục ảnh bộ sưu tập
-    Client->>Session: POST /api/v1/catalog/staff/taxonomy/{kind}
+    Client->>Session: POST /portal/catalog/taxonomy/{kind}
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -40,21 +40,21 @@ sequenceDiagram
     Service->>Repo: Khóa tên theo loại và tìm trùng tên
     Repo->>DB: pg_advisory_xact_lock và SELECT tên
     alt Tạo danh mục
-        Service->>Repo: insert_category(db, name, size_type)
+        Service->>Repo: create_a_category(db, name, size_type)
         Repo->>DB: INSERT danh mục rỗng và trả khóa
     else Tạo bộ sưu tập
         opt Có sản phẩm được chọn
-            Service->>Repo: count_products_by_keys(db, khóa không trùng)
+            Service->>Repo: read_a_product_count_by_keys(db, khóa không trùng)
             Repo->>DB: SELECT COUNT sản phẩm còn tồn tại
             break Có sản phẩm không còn tồn tại
                 Service->>Service: Rollback, dọn banner và bỏ qua DEL
                 Route-->>Client: HTML 404, mở lại popup với lỗi
             end
         end
-        Service->>Repo: insert_collection với URL ảnh
+        Service->>Repo: create_a_collection với URL ảnh
         Repo->>DB: INSERT bộ sưu tập và trả khóa
         opt Có sản phẩm được chọn
-            Service->>Repo: add_collection_products trong cùng transaction
+            Service->>Repo: create_product_collections trong cùng transaction
             Repo->>DB: INSERT catalog.product_collection
             Note over Service,DB: Lỗi liên kết rollback cả mục và liên kết. Lỗi FK do sản phẩm bị xóa trả 404. Banner mới được dọn khi rollback.
         end

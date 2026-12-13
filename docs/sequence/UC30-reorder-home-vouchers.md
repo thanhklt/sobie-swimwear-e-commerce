@@ -1,33 +1,33 @@
-# UC-30 — POST /admin/promotions/home-order (Sắp xếp hàng loạt thứ tự Voucher trên trang chủ)
+# UC-30 — POST /portal/promotion/promotions/home-order (Sắp xếp hàng loạt thứ tự Voucher trên trang chủ)
 
 Biểu mẫu gửi home_order_version nhận khi tải hộp thoại cùng danh sách `promotion_id` theo thứ tự từ trên xuống (`1..N`). Các voucher `CODE` không nằm trong danh sách được gỡ thứ tự (`NULL`).
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as Promotion Route
-    participant S as Promotion Service
-    participant P as Promotion Repository
+    participant R as promotion.routers.portal_promotions
+    participant S as promotion.services.home_vouchers
+    participant P as promotion.repository.promotions
     participant DB as PostgreSQL
     participant Cache as catalog.facade
     participant Redis
-    NV->>R: POST /admin/promotions/home-order (promotion_id[], home_order_version, return_to)
-    R->>R: Kiểm tra phiên Nhân viên, Origin và làm sạch return_to
+    NV->>R: POST /portal/promotion/promotions/home-order (promotion_id[], home_order_version, return_to)
+    R->>R: Kiểm tra phiên Nhân viên, Origin, HomeVoucherOrderForm và làm sạch return_to
     R->>S: reorder_home_vouchers(db, promotion_ids, home_order_version)
     S->>S: Chuẩn hóa danh sách mã KM-xxxx và chặn trùng lặp qua HomeVoucherOrderBatch
     alt Mã sai định dạng hoặc trùng lặp
         S-->>R: PromotionValidationError
         R-->>NV: 303 Redirect về return_to kèm thông báo lỗi
     else Danh sách định dạng hợp lệ
-        S->>P: acquire_promotion_lock(db) trong transaction
-        S->>P: list_pinned_voucher_orders(db)
+        S->>P: create_a_promotion_lock(db) trong transaction
+        S->>P: read_promotion_home_orders(db)
         P->>DB: Đọc mã và vị trí hiện tại của voucher đã ghim
         P-->>S: Danh sách đã ghim
         break Thiếu phiên bản hoặc phiên bản đã thay đổi
             S-->>R: Rollback và báo cần tải lại danh sách
             R-->>NV: 303 Redirect về return_to kèm cảnh báo
         end
-        S->>P: replace_voucher_home_orders(db, promotion_ids)
+        S->>P: update_promotions_home_order_no(db, promotion_ids)
         P->>DB: Kiểm tra mọi promotion_id đều tồn tại và có promotion_type = 'CODE'
         alt Có mã không tồn tại hoặc không phải voucher CODE
             DB-->>P: Số bản ghi khớp < tổng số mã gửi lên

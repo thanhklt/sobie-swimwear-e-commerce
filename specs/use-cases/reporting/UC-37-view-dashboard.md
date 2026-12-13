@@ -186,7 +186,7 @@ And: Không có dữ liệu thì hiển thị trạng thái trống. Khi có dò
 - Cách lấy giá vốn tại thời điểm bán: Giá vốn dùng để tính lợi nhuận gộp là giá vốn bình quân gia quyền của từng biến thể, được ghi vào `order_detail_cost_price` khi khách đặt đơn. Giá vốn hàng bán trong kỳ bằng tổng `(số lượng × order_detail_cost_price)` của các dòng hàng thuộc các đơn giao thành công được tính trong kỳ.
 - Tiền tính bằng số nguyên VND; thời gian lưu UTC, hiển thị `Asia/Ho_Chi_Minh` (AGENTS.md).
 - Theo constraint cache (BR-GIAIDOAN1, Constraints chung — Cache): dashboard không cache — truy vấn trực tiếp Database và trả `Cache-Control: no-store` như mọi trang của portal quản trị (đã chốt 21/11/2026).
-- [R01 · Sơ đồ sequence của `GET /api/v1/reporting/staff/dashboard`](../../../docs/sequence/reporting/uc-37-get-dashboard.md). Gửi `from_date` và `to_date` khi lọc theo khoảng hoặc `report_date` khi chọn báo cáo một ngày. Mở dashboard không kèm các tham số này để xem tháng hiện tại.
+- [R01 · Sơ đồ sequence của `GET /portal/reporting/dashboard`](../../../docs/sequence/reporting/uc-37-get-dashboard.md). Gửi `from_date` và `to_date` khi lọc theo khoảng hoặc `report_date` khi chọn báo cáo một ngày. Mở dashboard không kèm các tham số này để xem tháng hiện tại.
 - [R03 · Sơ đồ sequence xuất Excel Thống kê](../../../docs/sequence/reporting/uc-37-export-statistics.md).
 - Tổng quan lấy tối đa 3 sản phẩm bán chạy từ các đơn "Giao thành công" trong kỳ báo cáo.
 

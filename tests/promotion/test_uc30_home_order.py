@@ -9,8 +9,9 @@ from uuid import uuid4
 import pytest
 
 from app.main import app
-from app.modules.promotion import router, service
-from app.modules.reporting import service as reporting
+from app.modules.promotion.routers import _portal as router
+from app.modules.promotion.services import home_vouchers, listing
+from app.modules.reporting.services import top_sellers as reporting
 
 
 @pytest.fixture
@@ -84,7 +85,7 @@ def test_uc30_ac12_voucher_home_order(pr25, promotions, monkeypatch):
     client = _promotion_client(pr25, monkeypatch)
 
     def order(promotion_id, value):
-        response = client.post(f"/admin/promotions/{promotion_id}/home-order",
+        response = client.post(f"/portal/promotion/promotions/{promotion_id}/home-order",
                                headers=pr25.origin, data={"home_order_no": value})
         assert response.status_code == 303
         return response.headers["location"]
@@ -93,9 +94,9 @@ def test_uc30_ac12_voucher_home_order(pr25, promotions, monkeypatch):
         return dict(pr25.sql("SELECT * FROM promotion.promotion WHERE promotion_id = $1", promotion_id)[0])
 
     previous = row(voucher_id)
-    assert order(voucher_id, "4") == "/admin/promotions?kind=CODE"
+    assert order(voucher_id, "4") == "/portal/promotion/promotions?kind=CODE"
     assert row(voucher_id) == {**previous, "promotion_home_order_no": 4}
-    assert order(voucher_id, "") == "/admin/promotions?kind=CODE"
+    assert order(voucher_id, "") == "/portal/promotion/promotions?kind=CODE"
     assert row(voucher_id) == previous
     assert "error=" in order(voucher_id, "-1")
     assert "error=" in order(other_id, "7")
@@ -104,17 +105,12 @@ def test_uc30_ac12_voucher_home_order(pr25, promotions, monkeypatch):
 
 
 def _promotion_client(pr25, monkeypatch):
-    async def db():
-        async with pr25.sessions() as session:
-            yield session
-
-    monkeypatch.setitem(app.dependency_overrides, router._db, db)
-    monkeypatch.setitem(app.dependency_overrides, router.employee_only, lambda: None)
+    monkeypatch.setitem(app.dependency_overrides, router._employee_only, lambda: None)
     return pr25.client()
 
 
 def _promotion_list(client, **params):
-    response = client.get("/admin/promotions", params=params, headers={"Accept": "application/json"})
+    response = client.get("/portal/promotion/promotions", params=params, headers={"Accept": "application/json"})
     assert response.status_code == 200
     return response.json()
 
@@ -129,10 +125,10 @@ def test_uc30_ac12_batch_rejects_stale_order(pr25, promotions, monkeypatch, init
     before = _promotion_list(first_editor, kind="CODE", sort="home_asc")
     ordered_ids = [row["promotion_id"] for row in before["promotions"] if row["home_order_no"] is not None]
     last_invalidation = AsyncMock()
-    monkeypatch.setattr(service.catalog, "invalidate_home_vouchers", last_invalidation)
+    monkeypatch.setattr(home_vouchers.catalog, "invalidate_home_vouchers", last_invalidation)
 
     response = second_editor.post(
-        f"/admin/promotions/{voucher_id}/home-order", headers=pr25.origin,
+        f"/portal/promotion/promotions/{voucher_id}/home-order", headers=pr25.origin,
         data={"home_order_no": "9001"},
     )
     assert response.status_code == 303
@@ -141,12 +137,12 @@ def test_uc30_ac12_batch_rejects_stale_order(pr25, promotions, monkeypatch, init
 
     def submit(version, ids):
         response = first_editor.post(
-            "/admin/promotions/home-order",
+            "/portal/promotion/promotions/home-order",
             headers={**pr25.origin, "Content-Type": "application/x-www-form-urlencoded"},
             content=urlencode({
                 "home_order_version": version,
                 "promotion_id": ids,
-                "return_to": "/admin/promotions?kind=CODE&home=SHOWN",
+                "return_to": "/portal/promotion/promotions?kind=CODE&home=SHOWN",
             }, doseq=True),
         )
         assert response.status_code == 303
@@ -200,10 +196,10 @@ def test_uc09_ac27_home_filter_at_start_and_end(pr25, promotions):
             (start - timedelta(microseconds=1), False), (start, True), (end, False),
         ):
             async with pr25.sessions() as db:
-                rows = await service.list_promotions(db, "CODE", now=now)
-                coupons, _ = await service.home_vouchers(db, now)
+                rows = await listing.list_promotions(pr25.sessions, "CODE", now=now)
+                coupons, _ = await home_vouchers.home_vouchers(db, now)
             expected_filter = "SHOWN" if visible else "HIDDEN"
-            selected = service.filter_and_sort_promotions(rows, home=expected_filter)
+            selected = listing.filter_and_sort_promotions(rows, home=expected_filter)
             assert promotion_id in {row["promotion_id"] for row in selected}
             assert (code in {coupon[0] for coupon in coupons}) is visible
 

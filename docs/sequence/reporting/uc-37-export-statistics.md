@@ -1,4 +1,4 @@
-# R03 · UC-37 — GET /api/v1/reporting/staff/statistics/export
+# R03 · UC-37 — GET /portal/reporting/statistics/export
 
 Route chỉ dành cho Nhân viên có phiên portal quản trị (`portal_session`). Route nhận đầy đủ tham số bộ lọc giống [R02](uc-37-get-statistics.md): `year` (mặc định năm hiện tại theo `Asia/Ho_Chi_Minh`, khóa năm hiện tại khi `period_type=year`), `group_by` (`product` / `staff` / `customer`), `limit` (`10` / `20` / `all`), `period_type` (`quarter` / `month` / `year`), cùng `month_count` và `start_month` khi chọn `month`.
 
@@ -7,9 +7,9 @@ sequenceDiagram
     actor Employee as Nhân viên
     participant Browser as Trình duyệt
     participant Session as SessionMiddleware
-    participant Route as Reporting router
-    participant Report as Reporting service
-    participant XLSX as Excel exporter
+    participant Route as reporting.routers.portal_statistics
+    participant Report as reporting.services.statistics
+    participant XLSX as reporting.presenters.excel
 
     Employee->>Browser: Bấm Xuất Excel
     alt Có showSaveFilePicker
@@ -19,9 +19,9 @@ sequenceDiagram
         end
     end
     opt Nhân viên chọn nơi lưu hoặc trình duyệt dùng link tải xuống
-        Browser->>Session: GET /api/v1/reporting/staff/statistics/export?year=...&group_by=...&limit=...&period_type=...
+        Browser->>Session: GET /portal/reporting/statistics/export?year=...&group_by=...&limit=...&period_type=...
         Session->>Route: Phiên của portal quản trị
-        Route->>Route: Kiểm tra vai trò Nhân viên và toàn bộ bộ lọc (_parse_statistics_filters)
+        Route->>Route: Kiểm tra vai trò Nhân viên và toàn bộ bộ lọc (StatisticsFilters.parse)
         alt Phiên hoặc vai trò không hợp lệ
             Route-->>Browser: Xử lý từ chối qua handler dùng chung
         else Bộ lọc không hợp lệ

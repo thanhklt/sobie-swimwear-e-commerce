@@ -7,7 +7,7 @@ from app.modules.catalog import cache
 from app.modules.inventory import facade as inventory
 
 
-PRODUCTS = "/api/v1/catalog/staff/products"
+PRODUCTS = "/portal/catalog/products"
 
 
 def size_keys(pr25):

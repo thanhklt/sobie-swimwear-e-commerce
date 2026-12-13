@@ -1,0 +1,17 @@
+{% from "components/icons.html" import icon %}
+<aside class="sidebar" id="side-bar">
+  <a class="brand" href="{{ request.url_for('portal_home').path }}" aria-label="Sobie Swimwear, tổng quan Admin">SOBIE</a>
+  <nav class="portal-nav" aria-label="Điều hướng quản trị">
+    <div class="portal-primary">
+      <a class="portal-item" href="{{ request.url_for('portal_home').path }}" {% if request.url.path.endswith('/portal') %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('home') }}</span>Tổng quan</a>
+    </div>
+    <section class="portal-group" aria-labelledby="admin-accounts">
+      <h2 id="admin-accounts">Quản trị tài khoản</h2>
+      <ul>
+        <li><a class="portal-item" href="{{ request.url_for('admin_accounts').path }}" {% if '/accounts' in request.url.path %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('user') }}</span>Tài khoản</a></li>
+        <li><a class="portal-item" href="{{ request.url_for('admin_roles').path }}" {% if request.url.path.endswith('/roles') %}aria-current="page"{% endif %}><span class="portal-icon" aria-hidden="true">{{ icon('shield') }}</span>Vai trò</a></li>
+      </ul>
+    </section>
+  </nav>
+  <div class="sidebar-footer admin-sidebar-identity"><span class="admin-sidebar-avatar" aria-hidden="true">AD</span><span>Quản trị viên<small>Admin</small></span></div>
+</aside>

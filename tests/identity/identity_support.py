@@ -2,7 +2,7 @@
 from urllib.parse import parse_qs, urlparse
 
 
-GOOGLE_CALLBACK = "/api/v1/identity/register/google/callback"
+GOOGLE_CALLBACK = "/login/google/callback"
 
 
 def post(client, path, *, headers=None, **data):
@@ -18,7 +18,7 @@ def post_from_page(client, response, path, **form):
 
 
 def google(client, oidc, *, login_only=False):
-    response = client.get("/api/v1/identity/register/google", params={"login": "1"} if login_only else None, follow_redirects=False)
+    response = client.get("/login/google", params={"login": "1"} if login_only else None, follow_redirects=False)
     assert response.status_code in (302, 303), response.text
     state = parse_qs(urlparse(response.headers["location"]).query)["state"][0]
     params = {"state": state, "error": "access_denied"} if oidc.failure == "cancel" else {"state": state, "code": "valid"}
@@ -26,7 +26,7 @@ def google(client, oidc, *, login_only=False):
 
 
 def login(client, identifier, password="123456", *, portal=False):
-    path = "/api/v1/identity/portal/login" if portal else "/api/v1/identity/login"
+    path = "/portal/identity/login" if portal else "/login"
     return post(client, path, identifier=identifier, password=password)
 
 

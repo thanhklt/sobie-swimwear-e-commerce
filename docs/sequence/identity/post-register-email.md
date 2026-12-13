@@ -1,19 +1,19 @@
-# POST /api/v1/identity/register/email
+# POST /register/email
 
 UC-01 Main 2–3, E1, E3, AC-18.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router storefront
-    participant Service as EmailRegistrationService
-    participant Repo as AccountRepository
+    participant Route as identity.routers.storefront_register
+    participant Service as identity.services.registration
+    participant Repo as identity.repository.accounts
     participant DB as PostgreSQL
-    participant Store as ChallengeStore
+    participant Store as identity.repository.challenges
     participant Redis as Trạng thái đăng ký (Redis)
     participant Notification as notification
     participant Mail as Dịch vụ email
-    Browser->>Route: Gửi email kèm Origin và return_url tùy chọn
+    Browser->>Route: POST /register/email — Gửi email kèm Origin và return_url tùy chọn
     Note over Route: Nếu có return_url, áp dụng danh sách đích nội bộ của GET storefront login
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: HTTP 403 trước khi xác thực phiên hoặc gọi dịch vụ

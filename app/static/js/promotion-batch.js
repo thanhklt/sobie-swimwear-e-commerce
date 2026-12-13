@@ -198,7 +198,7 @@ function setupProductBatch(form, closeModal) {
     find('#batch-conflicts').hidden = true;
     if (saving) modal.inert = true;
     try {
-      const response = await fetch('/admin/promotions/' + (saving ? 'create' : 'validate'), {
+      const response = await fetch(saving ? '/portal/promotion/promotions/new' : '/api/v1/portal/promotion/promotions/validate', {
         method: 'POST', body: fields, headers: {Accept: 'application/json'},
       });
       if (response.redirected) return window.location.assign(response.url);

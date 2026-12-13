@@ -7,12 +7,16 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import sessions as identity_sessions
+from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.shopping import service
+from app.modules.promotion.repository import promotions as promotion_repository
+from app.modules.shopping.repository import carts as cart_repository
+from app.modules.shopping.services import carts as service
 
 
-GUEST_VIEW = "/api/v1/shopping/cart/guest-view"
+GUEST_VIEW = "/api/v1/storefront/shopping/cart/guest-view"
 ORIGIN = {"Origin": "https://testserver"}
 
 
@@ -41,15 +45,15 @@ def cart(monkeypatch):
         "discount_percentage": Decimal("10"),
     }}
 
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", session_factory)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: session_factory)
     monkeypatch.setattr(service, "get_cart_variants", AsyncMock(
         side_effect=lambda db, keys: {key: variants[key] for key in keys if key in variants},
     ))
     monkeypatch.setattr(service.catalog, "get_stock", AsyncMock(return_value=stock))
-    monkeypatch.setattr(service.promotion_service.repository, "product_promotions_for_products", AsyncMock(
+    monkeypatch.setattr(promotion_repository, "read_promotions_for_products", AsyncMock(
         return_value=promotions,
     ))
-    monkeypatch.setattr(service.repository, "cart_quantities", AsyncMock(return_value={small: 1, medium: 2}))
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value={small: 1, medium: 2}))
     return SimpleNamespace(
         small=small, medium=medium, product_key=product_key, variants=variants, stock=stock, promotions=promotions,
         items=[{"variant_key": str(small), "quantity": 1}, {"variant_key": str(medium), "quantity": 2}],
@@ -84,11 +88,11 @@ def test_uc18_ac5_guest_cart_view_uses_current_product_promotion(cart):
 def test_uc18_ac7_out_of_stock_line_is_excluded(cart, monkeypatch, signed_in):
     cart.stock[cart.small] = 0
     customer = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=customer))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=customer))
     with TestClient(app, base_url=ORIGIN["Origin"]) as client:
         if signed_in:
             client.cookies.set("storefront_session", "customer")
-            response = client.get("/api/v1/shopping/cart")
+            response = client.get("/api/v1/storefront/shopping/cart")
         else:
             response = client.post(GUEST_VIEW, headers=ORIGIN, json={"items": cart.items})
     assert response.status_code == 200

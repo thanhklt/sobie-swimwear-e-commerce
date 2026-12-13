@@ -197,7 +197,7 @@ And: Khách hàng hoặc người chưa đăng nhập portal không mở đượ
 ## Notes
 - Developer chốt lại trong phiên này: hai trang Khách hàng và Nhân viên chỉ thuộc portal Nhân viên, giữ thiết kế sidebar hiện tại. Admin dùng trang và layout riêng.
 - Nhân viên được sửa hồ sơ Khách hàng và chỉ xem tài khoản vai trò Nhân viên khác; không gồm Admin. Quyết định này thay các giới hạn xem/sửa cũ và quyết định trước đó về gộp Nhân viên + Admin.
-- Endpoint Nhân viên: `/api/v1/identity/portal/customers` và `/api/v1/identity/portal/employees`, có `q` và `page`. Phạm vi vai trò cố định phía server, không lấy từ query.
+- Endpoint Nhân viên: `/portal/identity/customers` và `/portal/identity/employees`, có `q` và `page`. Phạm vi vai trò cố định phía server, không lấy từ query.
 - Áp dụng constraint cache danh sách (BR-GIAIDOAN1, Constraints chung).
 - Admin không đặt lại mật khẩu cho người khác trong UC này (không có trong BR).
 - Data model v2 (`specs/entity-model/data_model_v2.dbml`): vai trò lưu ở bảng `identity.role`; `identity.account` có `account_role_key`, mã `account_id` và thông tin cá nhân (không còn bảng hồ sơ riêng theo vai trò, đã chốt 21/11/2026).

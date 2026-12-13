@@ -1,34 +1,34 @@
 # Sequence — Wishlist sidebar / API wishlist
 
-## GET `/api/v1/shopping/wishlist`
+## GET `/api/v1/storefront/shopping/wishlist`
 
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.router
-  participant Service as shopping.service
-  participant Repo as shopping.repository
+  participant Router as shopping.routers.api_wishlists
+  participant Service as shopping.services.wishlists
+  participant Repo as shopping.repository.wishlists
   participant Catalog as catalog.facade
-  participant CatalogService as catalog.service
-  participant CatalogRepo as catalog.repository
-  participant Promotion as promotion.service
+  participant CatalogLookups as catalog.services.lookups
+  participant CatalogRepo as catalog.repository.variants
+  participant Promotion as promotion.facade → service
   participant DB
 
   opt Khách chưa đăng nhập hoặc phiên hết hạn
     Browser->>Browser: Dẫn tới đăng nhập với return_url gồm đường dẫn và query hiện tại
   end
-  Browser->>Router: GET /api/v1/shopping/wishlist
+  Browser->>Router: GET /api/v1/storefront/shopping/wishlist
   Router->>Service: get_wishlist_view
-  Service->>Repo: list_wishlist_product_keys
+  Service->>Repo: read_wishlist_item_product_keys
   Service->>Catalog: get_wishlist_products(product_keys)
-  Catalog->>CatalogService: get_wishlist_products
-  CatalogService->>CatalogRepo: Đọc sản phẩm, ảnh và các biến thể
+  Catalog->>CatalogLookups: get_wishlist_products
+  CatalogLookups->>CatalogRepo: Đọc sản phẩm, ảnh và các biến thể
   CatalogRepo->>DB: SELECT product, gallery và variant
   opt Có biến thể giá dương của sản phẩm ACTIVE
-    CatalogService->>CatalogRepo: get_stock(db, variant_keys)
+    CatalogLookups->>CatalogRepo: get_stock(db, variant_keys)
     CatalogRepo->>DB: SELECT variant_quantity FROM catalog.variant
   end
-  CatalogService-->>Catalog: Sản phẩm với availability và giá bán thấp nhất
+  CatalogLookups-->>Catalog: Sản phẩm với availability và giá bán thấp nhất
   Catalog-->>Service: Tình trạng, min_price và has_price_range
   opt Có sản phẩm có giá
     Service->>Promotion: product_promotions_for_products
@@ -45,8 +45,8 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as shopping.router
-  participant Service as shopping.service
+  participant Router as shopping.routers.api_wishlists
+  participant Service as shopping.services.wishlists
 
   Browser->>Router: PUT/DELETE /wishlist/items/{product_id}
   Router->>Service: like_product / unlike_product

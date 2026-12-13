@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 
 
-PATH = "/api/v1/inventory/staff/stock"
+PATH = "/portal/inventory/stock"
 
 
 def stock_rows(response):
@@ -21,7 +21,7 @@ def test_uc39_ac1_ac2_ac4_stock_page_includes_zero_and_inactive(inventory):
         ("M", 100_000, 30),
         ("L", 100_000, 0),
     ])
-    path = "/api/v1/inventory/staff/stock"
+    path = "/portal/inventory/stock"
     response = inventory.staff_client().get(path, params={"q": product.id.lower()})
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
@@ -43,7 +43,7 @@ def test_uc39_ac3_filters_variants_by_category_membership(inventory):
     category = inventory.sql("SELECT category_key FROM catalog.category WHERE category_name = 'Set bikini'")[0][0]
     inventory.sql("UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1", product.key, category)
     client = inventory.staff_client()
-    response = client.get("/api/v1/inventory/staff/stock", params={"category_key": str(category), "q": "Sobie Test"})
+    response = client.get("/portal/inventory/stock", params={"category_key": str(category), "q": "Sobie Test"})
     assert response.status_code == 200
     assert response.text.count(product.name) == 1
     assert other_category.name not in response.text

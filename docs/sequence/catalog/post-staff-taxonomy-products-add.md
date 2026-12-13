@@ -1,13 +1,14 @@
-# POST /api/v1/catalog/staff/taxonomy/{kind}/{key}/products
+# POST /portal/catalog/taxonomy/{kind}/{key}/products
 
 UC-17 luồng 2d. Form gửi một hoặc nhiều giá trị `product_key`. Số sản phẩm trong thông báo là số sản phẩm vừa chuyển danh mục hoặc số liên kết bộ sưu tập vừa thêm.
 
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as catalog.staff_router
-    participant S as CatalogService
-    participant P as CatalogRepository
+    participant R as catalog.routers.portal_taxonomy
+    participant S as catalog.services.taxonomy
+    participant P as catalog.repository.taxonomy
+    participant VariantsRepo as catalog.repository.variants
     participant DB as PostgreSQL
     participant Redis
     NV->>R: POST danh sách product_key
@@ -19,15 +20,15 @@ sequenceDiagram
     P->>DB: Khóa giao dịch cho Danh mục hoặc FOR KEY SHARE cho Bộ sưu tập, SELECT các sản phẩm
     alt Mục và sản phẩm còn tồn tại
         alt Danh mục
-            S->>P: product_category_size_types(db, keys)
+            S->>P: read_categories_size_types(db, keys)
             P->>DB: JOIN sản phẩm và danh mục hiện tại để đọc loại size
             break Có danh mục nguồn khác loại size đích
                 S->>DB: ROLLBACK
                 S-->>R: CatalogError 409
                 R-->>NV: HTML 409, báo chỉ chuyển được sản phẩm thuộc danh mục cùng loại size
             end
-            S->>P: Đọc size của tất cả biến thể trong lô
-            P->>DB: SELECT DISTINCT size_name
+            S->>VariantsRepo: Đọc size của tất cả biến thể trong lô
+            VariantsRepo->>DB: SELECT DISTINCT size_name
             S->>S: Kiểm tra size theo loại đích, rollback và trả 409 khi không tương thích
             S->>P: Chuyển các sản phẩm hợp lệ
             P->>DB: UPDATE product_category_key RETURNING khóa sản phẩm

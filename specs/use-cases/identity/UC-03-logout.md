@@ -63,7 +63,7 @@ Then: hệ thống coi như chưa đăng nhập
 ### Quyết định đã chốt
 - Đăng xuất xóa dòng `identity.session` của phiên hiện tại, có hiệu lực ngay (đã chốt 21/11/2026, thay quyết định "chỉ hủy refresh token" cùng ngày).
 - Đăng xuất chỉ kết thúc phiên trên thiết bị hiện tại.
-- Sau đăng xuất ở storefront chuyển về trang chủ `/`; sau đăng xuất ở portal chuyển về trang đăng nhập portal `/api/v1/identity/portal/login` (đã chốt 11/12/2026).
+- Sau đăng xuất ở storefront chuyển về trang chủ `/`; sau đăng xuất ở portal chuyển về trang đăng nhập portal `/portal/identity/login` (đã chốt 11/12/2026).
 
 ### Giả định [GD]
 - Toàn bộ UC này là giả định: BR-001 chỉ nêu đăng ký và đăng nhập, không nêu đăng xuất.

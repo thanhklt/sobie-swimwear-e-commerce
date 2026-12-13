@@ -44,7 +44,7 @@ def test_uc32_ac3_supplier_name_is_unique_after_trim_and_casefold(inventory):
     client = inventory.staff_client()
     inventory.supplier(client)
     response = client.post(
-        "/api/v1/inventory/staff/suppliers/new", headers=inventory.origin,
+        "/portal/inventory/suppliers/new", headers=inventory.origin,
         data={"name": "  NHÀ CUNG CẤP INVENTORY TEST  ", "phone_number": "0901234567"},
     )
     assert response.status_code == 409

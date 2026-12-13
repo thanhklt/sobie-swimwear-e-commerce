@@ -1,14 +1,14 @@
-# POST /api/v1/identity/portal/accounts/new
+# POST /portal/identity/accounts/new
 
 UC-06 · Tạo tài khoản.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router và middleware
-    participant Service as AdminAccountService
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, vai trò, hồ sơ và mật khẩu
+    participant Route as identity.routers.portal_accounts
+    participant Service as identity.services.admin
+    participant Data as identity.repository.accounts
+    Browser->>Route: POST /portal/identity/accounts/new — Gửi Origin, vai trò, hồ sơ và mật khẩu
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end

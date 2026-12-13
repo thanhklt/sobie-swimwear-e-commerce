@@ -7,41 +7,31 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config.settings import Config
 from app.database.engine import engine, session_factory
 from app.error.handlers import register_error_handlers
 from app.modules.catalog.home_sample import HOME_CATEGORY_TILES
-from app.modules.catalog.router import CatalogServiceDep, storefront_home
-from app.modules.catalog.router import router as catalog_router
-from app.modules.catalog.service import CatalogService
-from app.modules.catalog.staff_router import router as catalog_staff_router
-from app.modules.identity.router import router as identity_router
-from app.modules.identity.service import build_identity_services
-from app.modules.inventory.router import PREFIX as INVENTORY_PORTAL_PREFIX
-from app.modules.inventory.router import router as inventory_router
-from app.modules.notification import facade as notification_facade
-from app.modules.ordering.cancellation_router import router as ordering_cancellation_router
-from app.modules.ordering.invoice_router import router as ordering_invoice_router
+from app.modules.catalog.routers import router as catalog_router
+from app.modules.identity.routers import router as identity_router
+from app.modules.inventory.routers import router as inventory_router
 from app.modules.ordering.jobs import start_invoice_job
-from app.modules.ordering.router import router as ordering_router
-from app.modules.promotion.router import router as promotion_router
+from app.modules.ordering.routers import router as ordering_router
+from app.modules.promotion.routers import router as promotion_router
 from app.modules.reporting.jobs import start_top_sellers_job
-from app.modules.reporting.router import router as reporting_router
-from app.modules.search.router import router as search_router
-from app.modules.shipping.router import router as shipping_router
-from app.modules.shipping.router import SIMULATOR_STATUS_PATH
-from app.modules.identity import facade as identity_facade
-from app.modules.shopping import facade as shopping_facade
-from app.modules.shopping.router import router as shopping_router
+from app.modules.reporting.routers import router as reporting_router
+from app.modules.search.routers import router as search_router
+from app.modules.shipping.routers import router as shipping_router
+from app.modules.shopping.routers import router as shopping_router
 from app.redis.engine import close_redis, get_redis
 from app.security.session import SessionMiddleware
 from app.shared.web.rendering import register_templates, templates
 
 version = "v1"
+# Route máy gọi máy không có Origin (trang giả lập vận chuyển).
+SIMULATOR_STATUS_PATH = "/api/v1/internal/shipping/status"
 API_PREFIX = f"/api/{version}"
 OPENAPI_TAGS = [
     {"name": "identity:registration", "description": "UC-01 Đăng ký tài khoản (email OTP, Google)."},
@@ -86,28 +76,19 @@ app = FastAPI(
     lifespan=life_span,
     openapi_tags=OPENAPI_TAGS,
 )
-app.state.identity = build_identity_services(
-    session_factory, redis=get_redis, send_email=notification_facade.send_email
-)
-app.state.shopping_session_factory = session_factory
-app.state.catalog = CatalogService(session_factory)
+app.state.session_factory = session_factory
 app.add_middleware(
     SessionMiddleware,
     api_prefix=API_PREFIX,
     origin_exempt_paths={SIMULATOR_STATUS_PATH},
     public_path_prefixes=("/static/",),
-    portal_path_prefixes=("/admin", INVENTORY_PORTAL_PREFIX),
 )
 app_dir = Path(__file__).parent
 identity_dir = app_dir / "modules" / "identity"
-register_templates("identity", identity_dir / "templates")
-register_templates("ordering", app_dir / "modules" / "ordering" / "templates")
-register_templates("catalog", app_dir / "modules" / "catalog" / "templates")
-register_templates("inventory", app_dir / "modules" / "inventory" / "templates" / "inventory")
-register_templates("promotion", app_dir / "modules" / "promotion" / "templates")
-register_templates("shopping", app_dir / "modules" / "shopping" / "templates")
-register_templates("search", app_dir / "modules" / "search" / "templates")
-register_templates("reporting", app_dir / "modules" / "reporting" / "templates")
+# Mỗi module có thư mục templates/ được đăng ký dưới tiền tố trùng tên module.
+for module_dir in sorted((app_dir / "modules").iterdir()):
+    if (module_dir / "templates").is_dir():
+        register_templates(module_dir.name, module_dir / "templates")
 templates.env.globals.update(
     home_category_tiles=HOME_CATEGORY_TILES,
 )
@@ -119,11 +100,8 @@ app.mount("/static/identity", StaticFiles(directory=identity_dir / "css"), name=
 app.mount("/static/shared", StaticFiles(directory=app_dir / "shared" / "static"), name="shared_static")
 app.include_router(identity_router)
 app.include_router(catalog_router)
-app.include_router(catalog_staff_router)
 app.include_router(inventory_router)
 app.include_router(ordering_router)
-app.include_router(ordering_cancellation_router)
-app.include_router(ordering_invoice_router)
 app.include_router(shopping_router)
 app.include_router(promotion_router)
 app.include_router(shipping_router)
@@ -131,9 +109,3 @@ app.include_router(reporting_router)
 app.include_router(search_router)
 register_error_handlers(app)
 
-
-@app.get("/", tags=["catalog:storefront"], dependencies=[Depends(shopping_facade.load_header_counts), Depends(identity_facade.load_account_summary)])
-async def root(request: Request, catalog: CatalogServiceDep):
-    if "text/html" in request.headers.get("accept", ""):
-        return await storefront_home(request, catalog)
-    return JSONResponse({"message": "Welcome to the Sobie Swimwear E-commerce API"}, headers={"Vary": "Accept"})

@@ -3,12 +3,13 @@
 ```mermaid
 sequenceDiagram
     actor NV as Nhân viên
-    participant R as Route Promotion
-    participant S as Promotion Service
-    participant P as Promotion Repository
+    participant R as promotion.routers.portal_promotions
+    participant S as promotion.services.listing
+    participant SH as promotion.services.home_vouchers
+    participant P as promotion.repository.promotions
     participant CF as Catalog Facade
     participant DB as PostgreSQL
-    NV->>R: GET /admin/promotions?kind=&q=&status=&home=&sort=&date_from=&date_to=
+    NV->>R: GET /portal/promotion/promotions?kind=&q=&status=&home=&sort=&date_from=&date_to=
     R->>R: Kiểm tra phiên Nhân viên và đọc PromotionListQuery
     R->>S: parse_filter_dates(kind, date_from, date_to)
     S-->>R: Khoảng lọc hợp lệ hoặc thông báo lỗi ngày
@@ -16,7 +17,7 @@ sequenceDiagram
     S-->>R: Bộ tiêu chí lọc và sắp xếp hợp lệ theo loại khuyến mãi
     Note over R,S: HTML lấy cả khuyến mãi sản phẩm để khóa lựa chọn đang giảm giá trước khi lọc theo tab
     R->>S: list_promotions(db, fetch_kind)
-    S->>P: list_promotions(db, fetch_kind)
+    S->>P: read_promotions(db, fetch_kind)
     P->>DB: Đọc promotion và bảng con qua SQLModel ORM
     DB-->>P: Danh sách chương trình
     P-->>S: Bản ghi khuyến mãi
@@ -33,10 +34,10 @@ sequenceDiagram
     Note over S: Bộ lọc trang chủ chỉ xét voucher CODE và dùng điều kiện hiển thị UC-09.
     S-->>R: Danh sách sau lọc từ khóa, trạng thái, trang chủ và sắp xếp
     alt Request từ trình sắp xếp trang chủ (Accept: application/json)
-        R->>S: voucher_home_order_version(danh sách CODE trước khi lọc)
-        S-->>R: home_order_version theo mã và vị trí của mọi voucher đã ghim
-        R-->>NV: JSON promotions và home_order_version (Cache-Control: no-store)
+        R->>SH: voucher_home_order_version(danh sách CODE trước khi lọc)
+        SH-->>R: home_order_version theo mã và vị trí của mọi voucher đã ghim
+        R-->>NV: JSON PromotionList: promotions và home_order_version (Cache-Control: no-store)
     else Request giao diện quản trị (HTML)
-        R-->>NV: Trang quản trị khuyến mãi chuẩn Portal (Cache-Control: no-store)
+        R-->>NV: promotion/portal/promotions/list.html chuẩn Portal (Cache-Control: no-store)
     end
 ```

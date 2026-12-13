@@ -22,6 +22,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.database.dependencies import get_session_factory
+
 
 os.environ["TOP_SELLERS_JOB_ENABLED"] = "false"
 
@@ -29,7 +31,7 @@ os.environ["TOP_SELLERS_JOB_ENABLED"] = "false"
 @pytest.fixture(autouse=True)
 def disable_storefront_redis(monkeypatch):
     from app.modules.catalog import cache
-    from app.modules.reporting import service as reporting
+    from app.modules.reporting.services import top_sellers as reporting
 
     def unavailable():
         raise RuntimeError("Redis disabled during tests")
@@ -41,8 +43,8 @@ def disable_storefront_redis(monkeypatch):
 @pytest.fixture
 def pr25(monkeypatch):
     from app.main import app
-    from app.modules.catalog.service import CatalogService
-    from app.modules.identity.service import build_identity_services
+    from app.modules.identity.repository import challenges
+    from app.modules.notification import facade as notification_facade
 
     dsn = os.environ.get("UC01_TEST_DATABASE_URL")
     if not dsn or urlparse(dsn).path != "/uc01test":
@@ -54,20 +56,19 @@ def pr25(monkeypatch):
         engine = create_async_engine(dsn.replace("postgresql://", "postgresql+asyncpg://"), poolclass=NullPool)
         cleanup.callback(lambda: runner.run(engine.dispose()))
         sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-        monkeypatch.setitem(app.state._state, "catalog", CatalogService(sessions))
-        monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
+        monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
 
         class PasswordAttempts:
-            async def count_password_attempt(self, ip_key):
+            async def update_a_challenge_password_attempts(self, ip_key):
                 return 1
 
         async def send_email(*args):
             pytest.fail("These scenarios should not send email.")
 
-        identity = build_identity_services(
-            sessions, challenge_store=PasswordAttempts, send_email=send_email,
-        )
-        monkeypatch.setitem(app.state._state, "identity", identity)
+        monkeypatch.setattr(challenges, "update_a_challenge_password_attempts",
+                            PasswordAttempts().update_a_challenge_password_attempts)
+        monkeypatch.setattr(notification_facade, "send_email", send_email)
+        monkeypatch.setattr(app.state, "session_factory", sessions)
 
         def sql(query, *params):
             return runner.run(connection.fetch(query, *params))
@@ -131,7 +132,7 @@ def pr25(monkeypatch):
                 sizes[label] = variant_key
             return SimpleNamespace(
                 id=product_id, key=key, name=name, description=description, sizes=sizes, category_key=category,
-                url=f"/products/{product_id}", wishlist_url=f"/api/v1/shopping/wishlist/items/{product_id}",
+                url=f"/products/{product_id}", wishlist_url=f"/api/v1/storefront/shopping/wishlist/items/{product_id}",
             )
 
         def customer():
@@ -143,7 +144,7 @@ def pr25(monkeypatch):
             """)[0][0]
             email = f"test-pr25-{uuid4().hex}@example.com"
             password = token_urlsafe(18)
-            # Băm bằng pgcrypto như tests/identity/conftest.py để khớp verify_password của app.
+            # Băm bằng pgcrypto như tests/identity/conftest.py để khớp read_a_account_password_matches của app.
             key = create_row("""
                 INSERT INTO identity.account (account_id, account_role_key, account_email, account_hash_password)
                 SELECT $1, role_key, $2, crypt($3, gen_salt('bf', 4)) FROM identity.role WHERE role_code = 'customer'

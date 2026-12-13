@@ -1,4 +1,4 @@
-# R02 · UC-37 — GET /api/v1/reporting/staff/statistics
+# R02 · UC-37 — GET /portal/reporting/statistics
 
 Route dùng phiên của portal quản trị (`portal_session`) và chỉ cho Nhân viên truy cập. Tham số bộ lọc gồm: `year` (`1900–9999`, mặc định năm hiện tại theo `Asia/Ho_Chi_Minh`), `group_by` (`product` mặc định / `staff` / `customer`), `limit` (`10` mặc định / `20` / `all`), `period_type` (`quarter` mặc định / `month` / `year`), cùng `month_count` (`3`, `6`, `9`, `12`) và `start_month` (`1..13-month_count`) khi chọn `month`. Ở chế độ `year`, hệ thống cố định `year` theo năm hiện tại và hiển thị biểu đồ tròn cơ cấu doanh thu. Doanh thu được ghi nhận theo thời điểm đơn chuyển sang `DELIVERED` trong `Asia/Ho_Chi_Minh`.
 
@@ -6,21 +6,22 @@ Route dùng phiên của portal quản trị (`portal_session`) và chỉ cho Nh
 sequenceDiagram
     actor Employee as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as Reporting router
-    participant Report as Reporting service
-    participant Ordering as Ordering facade/service → repository
+    participant Route as reporting.routers.portal_statistics
+    participant Charts as reporting.presenters.charts
+    participant Report as reporting.services.statistics
+    participant Ordering as ordering.facade → service → repository
     participant Catalog as Catalog facade → service → repository
-    participant Identity as Identity facade → repository
+    participant Identity as identity.facade → service → repository
     participant DB as PostgreSQL
 
     Note over Employee: Mở Thống kê từ sidebar dùng chung của portal nhân viên
-    Employee->>Session: GET /api/v1/reporting/staff/statistics?year=...&group_by=...&limit=...&period_type=...&month_count=...&start_month=...
+    Employee->>Session: GET /portal/reporting/statistics?year=...&group_by=...&limit=...&period_type=...&month_count=...&start_month=...
     Session->>Route: Phiên của portal quản trị
     Route->>Route: Kiểm tra vai trò Nhân viên và bộ lọc (ràng buộc start_month <= 13 - month_count; khóa year hiện tại khi period_type=year)
     alt Phiên hoặc vai trò không hợp lệ
         Route-->>Employee: Xử lý từ chối qua handler dùng chung
     else Bộ lọc không hợp lệ và request HTMX từ #statistics-filter-form
-        Route-->>Employee: HTTP 400, mảnh thông báo ở #statistics-errors (HX-Retarget), giữ nguyên kết quả hiện tại
+        Route-->>Employee: HTTP 400, mảnh reporting/portal/_date_error.html ở #statistics-errors (HX-Retarget), giữ nguyên kết quả hiện tại
     else Bộ lọc hợp lệ hoặc đổi trang qua HTMX (#main-content) hay trang đầy đủ
         Route->>Report: get_statistics_data(year, period_type, group_by, limit, month_count, start_month)
         loop 3 năm gần nhất
@@ -61,10 +62,12 @@ sequenceDiagram
         Report->>Report: Theo năm, tính tổng và tỷ trọng trên toàn bộ dữ liệu, giữ đủ dữ liệu biểu đồ
         Report->>Report: Giới hạn dòng theo limit, tính tổng Top N nếu bảng năm bị rút gọn. Tháng và quý cộng các dòng hiển thị.
         Report-->>Route: PeriodStatistics + QuarterlyStatistics
+        Route->>Charts: statistics_context(period_stats, current_year)
+        Charts-->>Route: Dữ liệu biểu đồ và bảng
         alt Request HTMX đổi bộ lọc qua #statistics-results
-            Route-->>Employee: HTTP 200, mảnh #statistics-results và link #statistics-export OOB kèm query bộ lọc + tên file mới, no-store
+            Route-->>Employee: HTTP 200, mảnh reporting/portal/statistics/_statistics.html #statistics-results và link #statistics-export OOB kèm query bộ lọc + tên file mới, no-store
         else Tham số hợp lệ hoặc dùng mặc định
-            Route-->>Employee: HTTP 200, mảnh trang (#main-content + OOB sidebar) hoặc HTML đầy đủ kèm nút Xuất Excel, no-store
+            Route-->>Employee: HTTP 200, mảnh trang reporting/portal/statistics/_statistics_page.html (#main-content + OOB sidebar) hoặc HTML đầy đủ reporting/portal/statistics/statistics.html kèm nút Xuất Excel, no-store
         else Tham số không hợp lệ trên trang đầy đủ hoặc đổi trang HTMX
             Route-->>Employee: HTTP 400, HTML trang kèm thông báo lỗi, no-store
         end

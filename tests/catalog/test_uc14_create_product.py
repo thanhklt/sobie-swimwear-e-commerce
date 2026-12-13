@@ -6,10 +6,10 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.modules.catalog import cache
-from app.modules.catalog.repository import CatalogRepository
+from app.modules.catalog.repository import variants as catalog_repository
 
 
-PRODUCTS = "/api/v1/catalog/staff/products"
+PRODUCTS = "/portal/catalog/products"
 PRICES = {"S": 300_000, "M": 320_000}
 
 
@@ -70,14 +70,14 @@ def test_uc14_ac21_creates_initial_variants(pr25):
 def test_uc14_ac32_rolls_back_product_and_variants(pr25, monkeypatch):
     inserted = []
 
-    async def fail_second_variant(self, db, variants):
+    async def fail_second_variant(db, variants):
         db.add(variants[0])
         await db.flush()
         inserted.append(variants[0].variant_key)
         raise SQLAlchemyError("variant insert failed")
 
     invalidate = AsyncMock()
-    monkeypatch.setattr(CatalogRepository, "insert_variants", fail_second_variant)
+    monkeypatch.setattr(catalog_repository, "create_variants", fail_second_variant)
     monkeypatch.setattr(cache, "invalidate", invalidate)
     data = product_form(pr25)
     response = pr25.staff_client().post(f"{PRODUCTS}/new", headers=pr25.origin, data=data)

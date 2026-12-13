@@ -1,15 +1,15 @@
-# GET /api/v1/identity/register/google
+# GET /login/google
 
 UC-01 1b.1 và UC-02 1c, AC-7.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router storefront
-    participant Service as GoogleAuthService
+    participant Route as identity.routers.storefront_google
+    participant Service as identity.services.google
     participant Redis as Trạng thái đăng ký (Redis)
     participant Google as Google OIDC
-    Browser->>Route: Chọn Google, kèm login=1 nếu từ đăng nhập và return_url tùy chọn
+    Browser->>Route: GET /login/google — Chọn Google, kèm login=1 nếu từ đăng nhập và return_url tùy chọn
     Route->>Route: Kiểm tra đường dẫn nội bộ được phép
     Route->>Service: Khởi tạo lượt OIDC
     alt Tạo lượt thành công

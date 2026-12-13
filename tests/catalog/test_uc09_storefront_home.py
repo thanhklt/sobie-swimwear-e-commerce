@@ -16,12 +16,12 @@ from sqlalchemy.exc import OperationalError
 
 from app.main import app
 from app.modules.catalog import cache as catalog_cache
-from app.modules.catalog.service import CatalogService
-from app.modules.reporting import service as reporting
+from app.database.dependencies import get_session_factory
+from app.modules.reporting.services import top_sellers as reporting
 
 
 HOME_HEADERS = {"Accept": "text/html"}
-SEARCH = "/api/v1/catalog/search"
+SEARCH = "/products"
 SOLD_OUT_VARIANT = (("M", 300_000, 0),)
 STOCKED_VARIANT = (("M", 300_000, 5),)
 BANNER_IMAGE = "/static/images/collections/he-2026.jpg"
@@ -156,7 +156,7 @@ def test_uc09_ac7_home_shows_error_when_db_fails(monkeypatch):
     def unavailable():
         raise OperationalError(None, None, OSError("unavailable"))
 
-    monkeypatch.setitem(app.state._state, "catalog", CatalogService(unavailable))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: unavailable)
     response = TestClient(app).get("/", headers=HOME_HEADERS)
     assert response.status_code == 200
     assert "<header" in response.text and "<footer" in response.text

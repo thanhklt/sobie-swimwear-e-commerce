@@ -1,14 +1,14 @@
-# POST /api/v1/shopping/cart/merge
+# POST /api/v1/storefront/shopping/cart/merge
 
 UC-02 AC-7 và UC-18 2b, 2c, AC-6. Script storefront dùng chung chạy ngay trên trang đích sau đăng nhập mật khẩu hoặc Google.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Shopping router và middleware
-    participant Service as Shopping service
+    participant Route as shopping.routers.api_carts và middleware
+    participant Service as shopping.services.carts
     participant Catalog as catalog.facade
-    participant Repo as Shopping repository
+    participant Repo as shopping.repository.carts
     participant DB as PostgreSQL
     Browser->>Browser: Phát hiện phiên Khách hàng và giỏ local; dùng lại hoặc tạo merge_key
     Browser->>Route: Gửi Origin, merge_key, variant_key và quantity

@@ -6,12 +6,15 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
+from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.ordering import repository
+from app.modules.ordering.repository import orders as order_repository
 
 
-ORDERS = "/api/v1/ordering/orders"
+ORDERS = "/account/orders"
 
 
 @pytest.fixture
@@ -21,9 +24,9 @@ def customer_browser(monkeypatch):
         yield object()
 
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", sessions)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: sessions)
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     with TestClient(app, base_url="https://testserver", follow_redirects=False) as browser:
         browser.cookies.set("storefront_session", "customer")
         yield browser
@@ -44,9 +47,9 @@ def test_uc21_ac1_filtered_orders_page_shows_payment(customer_browser, monkeypat
         assert not q and not matching_variant_keys and created_since is None
         return rows[offset:offset + limit]
 
-    monkeypatch.setattr(repository, "count_orders_for_account", AsyncMock(return_value={"DELIVERY_FAILED": 11, "SHIPPING": 2}))
-    monkeypatch.setattr(repository, "list_orders_for_account", list_rows)
-    monkeypatch.setattr(repository, "order_line_summaries_for_account", AsyncMock(return_value={}))
+    monkeypatch.setattr(order_repository, "read_order_counts_for_account", AsyncMock(return_value={"DELIVERY_FAILED": 11, "SHIPPING": 2}))
+    monkeypatch.setattr(order_repository, "read_orders_for_account", list_rows)
+    monkeypatch.setattr(order_repository, "read_order_details_for_account", AsyncMock(return_value={}))
     response = customer_browser.get(ORDERS, params={"status": "DELIVERY_FAILED", "page": page})
     assert response.status_code == 200
     assert response.context["page"] == current
@@ -61,14 +64,14 @@ def test_uc21_ac1_filtered_orders_page_shows_payment(customer_browser, monkeypat
 def test_uc21_ac3_detail_shows_failed_delivery_timeline(customer_browser, monkeypatch):
     code = "8XYZ2345"
     now = datetime(2026, 12, 5, tzinfo=UTC)
-    monkeypatch.setattr(repository, "get_order_for_account", AsyncMock(return_value={
+    monkeypatch.setattr(order_repository, "read_a_order_for_account", AsyncMock(return_value={
         "order_key": uuid4(), "order_code": code, "order_status": "DELIVERY_FAILED", "payment_name": "COD",
         "order_payment_status": "UNPAID", "order_created_date": now - timedelta(days=1),
         "order_total_price": 12_000, "order_shipping_fee": 12_000, "order_discount_amount": 0,
         "order_customer_house_number": "1", "order_customer_ward": "A", "order_customer_city": "B",
     }))
-    monkeypatch.setattr(repository, "list_order_details", AsyncMock(return_value=[]))
-    monkeypatch.setattr(repository, "list_status_history", AsyncMock(return_value=[{
+    monkeypatch.setattr(order_repository, "read_order_details", AsyncMock(return_value=[]))
+    monkeypatch.setattr(order_repository, "read_order_status_histories", AsyncMock(return_value=[{
         "order_status_history_to_value": "DELIVERY_FAILED", "order_status_history_changed_time": now,
     }]))
     response = customer_browser.get(f"{ORDERS}/{code}")

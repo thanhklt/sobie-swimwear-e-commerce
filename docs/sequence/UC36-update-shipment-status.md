@@ -6,13 +6,13 @@ Nhánh giao không thành công thực hiện UC-35 trong cùng transaction cậ
 sequenceDiagram
     actor Demo as Người demo
     participant Mock as Shipping Simulator
-    participant R as API Shipping (Sobie)
-    participant S as Shipping Service
+    participant R as shipping.routers.internal_shipping
+    participant S as shipping.services.simulator
     participant F as ordering.facade
     participant O as Ordering Service
     participant I as inventory.facade
     participant C as catalog.facade
-    participant CR as catalog.repository
+    participant CR as catalog.repository.variants
     participant P as Ordering Repository
     participant DB as PostgreSQL
     participant Redis

@@ -1,41 +1,41 @@
-# GET /api/v1/identity/portal/accounts
+# GET /portal/identity/accounts
 
 UC-07 và UC-08 · Danh sách, tìm kiếm và điểm vào khóa/mở khóa cho Admin.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router và middleware
-    participant Service as AdminAccountService
-    participant Repository as AccountRepository
+    participant Route as identity.routers.portal_accounts
+    participant Service as identity.services.admin
+    participant Repository as identity.repository.accounts
     participant DB as PostgreSQL
-    Browser->>Route: Mở danh sách với q, role_filter, status, sort, page và selected (UUID tùy chọn)
+    Browser->>Route: GET /portal/identity/accounts — Mở danh sách với q, role_filter, status, sort, page và selected (UUID tùy chọn)
     Route->>Route: Xác thực phiên Admin, kiểm tra AccountListQuery
     opt Có selected nhưng chưa chỉ định page (mở từ Tổng quan)
         Route->>Service: account_page(selected, roles, search, status, sort)
-        Service->>Repository: account_position(selected, roles, search, status, sort)
+        Service->>Repository: read_a_account_position(selected, roles, search, status, sort)
         Repository->>DB: ROW_NUMBER theo cùng bộ lọc và thứ tự danh sách
         DB-->>Service: Vị trí tài khoản hoặc không thuộc kết quả lọc
         Service-->>Route: Trang chứa tài khoản (20 dòng/trang) nếu có
     end
     Route->>Service: count_accounts(roles, search, status)
-    Service->>Repository: count_accounts(roles, search, status)
+    Service->>Repository: read_a_account_count(roles, search, status)
     Repository->>DB: Đếm cùng điều kiện lọc
     DB-->>Route: Tổng số tài khoản phù hợp
     Route->>Route: Giới hạn trang theo tổng mới, về trang 1 nếu không còn kết quả
-    Route->>Service: search_accounts(roles, search, page, status, sort)
-    Service->>Repository: list_accounts(roles, search, offset, limit, status, sort)
+    Route->>Service: search_accounts_page(roles, search, page, status, sort)
+    Service->>Repository: read_accounts(roles, search, offset, limit, status, sort)
     Repository->>DB: Lọc vai trò/trạng thái, tìm theo họ tên/email/số điện thoại, sắp tên A–Z hoặc Z–A theo vi-x-icu, phân trang 20 dòng
     DB-->>Repository: Tài khoản thuộc nhóm đã chọn, gồm cả Admin trong nhóm nội bộ
     Repository-->>Service: Các dòng và vai trò
     Service-->>Route: Tài khoản và has_next
     opt selected không thuộc trang hiện tại
-        Route->>Service: AccountService.get_account_details(selected)
-        Service->>Repository: account_record(selected)
+        Route->>Service: identity.services.accounts.get_account_details(session_factory, selected)
+        Service->>Repository: read_a_account_record(selected)
         Repository->>DB: Đọc tài khoản được chọn
         DB-->>Route: Hồ sơ công khai hoặc không tìm thấy
     end
-    Route-->>Browser: 200 danh sách bên trái, hồ sơ/form sửa bên phải; Cache-Control no-store
+    Route-->>Browser: 200 danh sách bên trái, hồ sơ/form sửa bên phải; Cache-Control no-store (identity/portal/accounts/accounts.html)
     Note over Browser: Không có selected thì không tự chọn dòng đầu và không hiển thị form sửa.<br/>Hiển thị lời nhắc chọn tài khoản; form chỉ hiện sau khi chọn dòng hoặc mở từ Tổng quan.
     Browser->>Browser: Đánh dấu và cuộn danh sách tới dòng được chọn
     Browser->>Route: Chọn tài khoản qua fetch GET giữ bộ lọc và phân trang

@@ -1,4 +1,4 @@
-# C12 — POST /api/v1/catalog/staff/products/{product_key}/delete
+# C12 — POST /portal/catalog/products/{product_key}/delete
 
 Portal đã bỏ endpoint này. POST tới đường dẫn cũ trả HTTP 404. Sản phẩm, biến thể và dữ liệu giao dịch đã lưu được giữ lại.
 

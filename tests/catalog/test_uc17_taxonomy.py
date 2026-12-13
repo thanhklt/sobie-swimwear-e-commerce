@@ -10,11 +10,11 @@ from uuid import uuid4
 import pytest
 from sqlmodel import func, select
 
-from app.main import app
+from app.modules.catalog.services import taxonomy as service
 from app.modules.catalog import cache, models
 
 
-TAXONOMY = "/api/v1/catalog/staff/taxonomy"
+TAXONOMY = "/portal/catalog/taxonomy"
 CATEGORIES = f"{TAXONOMY}/categories"
 COLLECTIONS = f"{TAXONOMY}/collections"
 
@@ -172,7 +172,8 @@ def test_uc17_ac4_rejects_blank_name(pr25, monkeypatch):
         "selected_category": None, "page": 1, "product_q": "", "product_status": "all",
         "creation_products": [], "creation_categories": [], "creation_collections": [],
     })
-    monkeypatch.setitem(app.state._state, "catalog", SimpleNamespace(create_taxonomy=save, get_taxonomy_page=load))
+    monkeypatch.setattr(service, "create_taxonomy", save)
+    monkeypatch.setattr(service, "get_taxonomy_page", load)
     client = pr25.staff_client()
     for value in ("", "   "):
         response = client.post(CATEGORIES, data={"name": value}, headers=pr25.origin)
@@ -312,7 +313,7 @@ def test_uc17_ac13_deletes_only_collection_and_its_links(
     assert category_members(pr25, sole.category_key) == {sole.key}
     assert pr25.sql(snapshot, line_key) == before
     assert home_banners() == [kept_name]
-    search = "/api/v1/catalog/search"
+    search = "/products"
     assert shared.url in taxonomy.client.get(search, params={"collection": kept_name}).text
     assert sole.url in taxonomy.client.get(search, params={"q": sole_name}).text
 
@@ -321,8 +322,9 @@ def test_uc17_ac13_deletes_only_collection_and_its_links(
 @pytest.mark.parametrize("kind", ["categories", "collections"])
 # UC-17 AC-23: Thêm sản phẩm đồng thời với xóa danh mục hoặc bộ sưu tập
 def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first, kind):
-    from app.modules.catalog.repository import CatalogRepository
-    from app.modules.catalog.schemas import CatalogError, ConfirmForm, TaxonomyProductsForm
+    from app.modules.catalog.repository import taxonomy as catalog_repository
+    from app.modules.catalog.errors import CatalogError
+    from app.modules.catalog.schemas import ConfirmForm, TaxonomyProductsForm
 
     is_collection = kind == "collections"
     label = "bộ sưu tập" if is_collection else "danh mục"
@@ -334,39 +336,38 @@ def test_uc17_ac23_concurrent_add_and_delete(pr25, taxonomy, monkeypatch, first,
     assert taxonomy.add(kept, product, collection=is_collection).status_code == 303
 
     async def exercise():
-        service = app.state.catalog
         operations = {
-            "add": service.add_taxonomy_products(kind, key, TaxonomyProductsForm(product_key=[product.key])),
-            "delete": service.delete_taxonomy(kind, key, ConfirmForm(confirm="yes")),
+            "add": service.add_taxonomy_products(pr25.sessions, kind, key, TaxonomyProductsForm(product_key=[product.key])),
+            "delete": service.delete_taxonomy(pr25.sessions, kind, key, ConfirmForm(confirm="yes")),
         }
         written, release = asyncio.Event(), asyncio.Event()
         waiter_pid = asyncio.get_running_loop().create_future()
-        write_method = ("add_collection_products" if is_collection else "move_category_products") if first == "add" else "delete_taxonomy"
-        write = getattr(CatalogRepository, write_method)
-        find = CatalogRepository.find_taxonomy_item
-        lock_scope = CatalogRepository.lock_scope
+        write_method = ("create_product_collections" if is_collection else "update_products_category") if first == "add" else "delete_a_taxonomy"
+        write = getattr(catalog_repository, write_method)
+        find = catalog_repository.read_a_taxonomy
+        lock_scope = catalog_repository.create_a_catalog_lock
 
-        async def hold_commit(repo, db, *args):
-            result = await write(repo, db, *args)
+        async def hold_commit(db, *args):
+            result = await write(db, *args)
             written.set()
             await release.wait()
             return result
 
-        async def record_waiter(repo, db, kind, item_key, **kwargs):
+        async def record_waiter(db, kind, item_key, **kwargs):
             if asyncio.current_task() is waiting:
                 waiter_pid.set_result((await db.exec(select(func.pg_backend_pid()))).one())
-            return await find(repo, db, kind, item_key, **kwargs)
+            return await find(db, kind, item_key, **kwargs)
 
-        monkeypatch.setattr(CatalogRepository, write_method, hold_commit)
-        async def record_scope(repo, db, scope):
+        monkeypatch.setattr(catalog_repository, write_method, hold_commit)
+        async def record_scope(db, scope):
             if asyncio.current_task() is waiting:
                 waiter_pid.set_result((await db.exec(select(func.pg_backend_pid()))).one())
-            return await lock_scope(repo, db, scope)
+            return await lock_scope(db, scope)
 
         if is_collection:
-            monkeypatch.setattr(CatalogRepository, "find_taxonomy_item", record_waiter)
+            monkeypatch.setattr(catalog_repository, "read_a_taxonomy", record_waiter)
         else:
-            monkeypatch.setattr(CatalogRepository, "lock_scope", record_scope)
+            monkeypatch.setattr(catalog_repository, "create_a_catalog_lock", record_scope)
         waiting = None
         leading = asyncio.create_task(operations.pop(first))
         try:
@@ -497,7 +498,7 @@ def test_uc17_ac39_keeps_category_and_rejects_removal(pr25, taxonomy, catalog_pr
     assert "Gỡ khỏi danh mục" not in page.text and "taxonomy-remove-selected" not in page.text
     assert taxonomy.remove(product.category_key, product).status_code == 404
     assert category_members(pr25, product.category_key) == {product.key}
-    path = "/api/v1/catalog/search"
+    path = "/products"
     assert name in taxonomy.client.get(path, params={"q": name}).text
     assert name in taxonomy.client.get(path, params={"category": category}).text
     assert pr25.sql("SELECT product_status FROM catalog.product WHERE product_key = $1", product.key)[0][0] == "ACTIVE"
@@ -913,7 +914,7 @@ def test_uc17_ac59_filters_each_category_pane_independently(pr25, taxonomy, cata
         all_products.context["products"], re.findall(r'<td class="numeric">(.*?)</td>', all_rows, re.S),
     )
     assert {"Đang bán", "Ngừng bán"} <= set(re.findall(r"Đang bán|Ngừng bán", all_rows))
-    assert f"/api/v1/catalog/staff/products/{active.key}/edit" in all_rows
+    assert f"/portal/catalog/products/{active.key}/edit" in all_rows
 
     filtered_by_name = taxonomy.client.get(CATEGORIES, params={**params, "product_status": "active"})
     assert _category_rows(filtered_by_name) == names[:2]

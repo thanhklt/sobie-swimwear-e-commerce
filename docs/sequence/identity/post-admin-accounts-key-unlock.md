@@ -1,14 +1,14 @@
-# POST /api/v1/identity/portal/accounts/{account_key}/unlock
+# POST /portal/identity/accounts/{account_key}/unlock
 
 UC-08 · Mở khóa tài khoản.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Router và middleware
-    participant Service as AdminAccountService
-    participant Data as Repository và PostgreSQL
-    Browser->>Route: Gửi Origin, confirm và ngữ cảnh nguồn (accounts: group/q/page/role_filter/status/sort hoặc customers: status/q/page) nếu có
+    participant Route as identity.routers.portal_accounts
+    participant Service as identity.services.admin
+    participant Data as identity.repository.accounts + identity.repository.sessions
+    Browser->>Route: POST /portal/identity/accounts/{account_key}/unlock — Gửi Origin, confirm và ngữ cảnh nguồn (accounts: group/q/page/role_filter/status/sort hoặc customers: status/q/page) nếu có
     break Origin thiếu, null hoặc không được phép
         Route-->>Browser: 403 trước khi xác thực hoặc gia hạn phiên
     end

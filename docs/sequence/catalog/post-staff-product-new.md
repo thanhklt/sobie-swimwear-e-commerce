@@ -1,4 +1,4 @@
-# C08 — POST /api/v1/catalog/staff/products/new
+# C08 — POST /portal/catalog/products/new
 
 Tạo sản phẩm INACTIVE và một biến thể có giá bán cho mỗi size trong cùng transaction. Tồn kho và giá vốn mặc định 0. Form multipart/form-data nhận `name`, `description`, `gender_key`, `category_key`, `size_key` theo loại, các ô `sell_price_<size_key>` và các tệp `gallery_image` tùy chọn. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -6,13 +6,15 @@ Tạo sản phẩm INACTIVE và một biến thể có giá bán cho mỗi size 
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.products
+    participant VariantsRepo as catalog.repository.variants
+    participant TaxonomyRepo as catalog.repository.taxonomy
     participant DB as PostgreSQL
     participant Redis
     participant R2 as Cloudflare R2
-    Client->>Session: POST /api/v1/catalog/staff/products/new
+    Client->>Session: POST /portal/catalog/products/new
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -37,7 +39,7 @@ sequenceDiagram
     Route->>Service: create_product(body)
     Service->>Service: Kiểm tra các tệp JPEG, PNG hoặc WebP tối đa 5 MB
     Service->>Service: Mở transaction
-    Service->>Repo: Khóa giao dịch danh mục, đọc loại size và tập size
+    Service->>TaxonomyRepo: Khóa giao dịch danh mục, đọc loại size và tập size
     Service->>Service: Kiểm tra size hoặc tự chọn Free size, yêu cầu đủ giá
     break Thiếu giá của size đã chọn
         Service-->>Route: CatalogError 400 với lỗi của từng ô giá thiếu
@@ -45,10 +47,10 @@ sequenceDiagram
     end
     Service->>Repo: Khóa tên, kiểm tra trùng và cấp mã sản phẩm
     Repo->>DB: pg_advisory_xact_lock và SELECT
-    Service->>Repo: insert_product với category_key và kiểm tra SKU
+    Service->>Repo: create_a_product với category_key và kiểm tra SKU
     Repo->>DB: INSERT sản phẩm và SELECT SKU đang tồn tại
-    Service->>Repo: insert_variants
-    Repo->>DB: INSERT một variant cho mỗi size với SKU mã SP-size và variant_sell_price
+    Service->>VariantsRepo: create_variants
+    VariantsRepo->>DB: INSERT một variant cho mỗi size với SKU mã SP-size và variant_sell_price
     opt Có ảnh tải lên
         Service->>R2: PUT dưới product-image/{product_id}/{uuid_hex}.{đuôi}
         Service->>Repo: Lưu URL công khai theo thứ tự tệp trong danh sách xem trước, ảnh đầu là ảnh đại diện

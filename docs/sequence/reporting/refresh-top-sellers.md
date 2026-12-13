@@ -4,7 +4,7 @@
 sequenceDiagram
     participant App as app.main.life_span
     participant Job as reporting.jobs
-    participant Service as reporting.service
+    participant Service as reporting.services.top_sellers
     participant Ordering as ordering.facade
     participant Catalog as catalog.facade
     participant Redis

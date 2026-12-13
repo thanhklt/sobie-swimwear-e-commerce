@@ -9,25 +9,24 @@ import pytest
 from identity_support import GOOGLE_CALLBACK, google, post
 
 
-PREFIX = "/api/v1/identity"
 
 
 def begin(client, email="a@example.com"):
-    client.get(f"{PREFIX}/register")
-    return post(client, f"{PREFIX}/register/email", email=email)
+    client.get("/register")
+    return post(client, "/register/email", email=email)
 
 
 def verify(client, mail, email="a@example.com"):
     begin(client, email)
-    return post(client, f"{PREFIX}/register/otp", otp=mail[-1][1])
+    return post(client, "/register/otp", otp=mail[-1][1])
 
 
 # UC-01 AC-1: Tạo mật khẩu và hoàn tất đăng ký qua email
 def test_uc01_ac1_email_registration(world):
     client, mail = world.client, world.mail
     verify(client, mail)
-    result = post(client, f"{PREFIX}/register/password", password="123456", password_confirmation="123456")
-    assert result.status_code in (302, 303) and urlparse(result.headers["location"]).path == "/api/v1/identity/login"
+    result = post(client, "/register/password", password="123456", password_confirmation="123456")
+    assert result.status_code in (302, 303) and urlparse(result.headers["location"]).path == "/login"
     world.assert_new_account("a@example.com", password="123456")
     assert "thành công" in client.get(result.headers["location"]).text.lower()
 
@@ -51,7 +50,7 @@ def test_uc01_ac4_invalid_email(world, email):
 # UC-01 AC-5: Người đã đăng nhập không đăng ký được
 def test_uc01_ac5_authenticated_redirect(world):
     world.authenticated()
-    response = world.client.get("/api/v1/identity/register", follow_redirects=False)
+    response = world.client.get("/register", follow_redirects=False)
     assert response.status_code in (302, 303, 307) and response.headers["location"] == "/"
 
 
@@ -61,10 +60,10 @@ def test_uc01_ac6_atomic_registration(world, failure):
     verify(world.client, world.mail)
     before = world.counts()
     with world.fail_at(failure):
-        response = post(world.client, f"{PREFIX}/register/password", password="123456", password_confirmation="123456")
+        response = post(world.client, "/register/password", password="123456", password_confirmation="123456")
     assert "không thành công" in response.text.lower()
     assert world.counts() == before
-    response = post(world.client, f"{PREFIX}/register/password", password="123456", password_confirmation="123456")
+    response = post(world.client, "/register/password", password="123456", password_confirmation="123456")
     assert response.status_code in (302, 303)
     world.assert_new_account("a@example.com", password="123456", suffix="0001")
 
@@ -98,8 +97,8 @@ def test_uc01_ac7_invalid_otp(world, kind):
         assert otp != world.mail[0][1]
     else:
         world.advance(300)
-    response = post(world.client, f"{PREFIX}/register/otp", otp=otp)
-    assert '/api/v1/identity/register/otp' in response.text and '/api/v1/identity/register/password' not in response.text
+    response = post(world.client, "/register/otp", otp=otp)
+    assert '/register/otp' in response.text and '/register/password' not in response.text
     assert world.counts()[0] == 0
 
 
@@ -107,23 +106,23 @@ def test_uc01_ac7_invalid_otp(world, kind):
 def test_uc01_ac8_early_resend(world):
     begin(world.client)
     world.advance(299)
-    response = post(world.client, f"{PREFIX}/register/otp/resend")
-    assert '/api/v1/identity/register/otp' in response.text and len(world.mail) == 1
+    response = post(world.client, "/register/otp/resend")
+    assert '/register/otp' in response.text and len(world.mail) == 1
 
 
 def test_uc01_ac17_otp_locks_for_five_minutes_after_fifth_failure(world):
     client = world.client
     begin(client)
     old = world.mail[-1][1]
-    verify_url = "/api/v1/identity/register/otp"
-    resend_url = "/api/v1/identity/register/otp/resend"
+    verify_url = "/register/otp"
+    resend_url = "/register/otp/resend"
     world.advance(30)
     for _ in range(4):
         page = post(client, verify_url, otp="000000")
         assert page.status_code == 400 and 'name="otp"' in page.text
     page = post(client, verify_url, otp="000000")
     assert page.status_code == 429 and 'name="otp"' not in page.text
-    assert 'name="otp"' not in client.get("/api/v1/identity/register").text
+    assert 'name="otp"' not in client.get("/register").text
     assert post(client, verify_url, otp=old).status_code == 429
 
     world.advance(299)
@@ -137,13 +136,13 @@ def test_uc01_ac17_otp_locks_for_five_minutes_after_fifth_failure(world):
     page = post(client, verify_url, otp=old)
     assert page.status_code == 400
     result = post(client, verify_url, otp=world.mail[-1][1])
-    assert result.status_code == 200 and '/api/v1/identity/register/password' in result.text
+    assert result.status_code == 200 and '/register/password' in result.text
 
 
 # UC-01 AC-18: Đếm ngược thời gian gửi lại OTP
 def test_uc01_ac18_resend_countdown(world):
     client = world.client
-    register_url = f"{PREFIX}/register"
+    register_url = "/register"
     disabled_button = r"<button\b[^>]*\bdisabled[^>]*>\s*Gửi lại mã sau <span>{}</span>\s*</button>"
 
     page = begin(client)
@@ -175,40 +174,40 @@ def test_uc01_ac11_resend_at_expiry(world):
     begin(world.client)
     old = world.mail[-1][1]
     world.advance(300)
-    post(world.client, f"{PREFIX}/register/otp/resend")
+    post(world.client, "/register/otp/resend")
     assert len(world.mail) == 2 and world.mail[-1][0] == "a@example.com"
     assert world.mail[-1][1] != old
-    rejected = post(world.client, f"{PREFIX}/register/otp", otp=old)
-    assert '/api/v1/identity/register/password' not in rejected.text
+    rejected = post(world.client, "/register/otp", otp=old)
+    assert '/register/password' not in rejected.text
     world.advance(299)
-    accepted = post(world.client, f"{PREFIX}/register/otp", otp=world.mail[-1][1])
-    assert '/api/v1/identity/register/password' in accepted.text
+    accepted = post(world.client, "/register/otp", otp=world.mail[-1][1])
+    assert '/register/password' in accepted.text
 
 
 # UC-01 AC-11: OTP mới hết hạn sau 5 phút từ lần gửi lại
 def test_uc01_ac11_resent_code_expires(world):
     begin(world.client)
     world.advance(300)
-    post(world.client, f"{PREFIX}/register/otp/resend")
+    post(world.client, "/register/otp/resend")
     code = world.mail[-1][1]
     world.advance(300)
-    response = post(world.client, f"{PREFIX}/register/otp", otp=code)
-    assert '/api/v1/identity/register/password' not in response.text
+    response = post(world.client, "/register/otp", otp=code)
+    assert '/register/password' not in response.text
     assert world.counts()[0] == 0
 
 
 # UC-01 AC-12: Xác minh OTP thành công
 def test_uc01_ac12_verified_email(world):
     page = verify(world.client, world.mail)
-    assert '/api/v1/identity/register/password' in page.text and world.counts()[0] == 0
+    assert '/register/password' in page.text and world.counts()[0] == 0
 
 
 # UC-01 AC-13: Mật khẩu không hợp lệ
 @pytest.mark.parametrize("password,confirmation", [("", "123456"), ("123456", ""), ("12345", "12345"), ("123456", "654321")])
 def test_uc01_ac13_invalid_password(world, password, confirmation):
     verify(world.client, world.mail)
-    response = post(world.client, f"{PREFIX}/register/password", password=password, password_confirmation=confirmation)
-    assert '/api/v1/identity/register/password' in response.text and world.counts()[0] == 0
+    response = post(world.client, "/register/password", password=password, password_confirmation=confirmation)
+    assert '/register/password' in response.text and world.counts()[0] == 0
 
 
 # UC-01 AC-14: Đăng ký thành công bằng Google mà không cần mật khẩu Sobie
@@ -223,9 +222,9 @@ def test_uc01_ac14_new_google_account(world):
 # UC-01 AC-14: Đăng ký thành công bằng Google mà không cần mật khẩu Sobie
 def test_uc01_ac14_registration_state_survives_another_google_attempt(world):
     client = world.client
-    registration = client.get(f"{PREFIX}/register")
-    login_page = client.get(f"{PREFIX}/login")
-    google_link = re.compile(rf'<a\b[^>]*\shref="({PREFIX}/register/google(?:\?[^"]*)?)"')
+    registration = client.get("/register")
+    login_page = client.get("/login")
+    google_link = re.compile(r'<a\b[^>]*\shref="(/login/google(?:\?[^"]*)?)"')
     signup_link = google_link.search(registration.text)
     signin_link = google_link.search(login_page.text)
     assert signup_link is not None and signin_link is not None

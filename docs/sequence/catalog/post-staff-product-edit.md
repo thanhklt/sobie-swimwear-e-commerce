@@ -1,4 +1,4 @@
-# C10 — POST /api/v1/catalog/staff/products/{product_key}/edit
+# C10 — POST /portal/catalog/products/{product_key}/edit
 
 Cập nhật tên, mô tả và giới tính. Đổi tên hoặc giới tính của sản phẩm có phiếu nhập đã xác nhận trả 409. Sửa mô tả vẫn được. Form staff trả `Cache-Control: no-store` và `Vary: HX-Request`.
 
@@ -8,12 +8,12 @@ Form nhận một danh mục. Khi đổi danh mục, giao dịch kiểm tra tấ
 sequenceDiagram
     actor Client as Nhân viên
     participant Session as SessionMiddleware
-    participant Route as catalog.staff_router
-    participant Service as CatalogService
-    participant Repo as CatalogRepository
+    participant Route as catalog.routers.portal_products
+    participant Service as catalog.services.products
+    participant Repo as catalog.repository.products
     participant DB as PostgreSQL
     participant Redis
-    Client->>Session: POST /api/v1/catalog/staff/products/{product_key}/edit
+    Client->>Session: POST /portal/catalog/products/{product_key}/edit
     break Origin thiếu hoặc không hợp lệ
         Session-->>Client: HTTP 403
     end
@@ -32,14 +32,14 @@ sequenceDiagram
     end
     Route->>Service: update_product(product_key, body)
     Service->>Service: Mở transaction
-    Service->>Repo: find_product_by_key với khóa sản phẩm
+    Service->>Repo: read_a_product_by_key với khóa sản phẩm
     Repo->>DB: SELECT FOR UPDATE trên sản phẩm
     Repo-->>Service: Sản phẩm hoặc lỗi 404
     participant Inventory as Inventory service
     Service->>Inventory: Kiểm tra phiếu CONFIRMED khi đổi cấu trúc, sau khi khóa sản phẩm
     Service->>Repo: Kiểm tra trùng tên khi đổi cấu trúc hợp lệ
     Repo->>DB: SELECT biến thể và kiểm tra tên dưới khóa advisory
-    Service->>Repo: update_product
+    Service->>Repo: update_a_product
     Repo->>DB: Lưu thay đổi
     alt Thành công
         Service->>Service: Commit transaction

@@ -1,14 +1,14 @@
-# DELETE /api/v1/shopping/wishlist/items/{product_id}
+# DELETE /api/v1/storefront/shopping/wishlist/items/{product_id}
 
 UC-38 luồng 1a và 4b. Khách hàng có thể bỏ tim sản phẩm đã ngừng bán. Yêu cầu lặp lại cho cùng kết quả.
 
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as Shopping router
-    participant Service as Shopping service
+    participant Route as shopping.routers.api_wishlists
+    participant Service as shopping.services.wishlists
     participant Catalog as Catalog service
-    participant Repo as Shopping repository
+    participant Repo as shopping.repository.wishlists
     participant DB as PostgreSQL
     Browser->>Route: DELETE với cookie storefront và Origin
     break Origin không hợp lệ hoặc vai trò không được phép
@@ -24,7 +24,7 @@ sequenceDiagram
         Service->>Repo: Tìm wishlist của tài khoản
         Repo->>DB: Đọc wishlist_key
         opt Có wishlist
-            Service->>Repo: delete_wishlist_item(wishlist_key, product_key)
+            Service->>Repo: delete_a_wishlist_item(wishlist_key, product_key)
             Repo->>DB: DELETE dòng khớp, nếu có
         end
     end

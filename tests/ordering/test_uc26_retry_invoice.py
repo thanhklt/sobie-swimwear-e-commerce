@@ -6,7 +6,8 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
-from app.modules.ordering import jobs, service
+from app.modules.ordering import jobs
+from app.modules.ordering.services import invoice_jobs, shipping_status
 
 
 def test_uc26_invoice_failure_keeps_cod_paid_and_worker_retries(pr25, monkeypatch):
@@ -32,7 +33,7 @@ def test_uc26_invoice_failure_keeps_cod_paid_and_worker_retries(pr25, monkeypatc
 
     async def deliver():
         async with pr25.sessions() as db:
-            return await service.update_shipping_status(db, code, "delivered")
+            return await shipping_status.update_shipping_status(db, code, "delivered")
 
     def history():
         return [tuple(row) for row in pr25.sql(
@@ -64,7 +65,7 @@ def test_uc26_invoice_failure_keeps_cod_paid_and_worker_retries(pr25, monkeypatc
 
     try:
         with monkeypatch.context() as config:
-            config.setattr(service.repository, "create_delivery_invoice", fail_invoice_insert)
+            config.setattr(invoice_jobs.invoice_repository, "create_a_invoice", fail_invoice_insert)
             assert asyncio.run(deliver()) == "Đã giao"
 
         assert tuple(pr25.sql(

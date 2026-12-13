@@ -1,24 +1,24 @@
-# N04 — GET /api/v1/inventory/staff/suppliers/{supplier_key}/edit
+# N04 — GET /portal/inventory/suppliers/{supplier_key}/edit
 
 Coverage: UC-32 AC-6,7. Authority: Inventory Todoist endpoint N04 and specs/use-cases/inventory/.
 
-Full pages render `inventory/page.html` in the shared employee portal (`active_nav=suppliers`). HTMX responses render `inventory/content.html`.
+Full pages render `inventory/portal/_page.html` in the shared employee portal (`active_nav=suppliers`). HTMX responses render `inventory/portal/_content.html`.
 
 ```mermaid
 sequenceDiagram
     actor Staff
-    participant Web as Session middleware / Inventory route
+    participant Web as Session middleware / inventory.routers.portal_suppliers
     participant Identity as Identity public service
-    participant Service as Inventory service
-    participant Repo as Inventory repository
+    participant Service as inventory.services.suppliers
+    participant Repo as inventory.repository.suppliers
     participant DB as PostgreSQL
-    Staff->>Web: GET /api/v1/inventory/staff/suppliers/{supplier_key}/edit
+    Staff->>Web: GET /portal/inventory/suppliers/{supplier_key}/edit
     Web->>Identity: authenticate portal_session and renew valid session
     Identity-->>Web: current account and role
     Web->>Web: require EMPLOYEE (Admin/Customer denied)
     Web->>Service: get_supplier(supplier_key)
     Service->>DB: BEGIN (shared transaction)
-    Service->>Repo: read supplier including inactive; 404 if missing
+    Service->>Repo: read_a_supplier (including inactive); 404 if missing
     Repo->>DB: SELECT Inventory-owned rows
     DB-->>Repo: current rows
     Repo-->>Service: result
@@ -31,4 +31,4 @@ sequenceDiagram
 
 Invalid filters/page/UUID: 400 where applicable; missing entity: 404; data-access failure: 503. Unauthenticated requests use the shared portal-login/error flow; authenticated Admin and Customer requests are denied (403).
 
-read supplier including inactive; 404 if missing.
+read_a_supplier (including inactive); 404 if missing.

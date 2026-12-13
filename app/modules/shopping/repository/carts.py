@@ -6,78 +6,78 @@ Không truy vấn bảng của module khác.
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Uuid, bindparam, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Uuid, any_, delete, literal
+from sqlalchemy.dialects.postgresql import ARRAY, insert
+from sqlmodel import select
+
+from app.modules.shopping import models
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 
-_INSERT_CART = text(
-    "INSERT INTO shopping.cart (cart_account_key) VALUES (:account_key)"
-).bindparams(bindparam("account_key", type_=Uuid()))
-
-
 async def create_a_cart(db: "AsyncSession", *, account_key: UUID) -> None:
-    await db.exec(_INSERT_CART, params={"account_key": account_key})
+    await db.exec(insert(models.Cart).inline().values(cart_account_key=account_key))
 
 
 async def read_a_cart_for_update(db, account_key):
-    await db.execute(text("""
-        INSERT INTO shopping.cart (cart_account_key) VALUES (:account_key)
-        ON CONFLICT (cart_account_key) DO NOTHING
-    """), {"account_key": account_key})
-    return (await db.execute(text("""
-        SELECT cart_key FROM shopping.cart WHERE cart_account_key = :account_key FOR UPDATE
-    """), {"account_key": account_key})).scalar_one()
+    await db.exec(
+        insert(models.Cart).inline().values(cart_account_key=account_key)
+        .on_conflict_do_nothing(index_elements=[models.Cart.cart_account_key])
+    )
+    query = (
+        select(models.Cart.cart_key)
+        .where(models.Cart.cart_account_key == account_key)
+        .with_for_update()
+    )
+    return (await db.exec(query)).one()
 
 
 async def read_cart_item_quantities(db, account_key):
-    rows = await db.execute(text("""
-        SELECT cart_item_variant_key, cart_item_quantity
-        FROM shopping.cart JOIN shopping.cart_item ON cart_item_cart_key = cart_key
-        WHERE cart_account_key = :account_key ORDER BY cart_item_variant_key
-    """), {"account_key": account_key})
-    return dict(rows.all())
+    query = (
+        select(models.CartItem.cart_item_variant_key, models.CartItem.cart_item_quantity)
+        .select_from(models.Cart)
+        .join(models.CartItem, models.CartItem.cart_item_cart_key == models.Cart.cart_key)
+        .where(models.Cart.cart_account_key == account_key)
+        .order_by(models.CartItem.cart_item_variant_key)
+    )
+    return dict((await db.exec(query)).all())
 
 
 async def update_a_cart_item_quantity(db, cart_key, variant_key, quantity):
     if quantity <= 0:
-        await db.execute(text("""
-            DELETE FROM shopping.cart_item
-            WHERE cart_item_cart_key = :cart_key AND cart_item_variant_key = :variant_key
-        """), {"cart_key": cart_key, "variant_key": variant_key})
+        await db.exec(delete(models.CartItem).where(
+            models.CartItem.cart_item_cart_key == cart_key,
+            models.CartItem.cart_item_variant_key == variant_key,
+        ))
         return
-    await db.execute(text("""
-        INSERT INTO shopping.cart_item (cart_item_cart_key, cart_item_variant_key, cart_item_quantity)
-        VALUES (:cart_key, :variant_key, :quantity)
-        ON CONFLICT (cart_item_cart_key, cart_item_variant_key)
-        DO UPDATE SET cart_item_quantity = EXCLUDED.cart_item_quantity
-    """), {"cart_key": cart_key, "variant_key": variant_key, "quantity": quantity})
+    stmt = insert(models.CartItem).inline().values(
+        cart_item_cart_key=cart_key, cart_item_variant_key=variant_key, cart_item_quantity=quantity,
+    )
+    await db.exec(stmt.on_conflict_do_update(
+        index_elements=[models.CartItem.cart_item_cart_key, models.CartItem.cart_item_variant_key],
+        set_={"cart_item_quantity": stmt.excluded.cart_item_quantity},
+    ))
 
 
 async def delete_cart_items(db, cart_key, variant_keys) -> None:
     if not variant_keys:
         return
-    await db.execute(text("""
-        DELETE FROM shopping.cart_item
-        WHERE cart_item_cart_key = :cart_key
-          AND cart_item_variant_key = ANY(:variant_keys)
-    """), {"cart_key": cart_key, "variant_keys": list(variant_keys)})
+    keys = literal(list(variant_keys), type_=ARRAY(Uuid()))
+    await db.exec(delete(models.CartItem).where(
+        models.CartItem.cart_item_cart_key == cart_key,
+        models.CartItem.cart_item_variant_key == any_(keys),
+    ).execution_options(synchronize_session=False))
 
 
 async def read_a_cart_merge(db, cart_key, merge_key):
-    rows = await db.execute(text("""
-        SELECT payload_hash, result FROM shopping.cart_merge
-        WHERE cart_key = :cart_key AND merge_key = :merge_key
-    """), {"cart_key": cart_key, "merge_key": merge_key})
-    return rows.one_or_none()
+    query = select(models.CartMerge.payload_hash, models.CartMerge.result).where(
+        models.CartMerge.cart_key == cart_key, models.CartMerge.merge_key == merge_key,
+    )
+    return (await db.exec(query)).one_or_none()
 
 
 async def create_a_cart_merge(db, cart_key, merge_key, payload_hash, result):
-    await db.execute(text("""
-        INSERT INTO shopping.cart_merge (cart_key, merge_key, payload_hash, result)
-        VALUES (:cart_key, :merge_key, :payload_hash, :result)
-    """).bindparams(bindparam("result", type_=JSONB)), {
-        "cart_key": cart_key, "merge_key": merge_key, "payload_hash": payload_hash, "result": result,
-    })
+    await db.exec(insert(models.CartMerge).inline().values(
+        cart_key=cart_key, merge_key=merge_key, payload_hash=payload_hash, result=result,
+    ))

@@ -156,4 +156,29 @@ F7 và F8 làm bất cứ lúc nào. F1 → F2 → F5 (đều chạm template v�
 
 ## Kết quả
 
-_Chưa thực thi._
+Thực thi 13/12/2026 trên `refactor/followups`.
+
+| Job | Thực thi | Commit |
+|---|---|---|
+| F6, F7, F8 | Claude | `44d63ea` (F7 không có commit: đã xóa 8 DB tạm, 4 worktree) |
+| F1 tên trang | Codex `gpt-6.3-astra` low | `27652d2` |
+| HTMX local (dev yêu cầu thêm) | Claude | `ff2f340` |
+| F4a shopping ORM | Codex | `9244bda` |
+| F2 router JSON | sub-agent Claude (worktree) | `0690bfe` |
+| F4b ordering | Codex | `6609197` |
+| F5 layout admin | sub-agent Claude (worktree) | `4316d6c` |
+| F3 nhãn trạng thái | sub-agent Claude (worktree) | `a480d11` |
+| F4c catalog + luật RAW_SQL | Codex | `ee2cb69` |
+| Sửa race trong test UC-17 AC-65 | Claude | `b0fa53b` |
+
+- `check_structure.py` toàn dự án 0 vi phạm, kể cả luật mới RAW_SQL. Không còn `text(`/`db.execute(` trong `repository/`.
+- Test: F1, F4a, F4b, F4c Claude chạy lại ngoài sandbox (các module liên quan) — chỉ còn lỗi baseline. F2, F5, F3 do sub-agent chạy test liên quan (dev yêu cầu Claude không chạy lại); sau khi gộp Claude chạy script cấu trúc và `import app.main`.
+- App dev: HTMX 2.0.11 nạp từ `/static/js/vendor/` (sha384 khớp integrity cũ), HTMX swap UC-13 chạy; hộp thoại tạo tài khoản mở và tải form, chỉ có ở trang tài khoản và tổng quan admin; trang đơn của khách hiện nhãn theo đặc tả.
+- Test UC-17 AC-65 (trình duyệt) fail ngẫu nhiên sau khi HTMX nạp local: test bấm "Đang bán" rồi gỡ ngay, form cũ chưa có `product_status` có thể được gửi trước khi HTMX thay khung. Sửa bằng chờ URL có `product_status=active` (không đổi assert), 3/3 pass.
+
+### Câu hỏi mở mới `[GD]`
+- **GD-N1** `[GD]`: Tab lọc trang đơn của khách vẫn là "Đang xử lý" (gom Đã xác nhận + Chờ lấy hàng) và "Giao thất bại" vì UC-21 bước 1 đặt tên tab như vậy; data model gọi trạng thái là "Giao không thành công". Thẻ đơn đã theo đặc tả.
+- **GD-N2** `[GD]`: Trang giả lập vận chuyển (`app/modules/shipping/services/simulator.py`, `shipping_mock/`) vẫn hiện "Giao hàng thất bại" theo UC-36 (bước 2, 3c, AC-9), lệch data model và GD-L1.
+- **GD-N3** `[GD]`: Thanh tiến trình khách giữ bước đầu "Đã đặt hàng" (tên bước); hai bước sau đổi thành "Đang giao", "Giao thành công".
+- **GD-N4** `[GD]`: `app/shared/static/css/_admin/shell.css` (F5) còn rule style class của identity (`.account-table`, `.account-panel`, `.identity-form`…) vì nằm dưới `.admin-shell` trong file gốc; giữ thì giao diện không đổi, tách hẳn thì 3 trang hồ sơ, sửa tài khoản, đổi mật khẩu phải tự nạp `admin.css`.
+- **GD-N5** `[GD]`: Race giống AC-65 có thể xảy ra với người dùng thật nếu bấm gỡ rất nhanh sau khi đổi bộ lọc (form gỡ mang bộ lọc cũ). Có muốn chặn ở giao diện (khóa thanh chọn khi HTMX đang tải) không?

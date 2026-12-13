@@ -5,7 +5,7 @@ UC-38 Main 1–2, E1, E2. Trang chi tiết gửi yêu cầu sau khi Khách hàng
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as shopping.routers.api_wishlists
+    participant Route as shopping.routers.api_storefront_wishlists
     participant Service as shopping.services.wishlists
     participant Catalog as Catalog service
     participant Repo as shopping.repository.wishlists

@@ -6,7 +6,7 @@ UC-18 kiểm tra trạng thái bán của sản phẩm cha, giá và tồn kho c
 sequenceDiagram
     actor Browser as Trình duyệt
     participant Middleware as SessionMiddleware
-    participant Route as shopping.routers.api_carts
+    participant Route as shopping.routers.api_storefront_carts
     participant Service as shopping.services.carts
     participant Repo as shopping.repository.carts
     participant Catalog as catalog.facade

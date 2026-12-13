@@ -5,7 +5,7 @@ UC-38 luồng 1a và 4b. Khách hàng có thể bỏ tim sản phẩm đã ngừ
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as shopping.routers.api_wishlists
+    participant Route as shopping.routers.api_storefront_wishlists
     participant Service as shopping.services.wishlists
     participant Catalog as Catalog service
     participant Repo as shopping.repository.wishlists

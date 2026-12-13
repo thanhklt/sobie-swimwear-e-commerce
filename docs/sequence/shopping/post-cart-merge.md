@@ -5,7 +5,7 @@ UC-02 AC-7 và UC-18 2b, 2c, AC-6. Script storefront dùng chung chạy ngay tr�
 ```mermaid
 sequenceDiagram
     actor Browser as Trình duyệt
-    participant Route as shopping.routers.api_carts và middleware
+    participant Route as shopping.routers.api_storefront_carts và middleware
     participant Service as shopping.services.carts
     participant Catalog as catalog.facade
     participant Repo as shopping.repository.carts

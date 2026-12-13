@@ -281,7 +281,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Router as ordering.routers.api_storefront
+  participant Router as ordering.routers.api_storefront_discount_preview
   participant Service as ordering.services.checkout
   participant Shopping as shopping.facade
   participant Identity as identity.facade

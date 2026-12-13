@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
         base_url=str(settings.sobie_base_url),
         headers={"Authorization": f"Bearer {settings.sobie_shipping_token}"} if settings.sobie_shipping_token else {},
         timeout=5.0,
+        trust_env=False,
     ) as http:
         app.state.sobie_client = SobieClient(http)
         yield

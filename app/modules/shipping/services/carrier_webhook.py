@@ -19,7 +19,7 @@ async def _post_to_carrier(
 ) -> int:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             response = await client.post(url, json=payload, headers=headers)
     except httpx.RequestError as exc:
         raise ShippingCarrierError("Không thể kết nối hệ thống GHTK, vui lòng thử lại.") from exc

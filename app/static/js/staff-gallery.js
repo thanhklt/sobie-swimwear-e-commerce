@@ -1,5 +1,5 @@
-for (const picker of document.querySelectorAll("[data-gallery-picker]:not([disabled])")) {
-  if (typeof DataTransfer === "undefined") break;
+function setupGallery(picker) {
+  if (typeof DataTransfer === "undefined") return;
 
   const input = picker.querySelector("[name=gallery_image]");
   const list = picker.querySelector("[data-gallery-list]");
@@ -120,13 +120,30 @@ for (const picker of document.querySelectorAll("[data-gallery-picker]:not([disab
     highlight(null);
   });
 
-  window.addEventListener("pagehide", () => {
+  const controller = new AbortController();
+  function release() {
     for (const upload of uploads.values()) URL.revokeObjectURL(upload.url);
-  });
+  }
+  document.addEventListener("htmx:beforeCleanupElement", event => {
+    if (event.detail.elt.contains(picker)) {
+      release();
+      controller.abort();
+    }
+  }, {signal: controller.signal});
+  window.addEventListener("pagehide", release, {signal: controller.signal});
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
     for (const [row, upload] of uploads) setPreview(row, upload);
     refresh();
-  });
+  }, {signal: controller.signal});
   addFiles(input.files);
 }
+
+function setupGalleries(root) {
+  root.querySelectorAll("[data-gallery-picker]:not([disabled])").forEach(setupGallery);
+}
+
+setupGalleries(document);
+document.addEventListener("htmx:afterSwap", event => {
+  if (event.target.id === "products") setupGalleries(event.target);
+});

@@ -21,6 +21,8 @@ sequenceDiagram
     break product_key sai định dạng
         Route-->>Client: HTML 400
     end
+    Route->>Service: list_staff_products với bộ lọc và trang hiện tại
+    Service-->>Route: Danh sách phân trang
     Route->>Service: get_product_editor(product_key)
     Service->>Repo: Đọc sản phẩm, biến thể kèm giá và tồn kho, gallery, danh mục, loại size và liên kết bộ sưu tập
     Repo->>DB: SELECT theo product_key, product_category_key và product_collection
@@ -31,7 +33,7 @@ sequenceDiagram
     alt Sản phẩm tồn tại
         Service->>Service: Ghép từng size của danh mục với trạng thái đã có biến thể và giá hiện tại
         Service-->>Route: Context của form
-        Route-->>Client: HTML 200, catalog/portal/products/form.html có một khung chung với các dòng size và ô giá
+        Route-->>Client: HTML 200, catalog/portal/products/list.html mở tab đã chọn bên cạnh danh sách
         Note over Route,Client: Size đã có hiện giá hiện tại. Sau nhập kho chỉ khóa các size chưa có biến thể.
     else Sản phẩm không tồn tại
         Service-->>Route: CatalogError 404

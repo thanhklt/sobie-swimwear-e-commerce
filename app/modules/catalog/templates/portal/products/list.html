@@ -4,67 +4,63 @@
 {% block head %}
 <link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
 {{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='staff-products.css').path }}">
 {% endblock %}
-{% from "catalog/_common/_components.html" import status_badge %}
+{% from "catalog/_common/_components.html" import status_badge, field_error, field_attributes %}
+{% from "catalog/portal/products/_gallery_picker.html" import gallery_picker %}
+{% from "catalog/portal/products/_size_price_grid.html" import size_price_grid %}
+
 {% block account_content %}
 <div class="staff-content">
-{% include "catalog/_common/_feedback.html" %}
-<div class="page-heading">
-  <div><h1 id="staff-heading">Sản phẩm</h1></div>
-  <a class="button button-primary" href="{{ request.url_for('staff_product_new').path }}"><span aria-hidden="true">+</span> Thêm sản phẩm</a>
-</div>
-<form class="filters" method="get" action="{{ request.url_for('staff_products').path }}">
-  <label>Tìm tên hoặc mã<input name="q" maxlength="100" value="{{ filters.q or '' }}" placeholder="Tên sản phẩm, SP-…"></label>
-  <label>Danh mục
-    <select name="category_key">
-      <option value="">Tất cả danh mục</option>
-      {% for category in categories %}
-        <option value="{{ category.key }}"{% if filters.category_key == category.key %} selected{% endif %}>{{ category.name }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label>Trạng thái
-    <select name="status">
-      <option value="">Tất cả</option>
-      {% for value, label in [('ACTIVE', 'Đang bán'), ('INACTIVE', 'Ngừng bán')] %}
-        <option value="{{ value }}" {% if filters.get('status') == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <button>Áp dụng</button><a href="{{ request.url_for('staff_products').path }}">Bỏ lọc</a>
-</form>
-<p class="muted">{{ total }} sản phẩm{% if filters.q %} · Kết quả cho “{{ filters.q }}”{% endif %}</p>
-{% if items %}
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr><th scope="col">Mã sản phẩm</th><th scope="col">Sản phẩm</th><th scope="col">Danh mục</th><th scope="col">Giới tính</th><th scope="col">Trạng thái</th><th scope="col">Ngày tạo (VN)</th><th scope="col">Thao tác</th></tr>
-      </thead>
-      <tbody>
-        {% for item in items %}
-          {% set edit_path = request.url_for('staff_product_edit', product_key=item.product_key).path %}
-          <tr>
-            <td class="identifier">{{ item.product_id }}</td>
-            <td><div class="table-product">{% if item.image %}<img src="{{ item.image }}" alt="" loading="lazy">{% endif %}<a href="{{ edit_path }}">{{ item.product_name }}</a></div></td>
-            <td>{{ item.categories|map(attribute='name')|join(', ') or '—' }}</td>
-            <td>{{ item.gender_name }}</td>
-            <td>{{ status_badge(item.product_status) }}</td>
-            <td>{{ item.product_created_at|vntime }}</td>
-            <td><a href="{{ edit_path }}">Chỉnh sửa →</a></td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="page-heading">
+    <div><h1 id="staff-heading">Sản phẩm</h1><p class="muted">Quản lý sản phẩm, bộ ảnh và giá bán theo size.</p></div>
+    <a class="button button-primary" href="{{ request.url_for('staff_product_new').path }}">＋ Thêm sản phẩm</a>
   </div>
-{% else %}
-  <div class="empty-state"><h2>Không có sản phẩm phù hợp</h2><p>Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc.</p></div>
-{% endif %}
-{% if pages %}
-  <nav aria-label="Phân trang">
-    {% if page > 1 %}<a href="{{ request.url.include_query_params(page=page-1) }}">← Trước</a>{% endif %}
-    <span>Trang <strong>{{ page }}</strong> / {{ pages }}</span>
-    {% if page < pages %}<a href="{{ request.url.include_query_params(page=page+1) }}">Sau →</a>{% endif %}
-  </nav>
-{% endif %}
+  {% set products_path = request.url_for('staff_products').path %}
+  {% set suffix = '?' ~ (filters|urlencode) ~ '&page=' ~ page %}
+  {% set tabs = {'product':'Thông tin', 'status':'Trạng thái', 'gallery':'Bộ ảnh', 'variants':'Biến thể & giá'} %}
+  {% set tab = form_section or request.query_params.get('tab') %}
+  {% if tab not in tabs %}{% set tab = 'product' %}{% endif %}
+  <div id="products" hx-history="false" hx-target="#products" hx-select="#products" hx-swap="outerHTML show:none"
+       hx-sync="#products:replace" hx-push-url="true" {% if form_section %}data-invalid{% endif %}>
+    {% include "catalog/portal/products/_list.html" %}
+    {% if product %}
+      {% set product_key = product.product_key %}
+      {% set edit_path = request.url_for('staff_product_edit', product_key=product_key).path %}
+      <article id="editor" class="product-card">
+        <a class="return-list" href="#product-list">↑ Danh sách sản phẩm</a>
+        <header>
+          <b>{{ product.product_id }}</b> · {{ status_badge(product.product_status) }}
+          <div class="product-line">
+            <h2>{{ product.product_name }}</h2>
+            {% if product.product_status == 'ACTIVE' %}
+              <a href="{{ request.url_for('storefront_product_detail', product_id=product.product_id).path }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2H2V14H14V8 M9 2H14V7 M14 2 7 9"/></svg> Xem cửa hàng</a>
+            {% endif %}
+          </div>
+          {{ taxa.categories|selectattr('key','equalto',product.product_category_key)|map(attribute='name')|first }}
+          · {{ taxa.genders|selectattr('key','equalto',product.product_gender_key)|map(attribute='name')|first }}
+          · {{ product_collections|map(attribute='name')|join(', ') or 'Chưa có bộ sưu tập' }}
+        </header>
+        <nav class="product-tabs" hx-boost="true" aria-label="Chỉnh sửa sản phẩm">
+          {% for key, title in tabs.items() %}
+            <a href="{{ edit_path }}{{ suffix }}&amp;tab={{ key }}#editor"{% if tab == key %} aria-current="page"{% endif %}>{{ title }}</a>
+          {% endfor %}
+        </nav>
+        {% include "catalog/_common/_feedback.html" %}
+        {% if request.method == "GET" and request.query_params.get("product_created") == "1" %}<p class="success" role="status">Thêm sản phẩm thành công</p>{% endif %}
+        {% if locked and tab != 'status' %}<p class="lock-note">Đã nhập kho · Chỉ sửa được mô tả, danh mục tương thích, giá và trạng thái bán.</p>{% endif %}
+        {% for key, partial in [('product','information'),('status','status'),('gallery','gallery'),('variants','variants')] %}
+          <div{% if tab != key %} hidden{% endif %}>
+            {% include "catalog/portal/products/_" ~ partial ~ ".html" %}
+          </div>
+        {% endfor %}
+      </article>
+    {% else %}
+      <div class="empty-state"><h2>Không có sản phẩm phù hợp</h2><a href="{{ products_path }}">Bỏ lọc</a></div>
+    {% endif %}
+  </div>
 </div>
+{% for script in ['staff-size-prices','staff-gallery','staff-products'] %}
+  <script defer src="{{ request.url_for('static_js', path=script ~ '.js').path }}"></script>
+{% endfor %}
 {% endblock %}

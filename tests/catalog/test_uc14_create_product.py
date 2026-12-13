@@ -253,3 +253,25 @@ def test_uc14_ac38_ignores_price_for_unselected_size(pr25):
     finally:
         pr25.sql("DELETE FROM catalog.variant WHERE variant_product_key = $1", key)
         pr25.sql("DELETE FROM catalog.product WHERE product_key = $1", key)
+
+
+# UC-14 AC-19: Lọc và mở chi tiết từ danh sách trong cùng trang.
+def test_uc14_ac19_keeps_filtered_selection(pr25):
+    product = pr25.product(status="INACTIVE")
+    client = pr25.staff_client()
+    query = {"q": product.id, "category_key": str(product.category_key), "status": "INACTIVE"}
+    page = client.get(PRODUCTS, params=query)
+    assert page.status_code == 200
+    assert 'aria-current="true"' in page.text
+    assert f'<h2>{product.name}</h2>' in page.text
+    assert 'Xem cửa hàng' not in page.text
+    assert f'category_key={product.category_key}' in page.text
+    detail = client.get(f"{PRODUCTS}/{product.key}/edit", params={**query, "tab": "gallery"},
+                        headers={"HX-Request": "true"})
+    assert detail.status_code == 200
+    assert 'aria-current="page">Bộ ảnh' in detail.text
+    assert 'no-store' in detail.headers["cache-control"]
+    empty = client.get(PRODUCTS, params={**query, "status": "ACTIVE"})
+    assert 'Không có sản phẩm phù hợp' in empty.text
+    assert 'id="editor"' not in empty.text
+    assert client.get(f"{PRODUCTS}/{uuid4()}/edit").status_code == 404

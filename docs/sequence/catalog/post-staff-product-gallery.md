@@ -5,6 +5,7 @@ Nhận các cặp `gallery_key` và `order_no` cho ảnh đã lưu, các tệp `
 ```mermaid
 sequenceDiagram
     actor Client as Nhân viên
+    Note over Client: Khi lỗi, giữ tab, bộ lọc, trang và dữ liệu form đã nhập
     participant Session as SessionMiddleware
     participant Route as catalog.routers.portal_products
     participant Service as catalog.services.products
@@ -58,7 +59,7 @@ sequenceDiagram
         Service->>Repo: Kiểm tra URL ảnh đã bỏ còn được tham chiếu không
         Service->>R2: Dọn object Gallery đã hết tham chiếu
         Service-->>Route: Hoàn tất
-        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa sản phẩm?saved=1
+        Route-->>Client: 303 hoặc HTMX 200 + HX-Redirect tới trang sửa với tab=gallery, saved=1 và bộ lọc hiện tại
     else Lỗi nghiệp vụ, tải ảnh hoặc lưu dữ liệu
         Service->>Service: Rollback transaction, bỏ qua DEL
         Service->>Repo: Đọc lại tham chiếu sau lỗi lưu khi đã thử tải ảnh

@@ -1,0 +1,23 @@
+{% set status_errors = errors if form_section == 'status' else {} %}
+{% set submitted_status = form.get('status', '') if form_section == 'status' else product.product_status %}
+<section class="panel" id="product-status">
+  <div class="panel-heading">
+    <h2>Trạng thái kinh doanh</h2>
+    <div class="product-status-summary">
+      {{ status_badge(product.product_status) }}
+    </div>
+  </div>
+  <form method="post" action="{{ request.url_for('staff_product_status', product_key=product_key).path }}{{ suffix }}">
+    <div class="actions">
+      <label>Trạng thái
+        <select name="status" {{ field_attributes(status_errors, 'status', 'product-status-error') }}>
+          {% if submitted_status not in ('ACTIVE', 'INACTIVE') %}<option value="{{ submitted_status }}" selected>Giá trị đã nhập ({{ submitted_status }})</option>{% endif %}
+          <option value="INACTIVE" {% if submitted_status == 'INACTIVE' %}selected{% endif %}>Ngừng bán</option>
+          <option value="ACTIVE" {% if submitted_status == 'ACTIVE' %}selected{% endif %}>Đang bán</option>
+        </select>
+      </label>
+      <button class="button-secondary">Cập nhật trạng thái</button>
+    </div>
+    {{ field_error(status_errors, 'status', 'product-status-error') }}
+  </form>
+</section>

@@ -1,0 +1,58 @@
+{% set product_form = form if form_section == 'product' else {} %}
+{% set product_errors = errors if form_section == 'product' else {} %}
+{% set product_path = request.url_for('staff_product_update', product_key=product.product_key).path if product else request.url_for('staff_product_create').path %}
+<section class="panel" id="product-information">
+  <div class="panel-heading"><h2>Thông tin sản phẩm</h2></div>
+  <form method="post" action="{{ product_path }}{{ suffix|default("") }}"{% if not product %} enctype="multipart/form-data"{% endif %}>
+    <div class="form-grid">
+      <label>Tên sản phẩm <span class="required" aria-hidden="true">*</span>
+        <input name="name" required maxlength="255" value="{{ product_form.get('name', product.product_name if product else '') }}" {% if locked %}readonly{% endif %} {{ field_attributes(product_errors, 'name', 'product-name-error') }}>
+        {{ field_error(product_errors, 'name', 'product-name-error') }}
+      </label>
+      <label class="full-width">Mô tả
+        <textarea name="description" {{ field_attributes(product_errors, 'description', 'product-description-error') }}>{{ product_form.get('description', (product.product_description or '') if product else '') }}</textarea>
+        {{ field_error(product_errors, 'description', 'product-description-error') }}
+      </label>
+      {% set gender = product_form.get('gender_key', product.product_gender_key|string if product else '') %}
+      <label>Giới tính <span class="required" aria-hidden="true">*</span>
+        <select name="gender_key" required{% if locked %} disabled{% endif %} {{ field_attributes(product_errors, 'gender_key', 'product-gender-error') }}>
+          <option value="">Chọn giới tính</option>
+          {% for row in taxa.genders %}<option value="{{ row.key }}"{% if gender == row.key|string %} selected{% endif %}>{{ row.name }}</option>{% endfor %}
+        </select>
+        {{ field_error(product_errors, 'gender_key', 'product-gender-error') }}
+      </label>
+      {% if locked %}<input type="hidden" name="gender_key" value="{{ product.product_gender_key }}">{% endif %}
+      {% set category = product_form.get('category_key', product.product_category_key|string if product else '') %}
+      <label>Danh mục <span class="required" aria-hidden="true">*</span>
+        <select name="category_key" required {{ field_attributes(product_errors, 'category_key', 'product-category-error') }}
+                {% if not product %}hx-get="{{ request.url_for('staff_product_new_sizes').path }}"
+                hx-trigger="change" hx-target="#product-size-options" hx-swap="outerHTML"
+                hx-sync="this:replace"{% endif %}>
+          <option value="">Chọn danh mục</option>
+          {% for row in taxa.categories %}
+            <option value="{{ row.key }}"{% if category == row.key|string %} selected{% endif %}>{{ row.name }}</option>
+          {% endfor %}
+        </select>
+        {{ field_error(product_errors, 'category_key', 'product-category-error') }}
+      </label>
+    </div>
+    {% if product %}
+      <dl class="product-taxonomy">
+        <dt>Bộ sưu tập</dt>
+        <dd>
+          {% for row in product_collections %}
+            <a href="{{ request.url_for('staff_taxonomy_detail', kind='collections', key=row.key).path }}">{{ row.name }}</a>{% if not loop.last %}, {% endif %}
+          {% else %}—{% endfor %}
+        </dd>
+      </dl>
+    {% else %}
+      {% set selected_sizes = product_form.getlist('size_key') if form_section == 'product' else [] %}
+      {% include "catalog/portal/products/_product_size_options.html" %}
+      {{ gallery_picker([], product_errors, initial=true, reselect=select_gallery_images_again) }}
+    {% endif %}
+    <div class="form-actions">
+      <button class="button button-primary" type="submit">Lưu sản phẩm</button>
+      <a class="button button-secondary" href="{{ products_path }}{{ suffix|default("") }}">Quay lại</a>
+    </div>
+  </form>
+</section>

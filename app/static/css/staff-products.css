@@ -2,7 +2,7 @@
   --accent: #00776f;
   display: grid;
   grid-template-columns: minmax(286px, 30%) minmax(0, 1fr);
-  align-items: start;
+  align-items: stretch;
   gap: 14px;
   overflow-wrap: anywhere;
 }
@@ -57,6 +57,10 @@
 .variant-actions { margin: 18px -20px -20px; padding: 14px 20px; border-top: 1px solid var(--line); justify-content: flex-end; gap: 22px; }
 .variant-actions button { min-height: 42px; padding: 8px 14px; }
 .return-list { display: none; }
+@media (min-width: 1081px) {
+  #product-list { display: flex; flex-direction: column; }
+  #product-list .product-rows { flex: 1 0 auto; max-height: none; height: min(62vh,550px); }
+}
 @media (max-width: 1080px) {
   #products { grid-template-columns: minmax(0,1fr); }
   .return-list { display: inline-block; margin: 12px 14px 0; color: var(--accent); }

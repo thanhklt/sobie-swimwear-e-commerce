@@ -129,7 +129,7 @@ window.SobieCart = (() => {
     if (location.pathname === root.dataset.checkoutUrl) {
       const url = new URL(location.href);
       if (!url.searchParams.get("voucher") && !url.searchParams.get("voucher_code")) {
-        const voucher = localStorage.getItem("sobie.voucher");
+        const voucher = sessionStorage.getItem("sobie.voucher");
         if (voucher) url.searchParams.set("voucher", voucher);
       }
       if (adjusted) {

@@ -13,66 +13,91 @@
     <form class="form-panel" id="receipt-form" method="post" action="{{ prefix }}/goods-receipts/{{ (receipt.goods_receipt_key|string + '/edit') if receipt.goods_receipt_key else 'new' }}{{ receipt_query }}">
       <div class="panel-heading"><h2>Nhà cung cấp</h2><p>Các trường có dấu <span class="required">*</span> là bắt buộc. Lưu nháp chưa làm thay đổi tồn kho.</p></div>
       <div class="form-field"><label for="supplier_key">Nhà cung cấp đang hợp tác <span class="required" aria-hidden="true">*</span></label><select id="supplier_key" name="supplier_key" required {% if errors and errors.get('supplier_key') %}aria-invalid="true" aria-describedby="error-supplier_key"{% endif %}><option value="">Chọn nhà cung cấp</option>{% for supplier in suppliers %}<option value="{{ supplier.supplier_key }}" {{ 'selected' if form.get('supplier_key', receipt.get('goods_receipt_supplier_key', ''))|string == supplier.supplier_key|string else '' }}>{{ supplier.supplier_name }}</option>{% endfor %}</select>{{ feedback('supplier_key',errors) }}</div>
-      <div class="receipt-lines"><h2>Chi tiết hàng nhập</h2><p class="field-hint">Mỗi biến thể xuất hiện một lần trong phiếu.</p>{{ feedback('lines',errors) }}<div id="receipt-lines">{% for line in lines|default([{}],true) %}{{ receipt_line(line,variants,loop.index0,errors) }}{% endfor %}</div><button class="button button-secondary" type="button" id="add-receipt-line">{{ icon('plus') }} Thêm dòng</button></div>
+      <div class="receipt-lines"><h2>Chi tiết hàng nhập</h2><p class="field-hint">Chọn sản phẩm và tick các size cần nhập. Mỗi biến thể xuất hiện một lần trong phiếu.</p>{{ feedback('lines',errors) }}
+        {% set groups = {} %}
+        {% for line in lines|default([{}],true) %}
+          {% set selected_variant = line.get('variant_key', line.get('goods_receipt_detail_variant_key', ''))|string %}
+          {% set selected = namespace(product_key='') %}
+          {% for variant in variants if variant.variant_key|string == selected_variant %}{% set selected.product_key = variant.variant_product_key|string %}{% endfor %}
+          {% set group_key = selected.product_key or 'unknown-' ~ loop.index0 %}
+          {% if group_key not in groups %}{% set _ = groups.update({group_key: {'product_key': selected.product_key, 'lines': []}}) %}{% endif %}
+          {% if selected_variant or line %}{% set _ = groups[group_key].lines.append({'line': line, 'index': loop.index0}) %}{% endif %}
+        {% endfor %}
+        <div id="receipt-lines">{% for group in groups.values() %}{{ receipt_product(group.product_key,group.lines,variants,errors) }}{% endfor %}</div>
+        <button class="button button-secondary" type="button" id="add-receipt-line">{{ icon('plus') }} Thêm sản phẩm</button>
+      </div>
       <div class="receipt-final"><button class="button button-primary" type="submit">Lưu phiếu nháp {{ icon('arrow') }}</button></div>
     </form>
-    <template id="receipt-line-template">{{ receipt_line({},variants,'new',{}) }}</template>
+    <template id="receipt-line-template">{{ receipt_product('',[],variants,{}) }}</template>
+    <template id="receipt-size-template">{{ receipt_size({},'new',{}) }}</template>
     <template id="receipt-variant-options"><select>{% for variant in variants %}<option value="{{ variant.variant_key }}" data-product="{{ variant.variant_product_key }}">{{ variant.size_name }}</option>{% endfor %}</select></template>
     <script>
     (() => {
       const form = document.getElementById('receipt-form');
       const lines = document.getElementById('receipt-lines');
       const variants = Array.from(document.getElementById('receipt-variant-options').content.querySelectorAll('option'));
-      let nextLine = 0;
       function showVariants(row) {
         const product = row.querySelector('[data-receipt-product]').value;
-        const selected = row.querySelector('[name=variant_key]');
         const options = row.querySelector('[data-variant-options]');
+        const saved = Array.from(options.querySelectorAll('[data-receipt-size]'));
         const available = variants.filter(option => option.dataset.product === product);
-        if (!available.some(option => option.value === selected.value)) selected.value = '';
         options.replaceChildren();
-        row.querySelector('[data-variant-picker]').hidden = !product;
+        row.querySelector('[data-variant-picker]').hidden = !product && !saved.length;
         for (const option of available) {
-          const label = document.createElement('label');
-          label.className = 'receipt-variant-option';
-          const radio = document.createElement('input');
-          radio.type = 'radio'; radio.name = row.dataset.variantGroup;
-          radio.value = option.value; radio.required = true;
-          radio.checked = option.value === selected.value;
-          radio.dataset.receiptVariant = '';
-          const text = document.createElement('span');
-          text.textContent = option.textContent;
-          label.append(radio, text); options.append(label);
+          const matching = saved.filter(card => card.querySelector('[name=variant_key]').value === option.value);
+          if (!matching.length) matching.push(document.getElementById('receipt-size-template').content.firstElementChild.cloneNode(true));
+          for (const card of matching) {
+            card.querySelector('[name=variant_key]').value = option.value;
+            card.querySelector('[data-size-name]').textContent = option.textContent;
+            card.setAttribute('aria-label', 'Size ' + option.textContent);
+            options.append(card);
+          }
         }
+        // Keep invalid submitted variants visible so an error never discards input.
+        saved.filter(card => !options.contains(card)).forEach(card => options.append(card));
+        if (available.length === 1 && !saved.length) {
+          const card = options.firstElementChild;
+          card.querySelector('[data-receipt-variant]').checked = true;
+          card.querySelectorAll('[name]').forEach(input => { input.disabled = false; });
+        }
+        validateSizes(row);
       }
-      function prepareLine(row) {
-        row.dataset.variantGroup = 'receipt-variant-' + nextLine++;
-        showVariants(row);
+      function validateSizes(row) {
+        const selected = row.querySelector('[data-receipt-variant]:checked');
+        row.querySelector('[data-receipt-product]').setCustomValidity(selected ? '' : 'Chọn ít nhất một size cần nhập.');
       }
-      lines.querySelectorAll('[data-line]').forEach(prepareLine);
+      lines.querySelectorAll('[data-line]').forEach(showVariants);
       form.addEventListener('change', event => {
         const row = event.target.closest('[data-line]');
         if (event.target.matches('[data-receipt-product]')) {
-          row.querySelector('[name=variant_key]').value = '';
+          row.querySelector('[data-variant-options]').replaceChildren();
           showVariants(row);
         } else if (event.target.matches('[data-receipt-variant]')) {
-          row.querySelector('[name=variant_key]').value = event.target.value;
+          const card = event.target.closest('[data-receipt-size]');
+          card.querySelectorAll('[name]').forEach(input => { input.disabled = !event.target.checked; });
+          validateSizes(row);
         }
+        totals();
       });
       const currency = value => value.toLocaleString('vi-VN') + ' ₫';
       function totals() {
         let sum = 0n;
         for (const row of lines.querySelectorAll('[data-line]')) {
-          const quantity = row.querySelector('[name=quantity]').value;
-          const price = row.querySelector('[name=unit_price]').value;
-          const amount = /^\d+$/.test(quantity) && /^\d+$/.test(price) ? BigInt(quantity) * BigInt(price) : 0n;
-          row.querySelector('[data-line-total]').textContent = currency(amount); sum += amount;
+          let productSum = 0n;
+          for (const card of row.querySelectorAll('[data-receipt-size]')) {
+            const quantity = card.querySelector('[name=quantity]').value;
+            const price = card.querySelector('[name=unit_price]').value;
+            const checked = card.querySelector('[data-receipt-variant]').checked;
+            const amount = checked && /^\d+$/.test(quantity) && /^\d+$/.test(price) ? BigInt(quantity) * BigInt(price) : 0n;
+            card.querySelector('[data-line-total]').textContent = currency(amount); productSum += amount;
+          }
+          row.querySelector('[data-product-total]').textContent = currency(productSum); sum += productSum;
         }
         document.getElementById('receipt-total').textContent = currency(sum);
       }
       document.getElementById('add-receipt-line').onclick = () => {
         lines.append(document.getElementById('receipt-line-template').content.cloneNode(true));
-        prepareLine(lines.lastElementChild); totals();
+        showVariants(lines.lastElementChild); totals();
         lines.lastElementChild.querySelector('[data-receipt-product]').focus();
       };
       form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); totals(); } });

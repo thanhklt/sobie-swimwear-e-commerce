@@ -59,10 +59,10 @@
   <label class="receipt-size-choice"><input type="checkbox" data-receipt-variant{% if selected_variant %} checked{% endif %} {% if errors and errors.get(variant_error) %}aria-invalid="true" aria-describedby="error-{{ variant_error|replace('.', '-') }}"{% endif %}><span data-size-name>Size không hợp lệ</span></label>
   <input type="hidden" name="variant_key" value="{{ selected_variant }}"{% if not selected_variant %} disabled{% endif %}>
   {{ feedback(variant_error, errors) }}
-  <div class="form-field"><label><span class="visually-hidden">Số lượng</span>
+  <div class="form-field"><label><span class="receipt-size-label">Số lượng</span>
     <input name="quantity" type="number" placeholder="Số lượng" min="1" max="2147483647" step="1" required value="{{ quantity }}"{% if not selected_variant %} disabled{% endif %} {% if errors and errors.get(quantity_error) %}aria-invalid="true" aria-describedby="error-{{ quantity_error|replace('.', '-') }}"{% endif %}>
   </label>{{ feedback(quantity_error, errors) }}</div>
-  <div class="form-field"><label><span class="visually-hidden">Giá nhập (VND)</span>
+  <div class="form-field"><label><span class="receipt-size-label">Giá nhập <small>(VND)</small></span>
     <input name="unit_price" type="number" placeholder="Giá nhập" min="0" max="999999999999" step="1" required value="{{ unit_price }}"{% if not selected_variant %} disabled{% endif %} {% if errors and errors.get(price_error) %}aria-invalid="true" aria-describedby="error-{{ price_error|replace('.', '-') }}"{% endif %}>
   </label>{{ feedback(price_error, errors) }}</div>
   <small class="field-hint"><span class="visually-hidden">Thành tiền</span><output data-line-total>{{ money(line.get('goods_receipt_detail_total_price', 0)) }}</output></small>

@@ -6,7 +6,7 @@
   {% endif %}
   <dl class="receipt-saved-total"><dt>Tổng tiền phiếu nhập</dt><dd>{% if editable %}<output id="receipt-total" form="receipt-form">{{ money(receipt.get('goods_receipt_final_price',0)) }}</output>{% else %}{{ money(receipt.goods_receipt_final_price) }}{% endif %}</dd></dl>
   {% if receipt.get('goods_receipt_status') == 'DRAFT' %}
-  <div class="receipt-state-actions"><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/confirm{{ receipt_query }}" data-confirm-title="Xác nhận {{ receipt.goods_receipt_id }}?" data-confirm-message="Hệ thống sẽ nhập hàng theo nội dung phiếu đã lưu, cộng tồn kho và khóa cấu hình các sản phẩm liên quan. Các chỉnh sửa chưa lưu trên form không được áp dụng." data-confirm-label="Xác nhận phiếu nhập"><button class="button button-primary" type="submit" name="confirm" value="yes">{{ icon('check') }} Xác nhận phiếu nhập</button></form><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/cancel{{ receipt_query }}" data-confirm-title="Hủy {{ receipt.goods_receipt_id }}?" data-confirm-message="Phiếu nháp sẽ chuyển sang Đã hủy và không thể chỉnh sửa tiếp. Thao tác này không làm thay đổi tồn kho." data-confirm-label="Hủy phiếu nháp" data-confirm-danger><button class="button button-danger" type="submit" name="confirm" value="yes">Hủy phiếu nháp</button></form></div>
+  <div class="receipt-state-actions"><form method="post" id="receipt-confirm-form" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/confirm{{ receipt_query }}" data-confirm-title="Xác nhận {{ receipt.goods_receipt_id }}?" data-confirm-message="Hệ thống sẽ nhập hàng theo nội dung phiếu đã lưu, cộng tồn kho và khóa cấu hình các sản phẩm liên quan. Các chỉnh sửa chưa lưu trên form không được áp dụng." data-confirm-label="Xác nhận phiếu nhập"><button class="button button-primary" type="submit" name="confirm" value="yes" aria-describedby="receipt-unsaved-status"{% if view == 'receipt_form' %} disabled{% endif %}>{{ icon('check') }} Xác nhận phiếu nhập</button></form><form method="post" action="{{ prefix }}/goods-receipts/{{ receipt.goods_receipt_key }}/cancel{{ receipt_query }}" data-confirm-title="Hủy {{ receipt.goods_receipt_id }}?" data-confirm-message="Phiếu nháp sẽ chuyển sang Đã hủy và không thể chỉnh sửa tiếp. Thao tác này không làm thay đổi tồn kho." data-confirm-label="Hủy phiếu nháp" data-confirm-danger><button class="button button-danger" type="submit" name="confirm" value="yes">Hủy phiếu nháp</button></form><p id="receipt-unsaved-status" class="receipt-unsaved-status" role="status">{% if view == 'receipt_form' %}Lưu thay đổi trước khi xác nhận phiếu nhập.{% endif %}</p></div>
   {% endif %}
   {% if editable %}
     {% if not suppliers %}<div class="feedback" role="status">{{ icon('warning') }}<p>Chưa có nhà cung cấp đang hợp tác để lưu phiếu. Bạn vẫn có thể xem hoặc xử lý phiếu nháp đã lưu theo trạng thái hiện tại.</p></div>{% endif %}
@@ -36,6 +36,23 @@
       const form = document.getElementById('receipt-form');
       const lines = document.getElementById('receipt-lines');
       const variants = Array.from(document.getElementById('receipt-variant-options').content.querySelectorAll('option'));
+      const confirmForm = document.getElementById('receipt-confirm-form');
+      const confirmButton = confirmForm?.querySelector('button[type="submit"]');
+      const unsavedStatus = document.getElementById('receipt-unsaved-status');
+      // An invalid save re-renders proposed values, not the persisted draft.
+      const rejectedSave = confirmButton?.disabled ?? false;
+      const snapshot = () => JSON.stringify([
+        Array.from(new FormData(form)),
+        Array.from(lines.querySelectorAll('[data-receipt-product]'), select => select.value),
+      ]);
+      let savedSnapshot;
+      function syncConfirmation() {
+        if (!confirmButton) return;
+        const dirty = rejectedSave || snapshot() !== savedSnapshot;
+        confirmButton.disabled = dirty;
+        const text = dirty ? 'Lưu thay đổi trước khi xác nhận phiếu nhập.' : '';
+        if (unsavedStatus.textContent !== text) unsavedStatus.textContent = text;
+      }
       function showVariants(row) {
         const product = row.querySelector('[data-receipt-product]').value;
         const options = row.querySelector('[data-variant-options]');
@@ -81,6 +98,16 @@
       }
       lines.querySelectorAll('[data-line]').forEach(showVariants);
       updateProductOptions();
+      savedSnapshot = snapshot();
+      syncConfirmation();
+      confirmForm?.addEventListener('submit', event => {
+        syncConfirmation();
+        if (confirmButton.disabled) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      });
+      window.addEventListener('pageshow', syncConfirmation);
       form.addEventListener('change', event => {
         const row = event.target.closest('[data-line]');
         if (event.target.matches('[data-receipt-product]')) {
@@ -93,6 +120,7 @@
           validateSizes(row);
         }
         totals();
+        syncConfirmation();
       });
       const currency = value => value.toLocaleString('vi-VN') + ' ₫';
       function totals() {
@@ -112,11 +140,11 @@
       }
       document.getElementById('add-receipt-line').onclick = () => {
         lines.append(document.getElementById('receipt-line-template').content.cloneNode(true));
-        showVariants(lines.lastElementChild); updateProductOptions(); totals();
+        showVariants(lines.lastElementChild); updateProductOptions(); totals(); syncConfirmation();
         lines.lastElementChild.querySelector('[data-receipt-product]').focus();
       };
-      form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); updateProductOptions(); totals(); } });
-      form.addEventListener('input', totals); totals();
+      form.addEventListener('click', event => { const button = event.target.closest('[data-remove-line]'); if (button) { button.closest('[data-line]').remove(); updateProductOptions(); totals(); syncConfirmation(); } });
+      form.addEventListener('input', () => { totals(); syncConfirmation(); }); totals();
     })();
     </script>
   {% else %}

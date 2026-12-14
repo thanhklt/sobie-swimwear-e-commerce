@@ -16,7 +16,6 @@ from ..schemas import Account, AccountStatus, Role
 async def read_roles(db: AsyncSession):
     return (await db.exec(select(models.IdentityRole).order_by(models.IdentityRole.role_code))).all()
 
-
 async def read_a_account_for_update(db: AsyncSession, *, email: str | None = None,
                                     google_sub: str | None = None, account_key: UUID | None = None,
                                     phone: str | None = None) -> Account | None:

@@ -220,8 +220,9 @@ def test_uc37_ac3_ranking_shows_primary_product_image(employee_dashboard):
     client, data, path = employee_dashboard
     with_image, _ = data.product("Áo bơi A", product_status="INACTIVE")
     without_image, _ = data.product("Áo bơi B")
-    primary = "/static/images/products/sp-0001-1.jpg"
-    secondary = "/static/images/products/sp-0002-2.jpg"
+    # Ảnh sản phẩm lưu trên Cloudflare R2 (URL ngoài), không còn ảnh local trong app/static.
+    primary = "https://example.com/product-a-1.jpg"
+    secondary = "https://example.com/product-a-2.jpg"
     data.product_photo(with_image, 1, primary)
     data.product_photo(with_image, 2, secondary)
     data.order(
@@ -241,10 +242,6 @@ def test_uc37_ac3_ranking_shows_primary_product_image(employee_dashboard):
     assert f'src="{primary}"' in response.text
     assert secondary not in response.text
     assert response.text.count('class="product-thumbnail-placeholder"') == 2
-
-    image = client.get(primary)
-    assert image.status_code == 200
-    assert image.headers["Content-Type"] == "image/jpeg"
 
 
 # UC-37 Xem dashboard — AC-4: Bố cục và phạm vi dashboard

@@ -15,7 +15,8 @@ sequenceDiagram
     opt status không thuộc AWAITING_PICKUP, SHIPPING, DELIVERY_FAILED
         MS-->>MR: []
     end
-    MS->>SQL: list_shipments() — SELECT order_code, status, status_label ORDER BY updated_at DESC
+    MS->>MS: chuẩn hóa q — bỏ khoảng trắng và "#" ở đầu, viết hoa
+    MS->>SQL: list_shipments() — SELECT order_code, status, status_label [WHERE UPPER(order_code) LIKE %q%] ORDER BY updated_at DESC
     SQL-->>MS: các dòng vận đơn
     MS-->>MR: list mã đơn và trạng thái
     alt Accept application/json

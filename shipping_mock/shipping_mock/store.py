@@ -47,7 +47,8 @@ def list_shipments(db_path: Path, *, q: str = "", status: str = "") -> list[dict
     normalized_status = status.strip().upper()
     if normalized_status and normalized_status not in VISIBLE_STATUSES:
         return []
-    needle = q.strip().upper()
+    # Nhân viên hay dán mã kèm "#" (cách Sobie hiển thị) nên bỏ "#" ở đầu trước khi so khớp.
+    needle = q.strip().lstrip("#").strip().upper()
     allowed = (normalized_status,) if normalized_status else tuple(sorted(VISIBLE_STATUSES))
     placeholders = ", ".join("?" for _ in allowed)
     query = (

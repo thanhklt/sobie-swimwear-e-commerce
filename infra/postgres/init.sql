@@ -305,50 +305,52 @@ CREATE TABLE inventory.goods_receipt_detail (
 -- promotion
 -- ---------------------------------------------------------------------
 
+CREATE TABLE promotion.campaign (
+  campaign_key           uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
+  campaign_id            varchar(10)   NOT NULL UNIQUE CHECK (campaign_id ~ '^CD-[0-9]{4}$'),
+  campaign_name          varchar(255)  NOT NULL CHECK (btrim(campaign_name) <> ''),
+  campaign_description   text,
+  campaign_budget_amount numeric(12,0) NOT NULL CHECK (campaign_budget_amount > 0),
+  campaign_used_amount   numeric(12,0) NOT NULL DEFAULT 0 CHECK (campaign_used_amount >= 0),
+  campaign_start_date    timestamptz   NOT NULL,
+  campaign_end_date      timestamptz   NOT NULL,
+  campaign_status        varchar(20)   NOT NULL DEFAULT 'ENABLED' CHECK (campaign_status IN ('ENABLED', 'DISABLED')),
+  CONSTRAINT campaign_dates_ck CHECK (campaign_end_date > campaign_start_date),
+  CONSTRAINT campaign_budget_used_ck CHECK (campaign_used_amount <= campaign_budget_amount)
+);
+CREATE INDEX campaign_status_dates_idx ON promotion.campaign (campaign_status, campaign_start_date, campaign_end_date);
+
 CREATE TABLE promotion.promotion (
-  promotion_key         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-  promotion_id          varchar(10) NOT NULL UNIQUE CHECK (promotion_id ~ '^KM-[0-9]{4}$'),
-  promotion_type        varchar(20) NOT NULL CHECK (promotion_type IN ('PRODUCT', 'ORDER', 'CODE')),
-  promotion_quantity    int,
-  promotion_used_amount int         NOT NULL DEFAULT 0 CHECK (promotion_used_amount >= 0),
-  promotion_start_date  timestamptz,
-  promotion_end_date    timestamptz,
-  promotion_status      varchar(20) NOT NULL DEFAULT 'ENABLED' CHECK (promotion_status IN ('ENABLED', 'DISABLED')),
+  promotion_key          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  promotion_id           varchar(10) NOT NULL UNIQUE CHECK (promotion_id ~ '^KM-[0-9]{4}$'),
+  promotion_campaign_key uuid        NOT NULL REFERENCES promotion.campaign (campaign_key) ON DELETE RESTRICT,
+  promotion_type         varchar(20) NOT NULL CHECK (promotion_type IN ('PRODUCT', 'ORDER', 'CODE')),
+  promotion_quantity     int,
+  promotion_used_amount  int         NOT NULL DEFAULT 0 CHECK (promotion_used_amount >= 0),
+  promotion_status       varchar(20) NOT NULL DEFAULT 'ENABLED' CHECK (promotion_status IN ('ENABLED', 'DISABLED')),
   promotion_home_order_no int NULL,
   CONSTRAINT promotion_home_order_ck CHECK (
     promotion_home_order_no IS NULL OR (promotion_type = 'CODE' AND promotion_home_order_no > 0)
   ),
-  CONSTRAINT promotion_key_status_uq UNIQUE (promotion_key, promotion_status),
-  -- PRODUCT: không có ngày bắt đầu / kết thúc, không giới hạn lượt.
-  -- ORDER / CODE: có ngày bắt đầu / kết thúc và số lượt.
+  -- Thời gian hiệu lực kế thừa 100% từ promotion.campaign.
+  -- PRODUCT: không giới hạn lượt riêng. ORDER / CODE: có số lượt riêng > 0.
   CONSTRAINT promotion_type_fields_ck CHECK (
-    (promotion_type = 'PRODUCT'
-       AND promotion_start_date IS NULL AND promotion_end_date IS NULL AND promotion_quantity IS NULL)
+    (promotion_type = 'PRODUCT' AND promotion_quantity IS NULL AND promotion_used_amount = 0)
     OR
     (promotion_type IN ('ORDER', 'CODE')
-       AND promotion_start_date IS NOT NULL AND promotion_end_date IS NOT NULL
-       AND promotion_end_date > promotion_start_date
        AND promotion_quantity IS NOT NULL AND promotion_quantity > 0
        AND promotion_used_amount <= promotion_quantity)
   )
 );
-CREATE INDEX promotion_type_dates_idx ON promotion.promotion (promotion_type, promotion_start_date, promotion_end_date);
+CREATE INDEX promotion_campaign_type_idx ON promotion.promotion (promotion_campaign_key, promotion_type);
 
 CREATE TABLE promotion.product_promotion (
-  promotion_key                         uuid         PRIMARY KEY,
+  promotion_key                         uuid         PRIMARY KEY REFERENCES promotion.promotion (promotion_key) ON DELETE CASCADE,
   product_promotion_product_key         uuid         NOT NULL REFERENCES catalog.product (product_key) ON DELETE RESTRICT,
   product_promotion_discount_percentage numeric(5,2) NOT NULL
-    CHECK (product_promotion_discount_percentage > 0 AND product_promotion_discount_percentage < 100),
-  -- Đồng bộ với bảng cha để ràng buộc tối đa một chương trình đang bật cho mỗi sản phẩm.
-  product_promotion_status              varchar(20)  NOT NULL DEFAULT 'ENABLED',
-  CONSTRAINT product_promotion_parent_status_fk
-    FOREIGN KEY (promotion_key, product_promotion_status)
-    REFERENCES promotion.promotion (promotion_key, promotion_status) ON UPDATE CASCADE ON DELETE CASCADE
+    CHECK (product_promotion_discount_percentage > 0 AND product_promotion_discount_percentage < 100)
 );
 CREATE INDEX product_promotion_product_idx ON promotion.product_promotion (product_promotion_product_key);
-CREATE UNIQUE INDEX product_promotion_enabled_product_uq
-  ON promotion.product_promotion (product_promotion_product_key)
-  WHERE product_promotion_status = 'ENABLED';
 
 CREATE TABLE promotion.order_promotion (
   promotion_key                       uuid          PRIMARY KEY REFERENCES promotion.promotion (promotion_key) ON DELETE CASCADE,

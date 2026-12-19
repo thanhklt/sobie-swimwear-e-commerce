@@ -119,6 +119,16 @@ async def _cart_lines(db, quantities: dict[UUID, int]):
     )
     # Chỉ đọc để hiển thị, không khóa dòng tồn kho (route xem giỏ khách vãng lai là công khai).
     stock = await catalog.get_stock(db, variants)
+    promotions = promotion_facade.filter_affordable_product_promotions(
+        promotions,
+        [
+            (variant.variant_product_key, int(variant.variant_sell_price or 0), quantity)
+            for key, quantity in quantities.items()
+            if (variant := variants.get(key)) is not None
+            and bool(variant.sellable)
+            and stock.get(key, 0) > 0
+        ],
+    )
     items = []
     for key, quantity in quantities.items():
         variant = variants.get(key)
@@ -140,6 +150,7 @@ async def _cart_lines(db, quantities: dict[UUID, int]):
             "line_total": unit_price * quantity,
             "product_promotion_key": str(promotion["promotion_key"]) if promotion else None,
             "product_promotion_id": promotion["promotion_id"] if promotion else None,
+            "product_campaign_key": str(promotion["campaign_key"]) if promotion and promotion.get("campaign_key") else None,
             "discount_percentage": str(percentage) if percentage is not None else None,
             "sellable": bool(variant.sellable),
             "in_stock": stock.get(key, 0) > 0,

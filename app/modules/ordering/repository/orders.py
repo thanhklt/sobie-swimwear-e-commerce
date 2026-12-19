@@ -92,6 +92,29 @@ async def read_order_details_for_delivery(db, order_key) -> list[dict[str, Any]]
     return [dict(row) for row in (await db.exec(_order_details_query(order_key))).mappings()]
 
 
+async def read_order_details_for_promotion_refund(db, order_key) -> list[tuple[UUID, int, int]]:
+    if not hasattr(db, "exec"):
+        return []
+    d = models.OrderDetail
+    rows = (
+        await db.exec(
+            select(
+                d.order_detail_product_promotion_key,
+                d.order_detail_unit_price,
+                d.order_detail_quantity,
+            ).where(
+                d.order_detail_order_key == order_key,
+                d.order_detail_product_promotion_key.is_not(None),
+            )
+        )
+    ).all()
+    return [
+        (promo_key, int(unit_price), int(qty))
+        for promo_key, unit_price, qty in rows
+        if promo_key is not None
+    ]
+
+
 async def update_a_order_cod_paid(db, order_key: UUID) -> None:
     order = models.Order
     payment = models.Payment

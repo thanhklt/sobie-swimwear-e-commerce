@@ -8,6 +8,7 @@ from __future__ import annotations
 import hmac
 import json
 import secrets
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -61,16 +62,37 @@ async def build_checkout_quote(
             profile = await identity_service.account_checkout_profile(db, account_key)
         cart = shopping_facade.summarize_cart_lines(lines)
         subtotal = cart["subtotal"]
-        discount = (
-            await promotion_facade.quote_order_discount(db, subtotal, voucher_code=code)
-            if cart["cart_count"]
-            else {
+        quote_product_lines = [
+            (
+                int(line["original_unit_price"]),
+                int(line["quantity"]),
+                Decimal(str(line["discount_percentage"])),
+                line["product_campaign_key"],
+            )
+            if line.get("product_campaign_key")
+            else (
+                int(line["original_unit_price"]),
+                int(line["quantity"]),
+                Decimal(str(line["discount_percentage"])),
+            )
+            for line in lines
+            if line.get("sellable")
+            and line.get("in_stock")
+            and line.get("product_promotion_key")
+            and line.get("discount_percentage") is not None
+        ]
+        if cart["cart_count"]:
+            quote_kwargs = {"voucher_code": code}
+            if quote_product_lines:
+                quote_kwargs["product_lines"] = quote_product_lines
+            discount = await promotion_facade.quote_order_discount(db, subtotal, **quote_kwargs)
+        else:
+            discount = {
                 "selected_discount": 0,
                 "selected_source": "NONE",
                 "selected_promotion_label": "Không có ưu đãi đơn hàng",
                 "notice": None,
             }
-        )
     shipping_fee = int(STORE_SHIPPING_FEE)
     discount_amount = int(discount.get("selected_discount") or 0)
     blocked = any(not line["sellable"] or line["quantity"] > line["available"] for line in lines)
@@ -164,8 +186,19 @@ async def _place_order(
         product_promotions = await promotion_facade.product_promotions_for_products(
             db, {variant.variant_product_key for variant in variants.values() if variant.sellable},
         )
+        product_promotions = promotion_facade.filter_affordable_product_promotions(
+            product_promotions,
+            [
+                (variant.variant_product_key, int(variant.variant_sell_price or 0), qty)
+                for vk, qty in quantities.items()
+                if (variant := variants.get(vk)) is not None
+                and variant.sellable
+                and (stock.get(vk) or {}).get("quantity", 0) >= qty
+            ],
+        )
         lines: list[OrderLine] = []
         product_lines = []
+        campaign_spends: dict[object, int] = {}
         subtotal = 0
         for variant_key, quantity in quantities.items():
             variant = variants.get(variant_key)
@@ -187,7 +220,14 @@ async def _place_order(
                 product_promotion_key = product_promotion["promotion_key"]
                 percentage = product_promotion["discount_percentage"]
                 sale_price = discounted_price(unit_price, percentage)
-                product_lines.append((unit_price, quantity, percentage))
+                campaign_key = product_promotion.get("campaign_key")
+                if campaign_key is not None:
+                    product_lines.append((unit_price, quantity, percentage, campaign_key))
+                    line_disc = (unit_price - sale_price) * quantity
+                    if line_disc > 0:
+                        campaign_spends[campaign_key] = campaign_spends.get(campaign_key, 0) + line_disc
+                else:
+                    product_lines.append((unit_price, quantity, percentage))
             line_subtotal = sale_price * quantity
             lines.append(OrderLine(variant_key, quantity, unit_price, cost_price, line_subtotal, product_promotion_key))
             subtotal += line_subtotal
@@ -252,7 +292,12 @@ async def _place_order(
             raise RuntimeError("Không tạo được mã đơn.")
 
         selected_promotion_key = discount.get("selected_promotion_key")
+        selected_campaign_key = discount.get("selected_campaign_key")
+        if selected_promotion_key and selected_campaign_key is not None and discount_amount > 0:
+            campaign_spends[selected_campaign_key] = campaign_spends.get(selected_campaign_key, 0) + discount_amount
+
         voucher_exhausted = False
+        campaign_exhausted = False
         if selected_promotion_key:
             consumed = await promotion_facade.consume_promotion(db, selected_promotion_key)
             if not consumed:
@@ -260,6 +305,14 @@ async def _place_order(
                     "Khuyến mãi vừa hết lượt hoặc không còn hiệu lực. Vui lòng xác nhận lại tổng thanh toán."
                 )
             voucher_exhausted = code_promo_key is not None and consumed == "EXHAUSTED"
+
+        if campaign_spends:
+            budget_consumed = await promotion_facade.consume_campaign_budgets(db, campaign_spends)
+            if not budget_consumed:
+                raise errors.DiscountChangedError(
+                    "Hạn mức chiến dịch khuyến mãi vừa thay đổi hoặc đã hết. Vui lòng xác nhận lại tổng thanh toán."
+                )
+            campaign_exhausted = budget_consumed == "EXHAUSTED"
 
         stock_exhausted = False
         for line in lines:
@@ -303,9 +356,9 @@ async def _place_order(
         await shopping_facade.remove_ordered_variants(
             db, account_key, [line.variant_key for line in lines]
         )
-    if stock_exhausted:
+    if stock_exhausted or campaign_exhausted:
         await catalog_facade.invalidate_product_list()
-    if voucher_exhausted:
+    if voucher_exhausted or campaign_exhausted:
         await catalog_facade.invalidate_home_vouchers()
     return order
 

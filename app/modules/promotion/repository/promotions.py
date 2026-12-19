@@ -1,11 +1,13 @@
 """Truy vấn promotion.* qua SQLModel ORM; mọi thao tác nhận session để ghép transaction với ordering.
 
 Tăng / giảm lượt giữ UPDATE nguyên tử (chống race khi đặt / hủy đơn đồng thời).
+Mọi khuyến mãi con gắn bắt buộc với bảng cha promotion.campaign và kế thừa 100% thời gian chiến dịch.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
@@ -20,7 +22,7 @@ if TYPE_CHECKING:
 
 
 async def create_a_promotion_lock(db: AsyncSession) -> None:
-    """Tuần tự hóa kiểm tra sản phẩm / mã voucher và cấp phát mã KM-xxxx trong transaction."""
+    """Tuần tự hóa kiểm tra sản phẩm / mã voucher và cấp phát mã CD-xxxx / KM-xxxx trong transaction."""
     await db.exec(select(func.pg_advisory_xact_lock(64213, 1)))
 
 
@@ -43,11 +45,10 @@ async def create_a_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str
     promotion_id = await _next_promotion_id(db)
     row = models.Promotion(
         promotion_id=promotion_id,
+        promotion_campaign_key=data["campaign_key"],
         promotion_type=data["promotion_type"],
         promotion_quantity=data.get("quantity"),
         promotion_home_order_no=data.get("home_order_no"),
-        promotion_start_date=data.get("start_date"),
-        promotion_end_date=data.get("end_date"),
         promotion_status="ENABLED",
         promotion_used_amount=0,
     )
@@ -60,7 +61,6 @@ async def create_a_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str
                 promotion_key=row.promotion_key,
                 product_promotion_product_key=data["product_key"],
                 product_promotion_discount_percentage=data["discount_percentage"],
-                product_promotion_status="ENABLED",
             )
         )
     elif data["promotion_type"] == "ORDER":
@@ -84,31 +84,47 @@ async def create_a_promotion(db: AsyncSession, data: dict[str, Any]) -> dict[str
 
     created = {
         "promotion_key": row.promotion_key,
+        "promotion_campaign_key": row.promotion_campaign_key,
         "promotion_id": promotion_id,
         "promotion_type": row.promotion_type,
         "promotion_status": row.promotion_status,
         "promotion_quantity": row.promotion_quantity,
         "promotion_home_order_no": row.promotion_home_order_no,
         "promotion_used_amount": row.promotion_used_amount,
-        "promotion_start_date": row.promotion_start_date,
-        "promotion_end_date": row.promotion_end_date,
+        "promotion_start_date": data.get("start_date"),
+        "promotion_end_date": data.get("end_date"),
     }
     created.update(data)
     return created
 
 
-def _subtype_queries():
+def _subtype_queries(campaign_id: str | None = None):
+    c = models.Campaign
+    p = models.Promotion
     base_cols = (
-        col(models.Promotion.promotion_id).label("promotion_id"),
-        col(models.Promotion.promotion_type).label("promotion_type"),
-        col(models.Promotion.promotion_status).label("promotion_status"),
-        col(models.Promotion.promotion_quantity).label("promotion_quantity"),
-        col(models.Promotion.promotion_used_amount).label("promotion_used_amount"),
-        col(models.Promotion.promotion_start_date).label("promotion_start_date"),
-        col(models.Promotion.promotion_end_date).label("promotion_end_date"),
-        col(models.Promotion.promotion_home_order_no).label("promotion_home_order_no"),
+        col(p.promotion_id).label("promotion_id"),
+        col(p.promotion_type).label("promotion_type"),
+        col(p.promotion_status).label("promotion_status"),
+        col(p.promotion_quantity).label("promotion_quantity"),
+        col(p.promotion_used_amount).label("promotion_used_amount"),
+        col(p.promotion_home_order_no).label("promotion_home_order_no"),
+        col(c.campaign_key).label("campaign_key"),
+        col(c.campaign_id).label("campaign_id"),
+        col(c.campaign_name).label("campaign_name"),
+        col(c.campaign_status).label("campaign_status"),
+        col(c.campaign_budget_amount).label("campaign_budget_amount"),
+        col(c.campaign_used_amount).label("campaign_used_amount"),
+        col(c.campaign_start_date).label("promotion_start_date"),
+        col(c.campaign_end_date).label("promotion_end_date"),
     )
-    product_query = (
+
+    def _with_campaign(stmt):
+        joined = stmt.join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
+        if campaign_id:
+            joined = joined.where(col(c.campaign_id) == campaign_id)
+        return joined
+
+    product_query = _with_campaign(
         select(
             *base_cols,
             col(models.ProductPromotion.product_promotion_discount_percentage).label("discount_percentage"),
@@ -118,11 +134,11 @@ def _subtype_queries():
         )
         .join(
             models.ProductPromotion,
-            col(models.ProductPromotion.promotion_key) == col(models.Promotion.promotion_key),
+            col(models.ProductPromotion.promotion_key) == col(p.promotion_key),
         )
-        .where(models.Promotion.promotion_type == "PRODUCT")
+        .where(p.promotion_type == "PRODUCT")
     )
-    order_query = (
+    order_query = _with_campaign(
         select(
             *base_cols,
             col(models.OrderPromotion.order_promotion_discount_percentage).label("discount_percentage"),
@@ -132,11 +148,11 @@ def _subtype_queries():
         )
         .join(
             models.OrderPromotion,
-            col(models.OrderPromotion.promotion_key) == col(models.Promotion.promotion_key),
+            col(models.OrderPromotion.promotion_key) == col(p.promotion_key),
         )
-        .where(models.Promotion.promotion_type == "ORDER")
+        .where(p.promotion_type == "ORDER")
     )
-    code_query = (
+    code_query = _with_campaign(
         select(
             *base_cols,
             col(models.CodePromotion.code_promotion_discount_percentage).label("discount_percentage"),
@@ -146,24 +162,29 @@ def _subtype_queries():
         )
         .join(
             models.CodePromotion,
-            col(models.CodePromotion.promotion_key) == col(models.Promotion.promotion_key),
+            col(models.CodePromotion.promotion_key) == col(p.promotion_key),
         )
-        .where(models.Promotion.promotion_type == "CODE")
+        .where(p.promotion_type == "CODE")
     )
     return {"PRODUCT": product_query, "ORDER": order_query, "CODE": code_query}
 
 
-async def read_promotions(db: AsyncSession, promotion_type: str | None = None) -> list[dict[str, Any]]:
-    queries = _subtype_queries()
+async def read_promotions(
+    db: AsyncSession,
+    promotion_type: str | None = None,
+    campaign_id: str | None = None,
+) -> list[dict[str, Any]]:
+    clean_campaign = (campaign_id or "").strip().upper() or None
+    queries = _subtype_queries(clean_campaign)
     if promotion_type in queries:
         statement = queries[promotion_type].order_by(
-            col(models.Promotion.promotion_start_date).asc().nulls_first(),
+            col(models.Campaign.campaign_start_date).asc(),
             col(models.Promotion.promotion_id).asc(),
         )
     else:
         combined = union_all(queries["PRODUCT"], queries["ORDER"], queries["CODE"])
         statement = combined.order_by(
-            combined.selected_columns.promotion_start_date.asc().nulls_first(),
+            combined.selected_columns.promotion_start_date.asc(),
             combined.selected_columns.promotion_id.asc(),
         )
     result = await db.exec(statement)
@@ -171,26 +192,29 @@ async def read_promotions(db: AsyncSession, promotion_type: str | None = None) -
 
 
 async def read_code_promotions_for_home(db: AsyncSession, now: Any):
+    c = models.Campaign
+    p = models.Promotion
     query = (
         select(
             models.CodePromotion.code_promotion_code,
             models.CodePromotion.code_promotion_discount_percentage,
             models.CodePromotion.code_promotion_thresh_price,
-            models.Promotion.promotion_start_date,
-            models.Promotion.promotion_end_date,
-            (col(models.Promotion.promotion_status) == "ENABLED").label("enabled"),
-            (col(models.Promotion.promotion_used_amount) < col(models.Promotion.promotion_quantity)).label("has_uses"),
+            c.campaign_start_date,
+            c.campaign_end_date,
+            ((col(p.promotion_status) == "ENABLED") & (col(c.campaign_status) == "ENABLED")).label("enabled"),
+            (
+                (col(p.promotion_used_amount) < col(p.promotion_quantity))
+                & (col(c.campaign_used_amount) < col(c.campaign_budget_amount))
+            ).label("has_uses"),
         )
-        .join(
-            models.Promotion,
-            col(models.Promotion.promotion_key) == col(models.CodePromotion.promotion_key),
-        )
+        .join(p, col(p.promotion_key) == col(models.CodePromotion.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
         .where(
-            models.Promotion.promotion_type == "CODE",
-            col(models.Promotion.promotion_home_order_no).is_not(None),
-            col(models.Promotion.promotion_end_date) > now,
+            p.promotion_type == "CODE",
+            col(p.promotion_home_order_no).is_not(None),
+            col(c.campaign_end_date) > now,
         )
-        .order_by(col(models.Promotion.promotion_home_order_no).asc(), col(models.Promotion.promotion_id).asc())
+        .order_by(col(p.promotion_home_order_no).asc(), col(p.promotion_id).asc())
     )
     return (await db.exec(query)).all()
 
@@ -251,17 +275,97 @@ async def update_promotions_home_order_no(db: AsyncSession, ordered_promotion_id
     return True
 
 
-async def read_a_product_promotion_exists_for_product(db: AsyncSession, product_key: UUID) -> bool:
+async def read_a_product_promotion_conflict(
+    db: AsyncSession,
+    product_key: UUID,
+    start_date: datetime,
+    end_date: datetime,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Kiểm tra sản phẩm có đang thuộc một KM sản phẩm khác chưa kết thúc mà thời gian chiến dịch giao nhau không."""
+    now = now or datetime.now(UTC)
+    c = models.Campaign
+    p = models.Promotion
+    pp = models.ProductPromotion
     statement = (
-        select(models.ProductPromotion.promotion_key)
+        select(p.promotion_id, c.campaign_id, c.campaign_name)
+        .join(pp, col(pp.promotion_key) == col(p.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
         .where(
-            models.ProductPromotion.product_promotion_product_key == product_key,
-            models.ProductPromotion.product_promotion_status == "ENABLED",
+            pp.product_promotion_product_key == product_key,
+            p.promotion_status == "ENABLED",
+            c.campaign_status == "ENABLED",
+            col(c.campaign_end_date) > now,
+            col(c.campaign_start_date) < end_date,
+            col(c.campaign_end_date) > start_date,
         )
+        .order_by(col(p.promotion_id).asc())
         .limit(1)
     )
-    result = await db.exec(statement)
-    return result.first() is not None
+    row = (await db.exec(statement)).first()
+    if row is None:
+        return None
+    return {
+        "promotion_id": row[0],
+        "campaign_id": row[1],
+        "campaign_name": row[2],
+    }
+
+
+async def read_a_product_promotion_exists_for_product(
+    db: AsyncSession,
+    product_key: UUID,
+    *,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    now: datetime | None = None,
+) -> bool:
+    current = now or datetime.now(UTC)
+    start = start_date or current
+    end = end_date or (current + timedelta(days=36500))
+    return await read_a_product_promotion_conflict(db, product_key, start, end, current) is not None
+
+
+async def read_product_promotions_open_windows(
+    db: AsyncSession, now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Đọc mọi KM sản phẩm chưa kết thúc kèm khoảng thời gian chiến dịch cho bảng chọn sản phẩm trên Portal."""
+    current = now or datetime.now(UTC)
+    c = models.Campaign
+    p = models.Promotion
+    pp = models.ProductPromotion
+    statement = (
+        select(
+            pp.product_promotion_product_key,
+            p.promotion_id,
+            pp.product_promotion_discount_percentage,
+            c.campaign_id,
+            c.campaign_name,
+            c.campaign_start_date,
+            c.campaign_end_date,
+        )
+        .join(p, col(p.promotion_key) == col(pp.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
+        .where(
+            p.promotion_status == "ENABLED",
+            c.campaign_status == "ENABLED",
+            col(c.campaign_end_date) > current,
+        )
+        .order_by(col(c.campaign_start_date).asc(), col(p.promotion_id).asc())
+    )
+    rows = (await db.exec(statement)).all()
+    return [
+        {
+            "product_key": prod_key,
+            "promotion_id": promo_id,
+            "discount_percentage": pct,
+            "campaign_id": cid,
+            "campaign_name": cname,
+            "start_date": sdate,
+            "end_date": edate,
+        }
+        for prod_key, promo_id, pct, cid, cname, sdate, edate in rows
+    ]
 
 
 async def read_a_code_promotion_exists(db: AsyncSession, code: str) -> bool:
@@ -288,47 +392,62 @@ async def update_a_promotion_to_disabled(db: AsyncSession, promotion_id: str) ->
     return row[0] if row is not None else None
 
 
-async def read_a_promotion_for_product(db: AsyncSession, product_key: UUID) -> dict[str, Any] | None:
+async def read_a_promotion_for_product(
+    db: AsyncSession, product_key: UUID, now: datetime | None = None,
+) -> dict[str, Any] | None:
+    current = now or datetime.now(UTC)
+    c = models.Campaign
+    p = models.Promotion
+    pp = models.ProductPromotion
     statement = (
-        select(models.Promotion, models.ProductPromotion)
-        .join(
-            models.ProductPromotion,
-            col(models.ProductPromotion.promotion_key) == col(models.Promotion.promotion_key),
-        )
+        select(p, pp, c)
+        .join(pp, col(pp.promotion_key) == col(p.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
         .where(
-            models.ProductPromotion.product_promotion_product_key == product_key,
-            models.ProductPromotion.product_promotion_status == "ENABLED",
-            models.Promotion.promotion_status == "ENABLED",
+            pp.product_promotion_product_key == product_key,
+            p.promotion_status == "ENABLED",
+            c.campaign_status == "ENABLED",
+            col(c.campaign_start_date) <= current,
+            col(c.campaign_end_date) > current,
+            col(c.campaign_used_amount) < col(c.campaign_budget_amount),
         )
+        .limit(1)
     )
-    result = await db.exec(statement)
-    pair = result.first()
+    pair = (await db.exec(statement)).first()
     if pair is None:
         return None
-    promotion, product = pair
+    promotion, product, campaign = pair
     return {
         "promotion_key": promotion.promotion_key,
         "promotion_id": promotion.promotion_id,
         "discount_percentage": product.product_promotion_discount_percentage,
+        "campaign_key": campaign.campaign_key,
+        "campaign_id": campaign.campaign_id,
+        "campaign_remaining_budget": int(campaign.campaign_budget_amount - campaign.campaign_used_amount),
     }
 
 
 async def read_promotions_for_products(
-    db: AsyncSession, product_keys: Iterable[UUID],
+    db: AsyncSession, product_keys: Iterable[UUID], now: datetime | None = None,
 ) -> dict[UUID, dict[str, Any]]:
     keys = list(product_keys)
     if not keys:
         return {}
+    current = now or datetime.now(UTC)
+    c = models.Campaign
+    p = models.Promotion
+    pp = models.ProductPromotion
     statement = (
-        select(models.Promotion, models.ProductPromotion)
-        .join(
-            models.ProductPromotion,
-            col(models.ProductPromotion.promotion_key) == col(models.Promotion.promotion_key),
-        )
+        select(p, pp, c)
+        .join(pp, col(pp.promotion_key) == col(p.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
         .where(
-            col(models.ProductPromotion.product_promotion_product_key).in_(keys),
-            models.ProductPromotion.product_promotion_status == "ENABLED",
-            models.Promotion.promotion_status == "ENABLED",
+            col(pp.product_promotion_product_key).in_(keys),
+            p.promotion_status == "ENABLED",
+            c.campaign_status == "ENABLED",
+            col(c.campaign_start_date) <= current,
+            col(c.campaign_end_date) > current,
+            col(c.campaign_used_amount) < col(c.campaign_budget_amount),
         )
     )
     result = await db.exec(statement)
@@ -337,8 +456,11 @@ async def read_promotions_for_products(
             "promotion_key": promotion.promotion_key,
             "promotion_id": promotion.promotion_id,
             "discount_percentage": product.product_promotion_discount_percentage,
+            "campaign_key": campaign.campaign_key,
+            "campaign_id": campaign.campaign_id,
+            "campaign_remaining_budget": int(campaign.campaign_budget_amount - campaign.campaign_used_amount),
         }
-        for promotion, product in result.all()
+        for promotion, product, campaign in result.all()
     }
 
 
@@ -349,19 +471,49 @@ async def read_a_product_promotion_discount(db: AsyncSession, promotion_key: Any
     return Decimal(row.product_promotion_discount_percentage) if row else None
 
 
-async def read_promotions_eligible_for_order(db: AsyncSession, subtotal: int, now: Any) -> list[dict[str, Any]]:
+async def read_a_promotion_campaign_key(db: AsyncSession, promotion_key: Any) -> UUID | None:
+    statement = select(models.Promotion.promotion_campaign_key).where(
+        models.Promotion.promotion_key == promotion_key
+    )
+    return (await db.exec(statement)).one_or_none()
+
+
+async def read_product_promotions_for_refund(
+    db: AsyncSession, promotion_keys: Iterable[UUID],
+) -> dict[UUID, tuple[UUID, Decimal]]:
+    keys = list(set(promotion_keys))
+    if not keys:
+        return {}
+    p = models.Promotion
+    pp = models.ProductPromotion
     statement = (
-        select(models.Promotion, models.OrderPromotion)
-        .join(
-            models.OrderPromotion,
-            col(models.OrderPromotion.promotion_key) == col(models.Promotion.promotion_key),
-        )
+        select(p.promotion_key, p.promotion_campaign_key, pp.product_promotion_discount_percentage)
+        .join(pp, col(pp.promotion_key) == col(p.promotion_key))
+        .where(col(p.promotion_key).in_(keys))
+    )
+    rows = (await db.exec(statement)).all()
+    return {
+        promo_key: (campaign_key, Decimal(pct))
+        for promo_key, campaign_key, pct in rows
+    }
+
+
+async def read_promotions_eligible_for_order(db: AsyncSession, subtotal: int, now: Any) -> list[dict[str, Any]]:
+    c = models.Campaign
+    p = models.Promotion
+    op = models.OrderPromotion
+    statement = (
+        select(p, op, c)
+        .join(op, col(op.promotion_key) == col(p.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
         .where(
-            models.Promotion.promotion_status == "ENABLED",
-            col(models.Promotion.promotion_start_date) <= now,
-            col(models.Promotion.promotion_end_date) > now,
-            col(models.Promotion.promotion_used_amount) < col(models.Promotion.promotion_quantity),
-            models.OrderPromotion.order_promotion_thresh_price <= subtotal,
+            p.promotion_status == "ENABLED",
+            c.campaign_status == "ENABLED",
+            col(c.campaign_start_date) <= now,
+            col(c.campaign_end_date) > now,
+            col(p.promotion_used_amount) < col(p.promotion_quantity),
+            col(c.campaign_used_amount) < col(c.campaign_budget_amount),
+            op.order_promotion_thresh_price <= subtotal,
         )
     )
     result = await db.exec(statement)
@@ -373,40 +525,51 @@ async def read_promotions_eligible_for_order(db: AsyncSession, subtotal: int, no
             "promotion_used_amount": promotion.promotion_used_amount,
             "discount_percentage": order.order_promotion_discount_percentage,
             "threshold_price": int(order.order_promotion_thresh_price),
+            "campaign_key": campaign.campaign_key,
+            "campaign_id": campaign.campaign_id,
+            "campaign_remaining_budget": int(campaign.campaign_budget_amount - campaign.campaign_used_amount),
         }
-        for promotion, order in result.all()
+        for promotion, order, campaign in result.all()
     ]
 
 
 async def read_a_promotion_by_code(db: AsyncSession, code: str) -> dict[str, Any] | None:
+    c = models.Campaign
+    p = models.Promotion
+    cp = models.CodePromotion
     statement = (
-        select(models.Promotion, models.CodePromotion)
-        .join(
-            models.CodePromotion,
-            col(models.CodePromotion.promotion_key) == col(models.Promotion.promotion_key),
-        )
-        .where(func.lower(models.CodePromotion.code_promotion_code) == code.strip().lower())
+        select(p, cp, c)
+        .join(cp, col(cp.promotion_key) == col(p.promotion_key))
+        .join(c, col(c.campaign_key) == col(p.promotion_campaign_key))
+        .where(func.lower(cp.code_promotion_code) == code.strip().lower())
     )
-    result = await db.exec(statement)
-    pair = result.first()
+    pair = (await db.exec(statement)).first()
     if pair is None:
         return None
-    promotion, code_row = pair
+    promotion, code_row, campaign = pair
     return {
         "promotion_key": promotion.promotion_key,
         "promotion_id": promotion.promotion_id,
         "promotion_status": promotion.promotion_status,
         "promotion_quantity": promotion.promotion_quantity,
         "promotion_used_amount": promotion.promotion_used_amount,
-        "promotion_start_date": promotion.promotion_start_date,
-        "promotion_end_date": promotion.promotion_end_date,
+        "promotion_start_date": campaign.campaign_start_date,
+        "promotion_end_date": campaign.campaign_end_date,
+        "campaign_key": campaign.campaign_key,
+        "campaign_id": campaign.campaign_id,
+        "campaign_status": campaign.campaign_status,
+        "campaign_budget_amount": int(campaign.campaign_budget_amount),
+        "campaign_used_amount": int(campaign.campaign_used_amount),
+        "campaign_remaining_budget": int(campaign.campaign_budget_amount - campaign.campaign_used_amount),
         "discount_percentage": code_row.code_promotion_discount_percentage,
         "threshold_price": int(code_row.code_promotion_thresh_price),
         "code": code_row.code_promotion_code,
     }
 
 
-async def update_a_promotion_used_amount_increment(db: AsyncSession, promotion_key: Any) -> Literal["CONSUMED", "EXHAUSTED"] | None:
+async def update_a_promotion_used_amount_increment(
+    db: AsyncSession, promotion_key: Any,
+) -> Literal["CONSUMED", "EXHAUSTED"] | None:
     """Atomic consume — required for concurrent checkout (UC-31 AC-10)."""
     statement = (
         update(models.Promotion)

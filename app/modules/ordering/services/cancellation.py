@@ -47,6 +47,7 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
     else:
         raise errors.CancellationError(errors.CUSTOMER_CANCELLATION_MESSAGES["forbidden"], code="forbidden")
 
+    campaign_refunded = False
     try:
         async with session_factory() as db, transaction(db):
             order = await order_repository.read_a_order_for_update(db, code, account_key=owner)
@@ -61,6 +62,13 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
             promotion_key = order.order_code_promotion_key or order.order_order_promotion_key
             if promotion_key is not None:
                 await promotion_facade.refund_promotion(db, promotion_key)
+            promo_lines = await order_repository.read_order_details_for_promotion_refund(db, order.order_key)
+            campaign_refunded = await promotion_facade.refund_campaign_budgets(
+                db,
+                order_promotion_key=promotion_key,
+                order_discount_amount=int(getattr(order, "order_discount_amount", 0) or 0),
+                product_lines=promo_lines,
+            )
             order.order_status = "CANCELLED"
             order.order_updated_date = datetime.now(UTC)
             order_repository.create_a_order_status_history_for_cancellation(
@@ -75,7 +83,7 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
         logger.warning("Hủy đơn %s thất bại (%s)", code, type(exc).__name__)
         raise errors.CancellationError(errors.CUSTOMER_CANCELLATION_MESSAGES["failed"]) from exc
 
-    if stock_restored:
+    if stock_restored or campaign_refunded:
         await catalog_facade.invalidate_product_list()
-    if promotion_key is not None:
+    if promotion_key is not None or campaign_refunded:
         await catalog_facade.invalidate_home_vouchers()

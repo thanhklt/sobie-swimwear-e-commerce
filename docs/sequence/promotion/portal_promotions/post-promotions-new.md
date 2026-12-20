@@ -7,6 +7,7 @@ sequenceDiagram
     actor B as Trình duyệt
     participant R as promotion.routers.portal_promotions
     participant M as promotion.services.management
+    participant CR as promotion.repository.campaigns
     participant PR as promotion.repository.promotions
     participant CL as catalog.services.lookups
     participant CPR as catalog.repository.products
@@ -29,14 +30,16 @@ sequenceDiagram
             Note over M,DB: transaction(db)
             M->>PR: create_a_promotion_lock(db)
             PR->>DB: create_a_promotion_lock() — SELECT pg_advisory_xact_lock(64213, 1)
+            M->>CR: read_a_campaign_by_id(db, campaign_id)
+            CR->>DB: read_a_campaign_by_id() — SELECT campaign ENABLED chưa kết thúc
             loop Mỗi sản phẩm
                 M->>M: _validate_promotion_references(db, item)
                 alt Loại PRODUCT
                     M->>CL: active_product_key(db, product_id)
                     CL->>CPR: read_a_product_active_key(db, product_id)
                     CPR->>DB: read_a_product_active_key() — SELECT product_key WHERE ACTIVE
-                    M->>PR: read_a_product_promotion_exists_for_product(db, product_key)
-                    PR->>DB: read_a_product_promotion_exists_for_product() — SELECT product_promotion ENABLED LIMIT 1
+                    M->>PR: read_a_product_promotion_conflict(db, product_key, campaign_start_date, campaign_end_date)
+                    PR->>DB: read_a_product_promotion_conflict() — SELECT product_promotion JOIN campaign trùng khoảng thời gian
                 else Loại CODE
                     M->>PR: read_a_code_promotion_exists(db, code)
                     PR->>DB: read_a_code_promotion_exists() — SELECT code_promotion theo lower(code) LIMIT 1
@@ -65,13 +68,15 @@ sequenceDiagram
             Note over M,DB: transaction(db)
             M->>PR: create_a_promotion_lock(db)
             PR->>DB: create_a_promotion_lock() — SELECT pg_advisory_xact_lock(64213, 1)
+            M->>CR: read_a_campaign_by_id(db, campaign_id)
+            CR->>DB: read_a_campaign_by_id() — SELECT campaign ENABLED chưa kết thúc
             M->>M: _validate_promotion_references(db, item)
             alt Loại PRODUCT
                 M->>CL: active_product_key(db, product_id)
                 CL->>CPR: read_a_product_active_key(db, product_id)
                 CPR->>DB: read_a_product_active_key() — SELECT product_key WHERE ACTIVE
-                M->>PR: read_a_product_promotion_exists_for_product(db, product_key)
-                PR->>DB: read_a_product_promotion_exists_for_product() — SELECT product_promotion ENABLED LIMIT 1
+                M->>PR: read_a_product_promotion_conflict(db, product_key, campaign_start_date, campaign_end_date)
+                PR->>DB: read_a_product_promotion_conflict() — SELECT product_promotion JOIN campaign trùng khoảng thời gian
             else Loại CODE
                 M->>PR: read_a_code_promotion_exists(db, code)
                 PR->>DB: read_a_code_promotion_exists() — SELECT code_promotion theo lower(code) LIMIT 1

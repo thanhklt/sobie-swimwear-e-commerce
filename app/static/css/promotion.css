@@ -1335,3 +1335,175 @@ label[hidden],
     width: 100%;
   }
 }
+
+/* Chiến dịch khuyến mãi — Minimal Cards & Context Banner */
+.campaign-strip-card {
+  background: var(--pm-surface);
+  border: 1px solid var(--pm-line);
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.campaign-strip-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.campaign-strip-card__title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.campaign-strip-card__title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pm-navy);
+}
+
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.campaign-card {
+  border: 1px solid var(--pm-line);
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: var(--pm-paper);
+  display: grid;
+  gap: 9px;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.campaign-card:hover {
+  border-color: #b7c3bd;
+  background: #ffffff;
+}
+
+.campaign-card.is-selected {
+  border-color: var(--pm-navy);
+  background: var(--pm-row-selected);
+  box-shadow: inset 0 0 0 1px var(--pm-navy);
+}
+
+.campaign-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campaign-card__link {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.campaign-card__link:hover .campaign-card__name {
+  text-decoration: underline;
+}
+
+.campaign-card__id {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--pm-olive);
+}
+
+.campaign-card__name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pm-navy);
+  line-height: 1.3;
+}
+
+.campaign-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--pm-muted);
+}
+
+.campaign-card__budget {
+  display: grid;
+  gap: 5px;
+}
+
+.campaign-card__budget-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.campaign-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--pm-line);
+}
+
+.campaign-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--pm-paper);
+  border: 1px solid var(--pm-line);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--pm-navy);
+}
+
+.campaign-cell-name {
+  display: block;
+  font-size: 11.5px;
+  color: var(--pm-muted);
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campaign-context-banner {
+  margin-top: 8px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  background: var(--pm-row-selected);
+  border: 1px solid #d6e49b;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 12.5px;
+  color: var(--pm-ink);
+}
+
+.campaign-empty-callout {
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px dashed #c5cfc9;
+  background: var(--pm-paper);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--pm-muted);
+}

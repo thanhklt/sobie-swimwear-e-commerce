@@ -19,16 +19,27 @@ def promotions(pr25):
     now = datetime.now(UTC)
     with ExitStack() as cleanup:
         def create(kind="CODE", *, order=None, status="ENABLED", used=0, starts=-1, ends=1, percent=15):
+            campaign_key = pr25.sql("""
+                INSERT INTO promotion.campaign (
+                    campaign_id, campaign_name, campaign_budget_amount,
+                    campaign_start_date, campaign_end_date
+                )
+                SELECT 'CD-' || suffix, 'Chiến dịch UC-30 ' || suffix, 10000000, $1, $2
+                FROM generate_series(9999, 9000, -1) AS suffix
+                WHERE NOT EXISTS (SELECT 1 FROM promotion.campaign WHERE campaign_id = 'CD-' || suffix)
+                LIMIT 1 RETURNING campaign_key
+            """, now + timedelta(days=starts), now + timedelta(days=ends))[0][0]
+            cleanup.callback(pr25.sql, "DELETE FROM promotion.campaign WHERE campaign_key = $1", campaign_key)
             key, promotion_id = pr25.sql("""
                 INSERT INTO promotion.promotion (
-                    promotion_id, promotion_type, promotion_quantity, promotion_used_amount,
-                    promotion_start_date, promotion_end_date, promotion_status, promotion_home_order_no
+                    promotion_id, promotion_campaign_key, promotion_type, promotion_quantity,
+                    promotion_used_amount, promotion_status, promotion_home_order_no
                 )
-                SELECT 'KM-' || suffix, $1, 3, $2, $3, $4, $5, $6
+                SELECT 'KM-' || suffix, $1, $2, 3, $3, $4, $5
                 FROM generate_series(9999, 9000, -1) AS suffix
                 WHERE NOT EXISTS (SELECT 1 FROM promotion.promotion WHERE promotion_id = 'KM-' || suffix)
                 LIMIT 1 RETURNING promotion_key, promotion_id
-            """, kind, used, now + timedelta(days=starts), now + timedelta(days=ends), status, order)[0]
+            """, campaign_key, kind, used, status, order)[0]
             cleanup.callback(pr25.sql, "DELETE FROM promotion.promotion WHERE promotion_key = $1", key)
             code = f"HOME-{uuid4().hex}"
             if kind == "CODE":
@@ -186,8 +197,10 @@ def test_uc30_ac12_batch_rejects_stale_order(pr25, promotions, monkeypatch, init
 def test_uc09_ac27_home_filter_at_start_and_end(pr25, promotions):
     promotion_id, code = promotions(order=1)
     bounds = pr25.sql("""
-        SELECT promotion_start_date, promotion_end_date FROM promotion.promotion
-        WHERE promotion_id = $1
+        SELECT c.campaign_start_date, c.campaign_end_date
+        FROM promotion.promotion p
+        JOIN promotion.campaign c ON c.campaign_key = p.promotion_campaign_key
+        WHERE p.promotion_id = $1
     """, promotion_id)[0]
     start, end = bounds
 

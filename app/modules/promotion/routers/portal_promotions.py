@@ -4,7 +4,7 @@ UC-28, UC-29, UC-30: danh sách, tạo, kết thúc, thứ tự voucher trên tr
 """
 
 from typing import Annotated
-from urllib.parse import parse_qs, quote, urlencode, urlsplit
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Path as PathParam, Query, Request
 from fastapi.encoders import jsonable_encoder
@@ -13,14 +13,15 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database.dependencies import SessionFactoryDep
 from app.modules.promotion import errors, schemas
-from app.modules.promotion.routers._portal import _NO_STORE, _employee_only, _same_origin
+from app.modules.promotion.routers._portal import (
+    _LIST_PATH, _NO_STORE, _append_query_param, _employee_only, _safe_return_url, _same_origin,
+)
+from app.modules.promotion.services import campaigns as campaign_service
 from app.modules.promotion.services import home_vouchers as home_voucher_service
 from app.modules.promotion.services import listing, management
 from app.shared.web.rendering import templates
 
-_LIST_PATH = "/portal/promotion/promotions"
 router = APIRouter(prefix=_LIST_PATH, tags=["promotion"])
-_ALLOWED_FILTER_KEYS = ("kind", "q", "status", "home", "sort", "date_from", "date_to")
 
 
 def _wants_json(request: Request) -> bool:
@@ -36,16 +37,12 @@ def _error_url(message: str, field: str | None = None, kind: str | None = None) 
     return url
 
 
-def _append_query_param(url: str, key: str, value: str) -> str:
-    sep = "&" if "?" in url else "?"
-    return f"{url}{sep}{key}={quote(value, safe='')}"
-
-
 def _filter_url(
     kind: str,
     date_from: object,
     date_to: object,
     *,
+    campaign: str = "",
     q: str = "",
     status: str = "",
     home: str = "",
@@ -54,6 +51,7 @@ def _filter_url(
     params = {
         key: str(val)
         for key, val in (
+            ("campaign", campaign),
             ("kind", kind),
             ("q", q),
             ("status", status),
@@ -65,23 +63,6 @@ def _filter_url(
         if val
     }
     return f"{_LIST_PATH}?{urlencode(params)}" if params else _LIST_PATH
-
-
-def _safe_return_url(raw: str | None) -> str:
-    """Chỉ giữ đường dẫn nội bộ /portal/promotion/promotions và các tham số lọc sạch (bỏ error/field cũ)."""
-    target = (raw or "").strip()
-    if not target or any(ch in target for ch in ("\r", "\n", "\x00")):
-        return _LIST_PATH
-    parsed = urlsplit(target)
-    if parsed.scheme or parsed.netloc or parsed.path != _LIST_PATH:
-        return _LIST_PATH
-    query_items = parse_qs(parsed.query, keep_blank_values=False)
-    clean_params = {
-        key: query_items[key][0].strip()
-        for key in _ALLOWED_FILTER_KEYS
-        if key in query_items and query_items[key][0].strip()
-    }
-    return f"{_LIST_PATH}?{urlencode(clean_params)}" if clean_params else _LIST_PATH
 
 
 @router.get("", response_class=HTMLResponse, name="promotion_admin")
@@ -99,6 +80,7 @@ async def promotion_admin(
     )
     list_filters = listing.normalise_list_filters(
         valid_kind,
+        campaign=query.campaign,
         q=query.q,
         status=query.status,
         home=query.home,
@@ -120,14 +102,16 @@ async def promotion_admin(
     rows = listing.filter_promotions_by_date(all_rows, filter_from, filter_to)
     rows = listing.filter_and_sort_promotions(
         rows,
+        campaign=list_filters["campaign"],
         q=list_filters["q"],
         status=list_filters["status"],
         home=list_filters["home"],
         sort=list_filters["sort"],
         product_names=product_names,
     )
+    campaigns = await campaign_service.list_campaigns(session_factory)
     if _wants_json(request):
-        payload = {"promotions": jsonable_encoder(rows)}
+        payload = {"promotions": jsonable_encoder(rows), "campaigns": jsonable_encoder(campaigns)}
         if valid_kind == "CODE":
             payload["home_order_version"] = home_voucher_service.voucher_home_order_version(all_rows)
         return JSONResponse(
@@ -136,6 +120,7 @@ async def promotion_admin(
 
     has_active_filters = bool(
         valid_kind
+        or list_filters["campaign"]
         or date_from
         or date_to
         or list_filters["q"]
@@ -147,7 +132,16 @@ async def promotion_admin(
         row["product_id"]: row for row in unfiltered_rows
         if row.get("product_id") and row["status"] == "Đang hiệu lực"
     }
+    campaign_filter = list_filters["campaign"]
+    open_campaigns = [c for c in campaigns if c["can_add_promotions"]]
+    selected_campaign = next((c for c in campaigns if c["campaign_id"] == campaign_filter), None)
+    product_windows = await listing.list_open_product_promotion_windows(session_factory)
     return templates.TemplateResponse(request, "promotion/portal/promotions/list.html", {
+        "campaigns": campaigns,
+        "open_campaigns": open_campaigns,
+        "campaign_filter": campaign_filter,
+        "selected_campaign": selected_campaign,
+        "product_windows": product_windows,
         "active_promotions": active_promotions,
         "promotions": rows,
         "total_before_subfilters": len(all_rows),
@@ -163,6 +157,7 @@ async def promotion_admin(
             valid_kind or "",
             date_from or "",
             date_to or "",
+            campaign=list_filters["campaign"],
             q=list_filters["q"],
             status=list_filters["status"],
             home=list_filters["home"],
@@ -187,11 +182,13 @@ async def promotion_create(
     if not _same_origin(request):
         return HTMLResponse("Yêu cầu không hợp lệ.", status_code=403, headers=_NO_STORE)
     form = body.service_form()
+    campaign_param = str(form.get("campaign_id") or "").strip().upper()
+    campaign_suffix = f"&campaign={quote(campaign_param, safe='')}" if campaign_param.startswith("CD-") else ""
     try:
         if "product_ids" in form:
             await management.product_batch(session_factory, form, save=True)
             notice = quote(f"Đã tạo {len(form['product_ids'])} chương trình khuyến mãi.")
-            destination = f"{_LIST_PATH}?kind=PRODUCT&notice={notice}"
+            destination = f"{_LIST_PATH}?kind=PRODUCT{campaign_suffix}&notice={notice}"
             if _wants_json(request):
                 return JSONResponse(
                     schemas.PromotionRedirect(redirect=destination).model_dump(mode="json"), headers=_NO_STORE,
@@ -238,7 +235,10 @@ async def promotion_create(
             status_code=303,
             headers=_NO_STORE,
         )
-    return RedirectResponse(_LIST_PATH, status_code=303, headers=_NO_STORE)
+    return RedirectResponse(
+        f"{_LIST_PATH}?campaign={quote(campaign_param, safe='')}" if campaign_suffix else _LIST_PATH,
+        status_code=303, headers=_NO_STORE,
+    )
 
 
 @router.post("/home-order", name="promotion_home_order_batch")

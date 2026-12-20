@@ -28,11 +28,20 @@ def test_uc37_ac12_statistics_uses_net_checkout_revenue(reporting_db, place_orde
     data.add_to_cart((first, 1), (second, 1), (third, 1))
     customer = data.account("customer")
 
+    campaign_key = data._value(
+        """
+        INSERT INTO promotion.campaign (
+            campaign_id, campaign_name, campaign_budget_amount, campaign_start_date, campaign_end_date
+        )
+        VALUES ('CD-0001', 'Chiến dịch thống kê UC-37', 10000000, now() - interval '1 day', now() + interval '1 day')
+        RETURNING campaign_key
+        """
+    )
     data._execute(
         """
         WITH promotion_row AS (
-            INSERT INTO promotion.promotion (promotion_id, promotion_type)
-            VALUES ('KM-0001', 'PRODUCT') RETURNING promotion_key
+            INSERT INTO promotion.promotion (promotion_id, promotion_campaign_key, promotion_type)
+            VALUES ('KM-0001', $2, 'PRODUCT') RETURNING promotion_key
         )
         INSERT INTO promotion.product_promotion (
             promotion_key, product_promotion_product_key, product_promotion_discount_percentage
@@ -40,21 +49,23 @@ def test_uc37_ac12_statistics_uses_net_checkout_revenue(reporting_db, place_orde
         SELECT promotion_key, $1, 75 FROM promotion_row
         """,
         product_key,
+        campaign_key,
     )
     data._execute(
         """
         WITH promotion_row AS (
             INSERT INTO promotion.promotion (
-                promotion_id, promotion_type, promotion_quantity, promotion_start_date, promotion_end_date
+                promotion_id, promotion_campaign_key, promotion_type, promotion_quantity
             )
-            VALUES ('KM-0002', 'CODE', 10, now() - interval '1 day', now() + interval '1 day')
+            VALUES ('KM-0002', $1, 'CODE', 10)
             RETURNING promotion_key
         )
         INSERT INTO promotion.code_promotion (
             promotion_key, code_promotion_code, code_promotion_discount_percentage, code_promotion_thresh_price
         )
         SELECT promotion_key, 'STATS10', 10, 0 FROM promotion_row
-        """
+        """,
+        campaign_key,
     )
     async def place_from_quote():
         quote = await ordering.build_checkout_quote(session_factory, customer, voucher_code="STATS10")

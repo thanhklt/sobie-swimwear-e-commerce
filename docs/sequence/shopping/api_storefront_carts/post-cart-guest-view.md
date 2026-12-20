@@ -31,6 +31,7 @@ sequenceDiagram
     CS->>CSt: get_stock(db, variants)
     CSt->>CV: read_variants_stock(db, variant_keys)
     CV->>DB: read_variants_stock() — SELECT variant_quantity, không khóa
+    CS->>PD: filter_affordable_product_promotions(promotions, product_usages)
     CS->>CS: summarize_cart_lines(lines)
     CS-->>R: items, cart_count, subtotal, original_subtotal, product_discount
     R-->>B: 200 JSON CartView, no-store

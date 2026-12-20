@@ -13,6 +13,7 @@ sequenceDiagram
     participant CatLookups as catalog.services.lookups
     participant CatVariantsRepo as catalog.repository.variants
     participant PromoDiscounts as promotion.services.discounts
+    participant CampRepo as promotion.repository.campaigns
     participant PromoRepo as promotion.repository.promotions
     participant OrderRepo as ordering.repository.orders
     participant CatCache as catalog.cache
@@ -73,6 +74,8 @@ sequenceDiagram
         DB-->>PromoRepo: rows
         PromoRepo-->>PromoDiscounts: dict
         PromoDiscounts-->>Service: product_promotions
+        Service->>PromoDiscounts: filter_affordable_product_promotions(product_promotions, product_usages)
+        PromoDiscounts-->>Service: product_promotions còn đủ hạn mức chiến dịch
         loop Mỗi dòng giỏ
             alt Không còn bán hoặc vượt tồn
                 Service-->>Router: InsufficientStockError
@@ -123,6 +126,17 @@ sequenceDiagram
                 Service-->>Router: DiscountChangedError
             end
         end
+        opt Đơn có giảm giá thuộc chiến dịch (campaign_spends)
+            Service->>PromoDiscounts: consume_campaign_budgets(db, campaign_spends)
+            PromoDiscounts->>CampRepo: update_a_campaign_used_amount_increment(db, campaign_key, amount)
+            CampRepo->>DB: update_a_campaign_used_amount_increment() — UPDATE campaign_used_amount + amount <= budget RETURNING
+            DB-->>CampRepo: row | None
+            CampRepo-->>PromoDiscounts: CONSUMED | EXHAUSTED | None
+            PromoDiscounts-->>Service: campaign_consumed
+            alt Hạn mức chiến dịch không còn đủ
+                Service-->>Router: DiscountChangedError
+            end
+        end
         loop Mỗi dòng
             Service->>CatStock: deduct_stock(db, variant_key, quantity)
             CatStock->>CatVariantsRepo: update_a_variant_deduct_stock(db, variant_key, quantity)
@@ -148,11 +162,11 @@ sequenceDiagram
         ShopCartRepo->>DB: delete_cart_items() — DELETE cart_item
         Note over Service,DB: COMMIT khi thoát khối, lỗi bất kỳ thì ROLLBACK
     end
-    opt Có biến thể về tồn 0
+    opt Có biến thể về tồn 0 hoặc chiến dịch vừa hết hạn mức
         Service->>CatCache: invalidate(PRODUCTS)
         CatCache->>Redis: invalidate() — DEL catalog:products
     end
-    opt Voucher vừa hết lượt
+    opt Voucher vừa hết lượt hoặc chiến dịch vừa hết hạn mức
         Service->>CatCache: invalidate(HOME_VOUCHERS)
         CatCache->>Redis: invalidate() — DEL catalog:home_vouchers
     end

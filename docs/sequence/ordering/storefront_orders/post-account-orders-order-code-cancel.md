@@ -12,6 +12,7 @@ sequenceDiagram
     participant CatStock as catalog.services.stock
     participant CatVariantsRepo as catalog.repository.variants
     participant PromoDiscounts as promotion.services.discounts
+    participant CampRepo as promotion.repository.campaigns
     participant PromoRepo as promotion.repository.promotions
     participant CatCache as catalog.cache
     participant ErrHandlers as app.error.handlers
@@ -55,16 +56,23 @@ sequenceDiagram
             PromoDiscounts->>PromoRepo: update_a_promotion_used_amount_decrement(db, promotion_key)
             PromoRepo->>DB: update_a_promotion_used_amount_decrement() — UPDATE used_amount = greatest(0, used_amount - 1)
         end
+        Service->>OrderRepo: read_order_details_for_promotion_refund(db, order_key)
+        OrderRepo->>DB: read_order_details_for_promotion_refund() — SELECT product_promotion_key, unit_price, quantity FROM order_detail
+        Service->>PromoDiscounts: refund_campaign_budgets(db, order_promotion_key, order_discount_amount, product_lines)
+        opt Đơn có giảm giá thuộc chiến dịch
+            PromoDiscounts->>CampRepo: update_a_campaign_used_amount_decrement(db, campaign_key, amount)
+            CampRepo->>DB: update_a_campaign_used_amount_decrement() — UPDATE campaign SET used_amount = greatest(0, used_amount - amount)
+        end
         Note over Service: order.order_status = "CANCELLED", order.order_updated_date = now
         Service->>OrderRepo: create_a_order_status_history_for_cancellation(db, order_key, old_status, actor_key, source="CUSTOMER", reason=None)
         OrderRepo->>DB: create_a_order_status_history_for_cancellation() — db.add order_status_history
         Note over Service,DB: COMMIT ghi UPDATE order và INSERT lịch sử. SQLAlchemyError/ValueError → ROLLBACK, CancellationError("failed")
     end
-    opt stock_restored
+    opt stock_restored hoặc campaign_budget_refunded
         Service->>CatCache: invalidate(PRODUCTS)
         CatCache->>Redis: invalidate() — DEL catalog:products
     end
-    opt Có promotion_key
+    opt Có promotion_key hoặc campaign_budget_refunded
         Service->>CatCache: invalidate(HOME_VOUCHERS)
         CatCache->>Redis: invalidate() — DEL catalog:home_vouchers
     end

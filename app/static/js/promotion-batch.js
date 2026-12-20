@@ -33,6 +33,11 @@ function setupProductBatch(form, closeModal) {
     }
   });
   const fold = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const windowsNode = document.querySelector('#product-windows-data');
+  let productWindows = [];
+  if (windowsNode) {
+    try { productWindows = JSON.parse(windowsNode.textContent || '[]') || []; } catch { productWindows = []; }
+  }
   const products = [...picker.querySelectorAll('tr[data-category]')].map(row => {
     const input = row.querySelector('input');
     const name = row.querySelector('.batch-name').textContent;
@@ -42,6 +47,46 @@ function setupProductBatch(form, closeModal) {
       keywords: fold(name + ' ' + input.value),
     };
   });
+  function syncCampaign(startIso, endIso) {
+    if (!startIso || !endIso || !windowsNode) return;
+    for (const p of products) {
+      if (p.row.classList.contains('batch-conflict')) continue;
+      const matches = productWindows.filter(w => w.product_id === p.id);
+      const overlap = matches.find(w => w.start_date <= endIso && startIso <= w.end_date);
+      const statusCell = p.row.cells[4];
+      p.blocked = Boolean(overlap);
+      if (overlap) {
+        p.input.setAttribute('data-blocked', '');
+        p.input.checked = false;
+        if (statusCell) {
+          statusCell.replaceChildren();
+          const tag = document.createElement('span');
+          tag.className = 'batch-tag warn';
+          const pct = String(overlap.discount_percentage || '').replace(/\.?0+$/, '');
+          tag.textContent = `Trùng lịch ${overlap.campaign_id} (-${pct}%)`;
+          const small = document.createElement('small');
+          small.textContent = overlap.promotion_id;
+          statusCell.append(tag, small);
+        }
+      } else {
+        p.input.removeAttribute('data-blocked');
+        if (statusCell) {
+          statusCell.replaceChildren();
+          const tag = document.createElement('span');
+          tag.className = 'batch-tag';
+          tag.textContent = 'Có thể chọn';
+          statusCell.append(tag);
+          if (matches.length) {
+            const small = document.createElement('small');
+            small.textContent = `Khác lịch ${matches[0].campaign_id}`;
+            statusCell.append(small);
+          }
+        }
+      }
+      p.input.disabled = kind.value !== 'PRODUCT' || step > 0 || p.blocked;
+    }
+    update();
+  }
   function options(field, values) {
     for (const value of [...new Set(values.filter(Boolean))].sort((a,b) => a.localeCompare(b, 'vi'))) {
       field.add(new Option(value, value));
@@ -244,5 +289,5 @@ function setupProductBatch(form, closeModal) {
     reset();
     closeModal();
   };
-  return {reset, submit, confirmDiscard};
+  return {reset, submit, confirmDiscard, syncCampaign};
 }

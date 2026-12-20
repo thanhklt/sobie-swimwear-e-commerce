@@ -26,16 +26,27 @@ def orders(pr25, request):
         return key
 
     def promotion(kind):
+        campaign_key = saved("""
+            INSERT INTO promotion.campaign (
+                campaign_id, campaign_name, campaign_budget_amount, campaign_used_amount,
+                campaign_start_date, campaign_end_date
+            )
+            SELECT 'CD-' || n, 'Chiến dịch kiểm thử UC-22', 10000000, 60000,
+                   now() - interval '1 day', now() + interval '1 day'
+            FROM generate_series(9000, 9999) AS n
+            WHERE NOT EXISTS (SELECT 1 FROM promotion.campaign WHERE campaign_id = 'CD-' || n)
+            LIMIT 1 RETURNING campaign_key
+        """, (), "DELETE FROM promotion.campaign WHERE campaign_key = $1")
         key = saved("""
             INSERT INTO promotion.promotion (
-                promotion_id, promotion_type, promotion_quantity,
-                promotion_used_amount, promotion_start_date, promotion_end_date
+                promotion_id, promotion_campaign_key, promotion_type, promotion_quantity,
+                promotion_used_amount
             )
-            SELECT 'KM-' || n, $1, 10, 1, now() - interval '1 day', now() + interval '1 day'
+            SELECT 'KM-' || n, $2, $1, 10, 1
             FROM generate_series(9000, 9999) AS n
             WHERE NOT EXISTS (SELECT 1 FROM promotion.promotion WHERE promotion_id = 'KM-' || n)
             LIMIT 1 RETURNING promotion_key
-        """, (kind,), "DELETE FROM promotion.promotion WHERE promotion_key = $1")
+        """, (kind, campaign_key), "DELETE FROM promotion.promotion WHERE promotion_key = $1")
         if kind == "CODE":
             pr25.sql("""
                 INSERT INTO promotion.code_promotion (

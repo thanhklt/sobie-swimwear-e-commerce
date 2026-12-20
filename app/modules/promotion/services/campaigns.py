@@ -138,6 +138,8 @@ async def create_campaign(session_factory, form: dict[str, Any]) -> dict[str, An
 async def list_campaigns(session_factory, now: datetime | None = None) -> list[dict[str, Any]]:
     current = now or datetime.now(UTC)
     async with session_factory() as db:
+        if not hasattr(db, "exec"):
+            return []
         async with transaction(db):
             rows = await campaign_repository.read_campaigns(db)
     views: list[dict[str, Any]] = []

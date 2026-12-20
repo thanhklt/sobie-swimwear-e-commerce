@@ -16,9 +16,10 @@ import pytest
 from app.database.dependencies import get_session_factory
 from app.modules.catalog.services import lookups as catalog_service
 from app.modules.promotion import errors as promotion_errors
+from app.modules.promotion.repository import campaigns as campaign_repository
 from app.modules.promotion.repository import promotions as promotion_repository
 from app.modules.promotion.services import _common as promotion_common
-from app.modules.promotion.services import discounts, listing, management
+from app.modules.promotion.services import campaigns, discounts, listing, management
 from app.modules.shopping.repository import carts as cart_repository
 from app.modules.shopping.services import carts as shopping_service
 from app.shared.money import discounted_price, percent_of
@@ -58,12 +59,23 @@ def test_uc28_ac5_invalid_product_promotion_is_rejected_before_save(form):
 
 
 def test_uc29_ac4_invalid_schedule_is_rejected_before_save():
-    form = {"promotion_type": "ORDER", "discount_percentage": 10,
-            "threshold_price": -1, "quantity": 0,
-            "start_date": datetime(2026, 11, 25).date(),
-            "end_date": datetime(2026, 11, 20).date()}
+    campaign_form = {
+        "campaign_name": "Chiến dịch lỗi lịch",
+        "budget_amount": 0,
+        "start_date": datetime(2026, 11, 25).date(),
+        "end_date": datetime(2026, 11, 20).date(),
+    }
     with pytest.raises(ValueError):
-        asyncio.run(management.create_promotion(lambda: nullcontext(object()), form))
+        asyncio.run(campaigns.create_campaign(lambda: nullcontext(object()), campaign_form))
+    promo_form = {
+        "campaign_id": "",
+        "promotion_type": "ORDER",
+        "discount_percentage": 10,
+        "threshold_price": -1,
+        "quantity": 0,
+    }
+    with pytest.raises(ValueError):
+        asyncio.run(management.create_promotion(lambda: nullcontext(object()), promo_form))
 
 
 def test_uc29_ac10_status_uses_enabled_and_time_window():
@@ -329,8 +341,10 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
         pytest.skip("Set DATABASE_URL to run the PostgreSQL integration check.")
 
     async def check():
+        from sqlmodel import select
+        from app.modules.promotion.repository import campaigns as camp_repo
         from app.modules.promotion.repository import promotions as repository
-        from app.modules.catalog.repository import products as catalog_repository
+        from app.modules.catalog import models as catalog_models
         from app.database.engine import engine, session_factory
 
         class RollbackCheck(Exception):
@@ -340,25 +354,43 @@ def test_promotion_sql_uses_existing_schema_when_database_is_configured():
             try:
                 async with db.begin():
                     now = datetime.now(UTC)
+                    active_prod_key = (
+                        await db.exec(
+                            select(catalog_models.Product.product_key)
+                            .where(catalog_models.Product.product_status == "ACTIVE")
+                            .limit(1)
+                        )
+                    ).first()
+                    assert active_prod_key is not None
+                    campaign = await camp_repo.create_a_campaign(db, {
+                        "campaign_name": "Chiến dịch smoke test",
+                        "campaign_description": "Kiểm thử tích hợp",
+                        "budget_amount": 10_000_000,
+                        "start_date": now - timedelta(days=1),
+                        "end_date": now + timedelta(days=2),
+                    })
+                    ckey = campaign["campaign_key"]
                     product = await repository.create_a_promotion(db, {
+                        "campaign_key": ckey,
                         "promotion_type": "PRODUCT", "discount_percentage": Decimal("10"),
-                        "product_key": (await catalog_repository.read_a_product_active_key(db, "SP-0002")), "quantity": None,
-                        "start_date": None, "end_date": None,
+                        "product_key": active_prod_key, "quantity": None,
                     })
                     order = await repository.create_a_promotion(db, {
+                        "campaign_key": ckey,
                         "promotion_type": "ORDER", "discount_percentage": Decimal("8"),
                         "threshold_price": 0, "quantity": 3,
-                        "start_date": now - timedelta(days=1), "end_date": now + timedelta(days=1),
                     })
                     voucher = await repository.create_a_promotion(db, {
+                        "campaign_key": ckey,
                         "promotion_type": "CODE", "discount_percentage": Decimal("9"),
                         "threshold_price": 0, "quantity": 3,
-                        "start_date": now - timedelta(days=1), "end_date": now + timedelta(days=1),
                         "code": "UC30-SMOKE",
                     })
                     rows = await repository.read_promotions(db)
                     assert {row["promotion_type"] for row in rows} >= {"PRODUCT", "ORDER", "CODE"}
-                    assert await repository.read_a_product_promotion_exists_for_product(db, product["product_key"])
+                    assert await repository.read_a_product_promotion_conflict(
+                        db, product["product_key"], now - timedelta(days=1), now + timedelta(days=2),
+                    ) is not None
                     assert await repository.read_a_promotion_by_code(db, "uc30-smoke") is not None
                     eligible = await repository.read_promotions_eligible_for_order(db, 100_000, now)
                     assert any(row["promotion_key"] == order["promotion_key"] for row in eligible)
@@ -486,16 +518,32 @@ def test_promotion_list_renders_threshold_price_with_vnd_filter(monkeypatch):
     assert "300.000₫" in response.text
 
 
-# UC-28 AC-6: Sản phẩm đã thuộc khuyến mãi khác chưa kết thúc thì báo lỗi, không lưu
+# UC-28 AC-6: Sản phẩm đã thuộc khuyến mãi khác có thời gian chiến dịch chồng lấn thì báo lỗi, không lưu
 def test_uc28_ac6_product_already_in_active_promotion_is_rejected(monkeypatch):
     @asynccontextmanager
     async def fake_tx(_db):
         yield
 
+    now = datetime.now(UTC)
+    open_campaign = {
+        "campaign_key": uuid4(),
+        "campaign_id": "CD-0001",
+        "campaign_name": "Chiến dịch Hè",
+        "campaign_status": "ENABLED",
+        "campaign_budget_amount": 10_000_000,
+        "campaign_used_amount": 0,
+        "campaign_start_date": now - timedelta(days=1),
+        "campaign_end_date": now + timedelta(days=5),
+    }
     monkeypatch.setattr(management, "transaction", fake_tx)
     monkeypatch.setattr(promotion_repository, "create_a_promotion_lock", AsyncMock())
+    monkeypatch.setattr(campaign_repository, "read_a_campaign_by_id", AsyncMock(return_value=open_campaign))
     monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value="prod-key"))
-    monkeypatch.setattr(promotion_repository, "read_a_product_promotion_exists_for_product", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        promotion_repository,
+        "read_a_product_promotion_conflict",
+        AsyncMock(return_value={"promotion_id": "KM-0001", "campaign_id": "CD-0001"}),
+    )
     create_repo = AsyncMock()
     monkeypatch.setattr(promotion_repository, "create_a_promotion", create_repo)
 
@@ -503,7 +551,7 @@ def test_uc28_ac6_product_already_in_active_promotion_is_rejected(monkeypatch):
         asyncio.run(
             management.create_promotion(
                 lambda: nullcontext(object()),
-                {"promotion_type": "PRODUCT", "discount_percentage": "10", "product_id": "SP-0001"},
+                {"campaign_id": "CD-0001", "promotion_type": "PRODUCT", "discount_percentage": "10", "product_id": "SP-0001"},
             )
         )
     assert exc_info.value.field == "product_id"
@@ -523,15 +571,25 @@ def test_uc29_ac4_uc30_ac5_validate_returns_all_field_errors():
     app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[get_session_factory] = fake_db
     try:
-        response = TestClient(app).post(
+        client = TestClient(app)
+        response = client.post(
             "/api/v1/portal/promotion/promotions/validate",
             headers={"Origin": "http://testserver"},
             data={
+                "campaign_id": "",
                 "promotion_type": "CODE",
                 "discount_percentage": "0",
                 "threshold_price": "-100",
                 "quantity": "0",
                 "code": "   ",
+            },
+        )
+        camp_response = client.post(
+            "/api/v1/portal/promotion/campaigns/validate",
+            headers={"Origin": "http://testserver"},
+            data={
+                "campaign_name": "   ",
+                "budget_amount": "0",
                 "start_date": "2026-11-25",
                 "end_date": "2026-11-20",
             },
@@ -542,7 +600,10 @@ def test_uc29_ac4_uc30_ac5_validate_returns_all_field_errors():
 
     assert response.status_code == 422
     errors = response.json()["errors"]
-    assert set(errors) == {"discount_percentage", "threshold_price", "quantity", "end_date", "code"}
+    assert set(errors) == {"campaign_id", "discount_percentage", "threshold_price", "quantity", "code"}
+
+    assert camp_response.status_code == 422
+    assert set(camp_response.json()["errors"]) == {"campaign_name", "budget_amount", "end_date"}
 
 
 # UC-29 AC-9 / UC-30 AC-9: Lọc danh sách theo khoảng thời gian giao nhau (kể cả giao một phần)
@@ -604,8 +665,20 @@ def test_uc30_ac1_ac4_voucher_code_keeps_case_and_rejects_case_insensitive_dupli
         yield
 
     db = object()
+    now = datetime.now(UTC)
+    open_campaign = {
+        "campaign_key": uuid4(),
+        "campaign_id": "CD-0001",
+        "campaign_name": "Chiến dịch Hè",
+        "campaign_status": "ENABLED",
+        "campaign_budget_amount": 10_000_000,
+        "campaign_used_amount": 0,
+        "campaign_start_date": now - timedelta(days=1),
+        "campaign_end_date": now + timedelta(days=5),
+    }
     monkeypatch.setattr(management, "transaction", fake_tx)
     monkeypatch.setattr(promotion_repository, "create_a_promotion_lock", AsyncMock())
+    monkeypatch.setattr(campaign_repository, "read_a_campaign_by_id", AsyncMock(return_value=open_campaign))
     code_exists = AsyncMock(return_value=False)
     monkeypatch.setattr(promotion_repository, "read_a_code_promotion_exists", code_exists)
     create_repo = AsyncMock(side_effect=lambda _db, data: {
@@ -614,13 +687,12 @@ def test_uc30_ac1_ac4_voucher_code_keeps_case_and_rejects_case_insensitive_dupli
     monkeypatch.setattr(promotion_repository, "create_a_promotion", create_repo)
 
     form = {
+        "campaign_id": "CD-0001",
         "promotion_type": "CODE",
         "discount_percentage": "10",
         "threshold_price": "300000",
         "quantity": "100",
         "code": "Summer10",
-        "start_date": "2026-11-01",
-        "end_date": "2026-11-30",
     }
     saved = asyncio.run(management.create_promotion(lambda: nullcontext(db), form))
     assert saved["code"] == "Summer10"
@@ -798,8 +870,20 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
             "size_prices": [{"size": "S", "price": 199_999}, {"size": "M", "price": 300_000}],
         }]),
     )
+    now = datetime.now(UTC)
+    open_campaign = {
+        "campaign_key": uuid4(),
+        "campaign_id": "CD-0001",
+        "campaign_name": "Chiến dịch Hè",
+        "campaign_status": "ENABLED",
+        "campaign_budget_amount": 10_000_000,
+        "campaign_used_amount": 0,
+        "campaign_start_date": now - timedelta(days=1),
+        "campaign_end_date": now + timedelta(days=5),
+    }
+    monkeypatch.setattr(campaign_repository, "read_a_campaign_by_id", AsyncMock(return_value=open_campaign))
     monkeypatch.setattr(catalog_service, "active_product_key", AsyncMock(return_value=prod_key))
-    monkeypatch.setattr(promotion_repository, "read_a_product_promotion_exists_for_product", AsyncMock(return_value=False))
+    monkeypatch.setattr(promotion_repository, "read_a_product_promotion_conflict", AsyncMock(return_value=None))
 
     app.dependency_overrides[promotion_router._employee_only] = lambda: object()
     app.dependency_overrides[get_session_factory] = fake_db
@@ -809,7 +893,7 @@ def test_uc28_ac10_product_promotion_shows_original_and_discounted_prices(monkey
         res_val = client.post(
             "/api/v1/portal/promotion/promotions/validate",
             headers={"Origin": "http://testserver"},
-            data={"promotion_type": "PRODUCT", "product_id": "SP-0002", "discount_percentage": "15"},
+            data={"campaign_id": "CD-0001", "promotion_type": "PRODUCT", "product_id": "SP-0002", "discount_percentage": "15"},
         )
     finally:
         app.dependency_overrides.pop(promotion_router._employee_only, None)

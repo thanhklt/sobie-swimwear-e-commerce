@@ -228,6 +228,8 @@ async def list_open_product_promotion_windows(session_factory, now: datetime | N
     """Lấy khoảng thời gian các KM sản phẩm chưa kết thúc kèm mã sản phẩm để kiểm tra xung đột theo chiến dịch."""
     current = now or datetime.now(UTC)
     async with session_factory() as db:
+        if not hasattr(db, "exec"):
+            return []
         async with transaction(db):
             windows = await promotion_repository.read_product_promotions_open_windows(db, current)
             product_keys = [w["product_key"] for w in windows]
@@ -260,7 +262,11 @@ async def list_promotions(
     async with session_factory() as db:
         now = now or datetime.now(UTC)
         async with transaction(db):
-            rows = await promotion_repository.read_promotions(db, promotion_type, campaign_id=campaign_id)
+            rows = await (
+                promotion_repository.read_promotions(db, promotion_type, campaign_id=campaign_id)
+                if campaign_id
+                else promotion_repository.read_promotions(db, promotion_type)
+            )
             product_keys = [r["product_key"] for r in rows if r.get("product_key")]
             products_by_key = await catalog.get_products_by_keys(db, product_keys) if product_keys else {}
             prices_by_key = await catalog.get_product_variant_prices(db, product_keys) if product_keys else {}

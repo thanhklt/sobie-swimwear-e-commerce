@@ -61,6 +61,8 @@ sequenceDiagram
     DB-->>CatVariantsRepo: rows
     CatVariantsRepo-->>CatStock: dict[variant_key, int]
     CatStock-->>ShopCarts: stock
+    ShopCarts->>PromoDiscounts: filter_affordable_product_promotions(promotions, product_usages)
+    PromoDiscounts-->>ShopCarts: promotions còn đủ hạn mức chiến dịch
     ShopCarts-->>Service: lines
     opt Khách hàng
         Service->>IdAccounts: account_checkout_profile(db, account_key)
@@ -73,7 +75,7 @@ sequenceDiagram
     Service->>ShopCarts: summarize_cart_lines(lines)
     ShopCarts-->>Service: cart_count, subtotal, original_subtotal, product_discount
     opt Giỏ có dòng hợp lệ
-        Service->>PromoDiscounts: quote_order_discount(db, subtotal, voucher_code=code)
+        Service->>PromoDiscounts: quote_order_discount(db, subtotal, voucher_code=code, product_lines=...)
         PromoDiscounts->>PromoRepo: read_promotions_eligible_for_order(db, subtotal, now)
         PromoRepo->>DB: read_promotions_eligible_for_order() — SELECT khuyến mãi hóa đơn đủ ngưỡng
         DB-->>PromoRepo: rows

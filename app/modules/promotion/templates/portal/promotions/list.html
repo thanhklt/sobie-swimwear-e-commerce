@@ -8,6 +8,9 @@
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion-batch.css').path }}?v=3">
 {% endblock %}
 {% block account_content %}
+  {% set campaigns_list = campaigns | default([]) %}
+  {% set open_campaigns_list = open_campaigns | default([]) %}
+  {% set cf = campaign_filter | default('') %}
   {% set active_count = promotions | selectattr('status', 'equalto', 'Đang hiệu lực') | list | length %}
   {% set upcoming_count = promotions | selectattr('status', 'equalto', 'Sắp diễn ra') | list | length %}
   {% set ns = namespace(pnames={}, home_count=0) %}
@@ -30,6 +33,7 @@
         <button type="button" id="open-home-order-modal" class="btn btn--outline">
           <span aria-hidden="true">⌂</span> Thứ tự trang chủ
         </button>
+        <button type="button" id="open-create-campaign-modal" class="btn btn--navy">+ Tạo chiến dịch</button>
         <button type="button" id="open-create-modal" class="btn btn--lime">+ Tạo chương trình</button>
       </div>
     </header>
@@ -44,14 +48,95 @@
       </div>
     {% endif %}
 
+    <!-- KHỐI CHIẾN DỊCH KHUYẾN MÃI -->
+    <section class="campaign-strip-card" aria-label="Chiến dịch khuyến mãi">
+      <div class="campaign-strip-card__head">
+        <div class="campaign-strip-card__title">
+          <h2>Chiến dịch khuyến mãi</h2>
+          <span class="promo-summary-line">
+            <strong>{{ campaigns_list | length }}</strong> chiến dịch · {{ open_campaigns_list | length }} đang mở
+            {% if cf %} · Đang lọc theo <strong>{{ cf }}</strong>{% endif %}
+          </span>
+        </div>
+        {% if cf %}
+          <a class="filter-reset-link" href="{{ request.url_for('promotion_admin').path ~ ('?kind=' ~ kind if kind else '') }}">Xem tất cả chiến dịch</a>
+        {% endif %}
+      </div>
+
+      {% if campaigns_list %}
+        <div class="campaign-grid">
+          {% for c in campaigns_list %}
+            {% set c_pct = ([((c.used_amount * 100) // c.budget_amount), 100] | min) if c.budget_amount > 0 else 0 %}
+            {% set c_href = request.url_for('promotion_admin').path ~ '?campaign=' ~ c.campaign_id ~ ('&kind=' ~ kind if kind else '') %}
+            <article class="campaign-card {{ 'is-selected' if cf == c.campaign_id }}" data-campaign-card="{{ c.campaign_id }}">
+              <div class="campaign-card__top">
+                <a href="{{ c_href }}" class="campaign-card__link">
+                  <span class="campaign-card__id">{{ c.campaign_id }}</span>
+                  <strong class="campaign-card__name">{{ c.campaign_name }}</strong>
+                </a>
+                <span class="status-chip {{ 'status-chip--active' if c.status == 'Đang hiệu lực' else 'status-chip--upcoming' if c.status == 'Sắp diễn ra' else 'status-chip--ended' }}">
+                  {{ c.status }}
+                </span>
+              </div>
+
+              <div class="campaign-card__meta">
+                <span>{{ c.start_date.strftime('%d/%m/%Y') }} – {{ c.end_date.strftime('%d/%m/%Y') }}</span>
+                <span>{{ c.promotion_count }} KM ({{ c.product_count }} SP · {{ c.order_count }} HĐ · {{ c.code_count }} Voucher)</span>
+              </div>
+
+              <div class="campaign-card__budget">
+                <div class="campaign-card__budget-line">
+                  <span>Hạn mức: <strong>{{ c.used_amount | vnd }}</strong> / {{ c.budget_amount | vnd }}</span>
+                  {% if c.is_exhausted %}
+                    <strong class="used-exhausted">Hết hạn mức</strong>
+                  {% else %}
+                    <span>Còn {{ c.remaining_amount | vnd }}</span>
+                  {% endif %}
+                </div>
+                <div class="usage-track" role="progressbar" aria-valuenow="{{ c.used_amount }}" aria-valuemin="0" aria-valuemax="{{ c.budget_amount }}">
+                  <div class="usage-fill" style="width: {{ c_pct }}%"></div>
+                </div>
+              </div>
+
+              <div class="campaign-card__foot">
+                {% if c.can_add_promotions %}
+                  <button type="button" class="text-action-btn" data-add-to-campaign="{{ c.campaign_id }}">+ Thêm khuyến mãi</button>
+                  <form
+                    method="post"
+                    action="{{ request.url_for('campaign_end', campaign_id=c.campaign_id).path }}"
+                    class="end-campaign-form"
+                    data-campaign-id="{{ c.campaign_id }}"
+                    data-campaign-name="{{ c.campaign_name }}"
+                  >
+                    {% if current_filter_url is defined %}
+                      <input type="hidden" name="return_to" value="{{ current_filter_url }}">
+                    {% endif %}
+                    <button type="submit" class="btn btn--end btn--xs">Ngừng chiến dịch</button>
+                  </form>
+                {% else %}
+                  <span class="hint">Đã đóng chiến dịch</span>
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="campaign-empty-callout">
+          <span>Chưa có chiến dịch khuyến mãi nào. Hãy tạo chiến dịch (thời gian &amp; hạn mức ngân sách) trước khi tạo chương trình khuyến mãi.</span>
+          <button type="button" class="btn btn--navy btn--sm" data-open-campaign-creator>+ Tạo chiến dịch đầu tiên</button>
+        </div>
+      {% endif %}
+    </section>
+
     <!-- THANH BỘ LỌC & SẮP XẾP -->
     <section class="toolbar-card" aria-label="Bộ lọc và tìm kiếm khuyến mãi">
       <div class="toolbar-card__top">
+        {% set pill_base = request.url_for('promotion_admin').path %}
         <div class="filter-pills" role="navigation" aria-label="Lọc theo loại khuyến mãi">
-          <a class="filter-pill {{ 'is-active' if not kind }}" href="{{ request.url_for('promotion_admin').path }}">Tất cả</a>
-          <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="{{ request.url_for('promotion_admin').path }}?kind=PRODUCT">Theo sản phẩm</a>
-          <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="{{ request.url_for('promotion_admin').path }}?kind=ORDER">Theo hóa đơn</a>
-          <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="{{ request.url_for('promotion_admin').path }}?kind=CODE">Voucher</a>
+          <a class="filter-pill {{ 'is-active' if not kind }}" href="{{ pill_base ~ ('?campaign=' ~ cf if cf else '') }}">Tất cả</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'PRODUCT' }}" href="{{ pill_base ~ '?kind=PRODUCT' ~ ('&campaign=' ~ cf if cf else '') }}">Theo sản phẩm</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'ORDER' }}" href="{{ pill_base ~ '?kind=ORDER' ~ ('&campaign=' ~ cf if cf else '') }}">Theo hóa đơn</a>
+          <a class="filter-pill {{ 'is-active' if kind == 'CODE' }}" href="{{ pill_base ~ '?kind=CODE' ~ ('&campaign=' ~ cf if cf else '') }}">Voucher</a>
         </div>
         <span class="promo-summary-line">
           <strong>{{ promotions | length }}</strong> chương trình
@@ -65,13 +150,22 @@
       <form method="get" action="{{ request.url_for('promotion_admin').path }}" class="filter-bar" id="filter-form">
         <input type="hidden" name="kind" id="filter-kind" value="{{ kind }}">
 
+        <label class="filter-field">Chiến dịch
+          <select name="campaign" id="filter-campaign">
+            <option value="" {{ 'selected' if not cf }}>Tất cả chiến dịch</option>
+            {% for c in campaigns_list %}
+              <option value="{{ c.campaign_id }}" {{ 'selected' if cf == c.campaign_id }}>{{ c.campaign_id }} · {{ c.campaign_name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+
         <label class="filter-field filter-field--search">Tìm kiếm
           <input
             type="search"
             name="q"
             value="{{ q if q is defined else '' }}"
             maxlength="100"
-            placeholder="Mã KM, mã voucher, mã hoặc tên sản phẩm…"
+            placeholder="Mã KM, mã CD, voucher, sản phẩm…"
             autocomplete="off"
           >
         </label>
@@ -81,9 +175,9 @@
             {% set st = status_filter if status_filter is defined else '' %}
             <option value="" {{ 'selected' if not st }}>Tất cả trạng thái</option>
             <option value="ACTIVE" {{ 'selected' if st == 'ACTIVE' }}>Đang hiệu lực</option>
-            <option value="UPCOMING" data-non-product {{ 'selected' if st == 'UPCOMING' }}>Sắp diễn ra</option>
+            <option value="UPCOMING" {{ 'selected' if st == 'UPCOMING' }}>Sắp diễn ra</option>
             <option value="ENDED" {{ 'selected' if st == 'ENDED' }}>Đã kết thúc</option>
-            <option value="EXHAUSTED" data-non-product {{ 'selected' if st == 'EXHAUSTED' }}>Hết lượt sử dụng</option>
+            <option value="EXHAUSTED" {{ 'selected' if st == 'EXHAUSTED' }}>Hết lượt / hạn mức</option>
           </select>
         </label>
 
@@ -132,6 +226,7 @@
           <thead>
             <tr>
               <th scope="col">Mã</th>
+              <th scope="col">Chiến dịch</th>
               <th scope="col">Loại</th>
               <th scope="col">Đối tượng</th>
               <th scope="col">Giảm</th>
@@ -156,6 +251,16 @@
                 aria-selected="{{ 'true' if loop.first else 'false' }}"
               >
                 <td><span class="promo-id">{{ p.promotion_id }}</span></td>
+                <td>
+                  {% if p.get('campaign_id') %}
+                    <span class="campaign-badge">{{ p.campaign_id }}</span>
+                    {% if p.get('campaign_name') %}
+                      <small class="campaign-cell-name" title="{{ p.campaign_name }}">{{ p.campaign_name }}</small>
+                    {% endif %}
+                  {% else %}
+                    <span class="target-muted">—</span>
+                  {% endif %}
+                </td>
                 <td class="promo-type-cell">{{ {'PRODUCT':'Sản phẩm','ORDER':'Hóa đơn','CODE':'Voucher'}[p.promotion_type] }}</td>
                 <td>
                   {% if p.code %}
@@ -202,7 +307,7 @@
               </tr>
             {% else %}
               <tr>
-                <td colspan="8" class="empty-table-cell">Chưa có chương trình khuyến mãi phù hợp với bộ lọc hiện tại.</td>
+                <td colspan="9" class="empty-table-cell">Chưa có chương trình khuyến mãi phù hợp với bộ lọc hiện tại.</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -323,6 +428,14 @@
               </div>
 
               <div class="detail-pane">
+                {% if p.get('campaign_id') %}
+                  <div class="detail-meta-row detail-meta-row--single">
+                    <div>
+                      <span class="detail-label">Thuộc chiến dịch</span>
+                      <strong class="detail-val">{{ p.campaign_id }}{% if p.get('campaign_name') %} · {{ p.campaign_name }}{% endif %}</strong>
+                    </div>
+                  </div>
+                {% endif %}
                 <div class="detail-meta-row">
                   <div>
                     <span class="detail-label">Ngày bắt đầu</span>
@@ -333,6 +446,26 @@
                     <strong class="detail-val">{{ p.end_date.strftime('%d/%m/%Y') if p.end_date else 'Khi kết thúc' }}</strong>
                   </div>
                 </div>
+
+                {% if p.get('campaign_budget_amount') is not none %}
+                  {% set c_used = p.get('campaign_used_amount') or 0 %}
+                  {% set c_total = p.get('campaign_budget_amount') or 0 %}
+                  {% set c_rem = [c_total - c_used, 0] | max %}
+                  {% set c_pct = ([((c_used * 100) // c_total), 100] | min) if c_total > 0 else 0 %}
+                  <div class="detail-usage" style="margin-bottom: 10px;">
+                    <div class="detail-usage__head">
+                      <span class="detail-usage__title">Hạn mức chiến dịch</span>
+                      <strong class="detail-usage__ratio">{{ c_used | vnd }} / {{ c_total | vnd }}</strong>
+                    </div>
+                    <div class="usage-track" role="progressbar" aria-valuenow="{{ c_used }}" aria-valuemin="0" aria-valuemax="{{ c_total }}">
+                      <div class="usage-fill" style="width: {{ c_pct }}%"></div>
+                    </div>
+                    <div class="detail-usage__foot">
+                      <span>Đã trừ {{ c_used | vnd }}{% if c_rem == 0 and p.status != 'Đã kết thúc' %} · <strong class="used-exhausted">Hết hạn mức</strong>{% endif %}</span>
+                      <span>Còn {{ c_rem | vnd }}</span>
+                    </div>
+                  </div>
+                {% endif %}
 
                 <div class="detail-usage">
                   {% if p.quantity is not none %}
@@ -478,6 +611,67 @@
       </div>
     </div>
 
+    <!-- MODAL TẠO CHIẾN DỊCH KHUYẾN MÃI -->
+    <div id="create-campaign-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="create-campaign-title">
+      <div class="modal-box modal-box--create">
+        <div class="modal-box__head modal-box__head--split">
+          <div>
+            <h3 id="create-campaign-title">Tạo chiến dịch khuyến mãi</h3>
+            <p class="modal-subtitle">Thiết lập khung thời gian và hạn mức ngân sách chung cho các khuyến mãi con.</p>
+          </div>
+          <button type="button" id="create-campaign-close" class="modal-close" aria-label="Đóng hộp thoại">×</button>
+        </div>
+        <div class="modal-box__body">
+          <form class="create-form" method="post" action="{{ request.url_for('campaign_create').path }}" id="create-campaign-form" novalidate>
+            <div class="create-section">
+              <div class="create-section__head">
+                <span class="create-section__title">Thông tin &amp; Hạn mức chiến dịch</span>
+              </div>
+              <div class="form-grid">
+                <label class="form-span-2">Tên chiến dịch
+                  <input name="campaign_name" maxlength="255" required placeholder="VD: Chiến dịch Chào Hè Rực Rỡ 2026" autocomplete="off">
+                  <span class="field-error" data-error-for="campaign_name" hidden></span>
+                </label>
+
+                <label class="form-span-2">Hạn mức ngân sách chiến dịch
+                  <span class="input-affix">
+                    <input name="budget_amount" type="number" min="1" step="1" required placeholder="VD: 20000000">
+                    <span class="input-affix__unit" aria-hidden="true">đ</span>
+                  </span>
+                  <span class="field-error" data-error-for="budget_amount" hidden></span>
+                </label>
+
+                <label>Ngày bắt đầu
+                  <input name="start_date" type="date" required>
+                  <span class="field-error" data-error-for="start_date" hidden></span>
+                </label>
+
+                <label>Ngày kết thúc
+                  <input name="end_date" type="date" required>
+                  <span class="field-error" data-error-for="end_date" hidden></span>
+                </label>
+
+                <label class="form-span-2">
+                  <span>Mô tả chiến dịch <span class="field-opt">(tùy chọn)</span></span>
+                  <input name="campaign_description" maxlength="2000" placeholder="Ghi chú mục tiêu hoặc phạm vi chiến dịch" autocomplete="off">
+                  <span class="field-error" data-error-for="campaign_description" hidden></span>
+                </label>
+              </div>
+            </div>
+
+            <p class="create-rule-hint">
+              Mọi khuyến mãi theo sản phẩm, hóa đơn và voucher tạo trong chiến dịch sẽ tự động tuân theo thời gian và hạn mức ngân sách của chiến dịch này.
+            </p>
+
+            <div class="modal-actions modal-actions--create">
+              <button type="button" id="create-campaign-cancel" class="btn btn--outline">Hủy</button>
+              <button type="submit" class="btn btn--lime">Tiếp tục tạo chiến dịch →</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL TẠO CHƯƠNG TRÌNH KHUYẾN MÃI -->
     <div id="create-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="create-modal-title">
       <div class="modal-box modal-box--create">
@@ -491,6 +685,44 @@
         <div class="modal-box__body">
           <form class="create-form" method="post" action="{{ request.url_for('promotion_create').path }}" id="create-promotion" novalidate>
             <div class="batch-steps" hidden><span>Chọn sản phẩm</span><span>Xem giá sau giảm</span><span>Xác nhận</span></div>
+
+            <div class="create-section">
+              <div class="create-section__head">
+                <span class="create-section__title">Chiến dịch áp dụng</span>
+              </div>
+              {% if open_campaigns_list %}
+                <label>Chọn chiến dịch khuyến mãi
+                  <select name="campaign_id" id="campaign-select" required>
+                    {% for c in open_campaigns_list %}
+                      <option
+                        value="{{ c.campaign_id }}"
+                        data-name="{{ c.campaign_name }}"
+                        data-start="{{ c.start_date.strftime('%Y-%m-%d') }}"
+                        data-end="{{ c.end_date.strftime('%Y-%m-%d') }}"
+                        data-budget="{{ c.budget_amount }}"
+                        data-remaining="{{ c.remaining_amount }}"
+                        {{ 'selected' if cf == c.campaign_id else ('selected' if not cf and loop.first else '') }}
+                      >
+                        {{ c.campaign_id }} · {{ c.campaign_name }} ({{ c.start_date.strftime('%d/%m/%Y') }} – {{ c.end_date.strftime('%d/%m/%Y') }})
+                      </option>
+                    {% endfor %}
+                  </select>
+                  <span class="field-error" data-error-for="campaign_id" hidden></span>
+                </label>
+                <div id="campaign-context-banner" class="campaign-context-banner">
+                  <span>Thời gian kế thừa: <strong id="campaign-context-dates">—</strong></span>
+                  <span>Hạn mức còn lại: <strong id="campaign-context-budget">—</strong></span>
+                </div>
+              {% else %}
+                <div class="campaign-empty-callout">
+                  <span>Chưa có chiến dịch đang mở. Muốn tạo khuyến mãi cần tạo chiến dịch trước.</span>
+                  <button type="button" class="btn btn--navy btn--sm" data-switch-to-create-campaign>+ Tạo chiến dịch mới</button>
+                </div>
+                <input type="hidden" name="campaign_id" value="">
+                <span class="field-error" data-error-for="campaign_id" hidden></span>
+              {% endif %}
+            </div>
+
             <div class="create-section">
               <div class="create-section__head">
                 <span class="create-section__title">Loại chương trình</span>
@@ -552,7 +784,7 @@
 
             <div class="create-section" data-section-for="ORDER CODE">
               <div class="create-section__head">
-                <span class="create-section__title">Điều kiện &amp; Thời gian áp dụng</span>
+                <span class="create-section__title">Điều kiện đơn hàng &amp; Số lượt</span>
               </div>
               <div class="form-grid">
                 <label data-for="ORDER CODE">Giá trị đơn tối thiểu
@@ -568,14 +800,6 @@
                     <span class="input-affix__unit" aria-hidden="true">lượt</span>
                   </span>
                   <span class="field-error" data-error-for="quantity" hidden></span>
-                </label>
-                <label data-for="ORDER CODE">Ngày bắt đầu
-                  <input name="start_date" type="date">
-                  <span class="field-error" data-error-for="start_date" hidden></span>
-                </label>
-                <label data-for="ORDER CODE">Ngày kết thúc
-                  <input name="end_date" type="date">
-                  <span class="field-error" data-error-for="end_date" hidden></span>
                 </label>
               </div>
             </div>
@@ -641,6 +865,7 @@
   </div>
 {% endblock %}
 {% block portal_scripts %}
+  <script id="product-windows-data" type="application/json">{{ (product_windows | default([])) | tojson }}</script>
   <script src="{{ request.url_for('static_js', path='promotion-batch.js').path }}?v=3"></script>
   <script>
     // Dọn query notice/error sau khi hiển thị
@@ -680,15 +905,23 @@
       });
     });
 
-    // Create modal open / close
+    // Create campaign & create promotion modals
+    const createCampaignModal = document.querySelector('#create-campaign-modal');
+    const openCreateCampaignBtn = document.querySelector('#open-create-campaign-modal');
+    const closeCreateCampaignBtn = document.querySelector('#create-campaign-close');
+    const cancelCreateCampaignBtn = document.querySelector('#create-campaign-cancel');
+    const campaignForm = document.querySelector('#create-campaign-form');
+
     const createModal = document.querySelector('#create-modal');
     const openCreateBtn = document.querySelector('#open-create-modal');
     const closeCreateBtn = document.querySelector('#create-close');
     const cancelCreateBtn = document.querySelector('#create-cancel');
+    const campaignSelect = document.querySelector('#campaign-select');
+    const campaignContextDates = document.querySelector('#campaign-context-dates');
+    const campaignContextBudget = document.querySelector('#campaign-context-budget');
 
     const kind = document.querySelector('#kind');
     const filterKind = document.querySelector('#filter-kind');
-    const filterStatus = document.querySelector('#filter-status');
     const filterSort = document.querySelector('#filter-sort');
     const form = document.querySelector('#create-promotion');
     const batch = setupProductBatch(form, hideCreateModal);
@@ -696,10 +929,96 @@
     function formatVndSymbol(value) {
       return `${new Intl.NumberFormat('vi-VN').format(Number(value) || 0)}₫`;
     }
+    const formatDateVi = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+    const formatMoneyVi = (val) => `${new Intl.NumberFormat('vi-VN').format(Number(val) || 0)} đ`;
 
-    function openCreateModal() {
+    function syncSelectedCampaignContext() {
+      if (!campaignSelect) return;
+      const opt = campaignSelect.selectedOptions?.[0];
+      if (!opt) return;
+      const s = opt.dataset.start || '';
+      const e = opt.dataset.end || '';
+      if (campaignContextDates) {
+        campaignContextDates.textContent = s && e ? `${formatDateVi(s)} – ${formatDateVi(e)}` : '—';
+      }
+      if (campaignContextBudget) {
+        campaignContextBudget.textContent = `${formatVndSymbol(opt.dataset.remaining || 0)} / ${formatVndSymbol(opt.dataset.budget || 0)}`;
+      }
+      batch.syncCampaign?.(s, e);
+    }
+    campaignSelect?.addEventListener('change', syncSelectedCampaignContext);
+
+    function clearFormErrors(targetForm) {
+      if (!targetForm) return;
+      for (const node of targetForm.querySelectorAll('[data-error-for]')) {
+        node.textContent = '';
+        node.hidden = true;
+      }
+      for (const label of targetForm.querySelectorAll('label')) {
+        label.classList.remove('field--invalid');
+      }
+      for (const control of targetForm.querySelectorAll('input,select')) {
+        control.setCustomValidity('');
+      }
+    }
+
+    function showFormErrors(targetForm, errors) {
+      if (!targetForm) return;
+      let firstInvalid = null;
+      for (const [name, message] of Object.entries(errors)) {
+        const errorNode = targetForm.querySelector(`[data-error-for="${name}"]`);
+        if (errorNode) {
+          errorNode.textContent = message;
+          errorNode.hidden = false;
+        }
+        const input = targetForm.elements.namedItem(name);
+        if (input && typeof input.setCustomValidity === 'function') {
+          input.closest('label')?.classList.add('field--invalid');
+          input.setCustomValidity(message);
+          if (!firstInvalid) firstInvalid = input;
+        } else if (!errorNode) {
+          alert(message);
+        }
+      }
+      firstInvalid?.reportValidity();
+    }
+
+    function openCreateCampaignModal() {
+      if (!createCampaignModal) return;
+      clearFormErrors(campaignForm);
+      createCampaignModal.hidden = false;
+      campaignForm?.elements.namedItem('campaign_name')?.focus();
+    }
+
+    function closeCreateCampaignModal() {
+      if (!createCampaignModal) return;
+      createCampaignModal.hidden = true;
+      openCreateCampaignBtn?.focus();
+    }
+
+    openCreateCampaignBtn?.addEventListener('click', openCreateCampaignModal);
+    document.querySelectorAll('[data-open-campaign-creator]').forEach((btn) => {
+      btn.addEventListener('click', openCreateCampaignModal);
+    });
+    document.querySelectorAll('[data-switch-to-create-campaign]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        hideCreateModal();
+        openCreateCampaignModal();
+      });
+    });
+    closeCreateCampaignBtn?.addEventListener('click', closeCreateCampaignModal);
+    cancelCreateCampaignBtn?.addEventListener('click', closeCreateCampaignModal);
+    createCampaignModal?.addEventListener('click', (e) => {
+      if (e.target === createCampaignModal) closeCreateCampaignModal();
+    });
+
+    function openCreateModal(preselectCampaignId) {
+      if (typeof preselectCampaignId === 'string' && preselectCampaignId && campaignSelect) {
+        campaignSelect.value = preselectCampaignId;
+      }
       createModal.hidden = false;
       batch.reset();
+      syncSelectedCampaignContext();
       discountInput?.focus();
     }
 
@@ -713,45 +1032,18 @@
       openCreateBtn?.focus();
     }
 
-    openCreateBtn?.addEventListener('click', openCreateModal);
+    openCreateBtn?.addEventListener('click', () => openCreateModal());
+    document.querySelectorAll('[data-add-to-campaign]').forEach((btn) => {
+      btn.addEventListener('click', () => openCreateModal(btn.dataset.addToCampaign));
+    });
     closeCreateBtn?.addEventListener('click', closeCreateModal);
     cancelCreateBtn?.addEventListener('click', closeCreateModal);
     createModal?.addEventListener('click', (e) => {
       if (e.target === createModal) closeCreateModal();
     });
 
-    function clearFieldErrors() {
-      for (const node of form.querySelectorAll('[data-error-for]')) {
-        node.textContent = '';
-        node.hidden = true;
-      }
-      for (const label of form.querySelectorAll('label')) {
-        label.classList.remove('field--invalid');
-      }
-      for (const control of form.querySelectorAll('input,select')) {
-        control.setCustomValidity('');
-      }
-    }
-
-    function showFieldErrors(errors) {
-      let firstInvalid = null;
-      for (const [name, message] of Object.entries(errors)) {
-        const errorNode = form.querySelector(`[data-error-for="${name}"]`);
-        if (errorNode) {
-          errorNode.textContent = message;
-          errorNode.hidden = false;
-        }
-        const input = form.elements.namedItem(name);
-        if (input && typeof input.setCustomValidity === 'function') {
-          input.closest('label')?.classList.add('field--invalid');
-          input.setCustomValidity(message);
-          if (!firstInvalid) firstInvalid = input;
-        } else if (!errorNode) {
-          alert(message);
-        }
-      }
-      firstInvalid?.reportValidity();
-    }
+    const clearFieldErrors = () => clearFormErrors(form);
+    const showFieldErrors = (errors) => showFormErrors(form, errors);
 
     const createSubtitle = document.querySelector('#create-modal-subtitle');
     const createRuleHint = document.querySelector('#create-rule-hint');
@@ -793,6 +1085,7 @@
         if (!show) control.value = '';
       }
       batch.reset();
+      syncSelectedCampaignContext();
     }
 
     kindCards.forEach((card) => {
@@ -813,27 +1106,12 @@
 
     function syncFilterControls() {
       const k = filterKind.value;
-      const isProduct = k === 'PRODUCT';
       const hideHome = k === 'PRODUCT' || k === 'ORDER';
 
-      for (const el of document.querySelectorAll('[data-date-filter]')) {
-        el.hidden = isProduct;
-        const input = el.querySelector?.('input');
-        if (isProduct && input) input.value = '';
-      }
       for (const el of document.querySelectorAll('[data-home-filter]')) {
         el.hidden = hideHome;
         const sel = el.querySelector?.('select');
         if (hideHome && sel) sel.value = '';
-      }
-      if (filterStatus) {
-        for (const opt of filterStatus.querySelectorAll('[data-non-product]')) {
-          opt.hidden = isProduct;
-          opt.disabled = isProduct;
-        }
-        if (isProduct && (filterStatus.value === 'UPCOMING' || filterStatus.value === 'EXHAUSTED')) {
-          filterStatus.value = '';
-        }
       }
       if (filterSort) {
         const homeOpt = filterSort.querySelector('[data-home-sort]');
@@ -850,31 +1128,71 @@
     syncFields();
     syncFilterControls();
 
-    form.querySelectorAll('input,select').forEach((input) => input.addEventListener('input', () => {
-      input.setCustomValidity('');
-      input.closest('label')?.classList.remove('field--invalid');
-      const errNode = form.querySelector(`[data-error-for="${input.name}"]`);
-      if (errNode) { errNode.textContent = ''; errNode.hidden = true; }
-    }));
-    form.querySelectorAll('select').forEach((input) => input.addEventListener('change', () => {
-      input.setCustomValidity('');
-      input.closest('label')?.classList.remove('field--invalid');
-      const errNode = form.querySelector(`[data-error-for="${input.name}"]`);
-      if (errNode) { errNode.textContent = ''; errNode.hidden = true; }
-    }));
+    [form, campaignForm].forEach((targetForm) => {
+      if (!targetForm) return;
+      targetForm.querySelectorAll('input,select').forEach((input) => input.addEventListener('input', () => {
+        input.setCustomValidity('');
+        input.closest('label')?.classList.remove('field--invalid');
+        const errNode = targetForm.querySelector(`[data-error-for="${input.name}"]`);
+        if (errNode) { errNode.textContent = ''; errNode.hidden = true; }
+      }));
+      targetForm.querySelectorAll('select').forEach((input) => input.addEventListener('change', () => {
+        input.setCustomValidity('');
+        input.closest('label')?.classList.remove('field--invalid');
+        const errNode = targetForm.querySelector(`[data-error-for="${input.name}"]`);
+        if (errNode) { errNode.textContent = ''; errNode.hidden = true; }
+      }));
+    });
 
     const confirmModal = document.querySelector('#confirm-modal');
+    const confirmTitle = document.querySelector('#confirm-title');
     const confirmSummary = document.querySelector('#confirm-summary');
     const confirmNote = document.querySelector('#confirm-note');
     const confirmCancel = document.querySelector('#confirm-cancel');
     const confirmAccept = document.querySelector('#confirm-accept');
-    const formatDateVi = (iso) => iso ? iso.split('-').reverse().join('/') : '';
-    const formatMoneyVi = (val) => `${new Intl.NumberFormat('vi-VN').format(Number(val) || 0)} đ`;
+    let pendingConfirmForm = form;
 
     confirmCancel.addEventListener('click', () => { confirmModal.hidden = true; });
     confirmAccept.addEventListener('click', () => {
       confirmModal.hidden = true;
-      form.submit();
+      (pendingConfirmForm || form).submit();
+    });
+
+    campaignForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearFormErrors(campaignForm);
+      const fields = new FormData(campaignForm);
+      try {
+        const response = await fetch('{{ request.url_for('campaign_validate').path }}', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(fields),
+        });
+        if (!response.headers.get('content-type')?.includes('application/json')) {
+          if (response.redirected && response.url.includes('/login')) window.location.assign(response.url);
+          else alert('Không thể kiểm tra dữ liệu chiến dịch lúc này. Vui lòng thử lại.');
+          return;
+        }
+        const result = await response.json();
+        if (!response.ok) {
+          const errors = result.errors || {};
+          if (Object.keys(errors).length) showFormErrors(campaignForm, errors);
+          else alert('Không thể kiểm tra dữ liệu chiến dịch.');
+          return;
+        }
+        if (confirmTitle) confirmTitle.textContent = 'Xác nhận tạo chiến dịch';
+        const desc = String(fields.get('campaign_description') || '').trim();
+        confirmSummary.textContent =
+          `Tên chiến dịch: ${String(fields.get('campaign_name') || '').trim()}\n`
+          + `Hạn mức ngân sách: ${formatMoneyVi(fields.get('budget_amount'))}\n`
+          + `Thời gian hiệu lực: ${formatDateVi(fields.get('start_date'))} – ${formatDateVi(fields.get('end_date'))}`
+          + (desc ? `\nMô tả: ${desc}` : '');
+        confirmNote.textContent = 'Chiến dịch đã tạo thì không thể sửa thời gian và hạn mức, chỉ có thể ngừng trước hạn.';
+        pendingConfirmForm = campaignForm;
+        confirmModal.hidden = false;
+      } catch (_error) {
+        alert('Không thể kiểm tra dữ liệu lúc này. Vui lòng thử lại.');
+      }
     });
 
     form.addEventListener('submit', async (event) => {
@@ -901,20 +1219,25 @@
           return;
         }
 
+        if (confirmTitle) confirmTitle.textContent = 'Xác nhận tạo khuyến mãi';
         const labels = { PRODUCT: 'Khuyến mãi theo sản phẩm', ORDER: 'Khuyến mãi theo hóa đơn', CODE: 'Voucher' };
         const notes = {
-          PRODUCT: 'Khuyến mãi có hiệu lực ngay khi xác nhận; đã tạo thì không thể sửa, chỉ có thể kết thúc.',
-          ORDER: 'Khuyến mãi đã tạo không thể sửa, chỉ có thể ngừng.',
+          PRODUCT: 'Khuyến mãi tuân theo thời gian & hạn mức chiến dịch; đã tạo thì không thể sửa, chỉ có thể kết thúc.',
+          ORDER: 'Khuyến mãi tuân theo thời gian & hạn mức chiến dịch; đã tạo thì không thể sửa, chỉ có thể ngừng.',
           CODE: 'Điều kiện áp dụng đã tạo thì không thể sửa; voucher có thể đổi riêng thứ tự trang chủ.',
         };
         const type = fields.get('promotion_type');
+        const selOpt = campaignSelect?.selectedOptions?.[0];
+        const campLabel = selOpt ? `${selOpt.value} · ${selOpt.dataset.name || ''}` : String(fields.get('campaign_id') || '');
+        const campDates = selOpt ? `${formatDateVi(selOpt.dataset.start)} – ${formatDateVi(selOpt.dataset.end)}` : 'Theo chiến dịch';
         const target = type === 'CODE'
           ? `Mã voucher: ${String(fields.get('code') || '').trim()}`
           : 'Áp dụng theo giá trị hóa đơn';
-        const rules = `Đơn tối thiểu: ${formatMoneyVi(fields.get('threshold_price'))}\nSố lượt tối đa: ${fields.get('quantity')}\nThời gian hiệu lực: ${formatDateVi(fields.get('start_date'))} – ${formatDateVi(fields.get('end_date'))}`;
+        const rules = `Chiến dịch: ${campLabel}\nĐơn tối thiểu: ${formatMoneyVi(fields.get('threshold_price'))}\nSố lượt tối đa: ${fields.get('quantity')}\nThời gian hiệu lực: ${campDates}`;
         const homeOrder = type === 'CODE' ? `\nThứ tự trên trang chủ: ${fields.get('home_order_no') || 'Không hiển thị'}` : '';
         confirmSummary.textContent = `Loại: ${labels[type]}\n${target}\nPhần trăm giảm: ${fields.get('discount_percentage')}%\n${rules}${homeOrder}`;
         confirmNote.textContent = notes[type] || notes.ORDER;
+        pendingConfirmForm = form;
         confirmModal.hidden = false;
       } catch (_error) {
         alert('Không thể kiểm tra dữ liệu lúc này. Vui lòng thử lại.');
@@ -928,6 +1251,7 @@
 
     // End/Stop modal confirmation
     const endModal = document.querySelector('#end-modal');
+    const endTitle = document.querySelector('#end-title');
     const endMessage = document.querySelector('#end-message');
     const endCancel = document.querySelector('#end-cancel');
     const endAccept = document.querySelector('#end-accept');
@@ -937,9 +1261,22 @@
       f.addEventListener('submit', (e) => {
         e.preventDefault();
         pendingEndForm = f;
+        if (endTitle) endTitle.textContent = 'Xác nhận ngừng chương trình';
         const actionWord = f.dataset.promoType === 'PRODUCT' ? 'kết thúc chương trình' : 'ngừng';
         endMessage.textContent = `Bạn có chắc muốn ${actionWord} ${f.dataset.promoId}? Chương trình sẽ hết hiệu lực ngay, không thể bật lại; các đơn đã tạo trước đó không thay đổi.`;
         endAccept.textContent = f.dataset.endLabel || 'Xác nhận';
+        endModal.hidden = false;
+      });
+    });
+
+    document.querySelectorAll('.end-campaign-form').forEach((f) => {
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        pendingEndForm = f;
+        if (endTitle) endTitle.textContent = 'Xác nhận ngừng chiến dịch';
+        const cname = f.dataset.campaignName ? ` (${f.dataset.campaignName})` : '';
+        endMessage.textContent = `Bạn có chắc muốn ngừng chiến dịch ${f.dataset.campaignId}${cname}? Toàn bộ chương trình khuyến mãi đang mở thuộc chiến dịch sẽ hết hiệu lực ngay và không thể bật lại.`;
+        endAccept.textContent = 'Ngừng chiến dịch';
         endModal.hidden = false;
       });
     });
@@ -1252,6 +1589,7 @@
         if (e.key !== 'Escape' || document.querySelector('#batch-discard').open) return;
         if (!confirmModal.hidden) { confirmModal.hidden = true; return; }
         if (!endModal.hidden) { endModal.hidden = true; pendingEndForm = null; return; }
+        if (createCampaignModal && !createCampaignModal.hidden) { closeCreateCampaignModal(); return; }
         if (!createModal.hidden) { e.preventDefault(); closeCreateModal(); return; }
         if (!modal.hidden) { closeHomeOrderModal(); }
       });

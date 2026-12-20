@@ -116,13 +116,24 @@ def test_uc09_ac1_active_product_with_first_gallery(pr25, home_db):
 # UC-09 AC-2: Hiển thị giá khuyến mãi theo sản phẩm
 def test_uc09_ac2_product_promotion_price(pr25, home_db):
     product = pr25.product(variants=SOLD_OUT_VARIANT)
-    promotion_key = pr25.sql("""
-        INSERT INTO promotion.promotion (promotion_id, promotion_type)
-        SELECT 'KM-' || suffix, 'PRODUCT' FROM generate_series(9999, 9000, -1) AS suffix
-        WHERE NOT EXISTS (SELECT 1 FROM promotion.promotion WHERE promotion_id = 'KM-' || suffix)
-        LIMIT 1 RETURNING promotion_key
+    campaign_key = pr25.sql("""
+        INSERT INTO promotion.campaign (
+            campaign_id, campaign_name, campaign_budget_amount, campaign_start_date, campaign_end_date
+        )
+        SELECT 'CD-' || suffix, 'Chiến dịch kiểm thử UC-09', 10000000,
+               now() - interval '1 day', now() + interval '7 days'
+        FROM generate_series(9999, 9000, -1) AS suffix
+        WHERE NOT EXISTS (SELECT 1 FROM promotion.campaign WHERE campaign_id = 'CD-' || suffix)
+        LIMIT 1 RETURNING campaign_key
     """)[0][0]
+    promotion_key = None
     try:
+        promotion_key = pr25.sql("""
+            INSERT INTO promotion.promotion (promotion_id, promotion_campaign_key, promotion_type)
+            SELECT 'KM-' || suffix, $1, 'PRODUCT' FROM generate_series(9999, 9000, -1) AS suffix
+            WHERE NOT EXISTS (SELECT 1 FROM promotion.promotion WHERE promotion_id = 'KM-' || suffix)
+            LIMIT 1 RETURNING promotion_key
+        """, campaign_key)[0][0]
         pr25.sql("""
             INSERT INTO promotion.product_promotion (
                 promotion_key, product_promotion_product_key, product_promotion_discount_percentage
@@ -132,7 +143,9 @@ def test_uc09_ac2_product_promotion_price(pr25, home_db):
         card = card_for(home_db.home(), product)
         assert (card.price, card.sale_price, card.discount_percent) == (300_000, 270_000, Decimal(10))
     finally:
-        pr25.sql("DELETE FROM promotion.promotion WHERE promotion_key = $1", promotion_key)
+        if promotion_key is not None:
+            pr25.sql("DELETE FROM promotion.promotion WHERE promotion_key = $1", promotion_key)
+        pr25.sql("DELETE FROM promotion.campaign WHERE campaign_key = $1", campaign_key)
 
 
 # UC-09 AC-3: Nhãn hết hàng khi mọi biến thể ACTIVE hết tồn kho

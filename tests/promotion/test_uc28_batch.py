@@ -21,12 +21,22 @@ def test_uc28_batch(pr25, monkeypatch):
     variants = [("M", 199_999, 3), ("L", 300_000, 1)]
     a = pr25.product(variants=variants, images=[(2, "/extra.jpg"), (1, "/cover.jpg")])
     b, c = pr25.product(variants=variants), pr25.product(variants=variants)
+    campaign_key, campaign_id = pr25.sql("""
+        INSERT INTO promotion.campaign (
+            campaign_id, campaign_name, campaign_budget_amount, campaign_start_date, campaign_end_date
+        )
+        SELECT 'CD-' || suffix, 'Chiến dịch kiểm thử UC-28 Batch', 20000000,
+               now() - interval '1 day', now() + interval '7 days'
+        FROM generate_series(9999, 9000, -1) AS suffix
+        WHERE NOT EXISTS (SELECT 1 FROM promotion.campaign WHERE campaign_id = 'CD-' || suffix)
+        LIMIT 1 RETURNING campaign_key, campaign_id
+    """)[0]
 
     def request(path, *ids, ajax=False):
         return client.post(
             _URLS.get(path, "/portal/promotion/promotions/" + path),
             headers={**pr25.origin, "Accept": "application/json" if ajax else "text/html", "Content-Type": "application/x-www-form-urlencoded"},
-            content=urlencode({"promotion_type": "PRODUCT", "product_batch": "1", "product_id": ids,
+            content=urlencode({"campaign_id": campaign_id, "promotion_type": "PRODUCT", "product_batch": "1", "product_id": ids,
                                "discount_percentage": "15"}, doseq=True),
         )
 
@@ -81,3 +91,4 @@ def test_uc28_batch(pr25, monkeypatch):
     finally:
         for row in saved():
             pr25.sql("DELETE FROM promotion.promotion WHERE promotion_key=$1", row["promotion_key"])
+        pr25.sql("DELETE FROM promotion.campaign WHERE campaign_key=$1", campaign_key)

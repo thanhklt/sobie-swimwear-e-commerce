@@ -76,7 +76,9 @@ function updateSelection() {
     const original = element("original-price");
     original.hidden = !onSale;
     original.textContent = onSale ? formatPriceRange(price, variant ? price : product.maximumPrice) : "";
-    element("discount-badge").hidden = !onSale;
+    const badge = element("discount-badge");
+    badge.hidden = !product.discountPercent || (Boolean(variant) && (!onSale || variant.stockQuantity <= 0));
+    badge.textContent = onSale ? `-${product.discountPercent}%` : "Giảm theo size";
   }
   [sizeButtons, stickySizeButtons].forEach(group => {
     Array.from(group.children).forEach((size, index) => {

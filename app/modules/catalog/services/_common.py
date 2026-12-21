@@ -39,19 +39,26 @@ async def _product_availability(db: AsyncSession, rows):
         return {}
     discounts = await promotion.product_promotions_for_products(db, rows_by_key)
     stock = await stock_service.get_stock(db, {key for row in rows_by_key.values() for key in row.variant_keys})
-    return {
-        key: (
-            Decimal(discounts[key]["discount_percentage"]) if key in discounts else None,
-            {variant_key for variant_key in row.variant_keys if stock.get(variant_key, 0) > 0},
-        )
-        for key, row in rows_by_key.items()
-    }
+    availability = {}
+    for key, row in rows_by_key.items():
+        in_stock = {vk for vk in row.variant_keys if stock.get(vk, 0) > 0}
+        discount = discounts.get(key)
+        eligible_prices = set()
+        if discount and in_stock:
+            eligible_prices = {
+                int(price) for vk, price in zip(row.variant_keys, row.variant_prices, strict=True)
+                if vk in in_stock and promotion.affordable_sale_price(int(price), discount) is not None
+            }
+        percent = Decimal(discount["discount_percentage"]) if row.min_price in eligible_prices else None
+        availability[key] = percent, in_stock, bool(eligible_prices) and percent is None
+    return availability
 
 
 # UC-18 Quản lý giỏ hàng — Main 1a (specs/use-cases/shopping/UC-18-manage-cart.md)
 async def _storefront_products(db: AsyncSession) -> list[cache.Product]:
     products = await cache.read(cache.PRODUCTS, cache.PRODUCT_LIST)
-    if products is not None:
+    # Bỏ qua bản cache cũ chưa phân biệt ưu đãi theo size.
+    if products is not None and all("sale_by_size" in item.model_fields_set for item in products):
         return products
 
     rows = await storefront_repository.read_products_for_storefront(db)
@@ -61,7 +68,7 @@ async def _storefront_products(db: AsyncSession) -> list[cache.Product]:
     availability = await _product_availability(db, rows)
     products = []
     for row in rows:
-        percent, in_stock = availability[row.product_key]
+        percent, in_stock, sale_by_size = availability[row.product_key]
         products.append(cache.Product(
             product_key=row.product_key, product_id=row.product_id, product_name=row.product_name,
             product_description=row.product_description, product_created_at=row.product_created_at,
@@ -70,7 +77,7 @@ async def _storefront_products(db: AsyncSession) -> list[cache.Product]:
             gender=cache.Taxon(key=row.product_gender_key, name=row.gender_name),
             collections=collections.get(row.product_key, []),
             size_keys=row.size_keys, sellable_size_keys=row.sellable_size_keys,
-            discount_percent=percent, out_of_stock=not in_stock,
+            discount_percent=percent, sale_by_size=sale_by_size, out_of_stock=not in_stock,
             variants=[
                 cache.CardVariant(variant_key=key, size_name=name, in_stock=key in in_stock)
                 for key, name in zip(row.variant_keys, row.variant_size_names, strict=True)
@@ -148,7 +155,7 @@ def _check_size_type(size_type: schemas.SizeType, names: set[str], *, field: str
         raise CatalogError(message, 409, errors={field: message})
 
 
-def _home_card(product_id, name, image, price, max_price, percent, out_of_stock, quick_add) -> schemas.HomeProductCard:
+def _home_card(product_id, name, image, price, max_price, percent, out_of_stock, quick_add, sale_by_size) -> schemas.HomeProductCard:
     return schemas.HomeProductCard(
         product_id=product_id,
         name=name,
@@ -158,6 +165,7 @@ def _home_card(product_id, name, image, price, max_price, percent, out_of_stock,
         max_sale_price=discounted_price(max_price, percent) if percent is not None else None,
         sale_price=discounted_price(price, percent) if percent is not None else None,
         discount_percent=percent,
+        sale_by_size=sale_by_size,
         colors=(),
         out_of_stock=out_of_stock,
         detail_url=f"/products/{product_id}",
@@ -168,7 +176,7 @@ def _home_card(product_id, name, image, price, max_price, percent, out_of_stock,
 def _listing_card(row: cache.Product) -> schemas.HomeProductCard:
     return _home_card(
         row.product_id, row.product_name, row.image, row.min_price, row.max_price,
-        row.discount_percent, row.out_of_stock, _card_quick_add(row),
+        row.discount_percent, row.out_of_stock, _card_quick_add(row), row.sale_by_size,
     )
 
 

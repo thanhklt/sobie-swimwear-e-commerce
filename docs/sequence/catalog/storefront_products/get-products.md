@@ -162,6 +162,7 @@ sequenceDiagram
             Browse->>HomeSvc: _home_cards(session_factory, db, eligible)
             HomeSvc->>Common: _product_availability(db, rows)
             Common->>PromoDiscounts: product_promotions_for_products(db, rows_by_key)
+            Note over Common,PromoDiscounts: Qua facade, xét ngân sách cho một đơn vị từng size. Tag cần giá và tồn dương trên cùng size.
             PromoDiscounts->>PromoRepo: read_promotions_for_products(db, product_keys)
             PromoRepo->>DB: read_promotions_for_products() — SELECT promotion JOIN product_promotion ENABLED
             DB-->>PromoRepo: rows
@@ -195,6 +196,7 @@ sequenceDiagram
                 TaxRepo-->>Common: dict[product_key, list]
                 Common->>Common: _product_availability(db, rows)
                 Common->>PromoDiscounts: product_promotions_for_products(db, rows_by_key)
+                Note over Common,PromoDiscounts: Qua facade, xét ngân sách cho một đơn vị từng size. Tag cần giá và tồn dương trên cùng size.
                 PromoDiscounts->>PromoRepo: read_promotions_for_products(db, product_keys)
                 PromoRepo->>DB: read_promotions_for_products() — SELECT promotion JOIN product_promotion ENABLED
                 DB-->>PromoRepo: rows
@@ -238,6 +240,7 @@ sequenceDiagram
                 TaxRepo-->>Common: dict[product_key, list]
                 Common->>Common: _product_availability(db, rows)
                 Common->>PromoDiscounts: product_promotions_for_products(db, rows_by_key)
+                Note over Common,PromoDiscounts: Qua facade, xét ngân sách cho một đơn vị từng size. Tag cần giá và tồn dương trên cùng size.
                 PromoDiscounts->>PromoRepo: read_promotions_for_products(db, product_keys)
                 PromoRepo->>DB: read_promotions_for_products() — SELECT promotion JOIN product_promotion ENABLED
                 DB-->>PromoRepo: rows

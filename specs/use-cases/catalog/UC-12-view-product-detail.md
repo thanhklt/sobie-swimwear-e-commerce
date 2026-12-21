@@ -268,3 +268,21 @@ And: hiển thị thông báo "Sản phẩm tạm ngừng kinh doanh"
 - v18 (2026-12-06): sản phẩm thuộc 0..N danh mục; khối đề xuất xét "cùng danh mục" theo chung ít nhất một danh mục.
 - v19 (2026-12-06): tồn kho biến thể đọc từ `catalog.variant.variant_quantity` trong module catalog thay cho `inventory.stock` qua service inventory (Main Flow bước 5, Notes).
 - v20 (2026-12-10): Chọn hướng dẫn theo mẫu tên sản phẩm, chuyển số đo vòng đầu vào mô tả. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+
+### AC-BUDGET — Tag khuyến mãi theo size và ngân sách
+
+Thẻ sản phẩm chỉ bật tag khi có ít nhất một size đồng thời có giá dương, tồn khả dụng dương và đủ ngân sách giảm một đơn vị theo khuyến mãi đang có hiệu lực. So sánh số dư với chênh lệch giữa giá gốc và giá sau giảm đã làm tròn. Giá cơ sở vẫn là giá thấp nhất trong các size có giá dương. Nếu không có size đủ điều kiện ở giá này nhưng size khác đủ, hiện “Giảm theo size” cùng giá gốc, không gạch giá. Không đổi quy tắc sắp xếp, lọc size hoặc nhãn hết hàng.
+
+Với S giá 20.000 ₫ và L giá 40.000 ₫, giảm 50%, kiểm tra các trường hợp sau.
+
+| Tồn S / L | Số dư | Kết quả trên thẻ |
+|---|---:|---|
+| 1 / 1 | 10.000 ₫ | Giá 10.000 ₫ và tag -50% |
+| 1 / 1 | 9.999 ₫ | Giá gốc, không tag |
+| 0 / 1 | 10.000 ₫ | Giá gốc, không tag |
+| 0 / 1 | 20.000 ₫ | Giá gốc 20.000 ₫ và tag “Giảm theo size” |
+| 0 / 0 | 20.000 ₫ | Giá gốc, chỉ nhãn hết hàng |
+
+Sau khi đặt hoặc hủy đơn làm thay đổi ngân sách, lần tải kế tiếp phải phản ánh số dư mới kể cả khi số dư vẫn dương và đơn dùng ưu đãi khác cùng chiến dịch.
+
+Trên trang chi tiết, nếu chỉ một số giá đủ ngân sách, trước khi chọn size hiện khoảng giá gốc và tag “Giảm theo size” nếu có size đủ điều kiện. Khi chọn size, xét ngân sách riêng cho giá đó. Với tồn 1 / 1 và số dư 10.000 ₫, chọn S → L → S phải lần lượt thấy 10.000 ₫ → 40.000 ₫ → 10.000 ₫. L không có giá gạch ngang hoặc tag. Size hết hàng không bật tag. Giữ cách tính khoảng giá AC-22 khi mọi giá đều đủ ngân sách.

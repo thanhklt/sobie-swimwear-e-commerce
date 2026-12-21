@@ -11,7 +11,6 @@ from app.modules.catalog.repository import variants as variant_repository
 from app.modules.catalog.schemas import AccessoryEditorial, ProductDetail, ProductVariant, SizeGuide
 from app.modules.catalog.services import _common
 from app.modules.catalog.services import stock as stock_service
-from app.shared.money import discounted_price
 
 
 _APPAREL_FEATURES = (
@@ -149,11 +148,17 @@ async def get_product_detail(
                 size=row.size_name,
                 price=price,
                 stock=stock.get(row.variant_key, 0),
-                sale_price=discounted_price(price, percent) if price is not None and percent is not None else None,
+                sale_price=(
+                    promotion.affordable_sale_price(price, discount)
+                    if price is not None else None
+                ),
             ))
         variants = tuple(variants)
         prices = [variant.price for variant in variants if variant.price is not None]
         sale_prices = [variant.sale_price for variant in variants if variant.sale_price is not None]
+        # Chỉ gạch giá cả khoảng nếu mọi size có giá đều được giảm.
+        full_range = len(sale_prices) == len(prices)
+        show_badge = any(v.sale_price is not None and v.stock > 0 for v in variants)
         traits = ()
         accessory_editorial = None
         size_guide = None
@@ -189,9 +194,9 @@ async def get_product_detail(
             variants=variants,
             minimum_price=min(prices, default=None),
             maximum_price=max(prices, default=None),
-            minimum_sale_price=min(sale_prices, default=None),
-            maximum_sale_price=max(sale_prices, default=None),
-            discount_percent=percent if sale_prices else None,
+            minimum_sale_price=min(sale_prices, default=None) if full_range else None,
+            maximum_sale_price=max(sale_prices, default=None) if full_range else None,
+            discount_percent=percent if show_badge else None,
             related=tuple(cards[row.product_id] for row in related if row.product_id in cards),
             size_guide=size_guide,
             accessory_editorial=accessory_editorial,

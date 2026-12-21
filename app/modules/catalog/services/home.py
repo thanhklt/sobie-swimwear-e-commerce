@@ -71,9 +71,9 @@ async def _home_cards(
     )
     cards = {}
     for row in rows:
-        percent, in_stock = availability[row.product_key]
+        percent, in_stock, sale_by_size = availability[row.product_key]
         cards[row.product_key] = _common._home_card(
             row.product_id, row.product_name, row.image_url, int(row.min_price), int(row.max_price),
-            percent, not in_stock, options.get(row.product_id, ()),
+            percent, not in_stock, options.get(row.product_id, ()), sale_by_size,
         )
     return cards

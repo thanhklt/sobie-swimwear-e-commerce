@@ -112,6 +112,8 @@ sequenceDiagram
             DB-->>OrderRepo: row | None
             OrderRepo-->>Service: bool
         end
+        Service->>PromoDiscounts: qua facade — consume_campaign_budgets(db, campaign_spends)
+        Note over PromoDiscounts,DB: Cập nhật ngân sách theo campaign_key tăng dần trước khi cập nhật lượt dùng
         opt Có selected_promotion_key
             Service->>PromoDiscounts: consume_promotion(db, promotion_key)
             PromoDiscounts->>PromoRepo: update_a_promotion_used_amount_increment(db, promotion_key)
@@ -148,7 +150,7 @@ sequenceDiagram
         ShopCartRepo->>DB: delete_cart_items() — DELETE cart_item
         Note over Service,DB: COMMIT khi thoát khối, lỗi bất kỳ thì ROLLBACK
     end
-    opt Có biến thể về tồn 0
+    opt Có biến thể về tồn 0 hoặc đã trừ ngân sách chiến dịch
         Service->>CatCache: invalidate(PRODUCTS)
         CatCache->>Redis: invalidate() — DEL catalog:products
     end

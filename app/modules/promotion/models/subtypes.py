@@ -3,24 +3,19 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint
+from sqlalchemy import CheckConstraint
 from sqlmodel import Field, SQLModel
 
 
 class ProductPromotion(SQLModel, table=True):
     __tablename__ = "product_promotion"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["promotion_key", "product_promotion_status"],
-            ["promotion.promotion.promotion_key", "promotion.promotion.promotion_status"],
-            name="product_promotion_parent_status_fk",
-            onupdate="CASCADE",
-            ondelete="CASCADE",
-        ),
-        {"schema": "promotion"},
-    )
+    __table_args__ = {"schema": "promotion"}
 
-    promotion_key: UUID = Field(primary_key=True)
+    promotion_key: UUID = Field(
+        primary_key=True,
+        foreign_key="promotion.promotion.promotion_key",
+        ondelete="CASCADE",
+    )
     product_promotion_product_key: UUID = Field(
         foreign_key="catalog.product.product_key",
         ondelete="RESTRICT",
@@ -33,11 +28,6 @@ class ProductPromotion(SQLModel, table=True):
                 "product_promotion_discount_percentage > 0 AND product_promotion_discount_percentage < 100"
             ),
         ),
-    )
-    product_promotion_status: str = Field(
-        default="ENABLED",
-        max_length=20,
-        sa_column_kwargs={"server_default": "ENABLED"},
     )
 
 

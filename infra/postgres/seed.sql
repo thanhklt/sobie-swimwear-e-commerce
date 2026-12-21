@@ -2370,16 +2370,38 @@ CROSS JOIN shopping.wishlist w
 JOIN identity.account a ON a.account_key = w.wishlist_account_key
 WHERE a.account_email = 'khachhang123@gmail.com';
 
--- Khuyến mãi theo sản phẩm (giá gạch + giá sau giảm) và voucher đang hiệu lực / đã hết hạn.
+-- Chiến dịch khuyến mãi và các chương trình khuyến mãi con (PRODUCT / ORDER / CODE).
+WITH seed_day AS (
+  SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today
+)
+INSERT INTO promotion.campaign (
+  campaign_id, campaign_name, campaign_description,
+  campaign_budget_amount, campaign_start_date, campaign_end_date, campaign_status
+)
+SELECT c.id, c.name, c.description, c.budget,
+       (today + c.start_day)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       -- The last campaign day is inclusive. Store the following midnight.
+       (today + c.end_day + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       c.status
+FROM seed_day CROSS JOIN (VALUES
+  ('CD-0001', 'Chiến dịch Chào Hè Rực Rỡ', 'Ưu đãi chủ lực mùa hè cho sản phẩm, hóa đơn và voucher trang chủ.', 500000000, -15, 30, 'ENABLED'),
+  ('CD-0002', 'Tuần Lễ Biển Xanh', 'Voucher ngắn hạn dành cho đơn hàng giữa mùa.', 200000000, -5, 14, 'ENABLED'),
+  ('CD-0003', 'Đón Sóng Cuối Tháng', 'Chiến dịch sắp diễn ra với ưu đãi đơn lớn và mã mới.', 150000000, 3, 18, 'ENABLED'),
+  ('CD-0004', 'Mở Màn Đầu Mùa', 'Chiến dịch đã kết thúc theo thời hạn.', 100000000, -60, -1, 'ENABLED'),
+  ('CD-0005', 'Flash Sale Tạm Dừng', 'Chiến dịch đã được nhân viên ngừng sớm trước hạn.', 80000000, -3, 20, 'DISABLED')
+) AS c(id, name, description, budget, start_day, end_day, status);
+
 INSERT INTO promotion.promotion
-  (promotion_id, promotion_type, promotion_quantity, promotion_start_date, promotion_end_date)
-VALUES
-  ('KM-0001', 'PRODUCT', NULL, NULL, NULL),
-  ('KM-0002', 'PRODUCT', NULL, NULL, NULL),
-  ('KM-0003', 'CODE', 100, now() - interval '1 day', now() + interval '30 days'),
-  ('KM-0004', 'CODE', 50,  now() - interval '1 day', now() + interval '14 days'),
-  ('KM-0005', 'CODE', 20,  now() - interval '30 days', now() - interval '1 day');
-UPDATE promotion.promotion SET promotion_home_order_no = 1 WHERE promotion_id = 'KM-0003';
+  (promotion_id, promotion_campaign_key, promotion_type, promotion_quantity, promotion_home_order_no)
+SELECT x.promotion_id, c.campaign_key, x.promotion_type, x.quantity, x.home_order_no
+FROM (VALUES
+  ('KM-0001', 'CD-0001', 'PRODUCT', NULL::int, NULL::int),
+  ('KM-0002', 'CD-0001', 'PRODUCT', NULL::int, NULL::int),
+  ('KM-0003', 'CD-0001', 'CODE',    100,       1),
+  ('KM-0004', 'CD-0002', 'CODE',    50,        NULL),
+  ('KM-0005', 'CD-0004', 'CODE',    20,        NULL)
+) AS x (promotion_id, campaign_id, promotion_type, quantity, home_order_no)
+JOIN promotion.campaign c ON c.campaign_id = x.campaign_id;
 
 INSERT INTO promotion.product_promotion
   (promotion_key, product_promotion_product_key, product_promotion_discount_percentage)
@@ -2470,16 +2492,19 @@ VALUES
   ('NCC-0002', 'Xưởng may đồ bơi Mẫu 2', '0280000002', 'ncc2@example.com', 'TP. Hồ Chí Minh', 'ACTIVE'),
   ('NCC-0003', 'Xưởng may đồ bơi Mẫu 3', '0280000003', 'ncc3@example.com', 'TP. Hồ Chí Minh', 'INACTIVE');
 
-INSERT INTO promotion.promotion (promotion_id, promotion_type, promotion_status)
-VALUES
-  ('KM-0006', 'PRODUCT', 'ENABLED'), ('KM-0007', 'PRODUCT', 'ENABLED'),
-  ('KM-0008', 'PRODUCT', 'ENABLED'), ('KM-0009', 'PRODUCT', 'ENABLED'),
-  ('KM-0010', 'PRODUCT', 'ENABLED'), ('KM-0011', 'PRODUCT', 'ENABLED'),
-  ('KM-0012', 'PRODUCT', 'ENABLED'), ('KM-0013', 'PRODUCT', 'DISABLED');
+INSERT INTO promotion.promotion (promotion_id, promotion_campaign_key, promotion_type, promotion_status)
+SELECT x.promotion_id, c.campaign_key, 'PRODUCT', x.status
+FROM (VALUES
+  ('KM-0006', 'CD-0001', 'ENABLED'), ('KM-0007', 'CD-0001', 'ENABLED'),
+  ('KM-0008', 'CD-0001', 'ENABLED'), ('KM-0009', 'CD-0001', 'ENABLED'),
+  ('KM-0010', 'CD-0002', 'ENABLED'), ('KM-0011', 'CD-0002', 'ENABLED'),
+  ('KM-0012', 'CD-0002', 'ENABLED'), ('KM-0013', 'CD-0005', 'DISABLED')
+) AS x (promotion_id, campaign_id, status)
+JOIN promotion.campaign c ON c.campaign_id = x.campaign_id;
 
 INSERT INTO promotion.product_promotion
-  (promotion_key, product_promotion_product_key, product_promotion_discount_percentage, product_promotion_status)
-SELECT pr.promotion_key, p.product_key, x.percentage, pr.promotion_status
+  (promotion_key, product_promotion_product_key, product_promotion_discount_percentage)
+SELECT pr.promotion_key, p.product_key, x.percentage
 FROM (VALUES
   ('KM-0006', 'SP-0007', 15.00), ('KM-0007', 'SP-0003', 25.00),
   ('KM-0008', 'SP-0014', 30.00), ('KM-0009', 'SP-0115', 50.00),
@@ -2490,20 +2515,23 @@ JOIN promotion.promotion pr ON pr.promotion_id = x.promotion_id
 JOIN catalog.product p ON p.product_id = x.product_id;
 
 INSERT INTO promotion.promotion (
-  promotion_id, promotion_type, promotion_quantity, promotion_start_date, promotion_end_date,
+  promotion_id, promotion_campaign_key, promotion_type, promotion_quantity,
   promotion_status, promotion_home_order_no
 )
-VALUES
-  ('KM-0014', 'ORDER', 100, now() - interval '7 days',  now() + interval '30 days', 'ENABLED', NULL),
-  ('KM-0015', 'ORDER', 100, now() - interval '7 days',  now() + interval '30 days', 'ENABLED', NULL),
-  ('KM-0016', 'ORDER', 100, now() + interval '3 days',  now() + interval '14 days', 'ENABLED', NULL),
-  ('KM-0017', 'ORDER', 100, now() - interval '60 days', now() - interval '40 days', 'ENABLED', NULL),
-  ('KM-0018', 'ORDER', 100, now() - interval '2 days',  now() + interval '30 days', 'DISABLED', NULL),
-  ('KM-0019', 'ORDER',   1, now() - interval '9 days',  now() + interval '30 days', 'ENABLED', NULL),
-  ('KM-0020', 'CODE',   50, now() + interval '3 days',  now() + interval '14 days', 'ENABLED', NULL),
-  ('KM-0021', 'CODE',    1, now() - interval '10 days', now() + interval '30 days', 'ENABLED', NULL),
-  ('KM-0022', 'CODE',   50, now() - interval '2 days',  now() + interval '30 days', 'DISABLED', NULL),
-  ('KM-0023', 'CODE',   50, now() - interval '2 days',  now() + interval '30 days', 'ENABLED', 3);
+SELECT x.promotion_id, c.campaign_key, x.promotion_type, x.quantity, x.status, x.home_order_no
+FROM (VALUES
+  ('KM-0014', 'CD-0001', 'ORDER', 100, 'ENABLED',  NULL::int),
+  ('KM-0015', 'CD-0001', 'ORDER', 100, 'ENABLED',  NULL::int),
+  ('KM-0016', 'CD-0003', 'ORDER', 100, 'ENABLED',  NULL::int),
+  ('KM-0017', 'CD-0004', 'ORDER', 100, 'ENABLED',  NULL::int),
+  ('KM-0018', 'CD-0005', 'ORDER', 100, 'DISABLED', NULL::int),
+  ('KM-0019', 'CD-0001', 'ORDER',   1, 'ENABLED',  NULL::int),
+  ('KM-0020', 'CD-0003', 'CODE',   50, 'ENABLED',  NULL::int),
+  ('KM-0021', 'CD-0001', 'CODE',    1, 'ENABLED',  NULL::int),
+  ('KM-0022', 'CD-0005', 'CODE',   50, 'DISABLED', NULL::int),
+  ('KM-0023', 'CD-0002', 'CODE',   50, 'ENABLED',  3)
+) AS x (promotion_id, campaign_id, promotion_type, quantity, status, home_order_no)
+JOIN promotion.campaign c ON c.campaign_id = x.campaign_id;
 
 UPDATE promotion.promotion SET promotion_home_order_no = 2 WHERE promotion_id = 'KM-0004';
 
@@ -2839,13 +2867,24 @@ GROUP BY picks.order_code, r.variant_id;
 
 CREATE TEMP TABLE sobie_seed_order_prices ON COMMIT DROP AS
 SELECT li.order_code, v.variant_key, li.quantity, v.variant_sell_price AS unit_price,
-       v.variant_cost_price AS cost_price, pp.promotion_key AS product_promotion_key,
-       li.quantity * round(v.variant_sell_price * (100 - coalesce(pp.product_promotion_discount_percentage, 0)) / 100)
+       v.variant_cost_price AS cost_price, active_pp.promotion_key AS product_promotion_key,
+       li.quantity * round(v.variant_sell_price * (100 - coalesce(active_pp.product_promotion_discount_percentage, 0)) / 100)
          AS line_subtotal
 FROM sobie_seed_order_lines li
+JOIN sobie_seed_order_headers h ON h.order_code = li.order_code
 JOIN catalog.variant v ON v.variant_id = li.variant_id
-LEFT JOIN promotion.product_promotion pp
-  ON pp.product_promotion_product_key = v.variant_product_key AND pp.product_promotion_status = 'ENABLED';
+LEFT JOIN LATERAL (
+  SELECT pp.promotion_key, pp.product_promotion_discount_percentage
+  FROM promotion.product_promotion pp
+  JOIN promotion.promotion pr ON pr.promotion_key = pp.promotion_key
+  JOIN promotion.campaign c ON c.campaign_key = pr.promotion_campaign_key
+  WHERE pp.product_promotion_product_key = v.variant_product_key
+    AND pr.promotion_status = 'ENABLED'
+    AND c.campaign_status = 'ENABLED'
+    AND h.created_at >= c.campaign_start_date AND h.created_at < c.campaign_end_date
+  ORDER BY pr.promotion_id
+  LIMIT 1
+) active_pp ON true;
 
 -- Nhập bù hằng tháng đúng lượng hàng đơn trong tháng đang giữ hoặc đã bán, lập 8h sáng ngày 1 của tháng,
 -- nên tồn cuối của nhóm bán thường xuyên bằng tồn đầu kỳ.
@@ -2938,12 +2977,14 @@ LEFT JOIN LATERAL (
          round(s.subtotal * coalesce(cp.code_promotion_discount_percentage, op.order_promotion_discount_percentage) / 100)
            AS discount_amount
   FROM promotion.promotion pr
+  JOIN promotion.campaign c ON c.campaign_key = pr.promotion_campaign_key
   LEFT JOIN promotion.code_promotion cp ON cp.promotion_key = pr.promotion_key
   LEFT JOIN promotion.order_promotion op ON op.promotion_key = pr.promotion_key
   WHERE (cp.code_promotion_code = h.voucher_code
          OR (op.promotion_key IS NOT NULL AND pr.promotion_id = h.order_promotion_id))
     AND pr.promotion_status = 'ENABLED'
-    AND h.created_at >= pr.promotion_start_date AND h.created_at < pr.promotion_end_date
+    AND c.campaign_status = 'ENABLED'
+    AND h.created_at >= c.campaign_start_date AND h.created_at < c.campaign_end_date
     AND s.subtotal >= coalesce(cp.code_promotion_thresh_price, op.order_promotion_thresh_price)
 ) applied ON true;
 
@@ -3024,7 +3065,7 @@ UPDATE catalog.variant v
 SET variant_quantity = v.variant_quantity - r.quantity
 FROM reserved r WHERE r.variant_key = v.variant_key;
 
--- Đơn hủy trả lượt; KM theo sản phẩm không có lượt sử dụng.
+-- Đơn hủy trả lượt; KM theo sản phẩm không có lượt sử dụng riêng, nhưng cả giảm SP + HĐ/Voucher đều tính vào hạn mức chiến dịch.
 WITH used AS (
   SELECT coalesce(order_code_promotion_key, order_order_promotion_key) AS promotion_key, count(*) AS amount
   FROM ordering."order"
@@ -3034,6 +3075,36 @@ WITH used AS (
 )
 UPDATE promotion.promotion pr SET promotion_used_amount = used.amount
 FROM used WHERE used.promotion_key = pr.promotion_key;
+
+WITH campaign_spends AS (
+  SELECT pr.promotion_campaign_key AS campaign_key, sum(o.order_discount_amount) AS spend
+  FROM ordering."order" o
+  JOIN promotion.promotion pr
+    ON pr.promotion_key = coalesce(o.order_code_promotion_key, o.order_order_promotion_key)
+  WHERE o.order_status <> 'CANCELLED' AND o.order_discount_amount > 0
+  GROUP BY pr.promotion_campaign_key
+  UNION ALL
+  SELECT pr.promotion_campaign_key AS campaign_key,
+         sum(
+           (d.order_detail_unit_price
+            - round(d.order_detail_unit_price * (100 - pp.product_promotion_discount_percentage) / 100))
+           * d.order_detail_quantity
+         ) AS spend
+  FROM ordering.order_detail d
+  JOIN ordering."order" o ON o.order_key = d.order_detail_order_key
+  JOIN promotion.product_promotion pp ON pp.promotion_key = d.order_detail_product_promotion_key
+  JOIN promotion.promotion pr ON pr.promotion_key = pp.promotion_key
+  WHERE o.order_status <> 'CANCELLED'
+  GROUP BY pr.promotion_campaign_key
+), campaign_totals AS (
+  SELECT campaign_key, sum(spend) AS total_used
+  FROM campaign_spends
+  GROUP BY campaign_key
+)
+UPDATE promotion.campaign c
+SET campaign_used_amount = ct.total_used
+FROM campaign_totals ct
+WHERE ct.campaign_key = c.campaign_key;
 
 INSERT INTO ordering.order_status_history (
   order_status_history_order_key, order_status_history_from_value, order_status_history_to_value,

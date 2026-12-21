@@ -15,8 +15,8 @@
        * Bảng nối product_collection dùng PK ghép từ 2 khóa ngoại;
          3 bảng con của promotion dùng promotion_key làm PK + FK.
        * Bảng cart_merge dùng PK ghép (cart_key, merge_key). merge_key do trình duyệt cấp.
-   - Mã tự nhiên (đã chốt): 7 bảng account, supplier, product, variant,
-     goods_receipt, promotion, invoice có thêm cột <x>_id
+   - Mã tự nhiên (đã chốt): 8 bảng account, supplier, product, variant,
+     goods_receipt, campaign, promotion, invoice có thêm cột <x>_id
      varchar, NOT NULL, UNIQUE — hệ thống tự cấp, không cho sửa.
      Phần "4 số" là bộ đếm tăng dần 0001 -> 0002 -> ... (không đếm lại theo ngày
      hay theo họ tên): chung cho cả bảng, riêng account đếm theo từng tiền tố
@@ -29,6 +29,7 @@
        * Sản phẩm  : SP-<4 số>
        * Biến thể  : <mã SP>-<SIZE> (không có bộ đếm)
        * Phiếu nhập: PN-<4 số>
+       * Chiến dịch: CD-<4 số>
        * Khuyến mãi: KM-<4 số> (cả 3 loại dùng chung bộ đếm)
        * Hóa đơn   : HD-<order_code> (không có bộ đếm, 1 đơn 1 hóa đơn)
      <HỌ TÊN>, <SIZE>: bỏ dấu (Đ -> D), viết hoa, bỏ khoảng trắng.
@@ -42,7 +43,7 @@
        ordering  : payment (phương thức), order, order_detail,
                    order_status_history, invoice, invoice_job
        payment   : bank_transaction (giai đoạn 2)
-       promotion : promotion, product_promotion, order_promotion, code_promotion
+       promotion : campaign, promotion, product_promotion, order_promotion, code_promotion
        inventory : supplier, goods_receipt, goods_receipt_detail
        shipping, reporting, notification: không có bảng.
      Khóa ngoại giữa 2 schema vẫn khai báo ở DB để giữ toàn vẹn dữ liệu, nhưng code
@@ -65,7 +66,7 @@ Tên entity trong sơ đồ là tên bảng viết hoa; schema (= module) ghi �
 
 ## 0. Toàn hệ thống
 
-30 bảng, 36 quan hệ, 7 module có bảng (`shipping`, `reporting`, `notification` không có bảng). Sơ đồ này chỉ vẽ khóa chính, khóa ngoại và mã tự nhiên; cột đầy đủ xem các mục theo module.
+31 bảng, 37 quan hệ, 7 module có bảng (`shipping`, `reporting`, `notification` không có bảng). Sơ đồ này chỉ vẽ khóa chính, khóa ngoại và mã tự nhiên; cột đầy đủ xem các mục theo module.
 
 ```mermaid
 erDiagram
@@ -139,9 +140,14 @@ erDiagram
         uuid goods_receipt_detail_goods_receipt_key FK "NOT NULL"
         uuid goods_receipt_detail_variant_key FK "NOT NULL"
     }
+    CAMPAIGN {
+        uuid campaign_key PK
+        varchar(10) campaign_id UK "NOT NULL"
+    }
     PROMOTION {
         uuid promotion_key PK
         varchar(10) promotion_id UK "NOT NULL"
+        uuid promotion_campaign_key FK "NOT NULL"
     }
     PRODUCT_PROMOTION {
         uuid promotion_key PK, FK
@@ -218,6 +224,7 @@ erDiagram
     ACCOUNT ||--o{ GOODS_RECEIPT : "goods_receipt_account_key"
     GOODS_RECEIPT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_goods_receipt_key"
     VARIANT ||--o{ GOODS_RECEIPT_DETAIL : "goods_receipt_detail_variant_key"
+    CAMPAIGN ||--o{ PROMOTION : "promotion_campaign_key"
     PROMOTION |o--o| PRODUCT_PROMOTION : "promotion_key"
     PROMOTION |o--o| ORDER_PROMOTION : "promotion_key"
     PROMOTION |o--o| CODE_PROMOTION : "promotion_key"
@@ -1008,21 +1015,31 @@ còn hạn 24h và amount >= order_total_price. Mỗi giao dịch xét riêng.
 Ghi giao dịch + cập nhật order_payment_status trong cùng 1 transaction.
 ```
 
-## 6. promotion — khuyến mãi (BR-004)
+## 6. promotion — chiến dịch và khuyến mãi (BR-004)
 
 Schema PostgreSQL: `promotion`. Use case: [specs/use-cases/promotion/](../use-cases/promotion/).
 
 ```mermaid
 erDiagram
+    CAMPAIGN {
+        uuid campaign_key PK
+        varchar(10) campaign_id UK "NOT NULL"
+        varchar(255) campaign_name "NOT NULL"
+        text campaign_description
+        numeric campaign_budget_amount "12,0 - NOT NULL - > 0"
+        numeric campaign_used_amount "12,0 - NOT NULL - DEFAULT 0"
+        timestamptz campaign_start_date "NOT NULL"
+        timestamptz campaign_end_date "NOT NULL"
+        varchar(20) campaign_status "NOT NULL - DEFAULT ENABLED"
+    }
     PROMOTION {
         uuid promotion_key PK
         varchar(10) promotion_id UK "NOT NULL"
+        uuid promotion_campaign_key FK "NOT NULL"
         varchar(20) promotion_type "NOT NULL"
         int promotion_quantity
         int promotion_used_amount "NOT NULL - DEFAULT 0"
         int promotion_home_order_no "NULL, CODE và lớn hơn 0 khi có giá trị"
-        timestamptz promotion_start_date
-        timestamptz promotion_end_date
         varchar(20) promotion_status "NOT NULL - DEFAULT ENABLED"
     }
     PRODUCT_PROMOTION {
@@ -1051,6 +1068,7 @@ erDiagram
         uuid order_detail_key PK "thuộc module ordering"
     }
 
+    CAMPAIGN ||--o{ PROMOTION : "promotion_campaign_key"
     PROMOTION |o--o| PRODUCT_PROMOTION : "promotion_key"
     PROMOTION |o--o| ORDER_PROMOTION : "promotion_key"
     PROMOTION |o--o| CODE_PROMOTION : "promotion_key"
@@ -1060,81 +1078,89 @@ erDiagram
     PRODUCT_PROMOTION |o--o{ ORDER_DETAIL : "order_detail_product_promotion_key"
 ```
 
+### `promotion.campaign`
+
+| Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
+|---|---|---|---|---|
+| `campaign_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY][MOI] |
+| `campaign_id` | `varchar(10)` | UK | NOT NULL | [KEY][MOI] mã tự nhiên hệ thống cấp, không sửa: `CD-<4 số>`, ví dụ `CD-0001` |
+| `campaign_name` | `varchar(255)` |  | NOT NULL | Tên chiến dịch khuyến mãi (`btrim(campaign_name) <> ''`) |
+| `campaign_description` | `text` |  | NULL | Mô tả tùy chọn của chiến dịch |
+| `campaign_budget_amount` | `numeric(12,0)` |  | NOT NULL | Hạn mức ngân sách tiền giảm tối đa (VND) của chiến dịch (`CHECK > 0`) |
+| `campaign_used_amount` | `numeric(12,0)` |  | NOT NULL DEFAULT `0` | Tổng tiền giảm thực tế (VND) đã dùng từ chiến dịch (`0 <= used <= budget`). Hủy đơn hoàn lại |
+| `campaign_start_date` | `timestamptz` |  | NOT NULL | `00:00:00` ngày bắt đầu theo `Asia/Ho_Chi_Minh`, lưu UTC |
+| `campaign_end_date` | `timestamptz` |  | NOT NULL | `00:00:00` ngày kế tiếp ngày kết thúc theo `Asia/Ho_Chi_Minh`, lưu UTC (`CHECK > start_date`) |
+| `campaign_status` | `varchar(20)` |  | NOT NULL DEFAULT `ENABLED` | `CHECK IN ('ENABLED', 'DISABLED')` |
+
+**Index / ràng buộc nhiều cột**
+
+- `campaign_status_dates_idx` trên `(campaign_status, campaign_start_date, campaign_end_date)`
+
+**Ghi chú**
+
+```text
+Muốn tạo bất kỳ khuyến mãi nào (PRODUCT, ORDER, CODE) phải tạo Chiến dịch trước và chọn
+một chiến dịch chưa kết thúc (campaign_status = ENABLED và now < campaign_end_date).
+Chiến dịch đã tạo không sửa tên, thời gian hay hạn mức; chỉ cho thêm khuyến mãi con mới
+vào chiến dịch chưa kết thúc và Ngừng chiến dịch (đồng thời tắt toàn bộ khuyến mãi con).
+```
+
 ### `promotion.promotion`
 
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
 |---|---|---|---|---|
 | `promotion_key` | `uuid` | PK | DEFAULT `gen_random_uuid()` | [KEY] |
-| `promotion_id` | `varchar(10)` | UK | NOT NULL | [KEY][MOI] mã khuyến mãi, hệ thống cấp, không sửa (đã chốt Q21): KM-<4 số, bộ đếm chung cho cả 3 loại>, ví dụ KM-0001. Khuyến mãi không có tên nên nhận diện bằng mã này (UC-28); voucher còn có code_promotion_code để khách nhập |
-| `promotion_type` | `varchar(20)` |  | NOT NULL | CHECK IN (PRODUCT, ORDER, CODE) |
-| `promotion_quantity` | `int` |  |  | Số lượng được áp dụng. NULL với PRODUCT (không giới hạn); NOT NULL, > 0 với ORDER / CODE |
-| `promotion_home_order_no` | `int` | | NULL | Khi có giá trị, chỉ áp dụng cho CODE và phải lớn hơn 0 |
-| `promotion_used_amount` | `int` |  | NOT NULL DEFAULT `0` | CHECK 0 <= used_amount <= quantity. Hủy đơn thì trừ lại |
-| `promotion_start_date` | `timestamptz` |  |  | [SUA] Thời điểm bắt đầu do Nhân viên chọn khi tạo. NULL với PRODUCT (không có khái niệm ngày bắt đầu, Q29); NOT NULL với ORDER / CODE (Q25) |
-| `promotion_end_date` | `timestamptz` |  |  | [SUA] Thời điểm kết thúc dự kiến do Nhân viên chọn khi tạo. NULL với PRODUCT (Q29); NOT NULL, > start_date với ORDER / CODE (Q25). Kết thúc sớm vẫn giữ nguyên giá trị này (Q28) |
-| `promotion_status` | `varchar(20)` |  | NOT NULL DEFAULT `ENABLED` | [SUA] trạng thái bật / tắt của khuyến mãi (đã chốt Q7). CHECK IN (ENABLED, DISABLED) |
+| `promotion_id` | `varchar(10)` | UK | NOT NULL | [KEY] mã khuyến mãi hệ thống cấp: `KM-<4 số>` (bộ đếm chung cho 3 loại) |
+| `promotion_campaign_key` | `uuid` | FK | NOT NULL | → `promotion.campaign.campaign_key` (`ON DELETE RESTRICT`) |
+| `promotion_type` | `varchar(20)` |  | NOT NULL | `CHECK IN ('PRODUCT', 'ORDER', 'CODE')` |
+| `promotion_quantity` | `int` |  | NULL | Số lượt áp dụng riêng: `NULL` với `PRODUCT`; `NOT NULL, > 0` với `ORDER` / `CODE` |
+| `promotion_home_order_no` | `int` |  | NULL | Chỉ áp dụng cho `CODE` và phải `> 0` khi có giá trị |
+| `promotion_used_amount` | `int` |  | NOT NULL DEFAULT `0` | Số lượt đã dùng của `ORDER` / `CODE` (`0` với `PRODUCT`); hủy đơn hoàn lại |
+| `promotion_status` | `varchar(20)` |  | NOT NULL DEFAULT `ENABLED` | `CHECK IN ('ENABLED', 'DISABLED')` |
+
+**Index / ràng buộc nhiều cột**
+
+- `promotion_campaign_type_idx` trên `(promotion_campaign_key, promotion_type)`
 
 **Ghi chú**
 
 ```text
-Supertype. Không có tên; không được sửa, chỉ ngừng; tạo có popup xác nhận
-(BR-004). Mọi loại giảm theo %, không có mức giảm tối đa.
+Supertype thuộc Chiến dịch (promotion.campaign). Không sửa sau khi tạo; chỉ ngừng lẻ
+hoặc ngừng cả chiến dịch. Thời gian hiệu lực kế thừa 100% từ [campaign_start_date, campaign_end_date]
+của chiến dịch cha.
 
 CHECK theo loại:
-promotion_type = PRODUCT  -> start_date IS NULL AND end_date IS NULL AND quantity IS NULL
-promotion_type IN (ORDER, CODE) -> start_date, end_date, quantity NOT NULL
-AND end_date > start_date AND quantity > 0
+promotion_type = PRODUCT        -> promotion_quantity IS NULL AND promotion_used_amount = 0
+promotion_type IN (ORDER, CODE) -> promotion_quantity IS NOT NULL AND promotion_quantity > 0
+                                   AND promotion_used_amount <= promotion_quantity
 
-PRODUCT — chỉ có tạo rồi kết thúc (đã chốt Q29):
-Có hiệu lực ngay khi tạo; hết hiệu lực khi Nhân viên bấm "Kết thúc chương trình"
-(status = DISABLED). Không lưu thời điểm tạo / kết thúc (đã chốt Q30).
-Được áp khi: status = ENABLED.
-Trạng thái hiển thị: ENABLED -> "Đang hiệu lực"; DISABLED -> "Đã kết thúc".
+Trạng thái hiển thị (áp dụng cho cả PRODUCT, ORDER, CODE):
+promotion_status = DISABLED hoặc campaign_status = DISABLED hoặc now >= campaign_end_date -> "Đã kết thúc";
+now < campaign_start_date                                                                 -> "Sắp diễn ra";
+còn lại                                                                                   -> "Đang hiệu lực".
 
-ORDER / CODE — có thời điểm bắt đầu và kết thúc (đã chốt Q25):
-Nhân viên chọn ngày theo lịch Asia/Ho_Chi_Minh. Service lưu:
-start_date = 00:00:00 ngày bắt đầu (ICT→UTC); end_date = 00:00:00 ngày kế tiếp
-ngày kết thúc (ICT→UTC) — tức áp dụng đến hết ngày đã chọn (đã chốt 24/11/2026).
-Hết hiệu lực theo 2 cách:
-1. Hết hạn: now >= end_date (không cần thao tác, status vẫn ENABLED).
-2. Nhân viên bấm kết thúc trước hạn: status = DISABLED; end_date giữ nguyên
-(đã chốt Q28).
-Được áp khi: status = ENABLED và start_date <= now < end_date và used_amount < quantity.
-Trạng thái hiển thị (đã chốt Q23c, Q27):
-DISABLED hoặc now >= end_date -> "Đã kết thúc";
-now < start_date               -> "Sắp diễn ra";
-còn lại                        -> "Đang hiệu lực".
-
-Trạng thái hiển thị tính ra, không lưu thành cột (Q23c).
-DISABLED là trạng thái cuối: không bật lại được, muốn áp lại thì tạo khuyến mãi mới
-(đã chốt Q22). Service chỉ cho chuyển ENABLED -> DISABLED, không có chiều ngược lại.
-
-Lọc danh sách theo khoảng thời gian [từ, đến] (BR-004, đã chốt Q30):
-ORDER / CODE: hiện khuyến mãi có [start_date, end_date] giao với khoảng chọn,
-kể cả giao một phần.
-PRODUCT:      không lọc theo thời gian (không có ngày bắt đầu / kết thúc).
+Hạn mức chiến dịch (VND): mỗi đơn trừ tổng tiền giảm SP + tiền giảm HĐ/Voucher thuộc chiến dịch;
+hủy đơn hoàn lại; khi hạn mức còn lại không đủ hoặc đã hết thì ngưng áp các KM của chiến dịch.
 ```
 
 ### `promotion.product_promotion`
 
 | Cột | Kiểu | Khóa | Ràng buộc | Ghi chú |
 |---|---|---|---|---|
-| `promotion_key` | `uuid` | PK, FK |  | → `promotion.promotion.promotion_key`. [SUA] PK đồng thời FK -> promotion (1-1) |
-| `product_promotion_product_key` | `uuid` | FK | NOT NULL | → `catalog.product.product_key`. Sản phẩm được áp dụng — mỗi khuyến mãi theo sản phẩm gắn đúng 1 sản phẩm (theo ERD ảnh, đã chốt Q2) |
-| `product_promotion_discount_percentage` | `numeric(5,2)` |  | NOT NULL | CHECK > 0 AND < 100 |
+| `promotion_key` | `uuid` | PK, FK | ON DELETE CASCADE | → `promotion.promotion.promotion_key` (1-1) |
+| `product_promotion_product_key` | `uuid` | FK | NOT NULL | → `catalog.product.product_key` (`ON DELETE RESTRICT`) |
+| `product_promotion_discount_percentage` | `numeric(5,2)` |  | NOT NULL | `CHECK > 0 AND < 100` |
 
 **Index / ràng buộc nhiều cột**
 
-- Index (product_promotion_product_key)
+- Index `(product_promotion_product_key)`
 
 **Ghi chú**
 
 ```text
-1 khuyến mãi theo sản phẩm = 1 sản phẩm (đã chốt Q2). Muốn giảm cho nhiều
-sản phẩm thì tạo nhiều khuyến mãi. 1 sản phẩm có nhiều khuyến mãi theo thời
-gian (giữ lịch sử), nhưng tối đa 1 khuyến mãi chưa kết thúc (BR-004):
-kiểm tra ở service trong transaction tạo khuyến mãi, khóa dòng product
-(SELECT ... FOR UPDATE) để chống tạo trùng đồng thời.
+1 khuyến mãi theo sản phẩm = 1 sản phẩm. Một sản phẩm được thuộc nhiều chiến dịch khác nhau
+miễn khoảng thời gian [campaign_start_date, campaign_end_date) của các khuyến mãi PRODUCT
+đang bật (chưa kết thúc) không giao nhau (kiểm tra dưới khóa advisory trong transaction).
 ```
 
 ### `promotion.order_promotion`

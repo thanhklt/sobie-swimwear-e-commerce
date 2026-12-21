@@ -23,7 +23,7 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 | shopping | Cart, CartItem, CartMerge, Wishlist, WishlistItem | Giỏ khách vãng lai (localStorage) |
 | ordering | PaymentMethod, Order, OrderDetail, OrderStatusHistory, Invoice | Tạm tính. Giai đoạn 2 thêm hạn thanh toán QR và mã VietQR |
 | payment (giai đoạn 2) | BankTransaction | — |
-| promotion | Promotion, ProductPromotion, OrderPromotion, Voucher | Trạng thái hiển thị (tính ra) |
+| promotion | Campaign, Promotion, ProductPromotion, OrderPromotion, Voucher | Trạng thái hiển thị (tính ra) |
 | inventory | Supplier, GoodsReceipt, GoodsReceiptDetail, Stock | — |
 | shipping | (không có) | Trang giả lập vận chuyển |
 | reporting | (không có) | Dashboard (view tổng hợp) |
@@ -244,46 +244,61 @@ Theo SDD Ebook — Tầng 3: Entity Model trả lời câu hỏi *hệ thống �
 
 # Entity Model — promotion (BR-004)
 
+## Campaign
+- **Đại diện:** một chiến dịch khuyến mãi gom nhóm và kiểm soát khung thời gian cùng hạn mức ngân sách tiền giảm tối đa (VND) cho các khuyến mãi con.
+- **Bảng:** `promotion.campaign`
+- **Mã:** `CD-<4 số>`
+- **Trường:** name, description (tùy chọn), budget_amount (hạn mức tiền giảm tối đa VND > 0), used_amount (tổng tiền giảm thực tế VND đã dùng), start_date, end_date, status
+- **Trạng thái lưu:** Bật (`ENABLED`) | Tắt (`DISABLED`)
+- **Trạng thái hiển thị (tính ra):** Sắp diễn ra | Đang hiệu lực | Đã kết thúc (kèm cảnh báo Hết hạn mức khi `used_amount >= budget_amount`)
+- **Có nhiều:** Promotion (3 loại `PRODUCT`, `ORDER`, `CODE`)
+- **Quy tắc:**
+  - Muốn tạo khuyến mãi bắt buộc phải tạo Chiến dịch trước; chỉ được thêm khuyến mãi mới vào chiến dịch chưa kết thúc (`ENABLED` và `now < end_date`).
+  - Tạo có popup xác nhận; đã tạo không sửa tên, thời gian hay hạn mức; chỉ được thêm khuyến mãi con hoặc Ngừng chiến dịch (`ENABLED → DISABLED`, đồng thời tắt toàn bộ khuyến mãi con), không bật lại.
+  - Mỗi đơn hàng trừ tổng tiền giảm thực tế do các khuyến mãi thuộc chiến dịch tạo ra (cả giảm trực tiếp trên sản phẩm + giảm theo hóa đơn / voucher) vào `used_amount`; hủy đơn thì hoàn lại; khi hết hạn mức hoặc hạn mức còn lại không đủ thì ngưng áp khuyến mãi của chiến dịch.
+
 ## Promotion
-- **Đại diện:** một chương trình khuyến mãi (gốc chung của 3 loại).
+- **Đại diện:** một chương trình khuyến mãi con thuộc một Chiến dịch (gốc chung của 3 loại).
 - **Bảng:** `promotion.promotion`
-- **Mã:** `KM-<4 số>` (3 loại dùng chung bộ đếm); khuyến mãi không có tên
-- **Trường:** type, quantity (số lượt được áp dụng), used_amount (số lượt đã dùng), start_date, end_date, status
+- **Mã:** `KM-<4 số>` (3 loại dùng chung bộ đếm); khuyến mãi không có tên riêng, gắn với tên & mã Chiến dịch
+- **Trường:** campaign_key, type, quantity (số lượt riêng của ORDER/CODE), used_amount (số lượt đã dùng), home_order_no (thứ tự trang chủ của CODE), status
+- **Thuộc:** Campaign (đúng 1)
 - **Loại:** theo sản phẩm (`PRODUCT`) | theo hóa đơn (`ORDER`) | voucher (`CODE`)
 - **Trạng thái lưu:** Bật (`ENABLED`) | Tắt (`DISABLED`)
-- **Trạng thái hiển thị (tính ra):** Sắp diễn ra | Đang hiệu lực | Đã kết thúc
+- **Trạng thái hiển thị (tính ra):** Sắp diễn ra | Đang hiệu lực | Đã kết thúc (kế thừa từ trạng thái bật/tắt của KM & Chiến dịch cùng `[campaign_start_date, campaign_end_date)`)
 - **Có một:** ProductPromotion **hoặc** OrderPromotion **hoặc** Voucher (theo loại)
 - **Quy tắc:**
-  - Giảm theo %, 0 < % < 100, không có mức giảm tối đa.
-  - Tạo có popup xác nhận; không sửa; chỉ kết thúc (Bật → Tắt), không bật lại — muốn áp lại thì tạo mới.
-  - Danh sách khuyến mãi theo hóa đơn và voucher lọc được theo khoảng thời gian (giao với [start_date, end_date]).
+  - Kế thừa 100% khoảng thời gian `[campaign_start_date, campaign_end_date)` của chiến dịch cha (không nhập ngày riêng trên KM con).
+  - Giảm theo %, 0 < % < 100, không có mức giảm tối đa trên từng dòng nhưng bị chặn bởi hạn mức còn lại của chiến dịch.
+  - Tạo có popup xác nhận; không sửa; chỉ ngừng lẻ (hoặc ngừng theo chiến dịch), không bật lại.
+  - Danh sách cả 3 loại lọc được theo chiến dịch và theo khoảng thời gian hiệu lực của chiến dịch.
 
 ## ProductPromotion
-- **Đại diện:** khuyến mãi giảm trực tiếp trên giá một sản phẩm.
+- **Đại diện:** khuyến mãi giảm trực tiếp trên giá một sản phẩm trong một chiến dịch.
 - **Bảng:** `promotion.product_promotion`
 - **Trường:** discount_percentage
 - **Thuộc:** Promotion (loại PRODUCT)
 - **Tham chiếu:** Product (đúng 1)
 - **Quy tắc:**
-  - Chỉ có tạo rồi kết thúc: không có ngày bắt đầu / kết thúc, không giới hạn lượt; hiệu lực ngay khi tạo đến khi Nhân viên kết thúc.
-  - Trạng thái hiển thị: Đang hiệu lực | Đã kết thúc. Không lọc theo khoảng thời gian.
-  - Mỗi sản phẩm tối đa 1 khuyến mãi chưa kết thúc; áp cho mọi biến thể; được tính cùng mức giảm theo hóa đơn / voucher.
+  - Tuân theo mốc thời gian và hạn mức ngân sách VND của chiến dịch cha; không giới hạn số lượt riêng (`promotion_quantity IS NULL`).
+  - Trạng thái hiển thị: Sắp diễn ra | Đang hiệu lực | Đã kết thúc.
+  - Một sản phẩm được tham gia nhiều chiến dịch khác nhau miễn khoảng thời gian `[campaign_start_date, campaign_end_date)` của các khuyến mãi PRODUCT chưa kết thúc không giao nhau; áp cho mọi biến thể; được tính cùng mức giảm theo hóa đơn / voucher.
 
 ## OrderPromotion
-- **Đại diện:** khuyến mãi giảm theo giá trị hóa đơn.
+- **Đại diện:** khuyến mãi giảm theo giá trị hóa đơn trong một chiến dịch.
 - **Bảng:** `promotion.order_promotion`
 - **Trường:** discount_percentage, thresh_price (giá trị đơn tối thiểu)
 - **Thuộc:** Promotion (loại ORDER)
 - **Quy tắc:**
-  - Có thời điểm bắt đầu / kết thúc; hết hiệu lực khi hết hạn hoặc Nhân viên kết thúc sớm (giữ nguyên end_date).
-  - Áp khi đang bật, trong thời gian hiệu lực, còn lượt và tạm tính ≥ thresh_price; mỗi đơn dùng 1 lượt, hủy đơn thì hoàn lượt.
+  - Tuân theo mốc thời gian và hạn mức ngân sách VND của chiến dịch cha; hết hiệu lực khi chiến dịch hết hạn, hết hạn mức, hết lượt riêng hoặc Nhân viên ngừng sớm.
+  - Áp khi đang bật, chiến dịch đang hiệu lực và đủ hạn mức còn lại, còn lượt riêng và tạm tính ≥ thresh_price; mỗi đơn dùng 1 lượt và trừ tiền giảm vào hạn mức chiến dịch, hủy đơn thì hoàn cả lượt lẫn hạn mức.
 
 ## Voucher
-- **Đại diện:** mã giảm giá khách nhập khi đặt hàng.
+- **Đại diện:** mã giảm giá khách nhập khi đặt hàng trong một chiến dịch.
 - **Bảng:** `promotion.code_promotion`
 - **Trường:** code (duy nhất, không phân biệt hoa thường `[GD]`), discount_percentage, thresh_price
 - **Thuộc:** Promotion (loại CODE)
-- **Quy tắc:** như OrderPromotion; chỉ giới hạn tổng lượt, không giới hạn số lần mỗi khách.
+- **Quy tắc:** như OrderPromotion; giới hạn theo tổng lượt riêng (`promotion_quantity`) và hạn mức ngân sách VND của chiến dịch, không giới hạn số lần mỗi khách.
 
 ## Quy tắc chọn mức giảm (UC-31)
 - Mỗi đơn tối đa 1 khuyến mãi theo hóa đơn **hoặc** 1 voucher — chọn mức có lợi hơn cho khách; bằng nhau ưu tiên voucher.

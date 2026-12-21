@@ -14,15 +14,16 @@ Nhân viên mở màn hình quản lý khuyến mãi theo giá trị hóa đơn 
 
 ## Preconditions
 - Nhân viên đã đăng nhập (UC-02).
+- Đã có ít nhất một Chiến dịch khuyến mãi (`CD-<4 số>`) chưa kết thúc.
 
 ## Main Flow
-1. Nhân viên chọn "Tạo khuyến mãi theo hóa đơn".
-2. Nhân viên nhập giá trị đơn tối thiểu, phần trăm giảm, số lượng được áp dụng, ngày bắt đầu và ngày kết thúc.
-3. Hệ thống kiểm tra dữ liệu hợp lệ.
-4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: giá trị đơn tối thiểu, phần trăm giảm, số lượng được áp dụng, thời gian hiệu lực, kèm lưu ý "Khuyến mãi đã tạo không thể sửa, chỉ có thể ngừng".
+1. Nhân viên chọn Chiến dịch khuyến mãi chưa kết thúc và chọn "Tạo khuyến mãi theo hóa đơn".
+2. Nhân viên nhập giá trị đơn tối thiểu, phần trăm giảm và số lượng được áp dụng (không nhập ngày riêng vì kế thừa 100% thời gian của chiến dịch).
+3. Hệ thống kiểm tra chiến dịch đang mở và dữ liệu hợp lệ.
+4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: chiến dịch, thời gian chiến dịch, giá trị đơn tối thiểu, phần trăm giảm, số lượng được áp dụng, kèm lưu ý "Khuyến mãi đã tạo không thể sửa, chỉ có thể ngừng".
 5. Nhân viên bấm "Xác nhận".
-6. Hệ thống lưu khuyến mãi với loại ORDER, số lượng đã dùng = 0, rồi commit.
-7. Trong thời gian hiệu lực và khi số lượng đã dùng còn nhỏ hơn số lượng được áp dụng, khuyến mãi được xét khi tính mức giảm cho đơn (UC-31). Mỗi đơn được tạo với khuyến mãi này làm số lượng đã dùng tăng 1.
+6. Hệ thống lưu khuyến mãi với loại ORDER gắn vào chiến dịch đã chọn, số lượng đã dùng = 0, rồi commit.
+7. Trong thời gian hiệu lực của chiến dịch, khi chiến dịch còn đủ hạn mức ngân sách VND và số lượng đã dùng còn nhỏ hơn số lượng được áp dụng, khuyến mãi được xét khi tính mức giảm cho đơn (UC-31). Mỗi đơn được tạo với khuyến mãi này làm số lượng đã dùng tăng 1 và trừ tiền giảm vào hạn mức chiến dịch.
 
 ## Alternative Flows
 - **5a. Hủy tại popup xác nhận:** Nhân viên bấm "Hủy" → hệ thống không lưu, quay lại màn hình nhập với dữ liệu đã nhập.
@@ -144,3 +145,4 @@ Then: X hiển thị "Đã kết thúc" và không còn được xét trong UC-3
 - v8 (2026-11-23): đồng bộ ràng buộc dữ liệu và quy tắc hoàn lượt khuyến mãi theo hóa đơn khi hủy đơn với data model v2; loại các quy tắc đã chốt khỏi mục giả định
 - v9 (2026-11-24): chốt mốc hết hiệu lực = hết ngày kết thúc theo `Asia/Ho_Chi_Minh` (7b, Quyết định đã chốt); thêm AC-11 nghiệm thu ngay trước và đúng tại mốc
 - v10 (2026-12-03): phân định thao tác ORDER đọc DB với bước DEL sau commit của PRODUCT và CODE.
+- v11 (2026-12-19): gắn khuyến mãi ORDER vào Chiến dịch (`CD-<4 số>`), kế thừa 100% thời gian và kiểm soát thêm hạn mức ngân sách VND của chiến dịch.

@@ -294,7 +294,7 @@ Cửa hàng cần công cụ giảm giá để kích cầu. Khách luôn đượ
 
 ### Goal
 
-Nhân viên tạo được 3 loại khuyến mãi; khi đặt hàng, hệ thống áp khuyến mãi theo sản phẩm cùng với mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher.
+Nhân viên tạo được Chiến dịch khuyến mãi kèm khung thời gian và hạn mức ngân sách (VND), và tạo được 3 loại khuyến mãi bên trong chiến dịch đó; khi đặt hàng, hệ thống áp khuyến mãi theo sản phẩm cùng với mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher trong phạm vi thời gian và hạn mức còn lại của chiến dịch.
 
 ### Success Metrics
 
@@ -303,17 +303,15 @@ Nhân viên tạo được 3 loại khuyến mãi; khi đặt hàng, hệ thốn
 ### Constraints
 
 - Theo *Constraints chung*.
+- **Chiến dịch khuyến mãi (chốt 19/12/2026):** Muốn tạo khuyến mãi bắt buộc phải tạo Chiến dịch trước (`CD-<4 số>`, tên chiến dịch, mô tả tùy chọn, ngày bắt đầu, ngày kết thúc theo lịch `Asia/Ho_Chi_Minh`, hạn mức ngân sách tiền giảm tối đa VND `> 0`). Trong một chiến dịch chưa kết thúc, Nhân viên có thể tạo cả 3 loại khuyến mãi (`PRODUCT`, `ORDER`, `CODE`).
+- **Kế thừa thời gian chiến dịch (chốt 19/12/2026):** Các khuyến mãi con không nhập ngày bắt đầu / ngày kết thúc riêng mà kế thừa 100% khoảng thời gian của chiến dịch cha (`00:00:00` ngày bắt đầu đến `00:00:00` ngày kế tiếp ngày kết thúc theo `Asia/Ho_Chi_Minh`, lưu UTC). Trạng thái hiển thị chung cho cả chiến dịch và 3 loại khuyến mãi: `Sắp diễn ra`, `Đang hiệu lực`, `Đã kết thúc`.
+- **Hạn mức ngân sách chiến dịch (chốt 19/12/2026):** Mỗi đơn hàng trừ tổng tiền giảm thực tế do các khuyến mãi thuộc chiến dịch tạo ra (gồm tiền giảm trực tiếp trên các dòng sản phẩm + tiền giảm cấp đơn từ KM hóa đơn hoặc voucher) vào `campaign_used_amount` trong cùng transaction tạo đơn. Khi hủy đơn, hệ thống hoàn lại đúng số tiền giảm đó vào hạn mức chiến dịch (cùng với lượt dùng của KM hóa đơn / voucher). Khi chiến dịch hết hạn mức hoặc hạn mức còn lại không đủ cho mức giảm của đơn, hệ thống ngưng áp dụng các khuyến mãi của chiến dịch đó.
+- **Vòng đời bất biến (chốt 19/12/2026):** Chiến dịch và khuyến mãi con khi tạo đều có popup xác nhận; tạo xong không sửa thông tin, thời gian hay hạn mức (riêng voucher được đổi thứ tự hiển thị trang chủ). Nhân viên có thể ngừng lẻ từng khuyến mãi con hoặc ngừng cả chiến dịch (làm kết thúc ngay toàn bộ khuyến mãi con); đã ngừng không bật lại được.
+- **Quy tắc trùng sản phẩm theo thời gian (chốt 19/12/2026):** Mỗi khuyến mãi `PRODUCT` gắn đúng 1 sản phẩm và không giới hạn số lượt riêng. Một sản phẩm được tham gia nhiều chiến dịch khác nhau miễn khoảng thời gian hiệu lực của các khuyến mãi `PRODUCT` chưa kết thúc trên sản phẩm đó không giao nhau.
 - Mức giảm theo hóa đơn và mức giảm theo voucher bằng nhau thì ưu tiên voucher (đã chốt 15/11/2026).
-- Mọi loại khuyến mãi giảm theo phần trăm; không có mức giảm tối đa (đã chốt 15/11/2026, theo ERD).
-- Mỗi khuyến mãi có số lượng được áp dụng và số lượng thực tế đã dùng. Khuyến mãi theo sản phẩm không áp dụng giới hạn số lượng; có hiệu lực cho đến khi Nhân viên bấm kết thúc chương trình (đã chốt 15/11/2026).
-- Khuyến mãi theo sản phẩm chỉ có tạo rồi kết thúc: không có ngày bắt đầu, ngày kết thúc; có hiệu lực ngay khi tạo và hết hiệu lực khi Nhân viên bấm kết thúc chương trình. Mỗi khuyến mãi theo sản phẩm gắn đúng 1 sản phẩm (đã chốt 20/11/2026).
-- Khuyến mãi theo hóa đơn và voucher có thời điểm bắt đầu và thời điểm kết thúc do Nhân viên chọn khi tạo theo lịch `Asia/Ho_Chi_Minh`. Ngày bắt đầu có hiệu lực từ 00:00:00 ngày đó; ngày kết thúc áp dụng đến hết ngày đã chọn — hết hiệu lực tại 00:00:00 của ngày kế tiếp (`Asia/Ho_Chi_Minh`, lưu UTC). Hết hiệu lực khi tới mốc đó, hoặc khi Nhân viên bấm kết thúc trước hạn; kết thúc trước hạn vẫn giữ nguyên thời điểm kết thúc đã chọn (đã chốt 20/11/2026; làm rõ mốc hết ngày 24/11/2026).
-- Trạng thái hiển thị của khuyến mãi: Sắp diễn ra (chỉ hóa đơn và voucher, chưa tới thời điểm bắt đầu), Đang hiệu lực, Đã kết thúc (đã chốt 20/11/2026).
-- Khuyến mãi đã kết thúc không bật lại được; muốn áp lại thì tạo khuyến mãi mới (đã chốt 20/11/2026).
-- Khuyến mãi theo hóa đơn và voucher có giá trị đơn tối thiểu; voucher chỉ giới hạn tổng lượt dùng, không giới hạn số lần mỗi khách (theo ERD).
-- Mỗi sản phẩm thuộc tối đa 1 khuyến mãi theo sản phẩm; mỗi đơn áp tối đa 1 khuyến mãi theo hóa đơn hoặc voucher (theo ERD).
-- Điều kiện áp dụng được cố định khi tạo khuyến mãi. Nhân viên có thể ngừng khuyến mãi để các đơn sau không được áp. Với voucher, Nhân viên có thể đặt hoặc gỡ riêng thứ tự hiển thị trang chủ (C-Q1, 03/12/2026). Khi tạo khuyến mãi, hệ thống hiển thị popup để Nhân viên xác nhận (đã chốt 15/11/2026).
-- Khuyến mãi không có tên. Danh sách khuyến mãi theo hóa đơn và voucher lọc được theo khoảng thời gian để Nhân viên tra cứu (đã chốt 15/11/2026); khuyến mãi theo sản phẩm không lọc theo khoảng thời gian vì không có ngày bắt đầu / kết thúc (đã chốt 20/11/2026).
+- Mọi loại khuyến mãi giảm theo phần trăm (`0 < % < 100`); không có mức giảm tối đa riêng cho từng dòng nhưng tổng tiền giảm không vượt hạn mức còn lại của chiến dịch.
+- Khuyến mãi theo hóa đơn và voucher vẫn có giá trị đơn tối thiểu và số lượt áp dụng riêng (`promotion_quantity`); voucher không giới hạn số lần mỗi khách. Mỗi đơn áp tối đa 1 khuyến mãi theo hóa đơn hoặc 1 voucher.
+- Danh sách khuyến mãi (cả 3 loại) trên portal lọc được theo chiến dịch và theo khoảng thời gian hiệu lực của chiến dịch.
 
 ### Open Questions
 

@@ -14,15 +14,16 @@ Nhân viên mở màn hình quản lý voucher để tạo hoặc ngừng một 
 
 ## Preconditions
 - Nhân viên đã đăng nhập (UC-02).
+- Đã có ít nhất một Chiến dịch khuyến mãi (`CD-<4 số>`) chưa kết thúc.
 
 ## Main Flow
-1. Nhân viên chọn "Tạo voucher".
-2. Nhân viên nhập mã voucher, phần trăm giảm, giá trị đơn tối thiểu, tổng lượt dùng (số lượng được áp dụng), ngày bắt đầu và ngày kết thúc. "Thứ tự trên trang chủ" nhận số nguyên dương hoặc để trống để ẩn.
-3. Hệ thống kiểm tra dữ liệu hợp lệ và mã chưa tồn tại.
-4. Hệ thống hiển thị popup xác nhận tóm tắt voucher: mã, phần trăm giảm, giá trị đơn tối thiểu, tổng lượt dùng, thời gian hiệu lực và thứ tự trên trang chủ nếu có. Điều kiện áp dụng được cố định sau khi tạo.
+1. Nhân viên chọn Chiến dịch khuyến mãi chưa kết thúc và chọn "Tạo voucher".
+2. Nhân viên nhập mã voucher, phần trăm giảm, giá trị đơn tối thiểu và tổng lượt dùng (số lượng được áp dụng); thời gian hiệu lực kế thừa 100% từ chiến dịch. "Thứ tự trên trang chủ" nhận số nguyên dương hoặc để trống để ẩn.
+3. Hệ thống kiểm tra chiến dịch đang mở, dữ liệu hợp lệ và mã chưa tồn tại.
+4. Hệ thống hiển thị popup xác nhận tóm tắt voucher: chiến dịch, thời gian chiến dịch, mã, phần trăm giảm, giá trị đơn tối thiểu, tổng lượt dùng và thứ tự trên trang chủ nếu có. Điều kiện áp dụng được cố định sau khi tạo.
 5. Nhân viên bấm "Xác nhận".
-6. Hệ thống lưu voucher loại CODE với số lượt đã dùng = 0. Sau khi commit, gửi `DEL catalog:home_vouchers`.
-7. Khách nhập mã voucher khi đặt hàng; voucher được xét trong UC-31 khi tạm tính ≥ giá trị đơn tối thiểu và còn lượt.
+6. Hệ thống lưu voucher loại CODE gắn vào chiến dịch đã chọn với số lượt đã dùng = 0. Sau khi commit, gửi `DEL catalog:home_vouchers`.
+7. Khách nhập mã voucher khi đặt hàng; voucher được xét trong UC-31 khi chiến dịch đang hiệu lực và còn đủ hạn mức ngân sách VND, tạm tính ≥ giá trị đơn tối thiểu và voucher còn lượt.
 
 ## Alternative Flows
 - **5a. Hủy tại popup xác nhận:** Nhân viên bấm "Hủy" → hệ thống không lưu, quay lại màn hình nhập với dữ liệu đã nhập.
@@ -153,3 +154,4 @@ And: yêu cầu đặt thứ tự cho khuyến mãi loại khác bị từ chố
 - v9 (2026-12-03): thêm thứ tự trang chủ lúc tạo và thao tác đặt hoặc gỡ sau khi tạo. Làm rõ AC-6 và thêm AC-12.
 - v10 (2026-12-03): DEL catalog:home_vouchers sau commit, quy định TTL theo mốc hiệu lực và voucher hết lượt.
 - v11 (2026-12-05): chốt lưu mã đúng hoa/thường như Nhân viên nhập, kiểm tra trùng và tra cứu không phân biệt hoa thường.
+- v12 (2026-12-19): gắn voucher CODE vào Chiến dịch (`CD-<4 số>`), kế thừa 100% thời gian và kiểm soát thêm hạn mức ngân sách VND của chiến dịch.

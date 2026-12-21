@@ -5,7 +5,7 @@
   {{ super() }}
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion.css').path }}?v=batch-2">
   <link rel="stylesheet" href="{{ request.url_for('static_css', path='/promotion-admin.css').path }}">
-  <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion-batch.css').path }}?v=3">
+  <link rel="stylesheet" href="{{ request.url_for('static_css', path='promotion-batch.css').path }}?v=4">
 {% endblock %}
 {% block account_content %}
   {% set campaigns_list = campaigns | default([]) %}
@@ -866,7 +866,7 @@
 {% endblock %}
 {% block portal_scripts %}
   <script id="product-windows-data" type="application/json">{{ (product_windows | default([])) | tojson }}</script>
-  <script src="{{ request.url_for('static_js', path='promotion-batch.js').path }}?v=3"></script>
+  <script src="{{ request.url_for('static_js', path='promotion-batch.js').path }}?v=4"></script>
   <script>
     // Dọn query notice/error sau khi hiển thị
     (() => {

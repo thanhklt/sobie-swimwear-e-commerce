@@ -52,6 +52,8 @@
 .batch-tag, #batch-review td:last-child { color:var(--pm-green-ink); background:var(--pm-green-bg); }
 .batch-note { background:var(--pm-paper); padding:12px; margin:12px 0 0; border-radius:7px; }
 .batch-mode .warn { background:var(--pm-amber-bg); color:var(--pm-amber-ink); }
+#batch-campaign { margin:0 0 14px; overflow-wrap:anywhere; }
+#batch-campaign-name { flex-basis:100%; font-size:15px; }
 #batch-review .batch-line { margin-bottom:14px; }
 @media(max-width:700px) {
   .batch-filters { grid-template-columns:1fr; }

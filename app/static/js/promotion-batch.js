@@ -173,9 +173,13 @@ function setupProductBatch(form, closeModal) {
         line(body, [label, group.sizes.join(', '), money(original), money(group.sale), money(original - group.sale)]);
       }
     }
+    const campaign = find('#campaign-select').selectedOptions[0];
+    find('#batch-campaign-name').textContent = campaign.value + ' · ' + campaign.dataset.name;
+    find('#batch-campaign-dates').textContent = find('#campaign-context-dates').textContent;
+    find('#batch-campaign-budget').textContent = find('#campaign-context-budget').textContent;
     find('#batch-summary').textContent = 'Giảm ' + discount.value + '% cho ' + preview.length + ' sản phẩm';
     find('#batch-info').textContent = confirm
-      ? 'Mỗi sản phẩm có một chương trình riêng, hiệu lực ngay khi xác nhận. Không thể sửa mức giảm. Bạn có thể kết thúc từng chương trình độc lập.'
+      ? 'Khuyến mãi chỉ áp dụng trong thời gian chiến dịch và khi còn đủ hạn mức. Sau khi tạo, bạn chỉ có thể kết thúc từng chương trình, không thể chỉnh sửa.'
       : 'Số tiền tiết kiệm tính trên một sản phẩm theo từng kích cỡ. Các kích cỡ cùng giá được gộp trên một dòng.';
     find('#batch-info').classList.toggle('warn', confirm);
   }

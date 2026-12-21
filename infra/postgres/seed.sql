@@ -2371,16 +2371,25 @@ JOIN identity.account a ON a.account_key = w.wishlist_account_key
 WHERE a.account_email = 'khachhang123@gmail.com';
 
 -- Chiến dịch khuyến mãi và các chương trình khuyến mãi con (PRODUCT / ORDER / CODE).
+WITH seed_day AS (
+  SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today
+)
 INSERT INTO promotion.campaign (
   campaign_id, campaign_name, campaign_description,
   campaign_budget_amount, campaign_start_date, campaign_end_date, campaign_status
 )
-VALUES
-  ('CD-0001', 'Chiến dịch Chào Hè Rực Rỡ', 'Ưu đãi chủ lực mùa hè cho sản phẩm, hóa đơn và voucher trang chủ.', 500000000, now() - interval '15 days', now() + interval '30 days', 'ENABLED'),
-  ('CD-0002', 'Tuần Lễ Biển Xanh', 'Voucher ngắn hạn dành cho đơn hàng giữa mùa.', 200000000, now() - interval '5 days', now() + interval '14 days', 'ENABLED'),
-  ('CD-0003', 'Đón Sóng Cuối Tháng', 'Chiến dịch sắp diễn ra với ưu đãi đơn lớn và mã mới.', 150000000, now() + interval '3 days', now() + interval '18 days', 'ENABLED'),
-  ('CD-0004', 'Mở Màn Đầu Mùa', 'Chiến dịch đã kết thúc theo thời hạn.', 100000000, now() - interval '60 days', now() - interval '1 day', 'ENABLED'),
-  ('CD-0005', 'Flash Sale Tạm Dừng', 'Chiến dịch đã được nhân viên ngừng sớm trước hạn.', 80000000, now() - interval '3 days', now() + interval '20 days', 'DISABLED');
+SELECT c.id, c.name, c.description, c.budget,
+       (today + c.start_day)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       -- The last campaign day is inclusive. Store the following midnight.
+       (today + c.end_day + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       c.status
+FROM seed_day CROSS JOIN (VALUES
+  ('CD-0001', 'Chiến dịch Chào Hè Rực Rỡ', 'Ưu đãi chủ lực mùa hè cho sản phẩm, hóa đơn và voucher trang chủ.', 500000000, -15, 30, 'ENABLED'),
+  ('CD-0002', 'Tuần Lễ Biển Xanh', 'Voucher ngắn hạn dành cho đơn hàng giữa mùa.', 200000000, -5, 14, 'ENABLED'),
+  ('CD-0003', 'Đón Sóng Cuối Tháng', 'Chiến dịch sắp diễn ra với ưu đãi đơn lớn và mã mới.', 150000000, 3, 18, 'ENABLED'),
+  ('CD-0004', 'Mở Màn Đầu Mùa', 'Chiến dịch đã kết thúc theo thời hạn.', 100000000, -60, -1, 'ENABLED'),
+  ('CD-0005', 'Flash Sale Tạm Dừng', 'Chiến dịch đã được nhân viên ngừng sớm trước hạn.', 80000000, -3, 20, 'DISABLED')
+) AS c(id, name, description, budget, start_day, end_day, status);
 
 INSERT INTO promotion.promotion
   (promotion_id, promotion_campaign_key, promotion_type, promotion_quantity, promotion_home_order_no)

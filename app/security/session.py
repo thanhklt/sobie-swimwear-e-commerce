@@ -17,7 +17,6 @@ from app.modules.identity.facade import (
 )
 from app.security.origin import has_allowed_origin, origin_rejected
 
-STAFF_REPORTING_PREFIX = "/api/v1/reporting/staff"
 STOREFRONT_SESSION_COOKIE = "storefront_session"
 PORTAL_SESSION_COOKIE = "portal_session"
 # BR-GIAIDOAN1 — Xác thực: chống CSRF bằng SameSite=Lax + Origin, không dùng CSRF token.
@@ -35,12 +34,11 @@ class SessionMiddleware(BaseHTTPMiddleware):
         portal_path_prefixes: tuple[str, ...] = (),
     ) -> None:
         super().__init__(app)
-        self.portal_prefix = f"{api_prefix}/identity/portal"
-        self.catalog_portal_prefix = f"{api_prefix}/catalog/staff"
+        # Route phương án B (docs/plans/route-contract-b.md): mọi trang, form và JSON của portal nằm
+        # dưới /portal và /api/v1/portal; còn lại thuộc storefront.
         self.portal_prefixes = (
-            self.portal_prefix,
-            self.catalog_portal_prefix,
-            STAFF_REPORTING_PREFIX,
+            "/portal",
+            f"{api_prefix}/portal",
             *portal_path_prefixes,
         )
         # Chỉ dành cho request máy-máy không có Origin (ví dụ webhook SePay).
@@ -80,7 +78,7 @@ class SessionMiddleware(BaseHTTPMiddleware):
         token = request.cookies.get(cookie_name)
         request.state.auth_portal = portal
         request.state.auth_session = (
-            await authenticate_session(request, token, portal) if token else None
+            await authenticate_session(request.app.state.session_factory, token, portal) if token else None
         )
         return await call_next(request)
 

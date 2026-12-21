@@ -19,7 +19,7 @@ Nhân viên chọn "Lập phiếu nhập" khi cửa hàng nhập hàng từ nhà
 
 ## Main Flow
 1. Nhân viên chọn nhà cung cấp.
-2. Nhân viên thêm các dòng: chọn biến thể (sản phẩm × size), nhập số lượng và đơn giá nhập thực tế.
+2. Nhân viên chọn sản phẩm, tick các size cần nhập trong lưới size, nhập số lượng và đơn giá nhập thực tế cho từng size đã chọn. Sản phẩm chỉ có một biến thể thì tự chọn biến thể đó và mở ô nhập. Size chưa chọn chỉ hiện ô chọn và tên size; khi tick mới mở phần nhập, bỏ tick thì thu gọn lại. Có thể thêm sản phẩm khác; mỗi size đã chọn tương ứng một dòng chi tiết biến thể (sản phẩm × size). Trên form, sản phẩm đã chọn bị khóa trong các ô chọn sản phẩm khác với nhãn "Đã thêm vào phiếu"; khi xóa hoặc đổi sản phẩm thì mở lại lựa chọn đó. Khi đã chọn hết sản phẩm, nút "Thêm sản phẩm" bị khóa cho tới khi có sản phẩm được mở lại.
 3. Hệ thống tính thành tiền từng dòng = số lượng × đơn giá nhập thực tế, và tổng tiền phiếu = tổng thành tiền các dòng.
 4. Nhân viên lưu phiếu.
 5. Hệ thống lưu phiếu ở trạng thái "Nháp", kèm nhà cung cấp, Nhân viên lập phiếu, ngày tạo và tổng tiền. Tồn kho và giá vốn chưa thay đổi.

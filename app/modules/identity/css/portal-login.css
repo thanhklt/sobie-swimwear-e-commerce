@@ -31,8 +31,8 @@
 
 .portal-login__brand {
   color: inherit;
-  font: 800 clamp(2rem, 4vw, 2.75rem)/1 "Barlow Condensed", Impact, "Bahnschrift", "Segoe UI", sans-serif;
-  letter-spacing: -0.025em;
+  font: 900 clamp(2rem, 4vw, 2.75rem)/1 "Bahnschrift Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.04em;
   text-decoration: none;
 }
 
@@ -96,9 +96,10 @@
 
 .portal-login__intro h1 {
   margin: 13px 0 0;
-  font-size: clamp(1.875rem, 5vw, 3rem);
-  font-weight: 700;
-  line-height: 1.18;
+  font-family: "Bahnschrift Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 900;
+  line-height: 1.15;
   letter-spacing: -0.04em;
 }
 

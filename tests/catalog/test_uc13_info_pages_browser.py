@@ -5,13 +5,13 @@ import pytest
 from playwright.sync_api import Page, expect, sync_playwright
 
 
-ABOUT = "/api/v1/about"
-POLICY = "/api/v1/policy"
-FAQ = "/api/v1/faq"
+ABOUT = "/pages/about"
+POLICY = "/pages/policy"
+FAQ = "/pages/faq"
 UNKNOWN = "/api/v1/khong-ton-tai"
-CHECKOUT = "/api/v1/ordering/checkout"
-LOGIN = "/api/v1/identity/login"
-LOGOUT = "/api/v1/identity/logout"
+CHECKOUT = "/checkout"
+LOGIN = "/login"
+LOGOUT = "/logout"
 
 
 @pytest.fixture

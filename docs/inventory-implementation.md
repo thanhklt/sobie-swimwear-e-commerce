@@ -1,6 +1,6 @@
 # Inventory implementation
 
-Inventory uses the staff portal at `/api/v1/inventory/staff`. The Employee overview links to suppliers, goods receipts and stock. Session middleware selects the portal cookie and validates Origin on writes. Inventory routes require Employee. The [Inventory sequence diagrams](sequence/inventory-n01.md) document N01–N15. UC-32, UC-33, UC-34, UC-35 and UC-39 in `specs/` define the business rules.
+Inventory uses the staff portal at `/portal/inventory`. The Employee overview links to suppliers, goods receipts and stock. Session middleware selects the portal cookie and validates Origin on writes. Inventory routes require Employee. The [Inventory sequence diagrams](sequence/inventory-n01.md) document N01–N15. UC-32, UC-33, UC-34, UC-35 and UC-39 in `specs/` define the business rules.
 
 ## Transactions and module interfaces
 

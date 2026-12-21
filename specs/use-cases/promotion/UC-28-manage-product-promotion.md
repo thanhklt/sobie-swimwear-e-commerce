@@ -15,24 +15,27 @@ Nhân viên mở màn hình quản lý khuyến mãi theo sản phẩm để t�
 ## Preconditions
 - Nhân viên đã đăng nhập (UC-02).
 - Sản phẩm cần áp khuyến mãi đã tồn tại (UC-14).
+- Đã có ít nhất một Chiến dịch khuyến mãi (`CD-<4 số>`) chưa kết thúc (Nhân viên có thể tạo Chiến dịch mới kèm tên, khoảng ngày hiệu lực và hạn mức ngân sách VND trước khi thêm khuyến mãi vào chiến dịch).
 
 ## Main Flow
-1. Nhân viên chọn "Tạo khuyến mãi theo sản phẩm".
-2. Nhân viên nhập phần trăm giảm và chọn **một** sản phẩm được áp dụng. Không có ngày bắt đầu, ngày kết thúc.
-3. Hệ thống kiểm tra dữ liệu hợp lệ và sản phẩm được chọn chưa thuộc khuyến mãi theo sản phẩm nào khác chưa kết thúc.
-4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: phần trăm giảm, sản phẩm, kèm lưu ý "Khuyến mãi có hiệu lực ngay khi xác nhận; đã tạo thì không thể sửa, chỉ có thể kết thúc".
+1. Nhân viên chọn một Chiến dịch khuyến mãi chưa kết thúc (hoặc tạo Chiến dịch mới trước) rồi chọn "Tạo khuyến mãi theo sản phẩm".
+2. Nhân viên nhập mức giảm chung và chọn một hoặc nhiều sản phẩm. Có thể tìm theo mã hoặc tên, lọc theo danh mục và bộ sưu tập, chọn tất cả sản phẩm hợp lệ đang lọc. Khuyến mãi kế thừa 100% khoảng ngày bắt đầu – kết thúc và hạn mức ngân sách VND của chiến dịch (không nhập ngày riêng).
+3. Hệ thống kiểm tra chiến dịch đang mở, tất cả sản phẩm đang bán, không trùng và chưa có khuyến mãi PRODUCT khác giao khoảng thời gian với chiến dịch được chọn. Nhân viên xem giá sau giảm theo size rồi bấm “Tiếp tục”.
+4. Hệ thống hiển thị popup xác nhận tóm tắt khuyến mãi: chiến dịch, thời gian chiến dịch, phần trăm giảm, sản phẩm, kèm lưu ý "Khuyến mãi tuân theo mốc thời gian và hạn mức của chiến dịch; đã tạo thì không thể sửa, chỉ có thể kết thúc".
 5. Nhân viên bấm "Xác nhận".
-6. Hệ thống lưu khuyến mãi với loại PRODUCT, trạng thái bật và commit. Sau commit, gửi `DEL catalog:products`. Khuyến mãi có hiệu lực ngay. Không lưu thời điểm tạo hay kết thúc.
-7. Từ lúc tạo cho đến khi Nhân viên kết thúc chương trình, giá sau giảm = giá bán theo size × (100% − phần trăm giảm), làm tròn `ROUND_HALF_UP` về số nguyên VND; giá này được hiển thị trên trang chi tiết sản phẩm (UC-12) và dùng khi tính tiền đơn (UC-31).
+6. Hệ thống kiểm tra lại toàn bộ lựa chọn và tạo một chương trình PRODUCT đang bật gắn với chiến dịch cho từng sản phẩm trong cùng giao dịch. Nếu có lỗi, không lưu chương trình nào. Sau commit, gửi `DEL catalog:products`.
+7. Trong khoảng thời gian hiệu lực của chiến dịch và khi chiến dịch còn đủ hạn mức ngân sách VND (và chưa bị ngừng), giá sau giảm = giá bán theo size × (100% − phần trăm giảm), làm tròn `ROUND_HALF_UP` về số nguyên VND; giá này được hiển thị trên trang chi tiết sản phẩm (UC-12) và dùng khi tính tiền đơn (UC-31).
 
 ## Alternative Flows
+- **0a. Tạo Chiến dịch khuyến mãi mới:** Nhân viên bấm "+ Tạo chiến dịch", nhập tên chiến dịch, mô tả (tùy chọn), ngày bắt đầu, ngày kết thúc và hạn mức ngân sách (VND > 0) → xác nhận tại popup → hệ thống cấp mã `CD-<4 số>` và lưu chiến dịch.
+- **0b. Ngừng Chiến dịch khuyến mãi:** Nhân viên chọn một chiến dịch chưa kết thúc và bấm "Ngừng chiến dịch" → chiến dịch và toàn bộ khuyến mãi con chuyển trạng thái tắt, hết hiệu lực ngay, không bật lại được; gửi `DEL catalog:products` và `DEL catalog:home_vouchers` sau commit.
 - **5a. Hủy tại popup xác nhận:** Nhân viên bấm "Hủy" → hệ thống không lưu, quay lại màn hình nhập với dữ liệu đã nhập.
-- **1a. Kết thúc chương trình (ngừng khuyến mãi):** Nhân viên chọn một khuyến mãi chưa kết thúc và bấm "Kết thúc chương trình" → khuyến mãi chuyển trạng thái tắt và hết hiệu lực ngay; giá sản phẩm trở về giá bán theo size cho các đơn sau; sản phẩm được giải phóng để gắn vào khuyến mãi mới. Khuyến mãi đã kết thúc không bật lại được. Đơn đã tạo không thay đổi. Sau khi commit, gửi `DEL catalog:products`.
-- **1b. Xem danh sách khuyến mãi:** Nhân viên xem danh sách khuyến mãi theo sản phẩm kèm trạng thái: "Đang hiệu lực" (chưa kết thúc) hoặc "Đã kết thúc". Loại này không có trạng thái "Sắp diễn ra" vì có hiệu lực ngay khi tạo. Danh sách không có thao tác sửa và không có bộ lọc theo khoảng thời gian.
+- **1a. Kết thúc chương trình lẻ (ngừng khuyến mãi):** Nhân viên chọn một khuyến mãi chưa kết thúc và bấm "Kết thúc chương trình" → chỉ khuyến mãi đó chuyển trạng thái tắt và hết hiệu lực ngay; các khuyến mãi khác trong chiến dịch giữ nguyên. Đơn đã tạo không thay đổi. Sau khi commit, gửi `DEL catalog:products`.
+- **1b. Xem và lọc danh sách khuyến mãi:** Nhân viên xem danh sách khuyến mãi theo sản phẩm kèm chiến dịch, thời gian chiến dịch và trạng thái: "Sắp diễn ra", "Đang hiệu lực", hoặc "Đã kết thúc"; lọc được theo chiến dịch và khoảng thời gian.
 
 ## Exceptions
-- **E1. Thiếu hoặc sai dữ liệu:** không chọn sản phẩm nào, hoặc phần trăm giảm không nằm trong khoảng lớn hơn 0 và nhỏ hơn 100 → hệ thống báo lỗi theo từng trường, không hiển thị popup xác nhận, không lưu.
-- **E2. Sản phẩm đã thuộc khuyến mãi khác:** sản phẩm được chọn đang thuộc một khuyến mãi theo sản phẩm khác chưa kết thúc → hệ thống báo lỗi, không lưu.
+- **E1. Thiếu hoặc sai dữ liệu:** chưa chọn chiến dịch hợp lệ chưa kết thúc, không chọn sản phẩm nào, hoặc phần trăm giảm không nằm trong khoảng lớn hơn 0 và nhỏ hơn 100 → hệ thống báo lỗi theo từng trường, không hiển thị popup xác nhận, không lưu.
+- **E2. Sản phẩm bị giao thời gian với khuyến mãi khác:** sản phẩm được chọn đang thuộc một khuyến mãi theo sản phẩm khác chưa kết thúc mà khoảng thời gian chiến dịch giao với chiến dịch đang chọn → hệ thống báo lỗi, không lưu (cho phép cùng sản phẩm nằm ở 2 chiến dịch không giao thời gian).
 
 ## Postconditions
 - Khuyến mãi được lưu sau khi Nhân viên xác nhận và có hiệu lực ngay; đến khi Nhân viên kết thúc chương trình, sản phẩm được áp dụng có giá sau giảm.
@@ -101,6 +104,23 @@ Given: sản phẩm A size S giá 199.999đ, khuyến mãi giảm 15%
 When: hệ thống tính giá sau giảm
 Then: giá sau giảm = 169.999đ (169.999,15 làm tròn `ROUND_HALF_UP`)
 
+### AC-11: Tạo nhiều chương trình với cùng mức giảm
+Given: A và B đang bán, chưa có khuyến mãi, size M của A giá 199.999đ
+When: Nhân viên chọn A và B, nhập 15%, xem trước và xác nhận một lần
+Then: Giá xem trước của A là 169.999đ, hệ thống chỉ tạo sau xác nhận và cấp hai mã riêng
+And: Kết thúc chương trình của A không làm ngừng chương trình của B
+
+And: Danh sách có ảnh đại diện hoặc ảnh thay thế. Bước xem giá hiển thị số tiền tiết kiệm bằng giá gốc trừ giá sau giảm đã làm tròn theo từng size. Thanh thao tác giữ số sản phẩm đã chọn và mức giảm khi cuộn.
+And: Khi đóng popup đã chọn sản phẩm, hệ thống hỏi lại. Tiếp tục chỉnh sửa giữ nguyên dữ liệu, còn xác nhận hủy xóa lựa chọn và không tạo chương trình.
+
+### AC-12: Lựa chọn và xung đột
+Given: Nhân viên chọn sản phẩm qua nhiều bộ lọc
+When: Đổi bộ lọc hoặc quay lại từ bước xem giá
+Then: Giữ các lựa chọn, không cho chọn sản phẩm đang giảm giá
+And: “Chỉ hiện đã chọn” cho phép kiểm tra toàn bộ lựa chọn, tắt để trở lại bộ lọc trước đó.
+And: Khi có xung đột, giữ popup và mức giảm, đánh dấu và bỏ chọn các sản phẩm xung đột, giữ các sản phẩm hợp lệ để xác nhận lại.
+And: Nếu danh sách trống, trùng mã, sản phẩm không còn bán hoặc vừa có khuyến mãi, báo lỗi và không lưu bất kỳ chương trình nào
+
 ## Dependencies
 - **Upstream UC:** UC-02, UC-14, UC-16
 - **Downstream UC:** UC-12, UC-31, UC-37
@@ -139,3 +159,5 @@ Then: giá sau giảm = 169.999đ (169.999,15 làm tròn `ROUND_HALF_UP`)
 - v9 (2026-11-23): bỏ nhãn giả định ở E1 vì ngưỡng phần trăm đã được chốt bằng CHECK constraint trong database
 - v10 (2026-11-24): bỏ yêu cầu ghi thời điểm tạo ở bước 6 — đồng bộ data model v2 (Q30): hệ thống không lưu thời điểm tạo / kết thúc khuyến mãi sản phẩm
 - v11 (2026-12-03): xóa cache danh sách sản phẩm sau khi commit tạo hoặc kết thúc khuyến mãi PRODUCT.
+- v12 (2026-12-12): Tạo theo nhóm với một mức giảm chung, mỗi mã vẫn gắn một sản phẩm.
+- v13 (2026-12-19): Tổ chức theo Chiến dịch khuyến mãi (`CD-<4 số>`): bắt buộc chọn chiến dịch chưa kết thúc khi tạo, kế thừa 100% thời gian & hạn mức ngân sách VND của chiến dịch, cho phép cùng sản phẩm thuộc 2 chiến dịch không giao thời gian.

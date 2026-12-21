@@ -6,14 +6,16 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 
 
-PATH = "/api/v1/inventory/staff/stock"
+PATH = "/portal/inventory/stock"
 
 
 def stock_rows(response):
-    return re.findall(
-        r'<td class="table-product">([^<]+)</td><td>([^<]+)</td><td class="numeric quantity [^"]*">(\d+)</td>',
-        response.text,
-    )
+    rows = []
+    for section in re.findall(r'<section class="stock-detail".*?</section>', response.text, re.S):
+        name = re.search(r"<h2>(.*?)</h2>", section).group(1)
+        for size, qty in re.findall(r"<td><b>([^<]+)</b></td><td>[^<]+</td><td>(\d+)</td>", section):
+            rows.append((name, size, qty))
+    return rows
 
 
 def test_uc39_ac1_ac2_ac4_stock_page_includes_zero_and_inactive(inventory):
@@ -21,18 +23,14 @@ def test_uc39_ac1_ac2_ac4_stock_page_includes_zero_and_inactive(inventory):
         ("M", 100_000, 30),
         ("L", 100_000, 0),
     ])
-    path = "/api/v1/inventory/staff/stock"
+    path = "/portal/inventory/stock"
     response = inventory.staff_client().get(path, params={"q": product.id.lower()})
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
     assert "HX-Request" in response.headers["Vary"]
     assert not re.search(r"<th[^>]*>Màu</th>", response.text)
-    for size, stock in (("M", 30), ("L", 0)):
-        assert re.search(
-            rf'<td[^>]*>Sobie Test {product.id}</td>\s*<td[^>]*>{size}</td>\s*<td[^>]*>{stock}</td>',
-            response.text,
-        )
-    assert "Tồn kho thấp" in response.text
+    assert stock_rows(response) == [(product.name, "M", "30"), (product.name, "L", "0")]
+    assert "Hết hàng" in response.text
     assert inventory.guest().get(path).status_code == 303
 
 
@@ -43,9 +41,9 @@ def test_uc39_ac3_filters_variants_by_category_membership(inventory):
     category = inventory.sql("SELECT category_key FROM catalog.category WHERE category_name = 'Set bikini'")[0][0]
     inventory.sql("UPDATE catalog.product SET product_category_key = $2 WHERE product_key = $1", product.key, category)
     client = inventory.staff_client()
-    response = client.get("/api/v1/inventory/staff/stock", params={"category_key": str(category), "q": "Sobie Test"})
+    response = client.get("/portal/inventory/stock", params={"category_key": str(category), "q": "Sobie Test"})
     assert response.status_code == 200
-    assert response.text.count(product.name) == 1
+    assert response.text.count(f"<h2>{product.name}</h2>") == 1
     assert other_category.name not in response.text
 
 
@@ -87,11 +85,11 @@ def test_uc39_ac12_matches_whole_words_next_to_literal_punctuation(inventory, te
 @pytest.mark.parametrize("sort", ["name_asc", "name_desc", "quantity_desc", "quantity_asc"])
 def test_uc39_ac22_ac23_sorting_and_pagination(inventory, sort):
     expected = []
-    for name, quantity in [("B", 2), ("A", 9), ("C", 0)]:
-        product = inventory.product(variants=[(f"UC39{n}", 100_000, quantity) for n in range(8)])
+    for name, quantity in zip("BACDEFGHI", [2, 9, 0, 1, 4, 6, 5, 3, 7]):
+        product = inventory.product(variants=[("M", 100_000, quantity), ("L", 100_000, quantity)])
         product_name = f"UC39 sort {name}"
         inventory.sql("UPDATE catalog.product SET product_name = $2 WHERE product_key = $1", product.key, product_name)
-        expected.extend((product_name, f"UC39{n}", str(quantity)) for n in range(8))
+        expected.extend((product_name, size, str(quantity)) for size in ("M", "L"))
     if sort.startswith("name_"):
         expected.sort(key=lambda row: row[0], reverse=sort == "name_desc")
     else:
@@ -101,11 +99,11 @@ def test_uc39_ac22_ac23_sorting_and_pagination(inventory, sort):
     first = client.get(PATH, params=params)
     second = client.get(PATH, params=params | {"page": 2})
     assert first.status_code == second.status_code == 200
-    assert stock_rows(first) == expected[:20]
-    assert stock_rows(second) == expected[20:]
+    assert stock_rows(first) == expected[:16]
+    assert stock_rows(second) == expected[16:]
     assert f'q=UC39+sort&amp;sort={sort}&amp;category_key={product.category_key}&amp;page=2' in first.text
     assert f'value="{sort}" selected' in second.text
-    form = re.search(r'<form class="toolbar".*?</form>', second.text, re.S).group()
+    form = re.search(r'<form class="stock-tools".*?</form>', second.text, re.S).group()
     assert f'action="{PATH}"' in form
     assert 'name="page"' not in form
     assert f'href="{PATH}">Xóa bộ lọc' in second.text
@@ -131,25 +129,24 @@ def test_uc39_ac24_low_stock_boundaries_with_search_and_category(inventory, low_
     })
     assert response.status_code == 200
     expected = [(product.name, "M", "0"), (product.name, "L", "3"), (product.name, "XL", "5")]
-    assert stock_rows(response) == expected + ([] if low_stock else [(product.name, "XXL", "6")])
+    assert stock_rows(response) == expected + [(product.name, "XXL", "6")]
+    assert response.text.count("stock-level level-1") == 2
+    assert response.text.count("stock-level level-2") == 1
 
 
 def test_uc39_ac24_low_stock_is_filtered_before_pagination(inventory):
-    product = inventory.product(variants=[(f"LOW{n}", 100_000, n % 6) for n in range(21)] + [("HIGH", 100_000, 6)])
+    for i in range(10):
+        product = inventory.product(variants=[("M", 100_000, i if i < 6 else 5 if i < 9 else 6)])
+        inventory.sql("UPDATE catalog.product SET product_name = $2 WHERE product_key = $1", product.key, f"UC39 low {i}")
     client = inventory.staff_client()
-    params = {"q": product.id, "category_key": str(product.category_key), "sort": "quantity_desc", "low_stock": "true"}
+    params = {"q": "UC39 low", "sort": "quantity_desc", "low_stock": "true"}
     first = client.get(PATH, params=params)
     second = client.get(PATH, params=params | {"page": 2})
     assert first.status_code == second.status_code == 200
-    first_rows, second_rows = stock_rows(first), stock_rows(second)
-    assert len(first_rows) == 20 and len(second_rows) == 1
-    rows = first_rows + second_rows
-    assert len({row[1] for row in rows}) == 21
-    quantities = [int(row[2]) for row in rows]
-    assert quantities == sorted(quantities, reverse=True)
-    assert min(quantities) == 0 and max(quantities) == 5
+    assert len(stock_rows(first)) == 8 and len(stock_rows(second)) == 1
+    assert [int(row[2]) for row in stock_rows(first) + stock_rows(second)] == [5, 5, 5, 5, 4, 3, 2, 1, 0]
     assert "low_stock=true&amp;page=2" in first.text
-    assert re.search(r'id="stock-low"[^>]*checked', second.text)
+    assert 'value="warning" selected' in second.text
 
 
 def test_uc39_ac24_low_stock_empty_state(inventory):
@@ -158,14 +155,15 @@ def test_uc39_ac24_low_stock_empty_state(inventory):
     assert response.status_code == 200
     assert not stock_rows(response)
     assert "Không tìm thấy biến thể" in response.text
-    assert re.search(r'id="stock-low"[^>]*checked', response.text)
+    assert 'value="warning" selected' in response.text
 
 
 def test_uc39_ac23_browser_submits_filters_from_second_page(inventory, live_server, browser_type_launch_args):
     from playwright.sync_api import expect, sync_playwright
 
-    product = inventory.product(variants=[(f"UC39{n}", 100_000, n) for n in range(21)])
-    inventory.sql("UPDATE catalog.product SET product_name = $2 WHERE product_key = $1", product.key, "Áo bơi UC39 browser")
+    for n in range(9):
+        product = inventory.product(variants=[("M", 100_000, n)])
+        inventory.sql("UPDATE catalog.product SET product_name = $2 WHERE product_key = $1", product.key, f"UC39 browser {n}")
     token = inventory.staff_client().cookies["portal_session"]
     params = {"q": "UC39 browser", "category_key": str(product.category_key), "sort": "quantity_asc", "page": 2}
     with sync_playwright() as playwright:
@@ -175,35 +173,47 @@ def test_uc39_ac23_browser_submits_filters_from_second_page(inventory, live_serv
             page.context.add_cookies([{"name": "portal_session", "value": token, "url": live_server}])
             page.route(re.compile(r"^https://"), lambda route: route.abort())
             assert page.goto(f"{live_server}{PATH}?{urlencode(params)}").status == 200
-            expect(page.locator(".table-product")).to_have_count(1)
-            page.get_by_label("Tên hoặc mã sản phẩm").fill(product.id.lower())
+            products = page.locator(".stock-master button")
+            expect(products).to_have_count(1)
+            expect(page.locator(".stock-detail:visible h2")).to_have_text("UC39 browser 8")
             page.get_by_label("Sắp xếp").select_option("quantity_desc")
-            expect(page.locator(".table-product")).to_have_count(20)
-            expect(page.locator("td.quantity").first).to_have_text("20")
-            query = parse_qs(urlsplit(page.url).query)
-            assert query == {"q": [product.id.lower()], "category_key": [str(product.category_key)], "sort": ["quantity_desc"]}
+            expect(products).to_have_count(8)
+            expect(products.first.locator("b")).to_have_text("8")
+            assert "page" not in parse_qs(urlsplit(page.url).query)
+            products.nth(1).click()
+            expect(page.locator(".stock-detail:visible h2")).to_have_text("UC39 browser 7")
             page.get_by_role("link", name="Trang sau").click()
-            page.wait_for_load_state()
-            expect(page.locator("td.quantity")).to_have_text("0")
-            assert parse_qs(urlsplit(page.url).query) == query | {"page": ["2"]}
+            expect(products).to_have_count(1)
+            expect(products.first.locator("b")).to_have_text("0")
             page.get_by_label("Danh mục", exact=True).select_option("")
-            expect(page.locator(".table-product")).to_have_count(20)
-            expect(page.locator("td.quantity").first).to_have_text("20")
-            assert parse_qs(urlsplit(page.url).query) == {"q": [product.id.lower()], "sort": ["quantity_desc"]}
-            page.wait_for_load_state()
-            page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp").check()
-            expect(page.locator(".table-product")).to_have_count(6)
-            expect(page.locator("td.quantity").first).to_have_text("5")
-            assert parse_qs(urlsplit(page.url).query) == {
-                "q": [product.id.lower()], "sort": ["quantity_desc"], "low_stock": ["true"],
-            }
-            page.wait_for_load_state()
-            page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp").uncheck()
-            expect(page.locator(".table-product")).to_have_count(20)
-            expect(page.locator("td.quantity").first).to_have_text("20")
+            expect(products).to_have_count(8)
+            page.get_by_label("Trạng thái tồn kho").select_option("warning")
+            expect(products).to_have_count(6)
+            expect(products.first.locator("b")).to_have_text("5")
             page.get_by_role("link", name="Xóa bộ lọc").click()
+            expect(page.get_by_label("Trạng thái tồn kho")).to_have_value("")
             expect(page.get_by_label("Sắp xếp")).to_have_value("name_asc")
             expect(page.get_by_label("Tên hoặc mã sản phẩm")).to_have_value("")
-            expect(page.get_by_role("checkbox", name="Chỉ xem tồn kho thấp")).not_to_be_checked()
         finally:
             browser.close()
+
+
+
+def test_uc39_product_view_preserves_all_sizes_when_filtering(inventory):
+    product = inventory.product(variants=[("M", 100_000, 0), ("S", 100_000, 5), ("L", 100_000, 12)])
+    client = inventory.staff_client()
+    assert 'class="stock-master"' in client.get(PATH).text
+    for mode in ("list", "status", "products"):
+        html = client.get(PATH, params={"mode": mode}).text
+        assert 'class="stock-master"' in html
+        assert 'name="mode"' not in html and 'aria-label="Cách xem tồn kho"' not in html
+    params = { "q": product.id, "status": "empty"}
+    response = client.get(PATH, params=params)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.text.count('aria-controls="sizes-') == 1
+    assert "<strong>17 <small>chiếc</small>" in response.text
+    assert re.findall(r'<td><b>([^<]+)</b></td>', response.text) == ["S", "M", "L"]
+    for level in range(3):
+        assert response.text.count(f'stock-level level-{level}') == 1
+    assert "Không tìm thấy biến thể" in client.get(PATH, params=params | {"q": "impossible-uc39-zz"}).text

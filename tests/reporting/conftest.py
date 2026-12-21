@@ -45,7 +45,7 @@ def dashboard_app(monkeypatch, reporting_test_url):
 @pytest.fixture
 def dashboard_path(dashboard_app):
     path = environ.get(
-        "UC37_TEST_DASHBOARD_PATH", "/api/v1/reporting/staff/dashboard"
+        "UC37_TEST_DASHBOARD_PATH", "/portal/reporting/dashboard"
     )
     scope = {"type": "http", "method": "GET", "path": path, "app": dashboard_app}
     if not any(route.matches(scope)[0] is Match.FULL for route in dashboard_app.routes):
@@ -66,6 +66,7 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
             pytrace=False,
         )
 
+    from app.database.dependencies import get_session_factory
     from app.database import engine as database
 
     test_engine = create_async_engine(
@@ -111,9 +112,9 @@ def reporting_db(dashboard_app, reporting_test_url, monkeypatch):
                 class_=AsyncSession,
                 join_transaction_mode="create_savepoint",
             )
-            monkeypatch.setattr(database, "session_factory", session_factory)
-            monkeypatch.setattr(dashboard_app.state.identity.sessions, "session_factory", session_factory)
-            data = DashboardData(client.portal, driver)
+            monkeypatch.setitem(dashboard_app.dependency_overrides, get_session_factory, lambda: session_factory)
+            monkeypatch.setattr(dashboard_app.state, "session_factory", session_factory)
+            data = DashboardData(client.portal, driver, session_factory)
             data.seed_lookups()
             yield client, data
         finally:
@@ -128,7 +129,8 @@ def dashboard_db(dashboard_path, reporting_db):
 
 
 class DashboardData:
-    def __init__(self, portal, connection):
+    def __init__(self, portal, connection, session_factory):
+        self.session_factory = session_factory
         self.portal = portal
         self.connection = connection
         self.accounts = {}

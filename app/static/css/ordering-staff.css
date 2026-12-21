@@ -2,7 +2,7 @@
   --navy: #0b202b;
   --lime: #d4ef3c;
   --paper: #f3f5f2;
-  --display-font: "Barlow Condensed", "Bahnschrift", "Segoe UI", sans-serif;
+  --display-font: "Bahnschrift Condensed", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
   --ink: #14262e;
   --muted: #5c7178;
   --line: #d5dee2;
@@ -25,18 +25,18 @@ body {
 
 body > main { margin: 0; padding: 0; max-width: none; }
 
-h1, h2 { font-family: var(--display-font); font-weight: 800; letter-spacing: -.02em; }
+h1, h2 { font-family: var(--display-font); font-weight: 900; letter-spacing: -.04em; }
 h1, .page-title {
   margin: 0;
-  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -.01em;
-  text-transform: none;
+  font-family: var(--display-font);
+  font-size: clamp(28px, 3.2vw, 38px);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  text-transform: uppercase;
   color: var(--ink);
 }
-h2 { margin: 0 0 14px; font-size: 20px; text-transform: none; letter-spacing: -.01em; }
+h2 { margin: 0 0 14px; font-size: 22px; text-transform: none; letter-spacing: -.02em; }
 
 a { color: var(--navy); }
 button, input, select, textarea { font: inherit; }
@@ -756,7 +756,7 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
    còn hiện đủ 5 cột mỗi bảng; tổng 960px là ngưỡng xếp dọc ở @container orders bên dưới. */
 .staff-orders-page .order-layout {
   display: grid;
-  grid-template-columns: minmax(470px, 2fr) minmax(478px, 3fr);
+  grid-template-columns: minmax(470px, 45fr) minmax(478px, 55fr);
   gap: 12px;
   width: 100%;
   align-items: start;
@@ -790,10 +790,10 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 .staff-orders-page .order-list-head h2,
 .staff-orders-page .order-detail-heading {
   margin: 0;
-  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0;
+  font-family: var(--display-font);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.02em;
   text-transform: none;
   color: var(--ink);
 }
@@ -809,12 +809,12 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 /* Bảng vừa đúng bề rộng khung (portal.css đặt table min-width 850px nên phải ghi đè). */
 .staff-orders-page .order-list-table {
   width: 100%;
-  min-width: 0;
+  min-width: 448px;
   border-collapse: collapse;
   table-layout: fixed;
 }
 .staff-orders-page .order-list-table thead th {
-  padding: 6px 3px;
+  padding: 10px 5px;
   background: #eef2ef;
   border-bottom: 1px solid var(--line);
   font-size: 11px;
@@ -833,12 +833,13 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 .staff-orders-page .order-list-table .col-status { width: 22%; }
 .staff-orders-page .order-list-table .col-method { width: 68px; }
 .staff-orders-page .order-list-table tbody td {
-  padding: 5px 3px;
+  padding: 11px 5px;
   font-size: 12.5px;
   line-height: 1.3;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
+.staff-orders-page :is(.order-date, .customer-phone) { margin-top: 3px; }
 .staff-orders-page .order-row { cursor: pointer; }
 .staff-orders-page .order-row:hover { background: #f7faf8; }
 .staff-orders-page .order-row:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
@@ -1179,6 +1180,17 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
   min-width: 0;
 }
 .staff-invoices-page .page-title { font-size: 26px; font-weight: 700; }
+@media (min-width: 1024px) {
+  h1,
+  .page-title,
+  .staff-orders-page .page-title,
+  .staff-invoices-page .page-title {
+    font-size: 40px;
+    font-weight: 900;
+    line-height: 1.15;
+    letter-spacing: -.04em;
+  }
+}
 .staff-invoices-page .breadcrumb { font-size: 13px; margin-bottom: 10px; }
 .visually-hidden {
   position: absolute !important;
@@ -1326,10 +1338,10 @@ dialog::backdrop { background: rgba(11, 32, 43, .45); }
 .invoice-list-head h2,
 .invoice-detail-head h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
-  letter-spacing: 0;
+  font-size: 19px;
+  font-weight: 800;
+  font-family: var(--display-font);
+  letter-spacing: -.02em;
 }
 .invoice-list-count { margin: 0; font-size: 12px; }
 .invoice-list-table-wrap {
@@ -1629,11 +1641,11 @@ dialog.cancel-dialog::backdrop { background: rgba(11, 32, 43, .5); }
 .cancel-dialog form { display: flex; flex-direction: column; gap: 16px; margin: 0; }
 .cancel-dialog h2 {
   margin: 0;
-  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--display-font);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -.02em;
   line-height: 1.3;
-  letter-spacing: 0;
 }
 .cancel-dialog .alert,
 .cancel-dialog .field-error {

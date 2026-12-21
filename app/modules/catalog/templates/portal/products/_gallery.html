@@ -1,0 +1,7 @@
+{% set gallery_errors = errors if form_section == 'gallery' else {} %}
+<section class="panel" id="product-gallery">
+  <div class="panel-heading"><h2>Bộ ảnh sản phẩm</h2></div>
+  <form method="post" enctype="multipart/form-data" action="{{ request.url_for('staff_product_gallery', product_key=product_key).path }}{{ suffix }}">
+    {{ gallery_picker(submitted_gallery|default(gallery), gallery_errors, locked=locked, reselect=select_gallery_images_again) }}
+  </form>
+</section>

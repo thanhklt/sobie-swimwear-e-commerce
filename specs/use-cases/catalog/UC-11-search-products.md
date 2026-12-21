@@ -235,7 +235,7 @@ And: nếu gửi thêm `category` theo tên thì chỉ giữ các sản phẩm t
 
 ### AC-25: Lọc sản phẩm bán chạy trong tuần
 Given: top 15 có hơn 10 sản phẩm hợp lệ, và sản phẩm hợp lệ thứ 11 khớp một bộ lọc bổ sung
-When: người dùng mở `/api/v1/catalog/search?best_sellers=week` rồi áp dụng bộ lọc
+When: người dùng mở `/products?best_sellers=week` rồi áp dụng bộ lọc
 Then: mặc định lấy tối đa 10 sản phẩm hợp lệ theo hạng tuần, hiển thị còn hàng trước và giữ hạng trong từng nhóm
 And: tiêu chí bổ sung áp dụng theo AND trong tập 10 sản phẩm đã chọn, không lấy bù từ sản phẩm hợp lệ thứ 11
 And: đổi sắp xếp, phân trang hoặc áp dụng bộ lọc giữ `best_sellers=week`
@@ -243,7 +243,7 @@ And: đổi sắp xếp, phân trang hoặc áp dụng bộ lọc giữ `best_se
 ### AC-26: Xóa toàn bộ bộ lọc
 Given: trang tìm kiếm có từ khóa và các bộ lọc khác
 When: người dùng bấm "Xóa bộ lọc"
-Then: mở `/api/v1/catalog/search` ở trang 1, giữ `q` nếu có, xóa các tham số còn lại và áp dụng thứ tự mặc định
+Then: mở `/products` ở trang 1, giữ `q` nếu có, xóa các tham số còn lại và áp dụng thứ tự mặc định
 
 ## Dependencies
 - **Upstream UC:** UC-14 Quản lý sản phẩm, UC-16 Quản lý giá bán theo size, UC-17 Quản lý danh mục, bộ sưu tập và thuộc tính, UC-28 Quản lý khuyến mãi theo sản phẩm
@@ -326,3 +326,19 @@ Then: nhóm còn hàng đứng trước nhóm hết hàng; từng nhóm giữ h�
 - (2026-12-05): đồng bộ AC-26 và Notes với hành vi "Xóa bộ lọc" ở B-8.
 - v15 (2026-12-06): tồn kho xác định nhãn "Hết hàng" đọc từ `catalog.variant.variant_quantity` trong module catalog, bỏ `inventory.stock` và Service inventory (Main Flow bước 5, Internal Services, Notes).
 - v16 (2026-12-10): Dùng danh mục duy nhất và bỏ qua tham số URL ngoài hợp đồng tìm kiếm. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+
+### AC-BUDGET — Tag khuyến mãi theo size và ngân sách
+
+Thẻ sản phẩm chỉ bật tag khi có ít nhất một size đồng thời có giá dương, tồn khả dụng dương và đủ ngân sách giảm một đơn vị theo khuyến mãi đang có hiệu lực. So sánh số dư với chênh lệch giữa giá gốc và giá sau giảm đã làm tròn. Giá cơ sở vẫn là giá thấp nhất trong các size có giá dương. Nếu không có size đủ điều kiện ở giá này nhưng size khác đủ, hiện “Giảm theo size” cùng giá gốc, không gạch giá. Không đổi quy tắc sắp xếp, lọc size hoặc nhãn hết hàng.
+
+Với S giá 20.000 ₫ và L giá 40.000 ₫, giảm 50%, kiểm tra các trường hợp sau.
+
+| Tồn S / L | Số dư | Kết quả trên thẻ |
+|---|---:|---|
+| 1 / 1 | 10.000 ₫ | Giá 10.000 ₫ và tag -50% |
+| 1 / 1 | 9.999 ₫ | Giá gốc, không tag |
+| 0 / 1 | 10.000 ₫ | Giá gốc, không tag |
+| 0 / 1 | 20.000 ₫ | Giá gốc 20.000 ₫ và tag “Giảm theo size” |
+| 0 / 0 | 20.000 ₫ | Giá gốc, chỉ nhãn hết hàng |
+
+Sau khi đặt hoặc hủy đơn làm thay đổi ngân sách, lần tải kế tiếp phải phản ánh số dư mới kể cả khi số dư vẫn dương và đơn dùng ưu đãi khác cùng chiến dịch.

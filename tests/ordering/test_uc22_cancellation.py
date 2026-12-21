@@ -14,8 +14,8 @@ import pytest
 from sqlalchemy import func
 from sqlmodel import select
 
-from app.modules.ordering import cancellation_service
-from app.modules.promotion import service as promotion_service
+from app.modules.ordering.services import cancellation as cancellation_service
+from app.modules.promotion.services import discounts as promotion_service
 
 
 @pytest.fixture
@@ -26,16 +26,27 @@ def orders(pr25, request):
         return key
 
     def promotion(kind):
+        campaign_key = saved("""
+            INSERT INTO promotion.campaign (
+                campaign_id, campaign_name, campaign_budget_amount, campaign_used_amount,
+                campaign_start_date, campaign_end_date
+            )
+            SELECT 'CD-' || n, 'Chiến dịch kiểm thử UC-22', 10000000, 60000,
+                   now() - interval '1 day', now() + interval '1 day'
+            FROM generate_series(9000, 9999) AS n
+            WHERE NOT EXISTS (SELECT 1 FROM promotion.campaign WHERE campaign_id = 'CD-' || n)
+            LIMIT 1 RETURNING campaign_key
+        """, (), "DELETE FROM promotion.campaign WHERE campaign_key = $1")
         key = saved("""
             INSERT INTO promotion.promotion (
-                promotion_id, promotion_type, promotion_quantity,
-                promotion_used_amount, promotion_start_date, promotion_end_date
+                promotion_id, promotion_campaign_key, promotion_type, promotion_quantity,
+                promotion_used_amount
             )
-            SELECT 'KM-' || n, $1, 10, 1, now() - interval '1 day', now() + interval '1 day'
+            SELECT 'KM-' || n, $2, $1, 10, 1
             FROM generate_series(9000, 9999) AS n
             WHERE NOT EXISTS (SELECT 1 FROM promotion.promotion WHERE promotion_id = 'KM-' || n)
             LIMIT 1 RETURNING promotion_key
-        """, (kind,), "DELETE FROM promotion.promotion WHERE promotion_key = $1")
+        """, (kind, campaign_key), "DELETE FROM promotion.promotion WHERE promotion_key = $1")
         if kind == "CODE":
             pr25.sql("""
                 INSERT INTO promotion.code_promotion (
@@ -76,7 +87,7 @@ def orders(pr25, request):
         """, key, variant)
         return SimpleNamespace(
             key=key, code=code, variant=variant, promotion=discount_key,
-            detail=f"/api/v1/ordering/orders/{code}", employee_detail=f"/admin/orders/{code}",
+            detail=f"/account/orders/{code}", employee_detail=f"/portal/ordering/orders/{code}",
         )
 
     def employee():
@@ -142,7 +153,15 @@ def test_uc22_ac1_ac2_ac3_ac4_ac14_customer_cancels_once(pr25, orders, discount)
 
 
 @pytest.mark.parametrize("status", ["CONFIRMED", "AWAITING_PICKUP"])
-def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders, status):
+def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders, status, monkeypatch):
+    from app.modules.ordering.services import cancellation as cancel_svc
+
+    carrier_cancelled = []
+    monkeypatch.setattr(
+        cancel_svc.shipping_facade,
+        "notify_order_cancelled",
+        lambda code: asyncio.sleep(0, result=carrier_cancelled.append(code)),
+    )
     employee_key, employee_browser = orders.employee()
     owner = pr25.customer()
     order = orders.create(owner, status=status)
@@ -159,14 +178,9 @@ def test_uc22_ac8_ac10_ac12_employee_cancellation_reason_is_private(pr25, orders
     assert reason in detail.text
     assert reason not in pr25.client(owner).get(order.detail).text
     if status == "AWAITING_PICKUP":
-        from app.main import app
-        from app.modules.ordering import service
-
-        async def shipping_codes():
-            async with app.state.shopping_session_factory() as db:
-                return {entry["order_code"] for entry in await service.list_shipping_orders(db)}
-
-        assert order.code not in asyncio.run(shipping_codes())
+        assert carrier_cancelled == [order.code]
+    else:
+        assert carrier_cancelled == []
 
 
 def test_uc22_ac5_ac9_ac11_e4_reject_invalid_cancellation(pr25, orders):
@@ -226,13 +240,13 @@ def test_uc22_ac7_waits_for_concurrent_status_change(pr25, orders, monkeypatch):
     order = orders.create(owner)
     browser = pr25.client(owner)
     pid_queue = Queue()
-    original_lock = cancellation_service.repository.lock_order
+    original_lock = cancellation_service.order_repository.read_a_order_for_update
 
     async def report_pid(db, *args, **kwargs):
         pid_queue.put((await db.exec(select(func.pg_backend_pid()))).one())
         return await original_lock(db, *args, **kwargs)
 
-    monkeypatch.setattr(cancellation_service.repository, "lock_order", report_pid)
+    monkeypatch.setattr(cancellation_service.order_repository, "read_a_order_for_update", report_pid)
 
     async def race():
         conn = await asyncpg.connect(os.environ["UC01_TEST_DATABASE_URL"])

@@ -1,0 +1,11 @@
+<dialog class="account-create-dialog" aria-labelledby="account-create-title" hx-boost="false">
+  <div class="account-create-heading">
+    <h2 id="account-create-title">Tạo tài khoản</h2>
+    <button class="button" type="button" data-account-create-close aria-label="Đóng popup tạo tài khoản">Đóng</button>
+  </div>
+  <p class="notice notice-error" role="alert" data-account-create-error hidden></p>
+  <div id="account-create-content" data-account-create-content aria-live="polite"></div>
+  <button class="button" type="button" data-account-create-retry hidden
+          hx-get="{{ request.url_for('new_account_form').path }}" hx-target="#account-create-content"
+          hx-swap="innerHTML" hx-sync="#account-create-content:replace">Thử lại</button>
+</dialog>

@@ -32,7 +32,7 @@ Xây dựng website bán đồ bơi online cho một cửa hàng giả định (
 - Hóa đơn tự xuất khi giao thành công; khách và nhân viên chỉ xem (đã chốt 20/11/2026)
 - Kho: quản lý nhà cung cấp, lập và xác nhận phiếu nhập. Đơn giao không thành công thì hệ thống tự cộng lại hàng vào tồn kho (không có thao tác nhận hàng hoàn). Nhân viên xem được tồn kho. Tồn kho không bao giờ âm
 - Cấu hình cửa hàng (hard-code hoặc biến môi trường, không chỉnh sửa trên hệ thống): phí vận chuyển cố định cho mọi đơn (biến môi trường, mặc định 12.000đ), hotline, link Zalo, thông tin người gửi và ngưỡng tồn kho thấp
-- Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tồn kho thấp, tiền nhập hàng theo nhà cung cấp
+- Dashboard: doanh thu, lợi nhuận gộp, số đơn theo trạng thái, sản phẩm bán chạy, tiền nhập hàng theo nhà cung cấp
 - Admin quản lý tài khoản: toàn quyền tạo tài khoản với mọi vai trò (Khách hàng, Nhân viên, Admin), sửa, khóa và mở khóa
 - Nhân viên có chức năng Quản lý khách hàng để xem, sửa hồ sơ Khách hàng với email chỉ xem, khóa và mở khóa tài khoản Khách hàng. Portal Nhân viên có danh bạ và hồ sơ Nhân viên chỉ đọc.
 
@@ -156,7 +156,9 @@ Khách hàng tự đăng ký, đăng nhập và quản lý hồ sơ của mình;
 - Quên mật khẩu làm ở giai đoạn 2. Giai đoạn 1 storefront hiển thị nút "Quên mật khẩu" và giữ khách ở trang đăng nhập khi bấm nút (đã chốt 21/11/2026). Portal quản trị không hiển thị nút trong giai đoạn 1 (đã chốt 23/11/2026).
 - Cơ chế phiên đăng nhập theo *Constraints chung — Xác thực* (phiên phía server lưu ở `identity.session`). Đổi vai trò, khóa tài khoản và đổi mật khẩu đều kết thúc ngay mọi phiên của tài khoản, kể cả phiên đang dùng để đổi mật khẩu (đã chốt 21/11/2026).
 - Khách hàng tự sửa họ tên, ngày sinh, địa chỉ và số điện thoại qua UC-04. Email trên hồ sơ storefront chỉ xem. Admin có thể cập nhật hồ sơ Khách hàng, gồm email, qua UC-07. Nhân viên có thể cập nhật họ tên, ngày sinh, địa chỉ và số điện thoại của Khách hàng. Email chỉ xem khi Nhân viên sửa hồ sơ (đã chốt 02/12/2026).
-- Portal Nhân viên có hai tab Khách hàng và Nhân viên. Nhân viên xem/sửa hồ sơ Khách hàng, khóa và mở khóa Khách hàng qua UC-08 và tra cứu đầy đủ hồ sơ tài khoản vai trò Nhân viên ở chế độ chỉ đọc, gồm mã tài khoản, họ tên, ngày sinh, địa chỉ, email, số điện thoại, vai trò và trạng thái. Không xem Admin, không sửa, khóa hoặc mở khóa tài khoản nội bộ, không tạo tài khoản hoặc đổi vai trò. Admin dùng trang và layout riêng (bổ sung quyền mở khóa Khách hàng 11/12/2026, thay giới hạn ngày 02/12/2026).
+- Portal Nhân viên có hai tab Khách hàng và Nhân viên. Nhân viên xem/sửa hồ sơ Khách hàng, khóa và mở khóa Khách hàng qua UC-08 và tra cứu đầy đủ hồ sơ tài khoản vai trò Nhân viên ở chế độ chỉ đọc, gồm mã tài khoản, họ tên, ngày sinh, địa chỉ, email, số điện thoại, vai trò và trạng thái. Không xem Admin, không sửa, khóa hoặc mở khóa tài khoản nội bộ khác, không tạo tài khoản hoặc đổi vai trò. Admin dùng trang và layout riêng (bổ sung quyền mở khóa Khách hàng 11/12/2026, thay giới hạn ngày 02/12/2026).
+- Tìm kiếm toàn cục trên header portal (UC-41) cho phép Nhân viên tìm đơn hàng, sản phẩm và khách hàng. Admin chỉ tìm tài khoản mọi vai trò. Không cache kết quả (chốt 12/12/2026).
+- Nhân viên và Admin tự xem và sửa họ tên, ngày sinh, số điện thoại và địa chỉ của chính mình ở trang Tài khoản của tôi trong portal (UC-07 luồng 1c). Email chỉ xem; không đổi vai trò, mã tài khoản, mật khẩu hay trạng thái; không kết thúc phiên (đã chốt 11/12/2026).
 - Cả ba vai trò được tự đổi mật khẩu Sobie qua UC-05 nếu tài khoản đã có mật khẩu Sobie. Mật khẩu mới có ít nhất 6 ký tự và phải khác mật khẩu hiện tại (đã chốt 23/11/2026).
 
 ### Open Questions
@@ -199,11 +201,12 @@ Khách tìm và xem được sản phẩm cùng tình trạng còn/hết hàng t
 - Danh sách danh mục và tìm kiếm: Mới nhất sắp theo `product_created_at DESC, product_id ASC`; Giá tăng/giảm theo giá thực tế thấp nhất sau khuyến mãi (`effective_min_price ASC` hoặc `DESC`), luôn dùng `product_id ASC` làm khóa phụ cuối cùng. Tập dữ liệu cố định cho thứ tự nhất quán khi phân trang hoặc tải lại; không cam kết giữ nguyên các trang khi dữ liệu thay đổi (23/11/2026, UC-10-Q11; đồng bộ UC-11 theo duyệt tại Codex).
 - Bỏ thuộc tính màu: biến thể = sản phẩm × size (đã chốt 29/11/2026).
 - Chỉ sản phẩm có trạng thái bán. Nhân viên được chuyển Đang bán và Ngừng bán bất cứ lúc nào, kể cả sau xác nhận nhập kho và khi chưa có ảnh, biến thể, giá hoặc tồn kho. Nhân viên không xóa sản phẩm hoặc biến thể đã tạo (09/12/2026).
-- Sản phẩm có đúng 1 giới tính, thuộc 0..N danh mục và 0..N bộ sưu tập; danh mục không bắt buộc. Tạo sản phẩm chọn 1 giới tính và ít nhất 1 size, hệ thống tạo biến thể cho từng size trong cùng transaction. Giới tính và size cố định theo seed, không có màn hình quản lý (developer chốt 06/12/2026).
+- Sản phẩm có đúng 1 giới tính, thuộc đúng 1 danh mục và 0..N bộ sưu tập. Danh mục bắt buộc khi tạo sản phẩm và quyết định loại size (APPAREL, SHOES hoặc FREE). Tạo sản phẩm chọn 1 giới tính, 1 danh mục và ít nhất 1 size thuộc loại của danh mục (FREE tự chọn Free size), hệ thống tạo biến thể cho từng size trong cùng transaction. Giới tính và size cố định theo seed, không có màn hình quản lý (developer chốt 06/12/2026, cập nhật 10/12/2026).
+- Tạo danh mục chỉ nhập tên và loại size, danh mục mới luôn rỗng. Chỉ chuyển được sản phẩm sang danh mục khác khi danh mục hiện tại của sản phẩm cùng loại size với danh mục đích (UC-17, Issue #72, developer chốt 11/12/2026).
 - Giá bán chỉ thay đổi theo size (đã chốt 15/11/2026). Giá của từng size lưu ở `variant_sell_price` của biến thể tương ứng.
-- **Khóa chỉnh sửa sau nhập kho:** Khi bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`, hệ thống khóa tên, giới tính, gallery và việc thêm biến thể. Nhân viên vẫn được sửa Mô tả, trạng thái bán, giá bán và liên kết danh mục, bộ sưu tập. Server kiểm tra khóa chỉnh sửa sau khi khóa sản phẩm cha trong cùng transaction theo UC-14.
+- **Khóa chỉnh sửa sau nhập kho:** Khi bất kỳ biến thể nào thuộc phiếu nhập `CONFIRMED`, hệ thống khóa tên, giới tính, gallery và việc thêm biến thể. Nhân viên vẫn được sửa Mô tả, trạng thái bán, giá bán, chuyển danh mục cùng loại size và liên kết bộ sưu tập. Server kiểm tra khóa chỉnh sửa sau khi khóa sản phẩm cha trong cùng transaction theo UC-14.
 - **Giá bán theo size:** Nhân viên đặt giá trong UC-16. Giá bán độc lập với đơn giá trên phiếu nhập và giá vốn, kể cả sau xác nhận nhập kho.
-- **Thứ tự khóa liên UC (đồng bộ theo yêu cầu xử lý rà soát tại Codex 23/11/2026):** UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định (06/12/2026); UC-17 sửa/xóa mục chỉ khóa dòng taxonomy `FOR UPDATE`, thêm sản phẩm vào mục khóa mục `FOR KEY SHARE`, không khóa sản phẩm và không gọi inventory (06/12/2026). Sản phẩm khóa theo product_key ASC trước biến thể theo variant_key ASC; không giữ khóa sản phẩm rồi chờ taxonomy. UC-34 khóa dòng phiếu nhập, gọi Service Catalog dùng cùng session khóa sản phẩm rồi biến thể trước xác nhận/cộng tồn. Catalog kiểm tra CONFIRMED bằng Service inventory chỉ đọc dữ liệu đã commit, không lấy khóa phiếu nhập sau khóa sản phẩm. Giao thức dùng READ COMMITTED; truy vấn kiểm tra CONFIRMED mới chạy sau khi được cấp khóa sản phẩm. Các Service giữ khóa đến commit/rollback và đọc lại sau khi chờ; DB và Redis vẫn tách biệt như chính sách cache.
+- **Thứ tự khóa liên UC (đồng bộ theo yêu cầu xử lý rà soát tại Codex 23/11/2026):** UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định (06/12/2026); UC-17 sửa/xóa mục chỉ khóa dòng taxonomy `FOR UPDATE`, thêm sản phẩm vào bộ sưu tập khóa mục `FOR KEY SHARE`, chuyển sản phẩm vào danh mục dùng chung khóa giao dịch với tạo/sửa/xóa danh mục và tạo biến thể (10/12/2026), không khóa sản phẩm và không gọi inventory (06/12/2026). Sản phẩm khóa theo product_key ASC trước biến thể theo variant_key ASC; không giữ khóa sản phẩm rồi chờ taxonomy. UC-34 khóa dòng phiếu nhập, gọi Service Catalog dùng cùng session khóa sản phẩm rồi biến thể trước xác nhận/cộng tồn. Catalog kiểm tra CONFIRMED bằng Service inventory chỉ đọc dữ liệu đã commit, không lấy khóa phiếu nhập sau khóa sản phẩm. Giao thức dùng READ COMMITTED; truy vấn kiểm tra CONFIRMED mới chạy sau khi được cấp khóa sản phẩm. Các Service giữ khóa đến commit/rollback và đọc lại sau khi chờ; DB và Redis vẫn tách biệt như chính sách cache.
 - Tập biến thể tính giá thẻ và khoảng giá chi tiết chỉ gồm size có `variant_sell_price > 0`, bất kể tồn kho. Thẻ của sản phẩm đang bán hiển thị "Hết hàng" khi mọi size có giá hợp lệ đều hết tồn. Giá sau giảm làm tròn `ROUND_HALF_UP`.
 - Điều kiện xuất hiện trong danh sách trang chủ/danh mục/tìm kiếm: sản phẩm cha ACTIVE và có ít nhất một biến thể có giá > 0. Loại từng sản phẩm không đủ điều kiện trước khi tính tổng số, tổng trang hoặc lấy giới hạn hiển thị; không đổi trạng thái DB và không ẩn sản phẩm chỉ vì hết tồn kho. Danh sách rỗng dùng thông báo/ẩn khối tương ứng, không sinh trang 0 (23/11/2026, UC-10-Q10; developer duyệt đồng bộ tại Codex).
 - URL chi tiết trực tiếp khi sản phẩm cha ACTIVE nhưng không còn biến thể có giá hợp lệ: vẫn trả HTTP 200, hiển thị tên/mô tả/ảnh và thông báo "Sản phẩm tạm ngừng kinh doanh", không hiển thị khoảng giá, vô hiệu hóa size/số lượng/thêm giỏ. Sản phẩm cha INACTIVE hoặc không tồn tại vẫn trả 404 theo UC-12 E1 (UC-12-Q9b, developer chốt và yêu cầu đồng bộ tại Codex 23/11/2026).
@@ -291,7 +294,7 @@ Cửa hàng cần công cụ giảm giá để kích cầu. Khách luôn đượ
 
 ### Goal
 
-Nhân viên tạo được 3 loại khuyến mãi; khi đặt hàng, hệ thống áp khuyến mãi theo sản phẩm cùng với mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher.
+Nhân viên tạo được Chiến dịch khuyến mãi kèm khung thời gian và hạn mức ngân sách (VND), và tạo được 3 loại khuyến mãi bên trong chiến dịch đó; khi đặt hàng, hệ thống áp khuyến mãi theo sản phẩm cùng với mức giảm có lợi hơn cho khách giữa khuyến mãi theo hóa đơn và voucher trong phạm vi thời gian và hạn mức còn lại của chiến dịch.
 
 ### Success Metrics
 
@@ -300,17 +303,15 @@ Nhân viên tạo được 3 loại khuyến mãi; khi đặt hàng, hệ thốn
 ### Constraints
 
 - Theo *Constraints chung*.
+- **Chiến dịch khuyến mãi (chốt 19/12/2026):** Muốn tạo khuyến mãi bắt buộc phải tạo Chiến dịch trước (`CD-<4 số>`, tên chiến dịch, mô tả tùy chọn, ngày bắt đầu, ngày kết thúc theo lịch `Asia/Ho_Chi_Minh`, hạn mức ngân sách tiền giảm tối đa VND `> 0`). Trong một chiến dịch chưa kết thúc, Nhân viên có thể tạo cả 3 loại khuyến mãi (`PRODUCT`, `ORDER`, `CODE`).
+- **Kế thừa thời gian chiến dịch (chốt 19/12/2026):** Các khuyến mãi con không nhập ngày bắt đầu / ngày kết thúc riêng mà kế thừa 100% khoảng thời gian của chiến dịch cha (`00:00:00` ngày bắt đầu đến `00:00:00` ngày kế tiếp ngày kết thúc theo `Asia/Ho_Chi_Minh`, lưu UTC). Trạng thái hiển thị chung cho cả chiến dịch và 3 loại khuyến mãi: `Sắp diễn ra`, `Đang hiệu lực`, `Đã kết thúc`.
+- **Hạn mức ngân sách chiến dịch (chốt 19/12/2026):** Mỗi đơn hàng trừ tổng tiền giảm thực tế do các khuyến mãi thuộc chiến dịch tạo ra (gồm tiền giảm trực tiếp trên các dòng sản phẩm + tiền giảm cấp đơn từ KM hóa đơn hoặc voucher) vào `campaign_used_amount` trong cùng transaction tạo đơn. Khi hủy đơn, hệ thống hoàn lại đúng số tiền giảm đó vào hạn mức chiến dịch (cùng với lượt dùng của KM hóa đơn / voucher). Khi chiến dịch hết hạn mức hoặc hạn mức còn lại không đủ cho mức giảm của đơn, hệ thống ngưng áp dụng các khuyến mãi của chiến dịch đó.
+- **Vòng đời bất biến (chốt 19/12/2026):** Chiến dịch và khuyến mãi con khi tạo đều có popup xác nhận; tạo xong không sửa thông tin, thời gian hay hạn mức (riêng voucher được đổi thứ tự hiển thị trang chủ). Nhân viên có thể ngừng lẻ từng khuyến mãi con hoặc ngừng cả chiến dịch (làm kết thúc ngay toàn bộ khuyến mãi con); đã ngừng không bật lại được.
+- **Quy tắc trùng sản phẩm theo thời gian (chốt 19/12/2026):** Mỗi khuyến mãi `PRODUCT` gắn đúng 1 sản phẩm và không giới hạn số lượt riêng. Một sản phẩm được tham gia nhiều chiến dịch khác nhau miễn khoảng thời gian hiệu lực của các khuyến mãi `PRODUCT` chưa kết thúc trên sản phẩm đó không giao nhau.
 - Mức giảm theo hóa đơn và mức giảm theo voucher bằng nhau thì ưu tiên voucher (đã chốt 15/11/2026).
-- Mọi loại khuyến mãi giảm theo phần trăm; không có mức giảm tối đa (đã chốt 15/11/2026, theo ERD).
-- Mỗi khuyến mãi có số lượng được áp dụng và số lượng thực tế đã dùng. Khuyến mãi theo sản phẩm không áp dụng giới hạn số lượng; có hiệu lực cho đến khi Nhân viên bấm kết thúc chương trình (đã chốt 15/11/2026).
-- Khuyến mãi theo sản phẩm chỉ có tạo rồi kết thúc: không có ngày bắt đầu, ngày kết thúc; có hiệu lực ngay khi tạo và hết hiệu lực khi Nhân viên bấm kết thúc chương trình. Mỗi khuyến mãi theo sản phẩm gắn đúng 1 sản phẩm (đã chốt 20/11/2026).
-- Khuyến mãi theo hóa đơn và voucher có thời điểm bắt đầu và thời điểm kết thúc do Nhân viên chọn khi tạo theo lịch `Asia/Ho_Chi_Minh`. Ngày bắt đầu có hiệu lực từ 00:00:00 ngày đó; ngày kết thúc áp dụng đến hết ngày đã chọn — hết hiệu lực tại 00:00:00 của ngày kế tiếp (`Asia/Ho_Chi_Minh`, lưu UTC). Hết hiệu lực khi tới mốc đó, hoặc khi Nhân viên bấm kết thúc trước hạn; kết thúc trước hạn vẫn giữ nguyên thời điểm kết thúc đã chọn (đã chốt 20/11/2026; làm rõ mốc hết ngày 24/11/2026).
-- Trạng thái hiển thị của khuyến mãi: Sắp diễn ra (chỉ hóa đơn và voucher, chưa tới thời điểm bắt đầu), Đang hiệu lực, Đã kết thúc (đã chốt 20/11/2026).
-- Khuyến mãi đã kết thúc không bật lại được; muốn áp lại thì tạo khuyến mãi mới (đã chốt 20/11/2026).
-- Khuyến mãi theo hóa đơn và voucher có giá trị đơn tối thiểu; voucher chỉ giới hạn tổng lượt dùng, không giới hạn số lần mỗi khách (theo ERD).
-- Mỗi sản phẩm thuộc tối đa 1 khuyến mãi theo sản phẩm; mỗi đơn áp tối đa 1 khuyến mãi theo hóa đơn hoặc voucher (theo ERD).
-- Điều kiện áp dụng được cố định khi tạo khuyến mãi. Nhân viên có thể ngừng khuyến mãi để các đơn sau không được áp. Với voucher, Nhân viên có thể đặt hoặc gỡ riêng thứ tự hiển thị trang chủ (C-Q1, 03/12/2026). Khi tạo khuyến mãi, hệ thống hiển thị popup để Nhân viên xác nhận (đã chốt 15/11/2026).
-- Khuyến mãi không có tên. Danh sách khuyến mãi theo hóa đơn và voucher lọc được theo khoảng thời gian để Nhân viên tra cứu (đã chốt 15/11/2026); khuyến mãi theo sản phẩm không lọc theo khoảng thời gian vì không có ngày bắt đầu / kết thúc (đã chốt 20/11/2026).
+- Mọi loại khuyến mãi giảm theo phần trăm (`0 < % < 100`); không có mức giảm tối đa riêng cho từng dòng nhưng tổng tiền giảm không vượt hạn mức còn lại của chiến dịch.
+- Khuyến mãi theo hóa đơn và voucher vẫn có giá trị đơn tối thiểu và số lượt áp dụng riêng (`promotion_quantity`); voucher không giới hạn số lần mỗi khách. Mỗi đơn áp tối đa 1 khuyến mãi theo hóa đơn hoặc 1 voucher.
+- Danh sách khuyến mãi (cả 3 loại) trên portal lọc được theo chiến dịch và theo khoảng thời gian hiệu lực của chiến dịch.
 
 ### Open Questions
 
@@ -444,7 +445,7 @@ Mục tiêu: demo luồng thật (quét QR → chuyển tiền thật → webhoo
 
 ### Background
 
-Cửa hàng cần theo dõi kết quả kinh doanh và tồn kho để ra quyết định.
+Cửa hàng cần theo dõi kết quả kinh doanh để ra quyết định. Nhân viên tra cứu số lượng theo biến thể ở màn Tồn kho (BR-005, UC-39).
 
 ### Goal
 
@@ -457,7 +458,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 ### Constraints
 
 - Theo *Constraints chung*.
-- Ngưỡng tồn kho thấp lấy từ cấu hình hard-code.
 - Giá vốn tính theo phương án bình quân gia quyền (đã chốt 15/11/2026). Mỗi lần xác nhận phiếu nhập:
   `Giá vốn mới = (Giá trị tồn hiện tại + Tiền nhập lô này) / Tồn sau khi nhập`
   Khi tồn hiện tại bằng 0, giá vốn mới bằng giá nhập của lô mới.
@@ -532,3 +532,6 @@ Xem được các chỉ số kinh doanh chính của cửa hàng trên một das
 - v54 (2026-12-09): chỉ quản lý trạng thái bán ở cấp sản phẩm, cho phép đổi trạng thái bất cứ lúc nào và bỏ thao tác xóa sản phẩm hoặc biến thể đã tạo.
 - v55 (2026-12-09): giá bán theo size độc lập với giá nhập và giá vốn. Cho phép đặt hoặc sửa giá bán sau xác nhận phiếu nhập.
 - v56 (2026-12-11): bổ sung quyền Nhân viên mở khóa tài khoản Khách hàng theo UC-08; tài khoản nội bộ vẫn ngoài phạm vi thao tác của Nhân viên.
+- v57 (2026-12-11): BR-002 — đồng bộ quy tắc mỗi sản phẩm thuộc đúng 1 danh mục (bắt buộc, quyết định loại size) với UC-14/UC-17 v26. Issue #72: tạo danh mục không chọn sản phẩm, chỉ chuyển sản phẩm giữa các danh mục cùng loại size. Thay thế quy tắc 0..N danh mục của v49.
+- v58 (2026-12-11): BR-001 — Nhân viên và Admin tự sửa hồ sơ của mình (trừ email) ở trang Tài khoản của tôi theo UC-07 luồng 1c.
+- v59 (2026-12-12): BR-001 — bổ sung tìm kiếm toàn cục theo vai trò trên portal (UC-41).

@@ -1,0 +1,17 @@
+{% from "catalog/_common/_components.html" import field_error %}
+{% from "catalog/portal/products/_size_price_grid.html" import size_price_grid %}
+{% set product_form = product_form|default({}) %}
+{% set product_errors = product_errors|default({}) %}
+{% set selected_sizes = selected_sizes|default([]) %}
+<div id="product-size-options" aria-live="polite" data-size-price-options>
+  {% if size_type %}
+    <fieldset aria-describedby="product-size-hint{% if product_errors.get('size_key') %} product-size-error{% endif %}"{% if product_errors.get('size_key') %} aria-invalid="true"{% endif %}>
+      <legend>Size{% if size_type != 'FREE' %} <span class="required" aria-hidden="true">*</span>{% endif %}</legend>
+      <p class="product-size-hint muted" id="product-size-hint">Tick size và nhập giá bán (VND) cho từng size đã chọn.</p>
+      {{ size_price_grid(sizes, selected_sizes, product_form, product_errors, 'product', free_auto=size_type == 'FREE') }}
+    </fieldset>
+  {% else %}
+    <p class="muted">Chọn danh mục để xem size.</p>
+  {% endif %}
+  {{ field_error(product_errors, 'size_key', 'product-size-error') }}
+</div>

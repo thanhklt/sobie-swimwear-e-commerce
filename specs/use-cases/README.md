@@ -28,7 +28,7 @@
 
 ## Module (đã chốt 20/11/2026)
 
-Dự án là modular monolith gồm 9 module. Một module dùng chung một tên cho: thư mục UC ở đây, schema PostgreSQL, `TableGroup` trong [data_model_v2.dbml](../entity-model/data_model_v2.dbml) và package code `app/modules/<module>/`. `shipping` và `reporting` không có bảng riêng.
+Dự án là modular monolith gồm 10 module. Một module dùng chung một tên cho: thư mục UC ở đây, schema PostgreSQL, `TableGroup` trong [data_model_v2.dbml](../entity-model/data_model_v2.dbml) và package code `app/modules/<module>/`. `shipping`, `reporting` và `search` không có bảng riêng.
 
 | Module | BR | Phạm vi | Bảng (schema cùng tên) |
 |---|---|---|---|
@@ -41,6 +41,7 @@ Dự án là modular monolith gồm 9 module. Một module dùng chung một tê
 | [inventory](inventory/) | BR-005 | Nhà cung cấp, phiếu nhập, tồn kho, giá vốn | supplier, goods_receipt, goods_receipt_detail (tồn kho, giá vốn lưu ở `catalog.variant`, đọc/ghi qua facade catalog — 06/12/2026) |
 | [shipping](shipping/) | BR-006 | Bàn giao vận chuyển, trang giả lập vận chuyển | (không có — đổi trạng thái đơn qua service của ordering) |
 | [reporting](reporting/) | BR-007, BR-002 | Dashboard; tác vụ tổng hợp bán chạy cho trang chủ (đã chốt 22/11/2026, UC-09; catalog phụ trách hiển thị) | (không có — đọc qua service của module khác) |
+| [search](search/) | BR-001, BR-002, BR-003 | Tìm kiếm toàn cục theo vai trò qua facade, không có bảng riêng |
 
 Module giao tiếp qua service công khai; không đọc / ghi bảng hoặc gọi repository của module khác (AGENTS.md).
 
@@ -88,6 +89,7 @@ Module giao tiếp qua service công khai; không đọc / ghi bảng hoặc g�
 | [UC-38](shopping/UC-38-manage-wishlist.md) | Quản lý danh sách yêu thích | shopping | BR-002 | Khách hàng |
 | [UC-39](inventory/UC-39-view-stock.md) | Xem tồn kho | inventory | BR-005 | Nhân viên |
 | [UC-40](shipping/UC-40-hand-over-to-shipping.md) | Bàn giao đơn cho vận chuyển | shipping | BR-006 | Nhân viên |
+| [UC-41](search/UC-41-portal-global-search.md) | Tìm kiếm toàn cục trên portal | search | BR-001, BR-002, BR-003 | Nhân viên, Admin |
 
 ## Trạng thái đơn dùng chung (đã chốt 15/11/2026, cập nhật 20/11/2026)
 
@@ -128,7 +130,7 @@ Chưa xử lý ──(UC-23 xác nhận)──► Đã xác nhận ──(UC-40 
 | Khối bán chạy trang chủ | Top 5 theo tổng số lượng bán trong 168 giờ UTC; tính từ lúc đặt, loại Đã hủy/Giao không thành công. Bằng số lượng ưu tiên đơn gần nhất rồi product_id tăng dần. Tác vụ 10 phút tính top 15, TTL 30 phút; khi render đọc trạng thái và biến thể hợp lệ hiện hành từ DB, loại sản phẩm Ngừng bán/không có biến thể giá > 0 rồi lấy tối đa 5 trong top 15. Không lấy ngoài top 15; còn 1–4 hiển thị số còn lại, còn 0 ẩn khối. Lọc hiển thị không đổi thống kê reporting (UC-09-Q2/Q4; cập nhật theo UC-10-Q10, duyệt tại Codex 23/11/2026) | UC-09 |
 | Ranh giới khối bán chạy trang chủ | reporting tổng hợp qua service ordering và ghi Redis; catalog đọc top 15, lọc dữ liệu sản phẩm/biến thể hiện hành trong module catalog trước giới hạn 5, độc lập việc tăng catalog_version thành công hay lỗi; lấy khuyến mãi qua service promotion; tồn kho đọc ngay trong module catalog (`catalog.variant`, 06/12/2026). Redis trống/lỗi thì gọi service reporting tính lại qua service ordering (22/11/2026, UC-09-Q2; cập nhật 23/11/2026) | UC-09 |
 | Trang danh mục | Lọc theo giới tính, size, danh mục, bộ sưu tập; sắp xếp mặc định mới nhất | UC-10 |
-| Sản phẩm (ERD) | 1 giới tính, 0..N danh mục (bảng nối `catalog.product_category`), 0..N bộ sưu tập; gắn/gỡ danh mục, bộ sưu tập chỉ tại UC-17 và không phụ thuộc phiếu nhập; ảnh (gallery) theo sản phẩm, có thứ tự; review để giai đoạn 2 (cập nhật 06/12/2026) | UC-10, UC-11, UC-12, UC-14, UC-17 |
+| Sản phẩm (ERD) | 1 giới tính, đúng 1 danh mục (`catalog.product.product_category_key`, bắt buộc, quyết định loại size), 0..N bộ sưu tập. Danh mục gán khi tạo sản phẩm (UC-14); tại UC-17 chỉ chuyển sản phẩm sang danh mục cùng loại size, tạo danh mục không chọn sản phẩm; gắn/gỡ bộ sưu tập tại UC-17; không phụ thuộc phiếu nhập; ảnh (gallery) theo sản phẩm, có thứ tự; review để giai đoạn 2 (cập nhật 11/12/2026, Issue #72) | UC-10, UC-11, UC-12, UC-14, UC-17 |
 | Giá bán | Theo từng size, có thể đặt hoặc đổi giá kể cả sau xác nhận nhập kho. Giá bán độc lập với giá nhập và giá vốn. | UC-12, UC-16 |
 | Tập biến thể tính giá và nhãn tồn kho | Chỉ biến thể có variant_sell_price > 0 tham gia min giá thẻ và min-max chi tiết khi có tập hợp lệ; không xét tồn khi tính giá. Nhãn Hết hàng trên thẻ khi không có biến thể trong tập này còn tồn khả dụng > 0 (23/11/2026, UC-10-Q9; duyệt đồng bộ tại Codex) | UC-09, UC-10, UC-11, UC-12 |
 | Sản phẩm đủ điều kiện xuất hiện trong danh sách | Sản phẩm cha ACTIVE có ít nhất một biến thể giá > 0; loại từng sản phẩm không đủ điều kiện trước tổng số/tổng trang/giới hạn hiển thị. Không đổi trạng thái DB, không ẩn vì hết tồn. Danh sách rỗng không sinh trang 0 (23/11/2026, UC-10-Q10; duyệt tại Codex) | UC-09, UC-10, UC-11 |
@@ -186,7 +188,7 @@ Chưa xử lý ──(UC-23 xác nhận)──► Đã xác nhận ──(UC-40 
 | Phạm vi từ khóa tìm kiếm | Khớp chuỗi con trên tên và mô tả của sản phẩm Đang bán (22/11/2026, Q1) | UC-11 |
 | Trang chính sách | Một trang chính sách chung duy nhất (22/11/2026, Q1) | UC-13 |
 | Trạng thái sản phẩm | Đang bán (`ACTIVE`) hoặc Ngừng bán (`INACTIVE`); sản phẩm mới tạo ở trạng thái Ngừng bán (22/11/2026, Q1) | UC-14 |
-| Trường bắt buộc của sản phẩm | Tên sản phẩm, một giới tính và ít nhất một size (sinh biến thể cùng transaction) là bắt buộc khi tạo; danh mục không còn bắt buộc. Giới tính, size lấy từ danh sách cố định theo seed (22/11/2026, cập nhật 06/12/2026) | UC-14, UC-15 |
+| Trường bắt buộc của sản phẩm | Tên sản phẩm, một giới tính, một danh mục và ít nhất một size thuộc loại size của danh mục (sinh biến thể cùng transaction; FREE tự chọn Free size) là bắt buộc khi tạo. Giới tính, size lấy từ danh sách cố định theo seed (22/11/2026, cập nhật 10/12/2026) | UC-14, UC-15 |
 | Khóa chỉnh sửa sau nhập kho | Phiếu CONFIRMED khóa tên, giới tính, gallery và thêm biến thể. Nhân viên vẫn sửa được Mô tả, trạng thái bán, giá bán và liên kết danh mục, bộ sưu tập. | UC-14, UC-15, UC-16, UC-17 |
 | Thứ tự khóa chống tương tranh | UC-14/15 không khóa Giới tính/Size vì hai danh sách cố định (06/12/2026); UC-17 sửa/xóa mục chỉ khóa dòng taxonomy `FOR UPDATE`, thêm sản phẩm vào mục khóa mục `FOR KEY SHARE`, không khóa sản phẩm và không gọi inventory (06/12/2026). Sản phẩm product_key ASC trước biến thể variant_key ASC. UC-34 khóa dòng phiếu rồi gọi Service Catalog cùng session khóa sản phẩm rồi biến thể (khóa biến thể bao gồm tồn kho/giá vốn trên `catalog.variant`, 06/12/2026) trước xác nhận; Catalog chỉ đọc CONFIRMED qua Service inventory, không khóa phiếu sau sản phẩm. Đọc lại dữ liệu sau chờ, giữ khóa tới commit/rollback (yêu cầu xử lý rà soát tại Codex 23/11/2026) | UC-14, UC-15, UC-17, UC-34 |
 | Trạng thái bán sản phẩm | Chỉ sản phẩm có trạng thái `ACTIVE` hoặc `INACTIVE`. Nhân viên đổi được cả hai chiều bất cứ lúc nào. | UC-14 |
@@ -204,7 +206,7 @@ Chưa xử lý ──(UC-23 xác nhận)──► Đã xác nhận ──(UC-40 
 Bản hiện hành: [data_model_v2.dbml](../entity-model/data_model_v2.dbml) — review ERD vẽ tay theo BR, changelog và câu hỏi mở ở cuối file.
 ## Tổng hợp giả định `[GD]`
 
-Mỗi dòng là một giả định đang có trong mục *Notes* của UC, chờ developer xác nhận hoặc sửa. Cách chia 9 module ở trên đã được developer chốt (20/11/2026).
+Mỗi dòng là một giả định đang có trong mục *Notes* của UC, chờ developer xác nhận hoặc sửa. Chín module ban đầu được chốt ngày 20/11/2026. Module search được bổ sung ngày 12/12/2026.
 
 | UC | Giả định |
 |---|---|

@@ -1,0 +1,48 @@
+{% set variant_errors = errors if form_section == 'variants' else {} %}
+{% set selected_sizes = form.getlist('size_key') if form_section == 'variants' else [] %}
+{% set variant_form = form if form_section == 'variants' else {} %}
+{% set sizes = {} %}
+{% set existing = {} %}
+{% for row in taxa.sizes %}
+  {% set _ = sizes.update({row.key: row.name}) %}
+  {% if row.existing %}{% set _ = existing.update({row.key: row.price}) %}{% endif %}
+{% endfor %}
+<section class="panel" id="product-variants">
+  {% if request.method == 'GET' and 'created' in request.query_params %}
+    {% set created = request.query_params.get('created') | int %}
+    {% set skipped = request.query_params.get('skipped') | int %}
+    {% set updated = request.query_params.get('updated') | int %}
+    {% set notices = [] %}
+    {% if created %}{% set notices = notices + ['đã tạo ' ~ created ~ ' biến thể mới'] %}{% endif %}
+    {% if updated %}{% set notices = notices + ['đã cập nhật giá ' ~ updated ~ ' size'] %}{% endif %}
+    {% if not notices %}{% set notices = ['không có thay đổi'] %}{% endif %}
+    {% if skipped %}{% set notices = notices + ['bỏ qua ' ~ skipped ~ ' size đã có biến thể'] %}{% endif %}
+    <p class="success" role="status">
+      {{ notices|join(', ')|capitalize }}
+    </p>
+  {% endif %}
+  <form method="post" action="{{ request.url_for('staff_variants_create', product_key=product_key).path }}{{ suffix }}">
+    {% set available = taxa.sizes|rejectattr('existing')|list %}
+    <div class="variant-title">
+      {% if gallery %}<img class="product-thumb" src="{{ gallery[0].gallery_url }}" alt="">{% endif %}
+      <div><h2>Biến thể &amp; giá bán</h2><small>Chỉnh giá theo size. Chỉ giá của dòng đã sửa sẽ được cập nhật.</small></div>
+      {% if available and not locked %}
+        <label class="button button-secondary" for="show-sizes">＋ Thêm size</label>
+      {% endif %}
+    </div>
+    <fieldset data-size-price-options>
+      <legend class="sr-only">Size và giá bán</legend>
+      {{ field_error(variant_errors, 'size_key', 'variant-size-error') }}
+      {% if available and not locked %}
+        <input type="checkbox" id="show-sizes" class="sr-only" aria-label="Thêm size"{% if selected_sizes or variant_errors or not variants %} checked{% endif %}>
+      {% endif %}
+      <div class="price-columns"><span>Size</span><span>Mã biến thể</span><span>Giá bán (VND)</span></div>
+      {{ size_price_grid(sizes, selected_sizes, variant_form, variant_errors, 'variant', existing=existing, locked=locked, variants=variants) }}
+    </fieldset>
+    <small>{{ variants|length }} biến thể hiện có</small>
+    <div class="variant-actions">
+      <a href="{{ edit_path }}{{ suffix }}&amp;tab=variants">Hủy thay đổi</a>
+      <button>Lưu biến thể</button>
+    </div>
+  </form>
+</section>

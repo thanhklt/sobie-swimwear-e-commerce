@@ -1,0 +1,88 @@
+{% macro icon(name) -%}
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{% if name == 'stock' %}<path d="m3 7 9-4 9 4v10l-9 4-9-4Z M3 7l9 4 9-4 M12 11v10 M7.5 5l9 4"/>
+{% elif name == 'suppliers' %}<path d="M3 17V6h12v11 M15 10h4l3 4v3h-3 M2 17h2 M8 17h7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>
+{% elif name == 'receipts' %}<path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z M9 7h6 M9 11h6 M9 15h3"/>
+{% elif name == 'search' %}<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>
+{% elif name == 'plus' %}<path d="M12 5v14 M5 12h14"/>
+{% elif name == 'arrow' %}<path d="M5 12h14 m-6-6 6 6-6 6"/>
+{% elif name == 'back' %}<path d="M19 12H5 m6-6-6 6 6 6"/>
+{% elif name == 'user' %}<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
+{% elif name == 'lock' %}<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/>
+{% elif name == 'warning' %}<path d="m12 3 10 18H2Z M12 9v5 M12 17h.01"/>
+{% elif name == 'close' %}<path d="m6 6 12 12 M6 18 18 6"/>
+{% elif name == 'menu' %}<path d="M4 6h16 M4 12h16 M4 18h16"/>
+{% elif name == 'edit' %}<path d="m15 4 5 5 M4 20l5-1L21 7l-5-5L4 14Z"/>
+{% elif name == 'check' %}<path d="m5 12 4 4L19 6"/>
+{% endif %}</svg>
+{%- endmacro %}
+
+{% macro badge(status) -%}
+{% set labels = {'ACTIVE':'Đang hợp tác','INACTIVE':'Ngừng hợp tác','DRAFT':'Nháp','CONFIRMED':'Đã xác nhận','CANCELLED':'Đã hủy'} %}
+<span class="status-badge {{ 'status-success' if status in ['ACTIVE','CONFIRMED'] else 'status-warning' if status == 'DRAFT' else 'status-muted' }}"><span class="status-dot" aria-hidden="true"></span>{{ labels.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro money(value) -%}{{ '{:,}'.format(value|int).replace(',', '.') }} <span class="currency">₫</span>{%- endmacro %}
+
+{% macro feedback(name, errors) -%}
+{% if errors and errors.get(name) %}<small class="field-error" id="error-{{ name|replace('.', '-') }}">{{ errors.get(name) }}</small>{% endif %}
+{%- endmacro %}
+
+{% macro input_field(name, label, value, errors, required=false, type='text', maxlength=255) -%}
+<div class="form-field">
+  <label for="{{ name }}">{{ label }}{% if required %} <span class="required" aria-hidden="true">*</span>{% else %} <span class="optional">Không bắt buộc</span>{% endif %}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" maxlength="{{ maxlength }}" value="{{ value }}" {% if required %}required{% endif %} {% if errors and errors.get(name) %}aria-invalid="true" aria-describedby="error-{{ name }}"{% endif %}>
+  {{ feedback(name, errors) }}
+</div>
+{%- endmacro %}
+
+{% macro pagination(request, page, total, page_size) -%}
+{% if total > 0 %}
+{% set pages = (total + page_size - 1) // page_size %}
+<nav class="pagination" aria-label="Phân trang">
+  <span>Trang <strong>{{ page }}</strong> / {{ pages }} <span class="pagination-total">· {{ total }} kết quả</span></span>
+  <div class="pagination-actions">
+    {% if page > 1 %}<a class="button button-secondary button-small" href="{{ request.url.include_query_params(page=page - 1) }}">{{ icon('back') }} Trang trước</a>{% else %}<span class="button button-secondary button-small" aria-disabled="true">{{ icon('back') }} Trang trước</span>{% endif %}
+    <span class="page-current" aria-current="page">{{ page }}</span>
+    {% if page < pages %}<a class="button button-secondary button-small" href="{{ request.url.include_query_params(page=page + 1) }}">Trang sau {{ icon('arrow') }}</a>{% else %}<span class="button button-secondary button-small" aria-disabled="true">Trang sau {{ icon('arrow') }}</span>{% endif %}
+  </div>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro receipt_size(line, index, errors) -%}
+{% set quantity = line.get('goods_receipt_detail_quantity', line.get('quantity', '')) %}
+{% set unit_price = line.get('unit_price', line.goods_receipt_detail_unit_price|int if line.goods_receipt_detail_unit_price is defined else '') %}
+{% set selected_variant = line.get('variant_key', line.get('goods_receipt_detail_variant_key', ''))|string %}
+{% set variant_error = 'lines.' ~ index ~ '.variant_key' %}{% set quantity_error = 'lines.' ~ index ~ '.quantity' %}{% set price_error = 'lines.' ~ index ~ '.unit_price' %}
+<div class="receipt-size" data-receipt-size role="group" aria-label="Size không hợp lệ">
+  <label class="receipt-size-choice"><input type="checkbox" data-receipt-variant{% if selected_variant %} checked{% endif %} {% if errors and errors.get(variant_error) %}aria-invalid="true" aria-describedby="error-{{ variant_error|replace('.', '-') }}"{% endif %}><span data-size-name>Size không hợp lệ</span></label>
+  <input type="hidden" name="variant_key" value="{{ selected_variant }}"{% if not selected_variant %} disabled{% endif %}>
+  {{ feedback(variant_error, errors) }}
+  <div class="form-field"><label><span class="receipt-size-label">Số lượng</span>
+    <input name="quantity" type="number" placeholder="Số lượng" min="1" max="2147483647" step="1" required value="{{ quantity }}"{% if not selected_variant %} disabled{% endif %} {% if errors and errors.get(quantity_error) %}aria-invalid="true" aria-describedby="error-{{ quantity_error|replace('.', '-') }}"{% endif %}>
+  </label>{{ feedback(quantity_error, errors) }}</div>
+  <div class="form-field"><label><span class="receipt-size-label">Giá nhập <small>(VND)</small></span>
+    <input name="unit_price" type="number" placeholder="Giá nhập" min="0" max="999999999999" step="1" required value="{{ unit_price }}"{% if not selected_variant %} disabled{% endif %} {% if errors and errors.get(price_error) %}aria-invalid="true" aria-describedby="error-{{ price_error|replace('.', '-') }}"{% endif %}>
+  </label>{{ feedback(price_error, errors) }}</div>
+  <small class="field-hint"><span class="visually-hidden">Thành tiền</span><output data-line-total>{{ money(line.get('goods_receipt_detail_total_price', 0)) }}</output></small>
+</div>
+{%- endmacro %}
+
+{% macro receipt_product(product_key, saved_lines, variants, errors) -%}
+<fieldset class="receipt-line" data-line>
+  <legend>Sản phẩm nhập</legend>
+    <div class="form-field"><label>Sản phẩm <span class="required" aria-hidden="true">*</span>
+      <select data-receipt-product required>
+        <option value="">Chọn sản phẩm</option>
+        {% for product in variants|groupby('variant_product_key')|sort(attribute='list.0.product_name') %}<option value="{{ product.grouper }}"{% if product_key == product.grouper|string %} selected{% endif %}>{{ product.list[0].product_name }}</option>{% endfor %}
+      </select></label>
+    </div>
+    <fieldset class="receipt-variant-picker" data-variant-picker{% if not product_key and not saved_lines %} hidden{% endif %}>
+      <legend>Size <span class="required" aria-hidden="true">*</span></legend>
+      <p class="field-hint">Tick size cần nhập, điền số lượng và giá nhập (VND) cho từng size. Giá nhập có thể bằng 0.</p>
+      <div class="receipt-variant-options" data-variant-options>{% for item in saved_lines %}{{ receipt_size(item.line, item.index, errors) }}{% endfor %}</div>
+    </fieldset>
+  <div class="line-footer"><span class="line-amount">Thành tiền <output data-product-total aria-label="Thành tiền sản phẩm (VND)">0 ₫</output></span><button class="button button-plain button-small" type="button" data-remove-line>{{ icon('close') }} Xóa sản phẩm</button></div>
+</fieldset>
+{%- endmacro %}

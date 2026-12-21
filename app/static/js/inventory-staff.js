@@ -1,8 +1,29 @@
 (() => {
   const root = document.getElementById('inventory-content');
-  root.querySelectorAll('#stock-category, #stock-sort, #stock-low').forEach(control => {
+  root.querySelectorAll('#stock-category, #stock-sort, #stock-status').forEach(control => {
     control.addEventListener('change', () => control.form.requestSubmit());
   });
+  const split = root.querySelector('.stock-split');
+  if (split) {
+    const buttons = split.querySelectorAll('button[aria-controls]');
+    buttons.forEach(button => button.addEventListener('click', () => {
+      for (const item of buttons) {
+        item.setAttribute('aria-pressed', String(item === button));
+        document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+      }
+      if (window.matchMedia('(max-width: 900px)').matches) {
+        split.querySelector('.stock-detail:not([hidden])').focus();
+      }
+    }));
+    split.querySelectorAll('img[data-fallback]').forEach(image => {
+      const fallback = () => {
+        if (image.getAttribute('src') !== image.dataset.fallback) image.src = image.dataset.fallback;
+      };
+      image.addEventListener('error', fallback, { once: true });
+      if (image.complete && !image.naturalWidth) fallback();
+    });
+  }
+
   const dialog = root.querySelector('#inventory-confirmation');
   let pendingForm = null;
   let pendingButton = null;

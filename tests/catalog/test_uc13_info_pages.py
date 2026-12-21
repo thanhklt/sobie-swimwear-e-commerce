@@ -5,11 +5,14 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
 
-ABOUT = "/api/v1/about"
-POLICY = "/api/v1/policy"
-FAQ = "/api/v1/faq"
-SIZE_GUIDE = "/api/v1/size-guide"
+
+ABOUT = "/pages/about"
+POLICY = "/pages/policy"
+FAQ = "/pages/faq"
+SIZE_GUIDE = "/pages/size-guide"
 UNKNOWN_PATH = "/api/v1/khong-ton-tai"
 HTMX_HEADERS = {"HX-Request": "true"}
 INFO_PAGES = (
@@ -181,17 +184,18 @@ def test_uc13_ac8_viewing_does_not_change_business_data(pr25):
 # UC-13 AC-10: Trang 404 dùng chung
 def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
     from app.modules.identity.facade import AuthenticatedSession, Role, SessionPortal
-    from app.modules.shopping import service as shopping_service
+    from app.modules.shopping.services import header_counts as shopping_service
 
     app = client.app
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     staff = AuthenticatedSession(uuid4(), uuid4(), Role.EMPLOYEE)
     sessions = {("customer", SessionPortal.STOREFRONT): actor, ("staff", SessionPortal.PORTAL): staff}
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(
-        side_effect=lambda token, portal: sessions.get((token, portal)),
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(
+        side_effect=lambda session_factory, token, portal: sessions.get((token, portal)),
     ))
-    monkeypatch.setattr(app.state.catalog, "get_product_detail", AsyncMock(return_value=None))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    from app.modules.catalog.services import product_detail
+    monkeypatch.setattr(product_detail, "get_product_detail", AsyncMock(return_value=None))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     counts = AsyncMock(return_value={"cart_count": 2, "wishlist_count": 0})
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
     client.cookies.set("storefront_session", "customer")
@@ -211,7 +215,7 @@ def test_uc13_ac10_shared_storefront_404_shows_cart_badge(client, monkeypatch):
         assert f"<title>{title} | Sobie</title>" in response.text
         assert '<section class="store-wrap info-page"' in response.text
         assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>2</output>', response.text)
-        counts.assert_awaited_once_with(app.state.shopping_session_factory, actor.account_key)
+        counts.assert_awaited_once_with(app.state.session_factory, actor.account_key)
 
         counts.reset_mock()
         fragment = client.get(path, headers=HTMX_HEADERS)

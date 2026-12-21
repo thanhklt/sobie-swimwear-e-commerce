@@ -1,0 +1,10 @@
+{% extends "layouts/portal.html" %}
+{% set active_nav = 'suppliers' if '/suppliers' in request.url.path else 'receipts' if '/goods-receipts' in request.url.path else 'stock' %}
+{% set portal_heading_id = 'inventory-heading' %}
+{% block title %}Kho hàng · Sobie{% endblock %}
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/inventory-staff.css').path }}">
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='/inventory-stock.css').path }}">
+{% endblock %}
+{% block account_content %}{% include "inventory/portal/_content.html" %}{% endblock %}

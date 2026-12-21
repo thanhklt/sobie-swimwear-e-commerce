@@ -41,26 +41,6 @@
       window.addEventListener('pagehide', () => { if (previewUrl) URL.revokeObjectURL(previewUrl); });
     }
     const name = document.getElementById('category-create-name');
-    const search = document.getElementById('category-product-search');
-    const category = document.getElementById('category-product-filter');
-    const collection = document.getElementById('category-collection-filter');
-    const rows = Array.from(createDialog.querySelectorAll('[data-category-product]'));
-    const fold = value => value.toLowerCase().replaceAll('đ', 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const searchable = rows.map(row => ({ row, text: fold(row.dataset.search), categories: row.dataset.categories.split(',').filter(Boolean), collections: row.dataset.collections.split(',').filter(Boolean) }));
-    const matchesTaxonomy = (keys, value) => value === '' || (value === 'none' ? keys.length === 0 : keys.includes(value));
-    const refresh = () => {
-      const keyword = fold(search.value.trim());
-      let matches = 0;
-      for (const { row, text, categories, collections } of searchable) {
-        row.hidden = !text.includes(keyword)
-          || !matchesTaxonomy(categories, category.value)
-          || !matchesTaxonomy(collections, collection.value);
-        if (!row.hidden) matches++;
-      }
-      document.getElementById('category-product-matches').textContent = matches + ' sản phẩm';
-      document.getElementById('category-products-empty').hidden = matches !== 0;
-      document.getElementById('category-selection-count').textContent = 'Đã chọn ' + form.querySelectorAll('[name="product_key"]:checked').length + ' sản phẩm';
-    };
     const open = () => {
       createDialog.showModal();
       name.focus();
@@ -69,14 +49,40 @@
     createDialog.querySelectorAll('[data-category-create-close]').forEach(button => {
       button.addEventListener('click', () => createDialog.close());
     });
-    search.addEventListener('input', refresh);
-    search.addEventListener('keydown', event => {
-      if (event.key === 'Enter') event.preventDefault();
-    });
-    category.addEventListener('change', refresh);
-    collection.addEventListener('change', refresh);
-    form.addEventListener('change', refresh);
-    refresh();
+
+    const search = document.getElementById('category-product-search');
+    const category = document.getElementById('category-product-filter');
+    const collection = document.getElementById('category-collection-filter');
+    const matchesCount = document.getElementById('category-product-matches');
+    const empty = document.getElementById('category-products-empty');
+    const selectionCount = document.getElementById('category-selection-count');
+    if (search && category && collection && matchesCount && empty && selectionCount) {
+      const rows = Array.from(createDialog.querySelectorAll('[data-category-product]'));
+      const fold = value => value.toLowerCase().replaceAll('đ', 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const searchable = rows.map(row => ({ row, text: fold(row.dataset.search), categories: row.dataset.categories.split(',').filter(Boolean), collections: row.dataset.collections.split(',').filter(Boolean) }));
+      const matchesTaxonomy = (keys, value) => value === '' || (value === 'none' ? keys.length === 0 : keys.includes(value));
+      const refresh = () => {
+        const keyword = fold(search.value.trim());
+        let matches = 0;
+        for (const { row, text, categories, collections } of searchable) {
+          row.hidden = !text.includes(keyword)
+            || !matchesTaxonomy(categories, category.value)
+            || !matchesTaxonomy(collections, collection.value);
+          if (!row.hidden) matches++;
+        }
+        matchesCount.textContent = matches + ' sản phẩm';
+        empty.hidden = matches !== 0;
+        selectionCount.textContent = 'Đã chọn ' + form.querySelectorAll('[name="product_key"]:checked').length + ' sản phẩm';
+      };
+      search.addEventListener('input', refresh);
+      search.addEventListener('keydown', event => {
+        if (event.key === 'Enter') event.preventDefault();
+      });
+      category.addEventListener('change', refresh);
+      collection.addEventListener('change', refresh);
+      form.addEventListener('change', refresh);
+      refresh();
+    }
     if (createDialog.dataset.reopen === 'true') open();
   }
 
@@ -92,6 +98,19 @@
     workspaceListeners?.abort();
     workspaceListeners = new AbortController();
     const { signal } = workspaceListeners;
+    const syncBusy = () => {
+      const busy = categoryWorkspace.classList.contains('htmx-request');
+      categoryWorkspace.setAttribute('aria-busy', String(busy));
+      for (const control of categoryWorkspace.querySelectorAll(
+        '[data-category-select-all], [form="taxonomy-remove-selected"], .category-selection-bar button'
+      )) control.disabled = busy;
+      const confirm = categoryWorkspace.querySelector('#taxonomy-remove-selected button[type="submit"]');
+      if (confirm) confirm.disabled = busy || !categoryWorkspace.querySelector('[form="taxonomy-remove-selected"]:checked');
+    };
+    const observer = new MutationObserver(syncBusy);
+    observer.observe(categoryWorkspace, { attributeFilter: ['class'] });
+    signal.addEventListener('abort', () => observer.disconnect());
+    syncBusy();
     initFilters(categoryWorkspace);
     initMenu(categoryWorkspace, signal);
     initSelection(categoryWorkspace, signal);
@@ -129,6 +148,7 @@
       for (const button of categoryWorkspace.querySelectorAll('[data-category-dialog-open]')) {
         const dialog = document.getElementById(button.dataset.categoryDialogOpen);
         button.addEventListener('click', () => {
+          if (button.closest('.category-selection-bar') && categoryWorkspace.classList.contains('htmx-request')) return;
           if (categoryMenu.contains(button)) {
             categoryMenu.open = false;
             summary.focus();
@@ -147,6 +167,10 @@
     const removeForm = categoryWorkspace.querySelector('#taxonomy-remove-selected');
     const selectAll = categoryWorkspace.querySelector('[data-category-select-all]');
     if (removeForm && selectAll) {
+      // Form gỡ dùng POST thường vì dialog tắt hx-boost.
+      removeForm.addEventListener('submit', event => {
+        if (categoryWorkspace.classList.contains('htmx-request')) event.preventDefault();
+      });
       const checkboxes = Array.from(removeForm.elements).filter(input => input.matches('[name="product_key"]'));
       const selectionBar = categoryWorkspace.querySelector('.category-selection-bar');
       const count = selectionBar.querySelector('[data-category-selection-count]');

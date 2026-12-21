@@ -11,7 +11,7 @@ Khách hàng, Nhân viên
 
 ## Trigger
 - Khách hàng bấm "Xem hóa đơn" trong chi tiết đơn đã giao thành công.
-- Nhân viên mở danh sách hóa đơn tại `/admin/invoices` hoặc bấm mã hóa đơn trong chi tiết đơn.
+- Nhân viên mở danh sách hóa đơn tại `/portal/ordering/invoices` hoặc bấm mã hóa đơn trong chi tiết đơn.
 
 ## Preconditions
 - Người xem đã đăng nhập.
@@ -29,8 +29,8 @@ Khách hàng, Nhân viên
   - **Clear khi rời Tùy chỉnh:** ẩn nhóm tương ứng; xóa giá trị và lỗi; không gửi `date_*` / `amount_*` tương ứng; Backend bỏ qua tham số tùy chỉnh sót khi preset ≠ `custom`.
   - **Ngày tùy chỉnh:** Từ ngày ≤ Đến ngày; cấm ngày tương lai (`Asia/Ho_Chi_Minh`); UI **DD/MM/YYYY**; query vẫn **YYYY-MM-DD**; chỉ lọc khi đủ và hợp lệ. Lỗi dưới nhóm ngày: `"Vui lòng nhập ngày theo định dạng DD/MM/YYYY."`; `"Từ ngày không được lớn hơn Đến ngày."`; `"Không được chọn ngày trong tương lai."`
   - **Giá trị tùy chỉnh:** số nguyên VND ≥ 0; từ ≤ đến. Cách nhập: gõ chữ số hoặc dán có dấu chấm nghìn kiểu Việt (ví dụ `1.500.000`); không nhập `đ`/thập phân trong ô; blur thì format lại nghìn Việt; `đ` là suffix bên phải ô. Placeholder cả hai ô: `VD: 500.000`. Backend nhận int thuần; debounce 300ms ô tiền và ô tìm. Lỗi dưới nhóm tiền: `"Giá trị không được là số âm."`; `"Vui lòng nhập số tiền nguyên hợp lệ."`; `"Giá trị từ không được lớn hơn Giá trị đến."`
-  - **Đặt lại bộ lọc:** chỉ tab hóa đơn — xóa từ khóa/lọc/ngày/tiền/lỗi; ẩn vùng tùy chỉnh; xóa query param; trang 1; tải danh sách mặc định (`/admin/invoices`). Không reset tab danh sách đơn.
-  - **Query của `GET /admin/invoices`:** `q`, `payment`, `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int), `sort`, `page`, `selected` (mã hóa đơn hoặc mã đơn).
+  - **Đặt lại bộ lọc:** chỉ tab hóa đơn — xóa từ khóa/lọc/ngày/tiền/lỗi; ẩn vùng tùy chỉnh; xóa query param; trang 1; tải danh sách mặc định (`/portal/ordering/invoices`). Không reset tab danh sách đơn.
+  - **Query của `GET /portal/ordering/invoices`:** `q`, `payment`, `preset`, `date_from`/`date_to` (YYYY-MM-DD), `amount_preset`, `amount_from`/`amount_to` (int), `sort`, `page`, `selected` (mã hóa đơn hoặc mã đơn).
   - Khi lọc, sắp xếp hoặc đổi trang, giữ hóa đơn đang xem nếu còn trên trang kết quả. Nếu không, chọn hóa đơn đầu trang. Nếu trang rỗng, để trống khung chi tiết. Liên kết trực tiếp có `selected` và không có `page` mở trang chứa hóa đơn, bỏ bộ lọc đang che hóa đơn nếu cần.
 
 ## Exceptions

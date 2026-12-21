@@ -32,7 +32,7 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 5. Hệ thống hiển thị chân trang (footer) gồm thông tin hotline, link Zalo và các liên kết thông tin: Giới thiệu, Chính sách, FAQ (UC-13).
 6. Người dùng có thể thực hiện một trong các thao tác:
    - Bấm vào một thẻ sản phẩm để xem chi tiết sản phẩm (UC-12).
-   - Bấm vào mục trong menu Danh mục hoặc Bộ sưu tập để mở `/api/v1/catalog/search` với `category` hoặc `collection` theo tên đã mã hóa (UC-10).
+   - Bấm vào mục trong menu Danh mục hoặc Bộ sưu tập để mở `/products` với `category` hoặc `collection` theo tên đã mã hóa (UC-10).
    - Gửi yêu cầu từ ô tìm kiếm, có thể để trống từ khóa (UC-11).
    - Bấm ô "Đồ bơi nữ", "Đồ bơi nam" hoặc "Đồ bơi trẻ em" để mở trang tìm kiếm với `gender=<tên giới tính>` đã mã hóa (UC-11).
    - Bấm ô "Danh mục" để mở trang tìm kiếm không lọc.
@@ -49,7 +49,7 @@ Người dùng truy cập địa chỉ gốc của website (`/`).
 - **6b. Người dùng tìm kiếm:** Hệ thống chuyển hướng sang trang kết quả tìm kiếm (UC-11).
 - **6c. Người dùng bấm vào thẻ sản phẩm:** Hệ thống chuyển hướng sang trang chi tiết sản phẩm tương ứng (UC-12).
 - **6d. Người dùng bấm ô Đồ bơi:** Hệ thống mở trang tìm kiếm chỉ với `gender` là tên giới tính Nữ, Nam hoặc Trẻ em tương ứng.
-- **6e. Người dùng bấm "Xem tất cả sản phẩm":** Liên kết của khối Bán chạy mở `/api/v1/catalog/search?best_sellers=week`. Liên kết của khối Khám phá thêm mở `/api/v1/catalog/search` không tham số.
+- **6e. Người dùng bấm "Xem tất cả sản phẩm":** Liên kết của khối Bán chạy mở `/products?best_sellers=week`. Liên kết của khối Khám phá thêm mở `/products` không tham số.
 
 ## Exceptions
 - **E1. Lỗi khi tải dữ liệu sản phẩm:** Hệ thống vẫn hiển thị khung trang chủ (header, footer, menu) và hiển thị thông báo lỗi "Không tải được sản phẩm, vui lòng thử lại" ở vùng nội dung chính.
@@ -173,7 +173,7 @@ And: với ba key catalog, nếu cache miss thì thử ghi lại key với TTL t
 ### AC-20: Điều hướng xem sản phẩm theo danh mục
 Given: người dùng đang ở trang chủ, thanh điều hướng menu có danh mục "Bikini"
 When: người dùng bấm vào danh mục "Bikini"
-Then: hệ thống mở `/api/v1/catalog/search?category=Bikini` và hiển thị sản phẩm hợp lệ của danh mục "Bikini" (UC-10)
+Then: hệ thống mở `/products?category=Bikini` và hiển thị sản phẩm hợp lệ của danh mục "Bikini" (UC-10)
 
 ### AC-21: Điều hướng tìm kiếm sản phẩm
 Given: người dùng đang ở trang chủ, nhập từ khóa "áo bơi tay dài" vào ô tìm kiếm và xác nhận tìm kiếm
@@ -230,7 +230,7 @@ And: hiển thị phần trăm đã bỏ số 0 thừa và dùng dấu phẩy th
 ### AC-28: Xem tất cả sản phẩm bán chạy trong tuần
 Given: khối Bán chạy trong tuần đang hiển thị
 When: người dùng bấm "Xem tất cả sản phẩm" của khối
-Then: hệ thống mở `/api/v1/catalog/search?best_sellers=week` theo UC-11
+Then: hệ thống mở `/products?best_sellers=week` theo UC-11
 
 ### AC-29: Khối Bán chạy ưu tiên còn hàng trước khi chọn 4 trong top 15
 Given: các sản phẩm hợp lệ hạng 1, 3, 4, 5, 6 hết hàng và hạng 2, 7, 15 còn hàng, chỉ các hạng đó có sản phẩm hợp lệ trong top 15
@@ -305,3 +305,19 @@ Then: khối Bán chạy hiển thị lần lượt hạng 2, 7, 15 và 1
 - v14 (2026-12-04): khung trượt bộ sưu tập tự chuyển sau 5 giây (Lượt I).
 - v15 (2026-12-06): tồn kho đọc từ `catalog.variant.variant_quantity` ngay trong module catalog, bỏ `inventory.stock` và lời gọi service inventory (Main Flow nhãn Hết hàng, AC liên quan, Dependencies, Notes).
 - v16 (2026-12-10): Ba ô Đồ bơi lọc theo giới tính. Ô Danh mục mở trang tìm kiếm không lọc. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+
+### AC-BUDGET — Tag khuyến mãi theo size và ngân sách
+
+Thẻ sản phẩm chỉ bật tag khi có ít nhất một size đồng thời có giá dương, tồn khả dụng dương và đủ ngân sách giảm một đơn vị theo khuyến mãi đang có hiệu lực. So sánh số dư với chênh lệch giữa giá gốc và giá sau giảm đã làm tròn. Giá cơ sở vẫn là giá thấp nhất trong các size có giá dương. Nếu không có size đủ điều kiện ở giá này nhưng size khác đủ, hiện “Giảm theo size” cùng giá gốc, không gạch giá. Không đổi quy tắc sắp xếp, lọc size hoặc nhãn hết hàng.
+
+Với S giá 20.000 ₫ và L giá 40.000 ₫, giảm 50%, kiểm tra các trường hợp sau.
+
+| Tồn S / L | Số dư | Kết quả trên thẻ |
+|---|---:|---|
+| 1 / 1 | 10.000 ₫ | Giá 10.000 ₫ và tag -50% |
+| 1 / 1 | 9.999 ₫ | Giá gốc, không tag |
+| 0 / 1 | 10.000 ₫ | Giá gốc, không tag |
+| 0 / 1 | 20.000 ₫ | Giá gốc 20.000 ₫ và tag “Giảm theo size” |
+| 0 / 0 | 20.000 ₫ | Giá gốc, chỉ nhãn hết hàng |
+
+Sau khi đặt hoặc hủy đơn làm thay đổi ngân sách, lần tải kế tiếp phải phản ánh số dư mới kể cả khi số dư vẫn dương và đơn dùng ưu đãi khác cùng chiến dịch.

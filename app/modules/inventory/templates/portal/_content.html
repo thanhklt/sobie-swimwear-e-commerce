@@ -1,0 +1,30 @@
+{% from 'inventory/portal/_components.html' import icon, badge, money, feedback, input_field, pagination, receipt_product, receipt_size %}
+{% set prefix = '/portal/inventory' %}
+{% set area = 'suppliers' if view in ['suppliers','supplier_form'] else 'goods-receipts' if view in ['receipts','receipt_form','receipt_detail'] else 'stock' %}
+{% set area_title = 'Nhà cung cấp' if area == 'suppliers' else 'Phiếu nhập hàng' if area == 'goods-receipts' else 'Tồn kho' %}
+<section id="inventory-content" class="inventory-content{% if area == 'goods-receipts' %} receipt-content{% endif %}" hx-history="false" tabindex="-1">
+  {% if message %}<div class="feedback {{ 'feedback-error' if errors or view == 'error' else '' }}" role="{{ 'alert' if errors or view == 'error' else 'status' }}">{{ icon('warning') }}<p>{{ message }}</p></div>{% endif %}
+  {% if errors %}
+  {% set field_names = {'name':'Tên nhà cung cấp','phone_number':'Số điện thoại','email':'Email','address':'Địa chỉ','supplier_key':'Nhà cung cấp','lines':'Dòng nhập','form':'Biểu mẫu'} %}
+  <div class="feedback feedback-error" role="alert">{{ icon('warning') }}<div><strong>Vui lòng kiểm tra dữ liệu</strong><ul>{% for field, error in errors.items() %}<li>{{ field_names.get(field, 'Dòng nhập' if field.startswith('lines.') else field) }}: {{ error }}</li>{% endfor %}</ul></div></div>
+  {% endif %}
+
+  {% if view == 'suppliers' %}
+{% include 'inventory/portal/suppliers/_list.html' %}
+
+  {% elif view == 'supplier_form' %}
+{% include 'inventory/portal/suppliers/_form.html' %}
+
+  {% elif view in ['receipts','receipt_form','receipt_detail'] %}
+  {% include 'inventory/portal/goods_receipts/_receipts.html' %}
+
+  {% elif view == 'stock' %}
+    <h1 id="inventory-heading">Tồn kho</h1>
+    {% include "inventory/portal/stock/_products.html" %}
+  {% elif view == 'error' %}<div class="page-heading"><div><h1 id="inventory-heading">Không thể thực hiện</h1></div></div><a class="button button-secondary" href="{{ prefix }}/stock">{{ icon('back') }} Về tồn kho</a>{% endif %}
+
+  {% if view == 'suppliers' and page is defined %}{{ pagination(request,page,total,page_size) }}{% endif %}
+  <footer class="portal-footer">SOBIE · Quản lý kho</footer>
+  <dialog id="inventory-confirmation" class="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message"><h2 id="confirmation-title">Xác nhận thao tác</h2><p id="confirmation-message"></p><div class="dialog-actions"><button class="button button-secondary" type="button" data-confirm-cancel autofocus>Quay lại</button><button class="button button-primary" type="button" data-confirm-accept>Xác nhận</button></div></dialog>
+  <script src="{{ request.url_for('static_js', path='/inventory-staff.js').path }}"></script>
+</section>

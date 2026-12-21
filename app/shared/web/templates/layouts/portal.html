@@ -1,0 +1,26 @@
+{% extends "layouts/base.html" %}
+{% set active_nav = active_nav | default(('customers' if account.role == 'customer' else 'employees') if account is defined and account.code else 'all') %}
+{% block head %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&amp;family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_portal/portal.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_employee/sidebar.css').path }}">
+  <link rel="stylesheet" href="{{ request.url_for('shared_static', path='/css/_portal/header.css').path }}">
+  <script defer src="{{ request.url_for('static_js', path='/portal-header.js').path }}"></script>
+{% endblock %}
+{% block content %}
+  <a class="skip-link" href="{{ '#main-content' if report_navigation else '#portal-content' }}">Chuyển đến nội dung</a>
+  <div class="workspace" hx-history="false">
+    {% include "components/employee_sidebar.html" %}
+    <div class="main">
+      {% include "components/portal_header.html" %}
+      {% block portal_content %}
+      <section class="content" id="portal-content" aria-labelledby="{{ portal_heading_id | default('identity-title') }}" tabindex="-1">
+        {% block account_content %}{% endblock %}
+      </section>
+      {% endblock %}
+    </div>
+  </div>
+  {% block portal_scripts %}{% endblock %}
+{% endblock %}

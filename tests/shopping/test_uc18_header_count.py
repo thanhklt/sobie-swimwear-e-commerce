@@ -13,54 +13,58 @@ import uvicorn
 from fastapi.testclient import TestClient
 from playwright.sync_api import Error, expect, sync_playwright
 
+from app.modules.identity.services import accounts as identity_accounts
+from app.modules.identity.services import sessions as identity_sessions
 from app.main import app
 from app.modules.catalog.schemas import HomePage, ProductDetail
-from app.modules.catalog.service import CatalogService
-from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.identity.schemas import AccountFormError
-from app.modules.ordering import service as ordering_service
-from app.modules.shopping import service as shopping_service
+from app.modules.catalog.services import home, product_detail
+from app.modules.catalog.repository import taxonomy, storefront
+from app.modules.identity.facade import AccountFormError, AuthenticatedSession, Role
+from app.modules.ordering.services import checkout, customer_orders
+from app.modules.shopping.repository import carts as cart_repository
+from app.modules.shopping.repository import wishlists as wishlist_repository
+from app.modules.shopping.services import carts as cart_service
+from app.modules.shopping.services import header_counts as shopping_service
+from app.modules.shopping.services import wishlists as wishlist_service
 
 
 CATALOG_KEY = UUID("00000000-0000-0000-0000-000000000001")
-SEARCH = "/api/v1/catalog/search"
+SEARCH = "/products"
 CATEGORY = f"{SEARCH}?{urlencode({'category': 'Kính bơi'})}"
 COLLECTION = f"{SEARCH}?{urlencode({'collection': 'Mùa hè'})}"
 FINS = f"{SEARCH}?{urlencode({'category': 'Chân vịt'})}"
 PRODUCT = "/products/SP-0001"
-ABOUT = "/api/v1/about"
-PROFILE = "/api/v1/identity/account/profile"
-ORDERS = "/api/v1/ordering/orders"
+ABOUT = "/pages/about"
+PROFILE = "/account/profile"
+ORDERS = "/account/orders"
 
 
 @pytest.fixture
 def storefront_app(monkeypatch):
-    @asynccontextmanager
-    async def session_factory():
-        yield object()
-
     repo = SimpleNamespace(
-        list_taxonomy=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Kính bơi"}]),
-        list_staff_collections=AsyncMock(return_value=[
+        read_taxonomies=AsyncMock(return_value=[{"key": CATALOG_KEY, "name": "Kính bơi"}]),
+        read_collections_for_staff=AsyncMock(return_value=[
             {
                 "key": CATALOG_KEY, "name": "Mùa hè",
                 "banner_image": "/static/images/collections/he-2026.jpg",
                 "banner_description": None, "home_order_no": None,
             },
         ]),
-        storefront_product_rows=AsyncMock(return_value=[]),
-        list_navigation_groups=AsyncMock(return_value=()),
+        read_products_for_storefront=AsyncMock(return_value=[]),
+        read_taxonomies_for_navigation=AsyncMock(return_value=()),
     )
-    catalog = CatalogService(session_factory, repository=repo)
+    monkeypatch.setattr(taxonomy, "read_taxonomies", repo.read_taxonomies)
+    monkeypatch.setattr(taxonomy, "read_collections_for_staff", repo.read_collections_for_staff)
+    monkeypatch.setattr(storefront, "read_products_for_storefront", repo.read_products_for_storefront)
+    monkeypatch.setattr(storefront, "read_taxonomies_for_navigation", repo.read_taxonomies_for_navigation)
     product = ProductDetail(
         key=uuid4(), product_id="SP-0001", name="Sản phẩm kiểm thử", description=None,
         category_key=CATALOG_KEY, category="Kính bơi", gender="Nữ", traits=(), images=(),
         variants=(), minimum_price=None, maximum_price=None, related=(),
         size_guide=None, accessory_editorial=None,
     )
-    monkeypatch.setattr(catalog, "get_home_page", AsyncMock(return_value=HomePage()))
-    monkeypatch.setattr(catalog, "get_product_detail", AsyncMock(return_value=product))
-    monkeypatch.setitem(app.state._state, "catalog", catalog)
+    monkeypatch.setattr(home, "get_home_page", AsyncMock(return_value=HomePage()))
+    monkeypatch.setattr(product_detail, "get_product_detail", AsyncMock(return_value=product))
     return app
 
 
@@ -68,30 +72,30 @@ def storefront_app(monkeypatch):
 def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monkeypatch):
     customer = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
     employee = AuthenticatedSession(uuid4(), uuid4(), Role.EMPLOYEE)
-    auth = AsyncMock(side_effect=lambda token, portal: {"customer": customer, "employee": employee}[token])
+    auth = AsyncMock(side_effect=lambda session_factory, token, portal: {"customer": customer, "employee": employee}[token])
     counts = AsyncMock(return_value={"cart_count": 3, "wishlist_count": 0})
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", auth)
+    monkeypatch.setattr(identity_sessions, "authenticate_session", auth)
     monkeypatch.setattr(shopping_service, "get_header_counts", counts)
-    monkeypatch.setattr(shopping_service, "is_product_liked", AsyncMock(return_value=False))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value={
+    monkeypatch.setattr(wishlist_service, "is_product_liked", AsyncMock(return_value=False))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value={
         "name": "Khách kiểm thử", "email": "customer@example.com",
     }))
-    monkeypatch.setattr(app.state.identity.account, "update_profile", AsyncMock(
+    monkeypatch.setattr(identity_accounts, "update_profile", AsyncMock(
         side_effect=AccountFormError("name", "Tên không hợp lệ"),
     ))
-    monkeypatch.setattr(ordering_service, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True, "lines": [], "has_blocked_lines": False}))
-    monkeypatch.setattr(ordering_service, "list_customer_orders", AsyncMock(return_value={
+    monkeypatch.setattr(checkout, "build_checkout_quote", AsyncMock(return_value={"cart_empty": True, "lines": [], "has_blocked_lines": False}))
+    monkeypatch.setattr(customer_orders, "list_customer_orders", AsyncMock(return_value={
         "orders": [], "counts": {}, "total_count": 0, "page": 1, "pages": 1,
     }))
-    monkeypatch.setattr(ordering_service, "get_customer_order", AsyncMock(return_value=None))
+    monkeypatch.setattr(customer_orders, "get_customer_order", AsyncMock(return_value=None))
 
     with TestClient(storefront_app, base_url="https://testserver", follow_redirects=False) as client:
         html = {"Accept": "text/html"}
         client.cookies.set("storefront_session", "customer")
         paths = {
             "/": 200, CATEGORY: 200, COLLECTION: 200, FINS: 200, SEARCH: 200, PRODUCT: 200,
-            ABOUT: 200, "/api/v1/policy": 200, "/api/v1/faq": 200, PROFILE: 200,
-            "/api/v1/ordering/checkout": 200, ORDERS: 200, ORDERS + "/UNKNOWN": 404,
+            ABOUT: 200, "/pages/policy": 200, "/pages/faq": 200, PROFILE: 200,
+            "/checkout": 200, ORDERS: 200, ORDERS + "/UNKNOWN": 404,
             "/khong-ton-tai": 404,
         }
         for path, status in paths.items():
@@ -99,17 +103,17 @@ def test_uc18_ac15_customer_cart_badge_on_storefront_pages(storefront_app, monke
             response = client.get(path, headers=html)
             assert response.status_code == status, path
             assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>3</output>', response.text), path
-            counts.assert_awaited_once_with(app.state.shopping_session_factory, customer.account_key)
+            counts.assert_awaited_once_with(app.state.session_factory, customer.account_key)
 
         counts.reset_mock()
         response = client.post(PROFILE, data={"name": ""}, headers=html | {"Origin": "https://testserver"})
         assert response.status_code == 400
         assert re.search(r'<output\b[^>]*id="cart-count"(?![^>]*\bhidden\b)[^>]*>3</output>', response.text)
-        counts.assert_awaited_once_with(app.state.shopping_session_factory, customer.account_key)
+        counts.assert_awaited_once_with(app.state.session_factory, customer.account_key)
 
         counts.reset_mock()
         assert client.get(ABOUT, headers=html | {"HX-Request": "true"}).status_code == 200
-        assert client.get("/api/v1/catalog/navigation", headers=html).status_code == 200
+        assert client.get("/api/v1/storefront/catalog/navigation", headers=html).status_code == 200
         assert client.get("/").status_code == 200
         client.cookies.set("storefront_session", "employee")
         assert client.get(ABOUT, headers=html).status_code == 200
@@ -147,12 +151,12 @@ def test_uc18_ac15_cart_badge_excludes_sold_out_and_discontinued_lines(monkeypat
         key: SimpleNamespace(sellable=key != discontinued)
         for key in quantities
     }
-    monkeypatch.setattr(shopping_service.repository, "cart_quantities", AsyncMock(return_value=quantities))
-    monkeypatch.setattr(shopping_service, "get_cart_variants", AsyncMock(return_value=variants))
-    monkeypatch.setattr(shopping_service.catalog, "get_stock", AsyncMock(return_value={
+    monkeypatch.setattr(cart_repository, "read_cart_item_quantities", AsyncMock(return_value=quantities))
+    monkeypatch.setattr(cart_service, "get_cart_variants", AsyncMock(return_value=variants))
+    monkeypatch.setattr(cart_service.catalog, "get_stock", AsyncMock(return_value={
         medium: 2, large: 1, sold_out: 0, discontinued: 10,
     }))
-    monkeypatch.setattr(shopping_service.repository, "count_wishlist_items", AsyncMock(return_value=0))
+    monkeypatch.setattr(wishlist_repository, "read_a_wishlist_item_count", AsyncMock(return_value=0))
 
     assert asyncio.run(shopping_service.get_header_counts(session_factory, uuid4()))["cart_count"] == 3
 
@@ -211,8 +215,8 @@ def test_uc18_ac17_guest_cart_badge_after_back(storefront_origin, storefront_pag
 # UC-18 AC-6: Gộp giỏ khi đăng nhập
 def test_uc18_ac6_guest_cart_merges_on_storefront_landing(storefront_origin, storefront_page, monkeypatch):
     actor = AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=actor))
-    monkeypatch.setattr(app.state.identity.account, "get_account_details", AsyncMock(return_value=None))
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=actor))
+    monkeypatch.setattr(identity_accounts, "get_account_details", AsyncMock(return_value=None))
     monkeypatch.setattr(shopping_service, "get_header_counts", AsyncMock(return_value={
         "cart_count": 0, "wishlist_count": 0,
     }))
@@ -226,8 +230,8 @@ def test_uc18_ac6_guest_cart_merges_on_storefront_landing(storefront_origin, sto
         requests.append(route.request.post_data)
         route.fulfill(json={"items": [{"status": "limited", "quantity": 1}]})
 
-    page.route("**/api/v1/shopping/cart/merge", merge)
-    page.route("**/api/v1/shopping/cart", lambda route: route.fulfill(json={"cart_count": 1, "items": []}))
+    page.route("**/api/v1/storefront/shopping/cart/merge", merge)
+    page.route("**/api/v1/storefront/shopping/cart", lambda route: route.fulfill(json={"cart_count": 1, "items": []}))
     page.goto(storefront_origin + CATEGORY)
     expect(page.locator("#cart-merge-status")).to_have_text("Một số sản phẩm đã được điều chỉnh theo tồn kho.")
     expect(page.locator("#cart-count")).to_have_text("1")

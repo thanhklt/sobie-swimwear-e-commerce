@@ -10,13 +10,13 @@
 Khách vãng lai, Khách hàng
 
 ## Trigger
-Người dùng chọn danh mục hoặc bộ sưu tập từ menu/trang chủ, hoặc mở trực tiếp trang tìm kiếm với tham số tương ứng, ví dụ `/api/v1/catalog/search?category=<tên>`.
+Người dùng chọn danh mục hoặc bộ sưu tập từ menu/trang chủ, hoặc mở trực tiếp trang tìm kiếm với tham số tương ứng, ví dụ `/products?category=<tên>`.
 
 ## Preconditions
 - Website đang hoạt động.
 
 ## Main Flow
-1. Người dùng mở `GET /api/v1/catalog/search` (UC-11) với `category=<tên>`, `collection=<tên>`. Các tên trong liên kết được mã hóa trên URL. Menu Danh mục tải mọi danh mục từ DB, sắp theo tên. Tất cả mở tìm kiếm không lọc. Ảnh chân vịt liên kết tới danh mục Chân vịt.
+1. Người dùng mở `GET /products` (UC-11) với `category=<tên>`, `collection=<tên>`. Các tên trong liên kết được mã hóa trên URL. Menu Danh mục tải mọi danh mục từ DB, sắp theo tên. Tất cả mở tìm kiếm không lọc. Ảnh chân vịt liên kết tới danh mục Chân vịt.
 2. Hệ thống so khớp tên theo quy tắc chuẩn hóa của cơ sở dữ liệu. Nếu có tên danh mục không tồn tại, xử lý theo E1 và tiếp tục bước 3.
 3. Hệ thống truy vấn danh sách sản phẩm ở trạng thái Đang bán (`product_status = ACTIVE`) thỏa các tiêu chí duyệt hợp lệ. Trong danh sách này, nếu có từng sản phẩm không có bất kỳ biến thể có giá bán hợp lệ (> 0) nào thì hệ thống tự động loại trừ (tạm ẩn) sản phẩm đó theo Exception E4. Việc loại trừ này được thực hiện TRƯỚC KHI tính tổng số sản phẩm, tổng số trang và lấy dữ liệu phân trang. Nếu sau khi loại trừ không còn sản phẩm Đang bán hợp lệ nào, chuyển sang Alternative Flow 3a.
 4. Trước khi phân trang, hệ thống ưu tiên sản phẩm còn hàng (có biến thể với giá > 0 và tồn kho > 0). Trong mỗi nhóm tồn kho, dùng tiêu chí đã chọn, mặc định là `product_created_at DESC`. Khóa phụ cuối cùng là `product_id ASC`.
@@ -290,7 +290,7 @@ Then: các sản phẩm bằng tên chuẩn hóa luôn dùng product_id tăng d�
 
 ### AC-33: Duyệt một danh mục bằng tên trên trang tìm kiếm
 Given: danh mục "Áo bơi" có sản phẩm Đang bán hợp lệ và sản phẩm khác thuộc danh mục "Bikini"
-When: người dùng mở `/api/v1/catalog/search?category=<tên Áo bơi đã mã hóa>`
+When: người dùng mở `/products?category=<tên Áo bơi đã mã hóa>`
 Then: chỉ sản phẩm hợp lệ thuộc "Áo bơi" xuất hiện và checkbox "Áo bơi" được chọn sẵn
 
 ### AC-34: Menu Danh mục
@@ -376,3 +376,19 @@ And: chọn cả hai cho kết quả gồm A và B, mỗi sản phẩm xuất hi
 - v17 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc danh mục theo quan hệ thuộc ít nhất một danh mục đã chọn, giới tính/size lấy từ danh sách cố định. Cập nhật 6a, Dependencies, Quyết định đã chốt; thêm AC-36.
 - v18 (2026-12-06): tồn kho xác định nhãn "Hết hàng" đọc từ `catalog.variant.variant_quantity` trong module catalog, bỏ `inventory.stock` và Service inventory (Main Flow nhãn Hết hàng, AC-7, Internal Services, Notes).
 - v19 (2026-12-10): Menu Danh mục và lọc theo danh mục duy nhất. Cập nhật AC-34 và AC-36. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+
+### AC-BUDGET — Tag khuyến mãi theo size và ngân sách
+
+Thẻ sản phẩm chỉ bật tag khi có ít nhất một size đồng thời có giá dương, tồn khả dụng dương và đủ ngân sách giảm một đơn vị theo khuyến mãi đang có hiệu lực. So sánh số dư với chênh lệch giữa giá gốc và giá sau giảm đã làm tròn. Giá cơ sở vẫn là giá thấp nhất trong các size có giá dương. Nếu không có size đủ điều kiện ở giá này nhưng size khác đủ, hiện “Giảm theo size” cùng giá gốc, không gạch giá. Không đổi quy tắc sắp xếp, lọc size hoặc nhãn hết hàng.
+
+Với S giá 20.000 ₫ và L giá 40.000 ₫, giảm 50%, kiểm tra các trường hợp sau.
+
+| Tồn S / L | Số dư | Kết quả trên thẻ |
+|---|---:|---|
+| 1 / 1 | 10.000 ₫ | Giá 10.000 ₫ và tag -50% |
+| 1 / 1 | 9.999 ₫ | Giá gốc, không tag |
+| 0 / 1 | 10.000 ₫ | Giá gốc, không tag |
+| 0 / 1 | 20.000 ₫ | Giá gốc 20.000 ₫ và tag “Giảm theo size” |
+| 0 / 0 | 20.000 ₫ | Giá gốc, chỉ nhãn hết hàng |
+
+Sau khi đặt hoặc hủy đơn làm thay đổi ngân sách, lần tải kế tiếp phải phản ánh số dư mới kể cả khi số dư vẫn dương và đơn dùng ưu đãi khác cùng chiến dịch.

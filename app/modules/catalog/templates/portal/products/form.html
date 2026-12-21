@@ -1,0 +1,21 @@
+{% extends "layouts/portal.html" %}
+{% set portal_heading_id = "staff-heading" %}
+{% block title %}Quản lý catalog · Sobie{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ request.url_for('static_css', path='catalog-staff.css').path }}">
+{{ super() }}
+{% endblock %}
+{% from "catalog/_common/_components.html" import status_badge, field_error, field_attributes %}
+{% from "catalog/portal/products/_gallery_picker.html" import gallery_picker %}
+{% from "catalog/portal/products/_size_price_grid.html" import size_price_grid %}
+
+{% block account_content %}
+<div class="staff-content">
+{% include "catalog/_common/_feedback.html" %}
+{% set products_path = request.url_for('staff_products').path %}
+<div class="page-heading"><h1 id="staff-heading">Thêm sản phẩm</h1></div>
+{% include "catalog/portal/products/_information.html" %}
+<script defer src="{{ request.url_for('static_js', path='staff-size-prices.js').path }}"></script>
+<script defer src="{{ request.url_for('static_js', path='staff-gallery.js').path }}"></script>
+</div>
+{% endblock %}

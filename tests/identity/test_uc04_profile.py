@@ -6,7 +6,7 @@ import pytest
 from identity_support import login, post, post_from_page, profile, signed_in, submit
 
 
-PROFILE_PATH = "/api/v1/identity/account/profile"
+PROFILE_PATH = "/account/profile"
 
 
 def stored_profile(world, key):
@@ -66,7 +66,7 @@ def test_uc04_ac1_ac2_profile_updates_keep_email(world):
         "email": before["email"],
     }
     assert not world.mail
-    assert post(client, "/api/v1/identity/logout").status_code == 303
+    assert post(client, "/logout").status_code == 303
     for identifier in (before["email"], values["phone_number"]):
         assert login(world.new_client(), identifier).status_code == 303
     assert login(world.new_client(), values["email"]).status_code == 401
@@ -107,7 +107,7 @@ def test_uc04_ac5_admin_edits_selected_customer(world):
     admin = signed_in(world, "admin@example.com", portal=True)
     customer = signed_in(world, "old@example.com")
     updates = {"name": "Nguyễn Minh Anh", "house_number": "12 Nguyễn Huệ", "ward": "Sài Gòn", "city": "TP. Hồ Chí Minh"}
-    response = submit(admin, f"/api/v1/identity/portal/accounts/{key}/edit", **updates)
+    response = submit(admin, f"/portal/identity/accounts/{key}/edit", **updates)
     assert response.status_code == 303
     assert stored_profile(world, key) == before | updates
     assert stored_profile(world, other_key) == other_before

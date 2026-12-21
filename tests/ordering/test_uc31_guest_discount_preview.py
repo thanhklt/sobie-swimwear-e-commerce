@@ -8,13 +8,16 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.modules.identity.services import sessions as identity_sessions
+from app.database.dependencies import get_session_factory
 from app.main import app
 from app.modules.identity.facade import AuthenticatedSession, Role
-from app.modules.ordering import service
-from app.modules.shopping import service as shopping
+from app.modules.ordering.services import checkout
+from app.modules.promotion.repository import promotions as promotion_repository
+from app.modules.shopping.services import carts as shopping
 
 
-PREVIEW = "/api/v1/ordering/discount-preview"
+PREVIEW = "/api/v1/storefront/ordering/discount-preview"
 ORIGIN = "https://testserver"
 
 
@@ -46,15 +49,15 @@ def test_uc31_guest_discount_matches_customer(monkeypatch, code, discount, notic
         "promotion_start_date": now - timedelta(days=1), "promotion_end_date": now + timedelta(days=1),
         "promotion_used_amount": 0, "promotion_quantity": 10, "threshold_price": 500_000,
     }
-    monkeypatch.setitem(app.state._state, "shopping_session_factory", session_factory)
-    monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", AsyncMock(return_value=customer))
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: session_factory)
+    monkeypatch.setattr(identity_sessions, "authenticate_session", AsyncMock(return_value=customer))
     monkeypatch.setattr(shopping, "_cart_lines", guest_cart)
     monkeypatch.setattr(shopping, "get_checkout_items", customer_cart)
-    monkeypatch.setattr(service.identity_service, "account_checkout_profile", profile)
-    monkeypatch.setattr(service.promotion_service.repository, "find_eligible_order_promotions", AsyncMock(
+    monkeypatch.setattr(checkout.identity_service, "account_checkout_profile", profile)
+    monkeypatch.setattr(promotion_repository, "read_promotions_eligible_for_order", AsyncMock(
         return_value=[{"promotion_key": uuid4(), "promotion_id": "KM-0001", "discount_percentage": Decimal("6")}],
     ))
-    monkeypatch.setattr(service.promotion_service.repository, "find_code_promotion", AsyncMock(
+    monkeypatch.setattr(promotion_repository, "read_a_promotion_by_code", AsyncMock(
         return_value=voucher if code == "SUMMER10" else None,
     ))
     with TestClient(app, base_url=ORIGIN) as client:

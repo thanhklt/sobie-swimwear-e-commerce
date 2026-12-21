@@ -18,7 +18,8 @@
       tooltip.textContent = [tipTitle, tipName, tipValue].filter(Boolean).join("\n");
 
       const bounds = chart.getBoundingClientRect();
-      const fill = active.querySelector(".bar-fill").getBoundingClientRect();
+      const fillEl = active.querySelector(".bar-fill") || active;
+      const fill = fillEl.getBoundingClientRect();
       const center = fill.left - bounds.left + fill.width / 2;
       const width = tooltip.offsetWidth;
       const left = Math.max(0, Math.min(center - width / 2, bounds.width - width));
@@ -32,7 +33,7 @@
       tooltip.classList.toggle("chart-tooltip--below", above < 0);
     }
 
-    for (const bar of chart.querySelectorAll(".bar-col")) {
+    for (const bar of chart.querySelectorAll(".bar-col, .pie-slice")) {
       bar.addEventListener("pointerenter", event => {
         if (event.pointerType === "touch") return;
         hovered = bar;
@@ -66,13 +67,13 @@
 
   function initBarTooltips(root) {
     if (!root) return;
-    if (root.matches?.(".bar-chart")) initBarChart(root);
-    for (const chart of root.querySelectorAll(".bar-chart")) initBarChart(chart);
+    if (root.matches?.(".bar-chart, [data-pie-chart]")) initBarChart(root);
+    for (const chart of root.querySelectorAll(".bar-chart, [data-pie-chart]")) initBarChart(chart);
   }
 
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
-    for (const chart of document.querySelectorAll(".bar-chart")) {
+    for (const chart of document.querySelectorAll(".bar-chart, [data-pie-chart]")) {
       dismissTooltips.get(chart)?.();
     }
   });

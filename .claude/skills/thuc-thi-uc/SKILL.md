@@ -41,7 +41,7 @@ Gồm:
 - Quy ước comment UC (mục bên dưới), liệt kê **đích danh** các hàm router/service sẽ được comment.
 - Bảng file → thay đổi cho: router, service, repository, models, schemas, template Jinja/HTMX.
 - **Bảng test ↔ AC**: mỗi AC có ít nhất một test, ghi rõ assert gì. Chỉ sinh test ứng với AC; test chỉ để kiểm code (không ứng AC) đặt trong `.artifact/`.
-- **Sơ đồ sequence**: mỗi endpoint thêm/đổi phải có một sơ đồ sequence trong `docs/sequence/` (AGENTS.md §5); ghi rõ tên file sẽ tạo/sửa `[GD]`.
+- **Sơ đồ sequence**: mỗi endpoint thêm/đổi phải có một sơ đồ sequence tại `docs/sequence/<module>/<router>/<method>-<đường-dẫn>.md` (AGENTS.md §5); ghi rõ tên file sẽ tạo/sửa `[GD]`.
 - Ràng buộc cho Codex; lệnh kiểm chứng; điều kiện đạt; message commit đề xuất; ngoài phạm vi; mục "Kết quả: _Chưa thực thi._".
 - **Câu hỏi mở**: tổng hợp mọi `[GD]` trong plan.
 

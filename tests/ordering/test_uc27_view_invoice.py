@@ -8,8 +8,8 @@ from uuid import uuid4
 
 import pytest
 
-STAFF_LIST = "/admin/invoices"
-STOREFRONT_ORDERS = "/api/v1/ordering/orders"
+STAFF_LIST = "/portal/ordering/invoices"
+STOREFRONT_ORDERS = "/account/orders"
 SNAPSHOT = {
     "items": [{
         "product_name": "Áo bơi lưu trên hóa đơn",
@@ -182,9 +182,9 @@ def test_uc27_ac3_employee_sees_invoices_across_accounts(pr25, invoices):
 
 # UC-27 AC-7: Khung chi tiết theo trang đã lọc, liên kết trực tiếp vẫn mở đúng hóa đơn.
 def test_uc27_ac7_selected_invoice_follows_filtered_page(pr25, invoices, monkeypatch):
-    from app.modules.ordering import staff_portal_service
+    from app.modules.ordering.services import invoices as invoice_service
 
-    monkeypatch.setattr(staff_portal_service, "STAFF_INVOICE_PAGE_SIZE", 1)
+    monkeypatch.setattr(invoice_service, "STAFF_INVOICE_PAGE_SIZE", 1)
     prefix = uuid4().hex[:5].upper()
     owner = pr25.customer()
     qr = invoices.order(
@@ -205,7 +205,7 @@ def test_uc27_ac7_selected_invoice_follows_filtered_page(pr25, invoices, monkeyp
         assert result.status_code == 200
         assert f'<p class="invoice-detail-id">{qr.id}</p>' in result.text
         assert cod.id not in result.text
-        assert f'/admin/orders/{qr.id[3:]}/invoice.pdf' in result.text
+        assert f'/portal/ordering/orders/{qr.id[3:]}/invoice.pdf' in result.text
 
     direct = employee.get(STAFF_LIST, params={"q": cod.id, "selected": qr.id})
     assert f'<p class="invoice-detail-id">{qr.id}</p>' in direct.text

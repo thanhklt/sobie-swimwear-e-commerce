@@ -76,7 +76,7 @@ And: ngày sinh chỉ lưu trong hồ sơ
 
 ## Hiện trạng triển khai
 
-- Khách hàng xem và lưu hồ sơ của mình tại `/api/v1/identity/account/profile`. Admin lưu hồ sơ tài khoản Khách hàng đã chọn tại `POST /api/v1/identity/portal/accounts/{account_key}/edit` theo UC-07.
+- Khách hàng xem và lưu hồ sơ của mình tại `/account/profile`. Admin lưu hồ sơ tài khoản Khách hàng đã chọn tại `POST /portal/identity/accounts/{account_key}/edit` theo UC-07.
 - Middleware kiểm tra `Origin` cho hai POST sửa hồ sơ. Biểu mẫu không dùng `csrf_token`.
 - Checkout COD hỗ trợ nút “Sử dụng thông tin hồ sơ” theo UC-19. Luồng đặt QR áp dụng cùng quy tắc hồ sơ trong giai đoạn 2 (UC-20).
 

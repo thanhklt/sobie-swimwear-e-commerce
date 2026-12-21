@@ -130,7 +130,7 @@ def test_uc12_ac19_guest_login_url_targets_product(pr25):
     data = pr25.page_data(response)
     login = urlsplit(data["loginUrl"])
     assert not login.scheme and not login.netloc
-    assert login.path == "/api/v1/identity/login"
+    assert login.path == "/login"
     assert parse_qs(login.query) == {"return_url": [product.url]}
     assert data["liked"] is False and data["isCustomer"] is False
     assert data["wishlistUrl"] == product.wishlist_url
@@ -179,3 +179,37 @@ def test_uc12_ac23_detail_without_sellable_variants(pr25):
     assert data["minimumPrice"] is None and data["maximumPrice"] is None
     assert [variant["price"] for variant in data["variants"]] == [None, None]
     assert re.search(r'<p class="price" id="price">\s*</p>', response.text)
+
+# UC-12 AC-BUDGET
+def test_uc12_ac_budget_per_size(pr25, monkeypatch, live_server):
+    from app.modules.promotion import facade as promotion
+
+    product = pr25.product(variants=(("S", 20_000, 1), ("L", 40_000, 1)))
+
+    async def discounts(db, keys):
+        return {product.key: {"discount_percentage": Decimal(50), "campaign_remaining_budget": 10_000}}
+
+    monkeypatch.setattr(promotion, "product_promotions_for_products", discounts)
+    response = pr25.client().get(product.url)
+    data = pr25.page_data(response)
+    assert data["minimumSalePrice"] is None
+    assert "Giảm theo size" in response.text
+    assert {v["label"]: v["salePrice"] for v in data["variants"]} == {"S": 10_000, "L": None}
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(live_server + product.url, wait_until="domcontentloaded")
+            for size, price in (("S", "10.000₫"), ("L", "40.000₫"), ("S", "10.000₫")):
+                page.locator("#sizes").get_by_role("button", name=size, exact=True).click()
+                expect(page.locator("#current-price")).to_have_text(price)
+                if size == "L":
+                    expect(page.locator("#discount-badge")).to_be_hidden()
+                    expect(page.locator("#original-price")).to_be_hidden()
+                else:
+                    expect(page.locator("#discount-badge")).to_be_visible()
+                    expect(page.locator("#discount-badge")).to_have_text("-50%")
+                    expect(page.locator("#original-price")).to_be_visible()
+        finally:
+            browser.close()

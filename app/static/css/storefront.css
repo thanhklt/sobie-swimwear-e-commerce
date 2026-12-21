@@ -991,6 +991,7 @@ body.wishlist-drawer-open { overflow: hidden; }
   flex-direction: column;
   align-items: stretch;
 }
+.cart-drawer__foot[hidden] { display: none; }
 .cart-drawer__head h2 {
   font: 700 1.45rem/1 var(--store-display);
   letter-spacing: -.02em;
@@ -1012,7 +1013,10 @@ body.wishlist-drawer-open { overflow: hidden; }
 .cart-drawer__empty { color: var(--store-muted); margin: 1rem 0; }
 .cart-drawer__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
 .cart-drawer__item { display: grid; gap: .35rem; padding-bottom: 1rem; border-bottom: 1px solid var(--store-line); }
-.cart-drawer__main { display: grid; grid-template-columns: 72px 1fr; gap: .75rem; align-items: start; }
+.cart-drawer__main { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.cart-drawer__info { display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.cart-drawer__info .cart-drawer__row { margin-block: .25rem; flex-wrap: wrap; }
+.cart-drawer__info .cart-drawer__remove { justify-self: start; }
 .cart-drawer__thumb {
   width: 72px; height: 88px; border-radius: 10px; object-fit: cover; background: var(--store-cream);
 }
@@ -1030,11 +1034,45 @@ body.wishlist-drawer-open { overflow: hidden; }
   border: 1px solid var(--store-line); border-radius: 10px; background: #fff;
   padding: .55rem .8rem; font-weight: 600; cursor: pointer;
 }
-.cart-drawer__voucher-msg { margin: 0; color: var(--store-muted); font-size: .85rem; }
-.cart-drawer__qty { display: inline-flex; align-items: center; gap: .35rem; }
+.cart-drawer__voucher-msg {
+  margin: 0;
+  color: var(--store-muted);
+  font-size: .83rem;
+  line-height: 1.42;
+  padding: .45rem .6rem;
+  border-radius: 8px;
+  background: #f6f7f4;
+  border: 1px solid var(--store-line);
+}
+.cart-drawer__voucher-msg.is-applied {
+  background: #edf7f1;
+  border-color: #c5e3d0;
+  color: #185c37;
+  font-weight: 500;
+}
+.cart-drawer__voucher-msg.is-error {
+  background: #fdf2f2;
+  border-color: #efc7c7;
+  color: #a12525;
+}
+.cart-drawer__voucher-msg.is-mixed {
+  display: grid;
+  gap: .25rem;
+  background: #fbfaf5;
+  border-color: #e3dec8;
+}
+.cart-drawer__voucher-warn {
+  color: #9a3b1e;
+  font-weight: 500;
+}
+.cart-drawer__voucher-applied {
+  color: #185c37;
+  font-weight: 500;
+}
+.cart-drawer__qty { display: inline-flex; align-items: center; gap: .65rem; }
 .cart-drawer__qty button {
-  width: 1.8rem;
-  height: 1.8rem;
+  width: 2rem;
+  height: 2rem;
   border: 1px solid var(--store-line);
   border-radius: 6px;
   background: #fff;

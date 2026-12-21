@@ -20,12 +20,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 @pytest.fixture
 def world(monkeypatch):
+    from app.modules.identity.services import sessions as identity_sessions
     from app.main import app
     from app.modules.identity import google_oidc
-    from app.modules.identity.repository import AccountRepository, SessionRepository
-    from app.modules.identity.service import _otp_flow, _rules, build_identity_services
+    from app.modules.identity.repository import accounts, challenges, sessions
+    from app.database.dependencies import get_session_factory
+    from app.modules.notification import facade as notification_facade
+    from app.modules.identity.services import registration, _rules
     from app.modules.identity.facade import AuthenticatedSession, Role
-    from app.modules.shopping import repository as shopping
+    from app.modules.shopping.repository import carts as shopping_carts, wishlists as shopping_wishlists
 
     dsn = os.environ["UC01_TEST_DATABASE_URL"]
     if urlparse(dsn).path != "/uc01test":
@@ -50,35 +53,35 @@ def world(monkeypatch):
     w.advance = lambda seconds: setattr(w, "now", w.now + timedelta(seconds=seconds))
     monkeypatch.setattr(_rules, "utc_now", lambda: w.now)
     otp_numbers = iter(range(100000, 200000))
-    monkeypatch.setattr(_otp_flow, "generate_otp", lambda: str(next(otp_numbers)))
+    monkeypatch.setattr(registration, "generate_otp", lambda: str(next(otp_numbers)))
 
     class Store:
         def __init__(self):
             self.values = {}
             self.attempts = {}
 
-        async def count_password_attempt(self, ip_key):
+        async def update_a_challenge_password_attempts(self, ip_key):
             recent = [sent for sent in self.attempts.get(ip_key, ()) if w.now - sent < timedelta(seconds=60)]
             if len(recent) >= 5:
                 return 6
             self.attempts[ip_key] = recent + [w.now]
             return len(recent) + 1
 
-        async def get(self, key):
+        async def read_a_challenge(self, key):
             entry = self.values.get(key)
             if entry and entry[1] <= w.now:
                 self.values.pop(key, None)
                 return None
             return entry[0] if entry else None
 
-        async def ttl(self, key):
-            if await self.get(key) is None:
+        async def read_a_challenge_ttl(self, key):
+            if await self.read_a_challenge(key) is None:
                 return 0
             _, deadline = self.values[key]
             return ceil((deadline - w.now).total_seconds())
 
-        async def compare_and_set(self, key, expected, value, ttl=0):
-            if await self.get(key) != expected:
+        async def update_a_challenge_if_unchanged(self, key, expected, value, ttl=0):
+            if await self.read_a_challenge(key) != expected:
                 return False
             if value is None:
                 self.values.pop(key, None)
@@ -86,8 +89,8 @@ def world(monkeypatch):
                 self.values[key] = (value, w.now + timedelta(seconds=ttl))
             return True
 
-        async def exhaust_otp(self, key, expected, value, ttl, *, cooldown_key, cooldown_seconds):
-            if not await self.compare_and_set(key, expected, value, ttl):
+        async def update_a_challenge_to_exhausted(self, key, expected, value, ttl, *, cooldown_key, cooldown_seconds):
+            if not await self.update_a_challenge_if_unchanged(key, expected, value, ttl):
                 return False
             deadline = w.now + timedelta(seconds=cooldown_seconds)
             current = self.values.get(cooldown_key)
@@ -120,11 +123,10 @@ def world(monkeypatch):
         if w.failure == name:
             raise RuntimeError(f"injected {name} failure")
 
-    accounts, sessions = AccountRepository(), SessionRepository()
     for identity_repository, method_name, failure_name in (
-        (accounts, "next_account_suffix", "suffix"), (accounts, "insert_customer", "account"),
-        (sessions, "insert_session", "session"), (sessions, "delete_account_sessions", "revoke"),
-        (accounts, "save_account", "save_account"),
+        (accounts, "read_a_account_next_suffix", "suffix"), (accounts, "create_a_account_customer", "account"),
+        (sessions, "create_a_session", "session"), (sessions, "delete_sessions_for_account", "revoke"),
+        (accounts, "update_a_account", "save_account"), (accounts, "create_a_account", "save_account"),
     ):
         original = getattr(identity_repository, method_name)
 
@@ -137,14 +139,19 @@ def world(monkeypatch):
 
         monkeypatch.setattr(identity_repository, method_name, wrapper_factory(original, failure_name))
 
-    identity = build_identity_services(
-        session_factory, accounts=accounts, sessions=sessions,
-        challenge_store=lambda: store, google_oidc=lambda: w.oidc, send_email=mail,
-    )
-    # Patch Starlette State's backing mapping so pytest restores the original value.
-    monkeypatch.setitem(app.state._state, "identity", identity)
+    monkeypatch.setattr(app.state, "session_factory", session_factory)
+    monkeypatch.setitem(app.dependency_overrides, get_session_factory, lambda: session_factory)
+    monkeypatch.setattr(google_oidc, "get_google_oidc", lambda: w.oidc)
+    monkeypatch.setattr(notification_facade, "send_email", mail)
+    for method in (
+        "read_a_challenge", "read_a_challenge_ttl", "update_a_challenge_password_attempts",
+        "update_a_challenge_if_unchanged", "update_a_challenge_to_exhausted",
+    ):
+        monkeypatch.setattr(challenges, method, getattr(store, method))
 
-    for method_name, failure_name in (("insert_cart", "cart"), ("insert_wishlist", "wishlist")):
+    for shopping, method_name, failure_name in (
+        (shopping_carts, "create_a_cart", "cart"), (shopping_wishlists, "create_a_wishlist", "wishlist"),
+    ):
         original = getattr(shopping, method_name)
 
         def wrapper_factory(fn, point):
@@ -204,9 +211,9 @@ def world(monkeypatch):
     w.seed_member = seed_member
 
     def authenticated():
-        async def auth(token, portal):
+        async def auth(session_factory, token, portal):
             return AuthenticatedSession(uuid4(), uuid4(), Role.CUSTOMER)
-        monkeypatch.setattr(app.state.identity.sessions, "authenticate_session", auth)
+        monkeypatch.setattr(identity_sessions, "authenticate_session", auth)
         w.client.cookies.set("storefront_session", "test", domain="testserver.local", path="/")
     w.authenticated = authenticated
 

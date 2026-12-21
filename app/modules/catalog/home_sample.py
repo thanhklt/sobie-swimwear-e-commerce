@@ -11,24 +11,24 @@ HOME_CATEGORY_TILES = (
         ("Đồ bơi", "nữ"),
         f"{_R2_CATEGORY_IMAGES}/do-boi-nu.jpg",
         "Người mẫu mặc bikini hoa nhí đỏ bên biển",
-        f"/api/v1/catalog/search?{urlencode({'gender': 'Nữ'})}",
+        f"/products?{urlencode({'gender': 'Nữ'})}",
     ),
     HomeCategoryTile(
         ("Đồ bơi", "nam"),
         f"{_R2_CATEGORY_IMAGES}/do-boi-nam.jpg",
         "Người mẫu mặc quần đùi bơi bên biển",
-        f"/api/v1/catalog/search?{urlencode({'gender': 'Nam'})}",
+        f"/products?{urlencode({'gender': 'Nam'})}",
     ),
     HomeCategoryTile(
         ("Đồ bơi", "trẻ em"),
         f"{_R2_CATEGORY_IMAGES}/do-boi-tre-em.jpg",
         "Bé gái mặc đồ bơi Sibling Sunny đỏ và trắng",
-        f"/api/v1/catalog/search?{urlencode({'gender': 'Trẻ em'})}",
+        f"/products?{urlencode({'gender': 'Trẻ em'})}",
     ),
     HomeCategoryTile(
         ("Danh mục",),
         f"{_R2_CATEGORY_IMAGES}/phu-kien.jpg",
         "Người mẫu chỉnh kính bơi",
-        "/api/v1/catalog/search",
+        "/products",
     ),
 )

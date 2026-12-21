@@ -20,11 +20,11 @@ from app.main import app
 from app.redis.engine import close_redis, get_redis
 
 ORIGIN = "https://localhost"
-STOREFRONT = "/api/v1/identity"
-PORTAL = f"{STOREFRONT}/portal"
+STOREFRONT = ""
+PORTAL = "/portal/identity"
 SITE = {"customer": STOREFRONT, "employee": PORTAL, "admin": PORTAL}
 COOKIE = {STOREFRONT: "storefront_session", PORTAL: "portal_session"}
-PROTECTED = {STOREFRONT: f"{STOREFRONT}/account/profile", PORTAL: PORTAL}
+PROTECTED = {STOREFRONT: f"{STOREFRONT}/account/profile", PORTAL: "/portal"}
 
 
 def digest(value):
@@ -160,7 +160,8 @@ async def post(client, site, *, headers=None):
 
 
 def assert_logout(response, site):
-    assert response.status_code == 303 and response.headers["location"] == "/"
+    expected = "/" if site == STOREFRONT else f"{PORTAL}/login"
+    assert response.status_code == 303 and response.headers["location"] == expected
     assert response.headers["cache-control"] == "no-store"
     cookies = SimpleCookie()
     for header in response.headers.get_list("set-cookie"):

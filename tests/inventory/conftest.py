@@ -8,13 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.database import engine as database
-from app.main import app
-
 
 @pytest.fixture
-def inventory(pr25, monkeypatch):
-    monkeypatch.setattr(database, "session_factory", app.state.shopping_session_factory)
+def inventory(pr25):
     with ExitStack() as cleanup:
         account_key = pr25.sql("""
             INSERT INTO identity.account (
@@ -44,7 +40,7 @@ def inventory(pr25, monkeypatch):
 
         def supplier(client):
             response = client.post(
-                "/api/v1/inventory/staff/suppliers/new", headers=pr25.origin,
+                "/portal/inventory/suppliers/new", headers=pr25.origin,
                 data={"name": "Nhà cung cấp Inventory Test", "phone_number": "0901234567"},
             )
             assert response.status_code == 303, response.text
@@ -56,7 +52,7 @@ def inventory(pr25, monkeypatch):
 
         def receipt(client, supplier_key, variant_key, quantity, unit_price):
             response = client.post(
-                "/api/v1/inventory/staff/goods-receipts/new", headers=pr25.origin,
+                "/portal/inventory/goods-receipts/new", headers=pr25.origin,
                 data={"supplier_key": str(supplier_key), "variant_key": str(variant_key),
                       "quantity": str(quantity), "unit_price": str(unit_price)},
             )

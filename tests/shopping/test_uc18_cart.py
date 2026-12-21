@@ -1,7 +1,7 @@
 import pytest
 
 
-CART_URL = "/api/v1/shopping/cart/items"
+CART_URL = "/api/v1/storefront/shopping/cart/items"
 
 
 def cart_rows(pr25, account):

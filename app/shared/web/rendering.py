@@ -4,13 +4,13 @@ Layout chung và trang lỗi dùng tên trần. Template của module dùng ti�
 """
 
 from pathlib import Path
-from datetime import timedelta, timezone
 
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader
 
 from app.config.settings import Config
 from app.config.store import STORE_HOTLINE, STORE_SHIPPING_FEE, STORE_ZALO_URL
+from app.shared import formatting
 
 _APP_DIR = Path(__file__).resolve().parents[2]
 _modules: dict[str, FileSystemLoader] = {}
@@ -30,17 +30,12 @@ templates = Jinja2Templates(
 )
 
 
-def format_vnd(amount: int) -> str:
-    return f"{int(amount):,}".replace(",", ".") + "₫"
-
-
-def format_vnd_admin(amount: int) -> str:
-    return f"{int(amount):,}".replace(",", ".") + " đ"
-
-
-templates.env.filters["vnd"] = format_vnd
-templates.env.filters["vnd_admin"] = format_vnd_admin
-templates.env.filters["vntime"] = lambda value: value.astimezone(timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y %H:%M")
+templates.env.filters["vnd"] = formatting.vnd_storefront
+templates.env.filters["vnd_admin"] = formatting.vnd_portal
+templates.env.filters["vntime"] = formatting.vn_datetime
+# Giờ hiện tại theo Asia/Ho_Chi_Minh cho đồng hồ trên header portal (render sẵn trước khi JS chạy).
+templates.env.globals["vn_now"] = formatting.vn_now
+templates.env.filters["vn_weekday"] = formatting.vn_weekday
 templates.env.globals["store"] = {
     "hotline": STORE_HOTLINE,
     "zalo_url": STORE_ZALO_URL,

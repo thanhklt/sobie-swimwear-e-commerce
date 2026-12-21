@@ -40,16 +40,24 @@ def _build_selected_promotion_label(
     return f"Đang áp dụng ưu đãi đơn hàng: Giảm {pct_text} (-{amount_text}){threshold_clause}"
 
 
+def affordable_sale_price(sell_price: int, promotion: dict[str, Any] | None) -> int | None:
+    """Giá cho một đơn vị khi ngân sách đủ trả phần chênh lệch."""
+    if not promotion or sell_price <= 0:
+        return None
+    sale_price = discounted_price(sell_price, Decimal(promotion["discount_percentage"]))
+    remaining = promotion.get("campaign_remaining_budget")
+    if remaining is not None and sell_price - sale_price > int(remaining):
+        return None
+    return sale_price
+
+
 async def product_price(db, product_id: str, sell_price: int) -> tuple[int, str | None]:
     product_key = await catalog.active_product_key(db, product_id)
     if product_key is None:
         return sell_price, None
     promotion = await promotion_repository.read_a_promotion_for_product(db, product_key)
-    if promotion is None:
-        return sell_price, None
-    sale_price = discounted_price(sell_price, Decimal(promotion["discount_percentage"]))
-    remaining = promotion.get("campaign_remaining_budget")
-    if remaining is not None and (sell_price - sale_price) > int(remaining):
+    sale_price = affordable_sale_price(sell_price, promotion)
+    if sale_price is None:
         return sell_price, None
     return sale_price, promotion["promotion_id"]
 

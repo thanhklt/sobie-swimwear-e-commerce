@@ -62,11 +62,11 @@ sequenceDiagram
         OrderRepo->>DB: create_a_order_status_history_for_cancellation() — db.add order_status_history
         Note over Service,DB: COMMIT ghi UPDATE order và INSERT lịch sử. SQLAlchemyError/ValueError → ROLLBACK, CancellationError("failed")
     end
-    opt stock_restored
+    opt stock_restored hoặc campaign_refunded
         Service->>CatCache: invalidate(PRODUCTS)
         CatCache->>Redis: invalidate() — DEL catalog:products
     end
-    opt Có promotion_key
+    opt Có promotion_key hoặc campaign_refunded
         Service->>CatCache: invalidate(HOME_VOUCHERS)
         CatCache->>Redis: invalidate() — DEL catalog:home_vouchers
     end

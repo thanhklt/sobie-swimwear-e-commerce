@@ -5,7 +5,9 @@
   <div class="home-card__media">
     <img src="{{ product.image_url }}" width="1365" height="2048" alt="{{ product.name }}" loading="lazy">
     <div class="home-card__badges">
-      {% if product.discount_percent is not none %}
+      {% if product.sale_by_size %}
+        <span class="home-card__badge home-card__badge--sale">Giảm theo size</span>
+      {% elif product.discount_percent is not none %}
         <span class="home-card__badge home-card__badge--sale">-{{ '{:f}'.format(product.discount_percent.normalize()).replace('.', ',') }}%</span>
       {% endif %}
       {% if product.out_of_stock %}

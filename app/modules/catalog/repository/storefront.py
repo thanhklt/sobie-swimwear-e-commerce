@@ -50,7 +50,8 @@ async def read_products_for_home(
         select(
             func.min(variant.variant_sell_price).label("min_price"),
             func.max(variant.variant_sell_price).label("max_price"),
-            func.array_agg(variant.variant_key).label("variant_keys"),
+            func.array_agg(aggregate_order_by(variant.variant_key, variant.variant_key)).label("variant_keys"),
+            func.array_agg(aggregate_order_by(variant.variant_sell_price, variant.variant_key)).label("variant_prices"),
         )
         .where(
             variant.variant_product_key == product.product_key,
@@ -68,7 +69,7 @@ async def read_products_for_home(
     query = (
         select(
             product.product_key, product.product_id, product.product_name,
-            variants.c.min_price, variants.c.max_price, variants.c.variant_keys, image.label("image_url"),
+            variants.c.min_price, variants.c.max_price, variants.c.variant_keys, variants.c.variant_prices, image.label("image_url"),
         )
         .join(variants, true())
         .where(product.product_status == "ACTIVE", variants.c.min_price.is_not(None))
@@ -93,6 +94,8 @@ async def read_products_for_storefront(db: AsyncSession):
             func.max(variant.variant_sell_price).filter(sellable).label("max_price"),
             func.array_agg(aggregate_order_by(variant.variant_key, *size_order))
             .filter(sellable).label("variant_keys"),
+            func.array_agg(aggregate_order_by(variant.variant_sell_price, *size_order))
+            .filter(sellable).label("variant_prices"),
             func.array_agg(aggregate_order_by(models.Size.size_name, *size_order))
             .filter(sellable).label("variant_size_names"),
             func.array_agg(variant.variant_size_key.distinct()).label("size_keys"),
@@ -114,7 +117,7 @@ async def read_products_for_storefront(db: AsyncSession):
             product.product_key, product.product_id, product.product_name,
             product.product_description, product.product_created_at,
             product.product_gender_key, models.Gender.gender_name,
-            variants.c.min_price, variants.c.max_price, variants.c.variant_keys, variants.c.size_keys,
+            variants.c.min_price, variants.c.max_price, variants.c.variant_keys, variants.c.variant_prices, variants.c.size_keys,
             variants.c.sellable_size_keys, variants.c.variant_size_names, image.label("image"),
         )
         .join(models.Gender, models.Gender.gender_key == product.product_gender_key)

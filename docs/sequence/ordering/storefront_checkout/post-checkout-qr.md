@@ -150,7 +150,7 @@ sequenceDiagram
         ShopCartRepo->>DB: delete_cart_items() — DELETE cart_item
         Note over Service,DB: COMMIT khi thoát khối, lỗi bất kỳ thì ROLLBACK
     end
-    opt Có biến thể về tồn 0
+    opt Có biến thể về tồn 0 hoặc đã trừ ngân sách chiến dịch
         Service->>CatCache: invalidate(PRODUCTS)
         CatCache->>Redis: invalidate() — DEL catalog:products
     end

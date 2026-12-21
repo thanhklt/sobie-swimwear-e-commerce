@@ -376,3 +376,19 @@ And: chọn cả hai cho kết quả gồm A và B, mỗi sản phẩm xuất hi
 - v17 (2026-12-06): sản phẩm thuộc 0..N danh mục; lọc danh mục theo quan hệ thuộc ít nhất một danh mục đã chọn, giới tính/size lấy từ danh sách cố định. Cập nhật 6a, Dependencies, Quyết định đã chốt; thêm AC-36.
 - v18 (2026-12-06): tồn kho xác định nhãn "Hết hàng" đọc từ `catalog.variant.variant_quantity` trong module catalog, bỏ `inventory.stock` và Service inventory (Main Flow nhãn Hết hàng, AC-7, Internal Services, Notes).
 - v19 (2026-12-10): Menu Danh mục và lọc theo danh mục duy nhất. Cập nhật AC-34 và AC-36. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+
+### AC-BUDGET — Tag khuyến mãi theo size và ngân sách
+
+Thẻ sản phẩm chỉ bật tag khi có ít nhất một size đồng thời có giá dương, tồn khả dụng dương và đủ ngân sách giảm một đơn vị theo khuyến mãi đang có hiệu lực. So sánh số dư với chênh lệch giữa giá gốc và giá sau giảm đã làm tròn. Giá cơ sở vẫn là giá thấp nhất trong các size có giá dương. Nếu không có size đủ điều kiện ở giá này nhưng size khác đủ, hiện “Giảm theo size” cùng giá gốc, không gạch giá. Không đổi quy tắc sắp xếp, lọc size hoặc nhãn hết hàng.
+
+Với S giá 20.000 ₫ và L giá 40.000 ₫, giảm 50%, kiểm tra các trường hợp sau.
+
+| Tồn S / L | Số dư | Kết quả trên thẻ |
+|---|---:|---|
+| 1 / 1 | 10.000 ₫ | Giá 10.000 ₫ và tag -50% |
+| 1 / 1 | 9.999 ₫ | Giá gốc, không tag |
+| 0 / 1 | 10.000 ₫ | Giá gốc, không tag |
+| 0 / 1 | 20.000 ₫ | Giá gốc 20.000 ₫ và tag “Giảm theo size” |
+| 0 / 0 | 20.000 ₫ | Giá gốc, chỉ nhãn hết hàng |
+
+Sau khi đặt hoặc hủy đơn làm thay đổi ngân sách, lần tải kế tiếp phải phản ánh số dư mới kể cả khi số dư vẫn dương và đơn dùng ưu đãi khác cùng chiến dịch.

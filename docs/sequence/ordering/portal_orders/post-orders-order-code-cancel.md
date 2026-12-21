@@ -88,11 +88,11 @@ sequenceDiagram
         alt SQLAlchemyError, ValueError hoặc ShippingCarrierError
             Service->>Service: rollback, đổi thành CancellationError(failed)
         else Commit thành công
-            opt stock_restored
+            opt stock_restored hoặc campaign_refunded
                 Service->>CatCache: invalidate(PRODUCTS)
                 CatCache->>Redis: invalidate() — DEL catalog:products
             end
-            opt Có promotion_key
+            opt Có promotion_key hoặc campaign_refunded
                 Service->>CatCache: invalidate(HOME_VOUCHERS)
                 CatCache->>Redis: invalidate() — DEL catalog:home_vouchers
             end

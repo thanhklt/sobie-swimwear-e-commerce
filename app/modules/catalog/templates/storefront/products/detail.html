@@ -57,9 +57,9 @@
       <div class="details">
         <p class="price" id="price">
           {% if product.minimum_price is not none %}
-          <span id="current-price">{{ price_range(product.minimum_sale_price, product.maximum_sale_price) if page_data.discountPercent else price_range(product.minimum_price, product.maximum_price) }}</span>
-          <del id="original-price"{% if not page_data.discountPercent %} hidden{% endif %}>{{ price_range(product.minimum_price, product.maximum_price) if page_data.discountPercent else '' }}</del>
-          <span id="discount-badge" class="home-card__badge home-card__badge--sale"{% if not page_data.discountPercent %} hidden{% endif %}>{% if page_data.discountPercent %}-{{ page_data.discountPercent }}%{% endif %}</span>
+          <span id="current-price">{{ price_range(product.minimum_sale_price, product.maximum_sale_price) if product.minimum_sale_price is not none else price_range(product.minimum_price, product.maximum_price) }}</span>
+          <del id="original-price"{% if product.minimum_sale_price is none %} hidden{% endif %}>{{ price_range(product.minimum_price, product.maximum_price) if product.minimum_sale_price is not none else '' }}</del>
+          <span id="discount-badge" class="home-card__badge home-card__badge--sale"{% if not page_data.discountPercent %} hidden{% endif %}>{% if product.minimum_sale_price is not none %}-{{ page_data.discountPercent }}%{% elif page_data.discountPercent %}Giảm theo size{% endif %}</span>
           {% endif %}
         </p>
         {# Giá gốc và nhãn giảm giá nằm sau giá bán khi có dữ liệu khuyến mãi. #}

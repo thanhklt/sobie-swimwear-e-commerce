@@ -142,11 +142,16 @@ def patch_discount_listing(monkeypatch, prices):
             product_key=uuid4(), product_id=product_id, product_name=f"Đồ bơi {product_id}",
             product_description=None, product_created_at=datetime.now(UTC), image=None,
             product_gender_key=uuid4(), gender_name="Nữ",
-            variant_keys=(), variant_size_names=(), size_keys=(), sellable_size_keys=(),
+            variant_keys=(uuid4(),), variant_prices=(price,), variant_size_names=("M",),
+            size_keys=(), sellable_size_keys=(),
             min_price=price, max_price=price,
         )
         for product_id, price in prices.items()
     ]
+    async def available(db, keys):
+        return {key: 1 for key in keys}
+
+    monkeypatch.setattr(stock_service, "get_stock", available)
     patch_listing(monkeypatch, uuid4(), rows)
     return rows
 
@@ -250,3 +255,35 @@ def test_uc10_ac36_filters_single_category_products(pr25, catalog_product):
         assert {item.product_id for item in listing["items"]} == expected
     listing = asyncio.run(browse.search_products(pr25.sessions, SearchQuery(q=tag)))
     assert {item.product_id for item in listing["items"]} == {product_a.id, product_b.id}
+
+# UC-09, UC-10, UC-11, UC-12 AC-BUDGET — thẻ dùng chung
+@pytest.mark.parametrize(("stock", "budget", "sale", "by_size", "sold_out"), [
+    ((1, 1), 10_000, 10_000, False, False),
+    ((1, 1), 9_999, None, False, False),
+    ((0, 1), 10_000, None, False, False),
+    ((0, 1), 20_000, None, True, False),
+    ((0, 0), 20_000, None, False, True),
+])
+def test_uc10_ac_budget_card(monkeypatch, stock, budget, sale, by_size, sold_out):
+    from app.modules.catalog.services import _common
+    from app.modules.promotion import facade as promotion
+
+    row, = patch_discount_listing(monkeypatch, {"SP-0001": 20_000})
+    row.variant_keys = (uuid4(), uuid4())
+    row.variant_prices = (20_000, 40_000)
+    row.variant_size_names = ("S", "L")
+    row.max_price = 40_000
+
+    async def quantities(db, keys):
+        return dict(zip(row.variant_keys, stock, strict=True))
+
+    async def discounts(db, keys):
+        return {row.product_key: {"discount_percentage": Decimal(50), "campaign_remaining_budget": budget}}
+
+    monkeypatch.setattr(stock_service, "get_stock", quantities)
+    monkeypatch.setattr(promotion, "product_promotions_for_products", discounts)
+    percent, available, partial = asyncio.run(_common._product_availability(None, [row]))[row.product_key]
+    card = _common._home_card(row.product_id, row.product_name, None, row.min_price, row.max_price,
+                              percent, not available, (), partial)
+    assert (card.price, card.sale_price, card.sale_by_size, card.out_of_stock) == (20_000, sale, by_size, sold_out)
+    assert card.discount_percent == (Decimal(50) if sale else None)

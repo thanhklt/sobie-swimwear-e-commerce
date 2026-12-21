@@ -13,6 +13,10 @@ async def product_promotions_for_products(db, product_keys: Iterable[UUID]):
     return await discounts.product_promotions_for_products(db, product_keys)
 
 
+def affordable_sale_price(sell_price: int, promotion: dict[str, Any] | None) -> int | None:
+    return discounts.affordable_sale_price(sell_price, promotion)
+
+
 def filter_affordable_product_promotions(
     promotions_by_product: dict[UUID, dict[str, Any]],
     product_usages: Iterable[tuple[UUID, int, int]],

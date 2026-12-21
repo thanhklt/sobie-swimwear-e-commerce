@@ -357,7 +357,7 @@ async def _place_order(
         await shopping_facade.remove_ordered_variants(
             db, account_key, [line.variant_key for line in lines]
         )
-    if stock_exhausted or campaign_exhausted:
+    if stock_exhausted or campaign_spends:
         await catalog_facade.invalidate_product_list()
     if voucher_exhausted or campaign_exhausted:
         await catalog_facade.invalidate_home_vouchers()

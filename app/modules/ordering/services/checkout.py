@@ -298,14 +298,7 @@ async def _place_order(
 
         voucher_exhausted = False
         campaign_exhausted = False
-        if selected_promotion_key:
-            consumed = await promotion_facade.consume_promotion(db, selected_promotion_key)
-            if not consumed:
-                raise errors.DiscountChangedError(
-                    "Khuyến mãi vừa hết lượt hoặc không còn hiệu lực. Vui lòng xác nhận lại tổng thanh toán."
-                )
-            voucher_exhausted = code_promo_key is not None and consumed == "EXHAUSTED"
-
+        # Khóa chiến dịch trước khuyến mãi con như khi ngừng chiến dịch.
         if campaign_spends:
             budget_consumed = await promotion_facade.consume_campaign_budgets(db, campaign_spends)
             if not budget_consumed:
@@ -313,6 +306,14 @@ async def _place_order(
                     "Hạn mức chiến dịch khuyến mãi vừa thay đổi hoặc đã hết. Vui lòng xác nhận lại tổng thanh toán."
                 )
             campaign_exhausted = budget_consumed == "EXHAUSTED"
+
+        if selected_promotion_key:
+            consumed = await promotion_facade.consume_promotion(db, selected_promotion_key)
+            if not consumed:
+                raise errors.DiscountChangedError(
+                    "Khuyến mãi vừa hết lượt hoặc không còn hiệu lực. Vui lòng xác nhận lại tổng thanh toán."
+                )
+            voucher_exhausted = code_promo_key is not None and consumed == "EXHAUSTED"
 
         stock_exhausted = False
         for line in lines:

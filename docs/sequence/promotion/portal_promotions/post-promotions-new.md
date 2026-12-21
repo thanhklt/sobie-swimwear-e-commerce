@@ -7,6 +7,7 @@ sequenceDiagram
     actor B as Trình duyệt
     participant R as promotion.routers.portal_promotions
     participant M as promotion.services.management
+    participant CR as promotion.repository.campaigns
     participant PR as promotion.repository.promotions
     participant CL as catalog.services.lookups
     participant CPR as catalog.repository.products
@@ -29,6 +30,10 @@ sequenceDiagram
             Note over M,DB: transaction(db)
             M->>PR: create_a_promotion_lock(db)
             PR->>DB: create_a_promotion_lock() — SELECT pg_advisory_xact_lock(64213, 1)
+            M->>CR: read_a_campaign_by_id(db, campaign_id, for_update=True)
+            CR->>DB: SELECT campaign FOR UPDATE
+            CR-->>M: Trạng thái chiến dịch sau khi lấy khóa
+            Note over M,DB: Từ chối nếu đã ngừng hoặc hết hạn, giữ khóa đến cuối transaction
             loop Mỗi sản phẩm
                 M->>M: _validate_promotion_references(db, item)
                 alt Loại PRODUCT
@@ -65,6 +70,10 @@ sequenceDiagram
             Note over M,DB: transaction(db)
             M->>PR: create_a_promotion_lock(db)
             PR->>DB: create_a_promotion_lock() — SELECT pg_advisory_xact_lock(64213, 1)
+            M->>CR: read_a_campaign_by_id(db, campaign_id, for_update=True)
+            CR->>DB: SELECT campaign FOR UPDATE
+            CR-->>M: Trạng thái chiến dịch sau khi lấy khóa
+            Note over M,DB: Từ chối nếu đã ngừng hoặc hết hạn, giữ khóa đến cuối transaction
             M->>M: _validate_promotion_references(db, item)
             alt Loại PRODUCT
                 M->>CL: active_product_key(db, product_id)

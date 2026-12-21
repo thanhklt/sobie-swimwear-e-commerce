@@ -23,7 +23,7 @@ sequenceDiagram
     Router->>Service: cancel_order(session_factory, order_code, actor=actor)
     Note over Service: Khách hàng: chỉ hủy được PENDING, owner = account_key, không có lý do
     rect rgb(235, 245, 255)
-        Note over Service,DB: session_factory() + transaction(db): hoàn tồn, hoàn lượt KM, đổi trạng thái, ghi lịch sử
+        Note over Service,DB: session_factory() + transaction(db): hoàn tồn, hoàn ngân sách, hoàn lượt KM, đổi trạng thái, ghi lịch sử
         Service->>OrderRepo: read_a_order_for_update(db, code, account_key=owner)
         OrderRepo->>DB: read_a_order_for_update() — SELECT order FOR UPDATE
         DB-->>OrderRepo: Order | None
@@ -50,6 +50,8 @@ sequenceDiagram
             CatStock-->>InvStock: bool
         end
         InvStock-->>Service: stock_restored
+        Service->>PromoDiscounts: qua facade — refund_campaign_budgets(db, dữ liệu giảm của đơn)
+        Note over PromoDiscounts,DB: Cập nhật ngân sách theo campaign_key tăng dần trước khi cập nhật lượt dùng
         opt Đơn có code_promotion_key hoặc order_promotion_key
             Service->>PromoDiscounts: refund_promotion(db, promotion_key)
             PromoDiscounts->>PromoRepo: update_a_promotion_used_amount_decrement(db, promotion_key)

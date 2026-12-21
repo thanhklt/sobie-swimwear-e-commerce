@@ -59,6 +59,8 @@ sequenceDiagram
                     CatStock-->>InvStock: bool
                 end
                 InvStock-->>Service: stock_restored
+                Service->>PromoDiscounts: qua facade — refund_campaign_budgets(db, dữ liệu giảm của đơn)
+                Note over PromoDiscounts,DB: Cập nhật ngân sách theo campaign_key tăng dần trước khi cập nhật lượt dùng
                 opt Đơn có code_promotion_key hoặc order_promotion_key
                     Service->>PromoDiscounts: refund_promotion(db, promotion_key)
                     PromoDiscounts->>PromoRepo: update_a_promotion_used_amount_decrement(db, promotion_key)

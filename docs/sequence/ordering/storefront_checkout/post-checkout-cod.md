@@ -110,6 +110,18 @@ sequenceDiagram
             DB-->>OrderRepo: row | None
             OrderRepo-->>Service: bool
         end
+        Note over PromoDiscounts,DB: Cập nhật ngân sách theo campaign_key tăng dần trước khi cập nhật lượt dùng
+        opt Đơn có giảm giá thuộc chiến dịch (campaign_spends)
+            Service->>PromoDiscounts: consume_campaign_budgets(db, campaign_spends)
+            PromoDiscounts->>CampRepo: update_a_campaign_used_amount_increment(db, campaign_key, amount)
+            CampRepo->>DB: update_a_campaign_used_amount_increment() — UPDATE campaign_used_amount + amount <= budget RETURNING
+            DB-->>CampRepo: row | None
+            CampRepo-->>PromoDiscounts: CONSUMED | EXHAUSTED | None
+            PromoDiscounts-->>Service: budget_consumed
+            alt Hạn mức chiến dịch không còn đủ
+                Service-->>Router: DiscountChangedError
+            end
+        end
         opt Có selected_promotion_key
             Service->>PromoDiscounts: consume_promotion(db, promotion_key)
             PromoDiscounts->>PromoRepo: update_a_promotion_used_amount_increment(db, promotion_key)
@@ -118,17 +130,6 @@ sequenceDiagram
             PromoRepo-->>PromoDiscounts: CONSUMED | EXHAUSTED | None
             PromoDiscounts-->>Service: consumed
             alt Không tăng được lượt
-                Service-->>Router: DiscountChangedError
-            end
-        end
-        opt Đơn có giảm giá thuộc chiến dịch (campaign_spends)
-            Service->>PromoDiscounts: consume_campaign_budgets(db, campaign_spends)
-            PromoDiscounts->>CampRepo: update_a_campaign_used_amount_increment(db, campaign_key, amount)
-            CampRepo->>DB: update_a_campaign_used_amount_increment() — UPDATE campaign_used_amount + amount <= budget RETURNING
-            DB-->>CampRepo: row | None
-            CampRepo-->>PromoDiscounts: CONSUMED | EXHAUSTED | None
-            PromoDiscounts-->>Service: campaign_consumed
-            alt Hạn mức chiến dịch không còn đủ
                 Service-->>Router: DiscountChangedError
             end
         end
@@ -157,7 +158,7 @@ sequenceDiagram
         ShopCartRepo->>DB: delete_cart_items() — DELETE cart_item
         Note over Service,DB: COMMIT khi thoát khối, lỗi bất kỳ thì ROLLBACK
     end
-    opt Có biến thể về tồn 0 hoặc chiến dịch vừa hết hạn mức
+    opt Có biến thể về tồn 0 hoặc đã trừ ngân sách chiến dịch
         Service->>CatCache: invalidate(PRODUCTS)
         CatCache->>Redis: invalidate() — DEL catalog:products
     end

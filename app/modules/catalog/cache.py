@@ -63,6 +63,7 @@ class Product(BaseModel):
     min_price: int = Field(gt=0)
     max_price: int = Field(gt=0)
     discount_percent: Decimal | None
+    sale_by_size: bool = False
     out_of_stock: bool
 
     @field_serializer("product_created_at", when_used="json")

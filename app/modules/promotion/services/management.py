@@ -38,10 +38,10 @@ def _format_price_range(min_price: int | None, max_price: int | None) -> str:
 
 
 async def _resolve_open_campaign(
-    db, campaign_id: str, now: datetime | None = None,
+    db, campaign_id: str, now: datetime | None = None, *, for_update: bool = False,
 ) -> dict[str, Any]:
     current = now or datetime.now(UTC)
-    campaign = await campaign_repository.read_a_campaign_by_id(db, campaign_id)
+    campaign = await campaign_repository.read_a_campaign_by_id(db, campaign_id, for_update=for_update)
     if campaign is None:
         raise promotion_errors.PromotionValidationError(
             "campaign_id", "Không tìm thấy chiến dịch khuyến mãi.",
@@ -67,7 +67,7 @@ async def product_batch(session_factory, form: dict[str, Any], *, save: bool) ->
         async with transaction(db):
             if save:
                 await promotion_repository.create_a_promotion_lock(db)
-            campaign = await _resolve_open_campaign(db, items[0]["campaign_id"], now)
+            campaign = await _resolve_open_campaign(db, items[0]["campaign_id"], now, for_update=save)
             for item in items:
                 item.update(
                     campaign_key=campaign["campaign_key"],
@@ -110,7 +110,7 @@ async def create_promotion(session_factory, form: dict[str, Any]):
         kind = data["promotion_type"]
         async with transaction(db):
             await promotion_repository.create_a_promotion_lock(db)
-            campaign = await _resolve_open_campaign(db, data["campaign_id"], now)
+            campaign = await _resolve_open_campaign(db, data["campaign_id"], now, for_update=True)
             data.update(
                 campaign_key=campaign["campaign_key"],
                 campaign_id=campaign["campaign_id"],

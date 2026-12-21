@@ -119,6 +119,8 @@ sequenceDiagram
     CatStock-->>Detail: stock
     opt Có biến thể có giá bán
         Detail->>PromoDiscounts: product_promotions_for_products(db, [product_key])
+        Note over Detail,PromoDiscounts: Qua facade, xét ngân sách cho một đơn vị từng size. Tag cần giá và tồn dương trên cùng size.
+        Note over Detail: Chọn size thiếu ngân sách thì bỏ giá giảm, giá gạch ngang và tag.
         PromoDiscounts->>PromoRepo: read_promotions_for_products(db, product_keys)
         PromoRepo->>DB: read_promotions_for_products() — SELECT promotion JOIN product_promotion ENABLED
         DB-->>PromoRepo: rows
@@ -155,6 +157,7 @@ sequenceDiagram
             TaxRepo-->>Common: dict[product_key, list]
             Common->>Common: _product_availability(db, rows)
             Common->>PromoDiscounts: product_promotions_for_products(db, rows_by_key)
+            Note over Common,PromoDiscounts: Qua facade, xét ngân sách cho một đơn vị từng size. Tag cần giá và tồn dương trên cùng size.
             PromoDiscounts->>PromoRepo: read_promotions_for_products(db, product_keys)
             PromoRepo->>DB: read_promotions_for_products() — SELECT promotion JOIN product_promotion ENABLED
             DB-->>PromoRepo: rows

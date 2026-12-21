@@ -305,3 +305,19 @@ Then: khối Bán chạy hiển thị lần lượt hạng 2, 7, 15 và 1
 - v14 (2026-12-04): khung trượt bộ sưu tập tự chuyển sau 5 giây (Lượt I).
 - v15 (2026-12-06): tồn kho đọc từ `catalog.variant.variant_quantity` ngay trong module catalog, bỏ `inventory.stock` và lời gọi service inventory (Main Flow nhãn Hết hàng, AC liên quan, Dependencies, Notes).
 - v16 (2026-12-10): Ba ô Đồ bơi lọc theo giới tính. Ô Danh mục mở trang tìm kiếm không lọc. Quyết định này thay thế quy tắc 06/12/2026 về sản phẩm thuộc 0..N danh mục.
+
+### AC-BUDGET — Tag khuyến mãi theo size và ngân sách
+
+Thẻ sản phẩm chỉ bật tag khi có ít nhất một size đồng thời có giá dương, tồn khả dụng dương và đủ ngân sách giảm một đơn vị theo khuyến mãi đang có hiệu lực. So sánh số dư với chênh lệch giữa giá gốc và giá sau giảm đã làm tròn. Giá cơ sở vẫn là giá thấp nhất trong các size có giá dương. Nếu không có size đủ điều kiện ở giá này nhưng size khác đủ, hiện “Giảm theo size” cùng giá gốc, không gạch giá. Không đổi quy tắc sắp xếp, lọc size hoặc nhãn hết hàng.
+
+Với S giá 20.000 ₫ và L giá 40.000 ₫, giảm 50%, kiểm tra các trường hợp sau.
+
+| Tồn S / L | Số dư | Kết quả trên thẻ |
+|---|---:|---|
+| 1 / 1 | 10.000 ₫ | Giá 10.000 ₫ và tag -50% |
+| 1 / 1 | 9.999 ₫ | Giá gốc, không tag |
+| 0 / 1 | 10.000 ₫ | Giá gốc, không tag |
+| 0 / 1 | 20.000 ₫ | Giá gốc 20.000 ₫ và tag “Giảm theo size” |
+| 0 / 0 | 20.000 ₫ | Giá gốc, chỉ nhãn hết hàng |
+
+Sau khi đặt hoặc hủy đơn làm thay đổi ngân sách, lần tải kế tiếp phải phản ánh số dư mới kể cả khi số dư vẫn dương và đơn dùng ưu đãi khác cùng chiến dịch.

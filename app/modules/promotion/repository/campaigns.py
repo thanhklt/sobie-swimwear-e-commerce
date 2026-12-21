@@ -108,13 +108,16 @@ async def read_campaigns(db: AsyncSession) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-async def read_a_campaign_by_id(db: AsyncSession, campaign_id: str) -> dict[str, Any] | None:
+async def read_a_campaign_by_id(
+    db: AsyncSession, campaign_id: str, *, for_update: bool = False,
+) -> dict[str, Any] | None:
     clean_id = (campaign_id or "").strip().upper()
     if not clean_id:
         return None
-    row = (
-        await db.exec(select(models.Campaign).where(models.Campaign.campaign_id == clean_id))
-    ).one_or_none()
+    stmt = select(models.Campaign).where(models.Campaign.campaign_id == clean_id)
+    if for_update:
+        stmt = stmt.with_for_update()
+    row = (await db.exec(stmt)).one_or_none()
     if row is None:
         return None
     return {

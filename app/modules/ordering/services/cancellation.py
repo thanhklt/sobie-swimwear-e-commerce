@@ -60,8 +60,6 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
             lines = await order_repository.read_order_details_for_stock(db, order.order_key)
             stock_restored = await inventory_facade.restore_failed_delivery_stock(db, lines)
             promotion_key = order.order_code_promotion_key or order.order_order_promotion_key
-            if promotion_key is not None:
-                await promotion_facade.refund_promotion(db, promotion_key)
             promo_lines = await order_repository.read_order_details_for_promotion_refund(db, order.order_key)
             campaign_refunded = await promotion_facade.refund_campaign_budgets(
                 db,
@@ -69,6 +67,8 @@ async def cancel_order(session_factory, code: str, *, actor: AuthenticatedSessio
                 order_discount_amount=int(getattr(order, "order_discount_amount", 0) or 0),
                 product_lines=promo_lines,
             )
+            if promotion_key is not None:
+                await promotion_facade.refund_promotion(db, promotion_key)
             order.order_status = "CANCELLED"
             order.order_updated_date = datetime.now(UTC)
             order_repository.create_a_order_status_history_for_cancellation(

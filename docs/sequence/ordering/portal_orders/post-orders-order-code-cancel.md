@@ -60,6 +60,14 @@ sequenceDiagram
                     CatStock-->>InvStock: bool
                 end
                 InvStock-->>Service: stock_restored
+                Note over PromoDiscounts,DB: Cập nhật ngân sách theo campaign_key tăng dần trước khi cập nhật lượt dùng
+                Service->>Repo: read_order_details_for_promotion_refund(db, order_key)
+                Repo->>DB: read_order_details_for_promotion_refund() — SELECT product_promotion_key, unit_price, quantity FROM order_detail
+                Service->>PromoDiscounts: refund_campaign_budgets(db, order_promotion_key, order_discount_amount, product_lines)
+                opt Đơn có giảm giá thuộc chiến dịch
+                    PromoDiscounts->>CampRepo: update_a_campaign_used_amount_decrement(db, campaign_key, amount)
+                    CampRepo->>DB: update_a_campaign_used_amount_decrement() — UPDATE campaign SET used_amount = greatest(0, used_amount - amount)
+                end
                 opt Đơn có code_promotion_key hoặc order_promotion_key
                     Service->>PromoDiscounts: refund_promotion(db, promotion_key)
                     PromoDiscounts->>PromoRepo: update_a_promotion_used_amount_decrement(db, promotion_key)
@@ -67,13 +75,6 @@ sequenceDiagram
                     DB-->>PromoRepo: ok
                     PromoRepo-->>PromoDiscounts: None
                     PromoDiscounts-->>Service: None
-                end
-                Service->>Repo: read_order_details_for_promotion_refund(db, order_key)
-                Repo->>DB: read_order_details_for_promotion_refund() — SELECT product_promotion_key, unit_price, quantity FROM order_detail
-                Service->>PromoDiscounts: refund_campaign_budgets(db, order_promotion_key, order_discount_amount, product_lines)
-                opt Đơn có giảm giá thuộc chiến dịch
-                    PromoDiscounts->>CampRepo: update_a_campaign_used_amount_decrement(db, campaign_key, amount)
-                    CampRepo->>DB: update_a_campaign_used_amount_decrement() — UPDATE campaign SET used_amount = greatest(0, used_amount - amount)
                 end
                 Note over Service: order.order_status = "CANCELLED", order.order_updated_date = now (ORM, flush khi commit)
                 Service->>Repo: create_a_order_status_history_for_cancellation(db, order_key, old_status, actor_key, EMPLOYEE, reason)
@@ -94,11 +95,11 @@ sequenceDiagram
         alt SQLAlchemyError, ValueError hoặc ShippingCarrierError
             Service->>Service: rollback, đổi thành CancellationError(failed)
         else Commit thành công
-            opt stock_restored hoặc campaign_budget_refunded
+            opt stock_restored hoặc campaign_refunded
                 Service->>CatCache: invalidate(PRODUCTS)
                 CatCache->>Redis: invalidate() — DEL catalog:products
             end
-            opt Có promotion_key hoặc campaign_budget_refunded
+            opt Có promotion_key hoặc campaign_refunded
                 Service->>CatCache: invalidate(HOME_VOUCHERS)
                 CatCache->>Redis: invalidate() — DEL catalog:home_vouchers
             end

@@ -30,8 +30,10 @@ sequenceDiagram
             Note over M,DB: transaction(db)
             M->>PR: create_a_promotion_lock(db)
             PR->>DB: create_a_promotion_lock() — SELECT pg_advisory_xact_lock(64213, 1)
-            M->>CR: read_a_campaign_by_id(db, campaign_id)
-            CR->>DB: read_a_campaign_by_id() — SELECT campaign ENABLED chưa kết thúc
+            M->>CR: read_a_campaign_by_id(db, campaign_id, for_update=True)
+            CR->>DB: SELECT campaign FOR UPDATE
+            CR-->>M: Trạng thái chiến dịch sau khi lấy khóa
+            Note over M,DB: Từ chối nếu đã ngừng hoặc hết hạn, giữ khóa đến cuối transaction
             loop Mỗi sản phẩm
                 M->>M: _validate_promotion_references(db, item)
                 alt Loại PRODUCT
@@ -68,8 +70,10 @@ sequenceDiagram
             Note over M,DB: transaction(db)
             M->>PR: create_a_promotion_lock(db)
             PR->>DB: create_a_promotion_lock() — SELECT pg_advisory_xact_lock(64213, 1)
-            M->>CR: read_a_campaign_by_id(db, campaign_id)
-            CR->>DB: read_a_campaign_by_id() — SELECT campaign ENABLED chưa kết thúc
+            M->>CR: read_a_campaign_by_id(db, campaign_id, for_update=True)
+            CR->>DB: SELECT campaign FOR UPDATE
+            CR-->>M: Trạng thái chiến dịch sau khi lấy khóa
+            Note over M,DB: Từ chối nếu đã ngừng hoặc hết hạn, giữ khóa đến cuối transaction
             M->>M: _validate_promotion_references(db, item)
             alt Loại PRODUCT
                 M->>CL: active_product_key(db, product_id)

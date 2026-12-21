@@ -42,6 +42,7 @@ class HomeProductCard:
     quick_add: tuple[QuickAddOption, ...] = ()
     max_price: int | None = None
     max_sale_price: int | None = None
+    sale_by_size: bool = False
 
 
 @dataclass(frozen=True)

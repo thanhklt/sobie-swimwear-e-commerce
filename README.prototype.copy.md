@@ -9,8 +9,6 @@ Sobie kết nối website bán đồ bơi với cổng vận hành cửa hàng. 
 
 [Xem giao diện](#showcase) · [Chạy thử](#start) · [Kiến trúc](#architecture) · [Tài liệu](#docs)
 
-<!-- TODO: Thêm logo và liên kết demo công khai khi có. -->
-
 ## Mục lục
 
 | Sản phẩm | Thiết kế | Phát triển |
@@ -27,50 +25,111 @@ Sobie kết nối website bán đồ bơi với cổng vận hành cửa hàng. 
   <img src="images/sobie_logo.webp" alt="Logo thương hiệu Sobie" width="240">
 </p>
 
-**Sobie** là thương hiệu chuyên kinh doanh đồ bơi và phụ kiện đi biển. Hệ thống giúp thương hiệu mua bán, trao đổi hàng hóa và dịch vụ qua Internet, rút ngắn khoảng cách giữa người bán và người mua đồng thời giảm nhiều chi phí vận hành truyền thống.
+**Sobie** là thương hiệu chuyên kinh doanh đồ bơi và phụ kiện đi biển. Website kết nối hoạt động bán hàng trực tuyến với một kho hàng. Mỗi đơn khách đặt trên Storefront cập nhật số lượng còn bán theo từng size và xuất hiện trên Portal để nhân viên tiếp nhận.
 
 <a id="showcase"></a>
 ## 2. Giao diện
 
-| Storefront · Khách mua hàng | Portal · Nhân viên cửa hàng |
-|---|---|
-| *[Thêm ảnh trang chi tiết sản phẩm]* | *[Thêm ảnh trang xử lý đơn]* |
-| Chọn kích cỡ và kiểm tra tình trạng còn hàng. | Kiểm tra mặt hàng và xác nhận đơn. |
+### Storefront · Trang chủ
 
-<!-- TODO: Thay mỗi ô ảnh bằng ![Mô tả ảnh](đường-dẫn-tương-đối). Ẩn thông tin cá nhân trên ảnh. -->
+[![Trang chủ Sobie với thanh tìm kiếm, danh mục và nút Khám phá sản phẩm](images/storefront.png)](images/storefront.png)
 
-**Kịch bản demo** — Chọn một sản phẩm còn hàng, thêm vào giỏ và đặt đơn COD. Sao chép mã đơn, mở Portal bằng tài khoản nhân viên rồi tìm mã vừa tạo. Sau khi xác nhận, quay lại Storefront để xem trạng thái mới.
+### Portal · Tổng quan bán hàng
+
+[![Bảng tổng quan của nhân viên với doanh thu, lợi nhuận gộp, trạng thái đơn và sản phẩm bán chạy trên dữ liệu mẫu](images/portal.png)](images/portal.png)
+
+### Portal · Thống kê
+
+[![Tab Thống kê của nhân viên với bảng thu chi, biểu đồ so sánh lợi nhuận theo năm và doanh thu sản phẩm theo quý](images/portal-statistics.png)](images/portal-statistics.png)
 
 <a id="features"></a>
 ## 3. Chức năng theo vai trò
 
-| Vai trò | Công việc chính |
-|---|---|
-| Khách vãng lai | Xem bộ sưu tập, tìm sản phẩm và đăng ký tài khoản. |
-| Khách hàng | Lưu sản phẩm yêu thích, quản lý giỏ hàng, áp dụng voucher và theo dõi đơn. |
-| Nhân viên | Quản lý sản phẩm, nhập kho, thiết lập khuyến mãi, xử lý đơn và xem báo cáo. |
-| Admin | Tạo tài khoản và chuyển đổi vai trò giữa nhân viên và Admin. |
+Sơ đồ phân rã chức năng (BFD) chia website thành **8 nhóm chức năng**. Mỗi cột mô tả một nhóm nghiệp vụ và các thao tác thuộc nhóm đó.
+
+[![Sơ đồ BFD của Sobie với tám nhóm chức năng từ quản lý tài khoản đến báo cáo và tìm kiếm](images/sobie_bfd.webp)](images/sobie_bfd.webp)
+
+- **Khách vãng lai** duyệt danh mục, xem bộ sưu tập, tìm và lọc sản phẩm. Khi khách đăng nhập, hệ thống đồng bộ giỏ hàng với tài khoản.
+- **Khách hàng** quản lý hồ sơ và danh sách yêu thích, chọn size, áp dụng voucher, đặt đơn COD và theo dõi đơn đến khi nhận hàng.
+- **Nhân viên** quản lý sản phẩm, nhà cung cấp, phiếu nhập và khuyến mãi. Trên Portal, nhân viên tìm và xác nhận đơn, bàn giao cho vận chuyển, theo dõi doanh thu và xuất báo cáo Excel.
+- **Admin** quản lý tài khoản, tạo tài khoản theo vai trò và chuyển đổi quyền giữa nhân viên và Admin.
+
+**Trình giả lập vận chuyển** mô phỏng việc lấy hàng và cập nhật kết quả giao. Khi giao thành công, hệ thống tạo tác vụ xuất hóa đơn. Nếu giao thất bại, hệ thống hoàn lại số lượng theo từng size.
 
 <a id="stack"></a>
 ## 4. Công nghệ
 
 | Thành phần | Công nghệ |
 |---|---|
-| Ứng dụng web | Python 3.11+, FastAPI, Pydantic Settings |
+| Ứng dụng web | Python 3.11+, FastAPI, Jinja2, Pydantic Settings |
 | Truy cập dữ liệu | SQLModel, SQLAlchemy AsyncIO, asyncpg |
 | Lưu trữ | PostgreSQL, Redis |
 | Xuất hóa đơn và báo cáo | fpdf2, openpyxl |
 | Môi trường phát triển | Poetry, Docker Compose |
 | Kiểm thử | pytest, Playwright |
 
-Xem [cấu hình phụ thuộc](pyproject.toml) và [phiên bản đã khóa](poetry.lock).
-
 <a id="architecture"></a>
 ## 5. Kiến trúc hệ thống
 
-Sobie tổ chức các module trong cùng một ứng dụng FastAPI theo mô hình **Modular Monolith**. Mỗi module sở hữu dữ liệu của mình và cung cấp các hàm dùng chung qua `facade.py`.
+### 5.1. Kiến trúc tổng thể
 
-Sơ đồ dưới đây minh họa cách module đặt hàng yêu cầu module kho xử lý tồn kho.
+Sobie dùng kiến trúc **Modular Monolith**. Storefront và Portal cùng chạy trên một ứng dụng FastAPI, dùng chung PostgreSQL và Redis. Các module gọi nhau qua hàm Python bên trong ứng dụng. Trình giả lập vận chuyển chạy ở tiến trình riêng và trao đổi với Sobie qua HTTP.
+
+```mermaid
+flowchart TB
+    Customer["Khách truy cập và khách hàng"] --> Store
+    Staff["Nhân viên và Admin"] --> Portal
+    subgraph Sobie["Sobie · FastAPI"]
+        Store["Storefront"] --> Routes
+        Portal["Portal"] --> Routes
+        Routes["Router và kiểm tra quyền truy cập"] --> Services
+        Webhook["Webhook giao nhận"] --> Services
+        Jobs["Tác vụ nền"] --> Services
+        Services["Service của từng module"] --> Repos["Repository của từng module"]
+    end
+    Repos --> PG[("PostgreSQL")]
+    Repos --> Redis[("Redis")]
+    Services -->|Cache| Redis
+    Services -->|Đăng nhập| Google["Google OIDC"]
+    Services -->|Gửi OTP| Mail["Máy chủ SMTP"]
+    Services -->|Lưu ảnh sản phẩm| R2["Cloudflare R2"]
+    Services -->|Bàn giao đơn| Carrier["Trình giả lập vận chuyển"]
+    Carrier -->|Cập nhật giao nhận| Webhook
+```
+
+- **Giao diện và phân quyền** - FastAPI trả trang HTML qua Jinja2 và cung cấp các endpoint JSON. Storefront phục vụ khách mua hàng. Portal kiểm tra vai trò nhân viên hoặc Admin trước khi cho phép truy cập chức năng nội bộ.
+- **Dữ liệu** - PostgreSQL lưu tài khoản, sản phẩm, tồn kho, đơn hàng và các giao dịch nghiệp vụ. Redis lưu dữ liệu xác minh đăng ký có thời hạn, bộ nhớ đệm của catalog và bảng xếp hạng sản phẩm bán chạy.
+- **Tác vụ nền** - [Vòng đời ứng dụng](app/main.py) khởi động tác vụ xử lý hóa đơn đang chờ và tác vụ cập nhật sản phẩm bán chạy khi bật `TOP_SELLERS_JOB_ENABLED`. Các tác vụ này chạy trong tiến trình FastAPI.
+
+### 5.2. Ranh giới và phối hợp giữa các module
+
+[Điểm khởi tạo ứng dụng](app/main.py) đăng ký router của 9 module. Mỗi module tự quản lý việc truy cập dữ liệu của mình. Khi cần dữ liệu hoặc thao tác thuộc module khác, service gọi các hàm mà module đó công bố qua `facade.py`.
+
+Sơ đồ dưới đây thể hiện các lời gọi chính. Mũi tên đi từ module gọi đến module cung cấp chức năng.
+
+```mermaid
+flowchart LR
+    identity -->|Gửi OTP| notification
+    identity -->|Khởi tạo giỏ hàng| shopping
+    search --> identity
+    search --> catalog
+    search --> ordering
+    reporting -->|Số liệu bán hàng| ordering
+    reporting -->|Thông tin sản phẩm| catalog
+    ordering -->|Đọc và cập nhật giỏ| shopping
+    ordering -->|Xác nhận ưu đãi| promotion
+    ordering -->|Khóa và trừ tồn| catalog
+    ordering -->|Yêu cầu hoàn tồn| inventory
+    inventory -->|Cập nhật tồn theo size| catalog
+    ordering -->|Bàn giao đơn| shipping
+    shipping -->|Kết quả giao hàng| ordering
+```
+
+Hai module còn lại trong [mã nguồn](app/modules/) có vai trò riêng. [notification](app/modules/notification/facade.py) cung cấp chức năng gửi email nội bộ. [payment](app/modules/payment/router.py) mới có khung router và chưa được đăng ký trong FastAPI. Luồng COD hiện do `ordering` xử lý.
+
+### 5.3. Kiến trúc luồng đặt hàng
+
+Khi [đặt hàng](app/modules/ordering/services/checkout.py), `ordering` gọi `shopping` để đọc giỏ, `catalog` để khóa và trừ tồn theo size, `promotion` để xác nhận ưu đãi. Các module dùng chung một phiên cơ sở dữ liệu trong giao dịch đặt hàng.
 
 ```mermaid
 flowchart TD
@@ -79,11 +138,13 @@ flowchart TD
         Route[Router] --> Checkout[Service đặt hàng]
         Checkout --> Orders[Repository đơn hàng]
     end
-    subgraph Inventory
-        Facade[Facade kho] --> Stock[Service kho]
-        Stock --> Items[Repository kho]
+    subgraph Catalog
+        Facade[Facade catalog] --> Stock[Service tồn kho]
+        Stock --> Items[Repository biến thể]
     end
+    Checkout --> Cart[Facade shopping]
     Checkout --> Facade
+    Checkout --> Promo[Facade promotion]
     Orders --> DB[(PostgreSQL)]
     Items --> DB
 ```
@@ -93,25 +154,24 @@ Router nhận và kiểm tra đầu vào. Service điều phối nghiệp vụ v
 <a id="data"></a>
 ## 6. Thiết kế dữ liệu
 
-Khi đọc [sơ đồ dữ liệu](specs/entity-model/data_model_v2.md), có thể lần theo một đơn hàng qua ba nhóm dữ liệu.
-
-| Câu hỏi | Module liên quan |
-|---|---|
-| Ai đặt hàng và đã chọn những gì? | `identity`, `shopping`, `catalog` |
-| Mua bao nhiêu, được giảm bao nhiêu và còn đủ hàng không? | `ordering`, `promotion`, `inventory` |
-| Đơn được thanh toán và giao như thế nào? | `payment`, `shipping` |
-
-[Mô hình DBML](specs/entity-model/data_model_v2.dbml) · [Khởi tạo PostgreSQL](infra/postgres/init.sql) · [Dữ liệu mẫu](infra/postgres/seed.sql)
+[![Mô hình dữ liệu Sobie](images/data_model.png)](images/data_model.png)
 
 <a id="engineering"></a>
 ## 7. Điểm kỹ thuật
 
-### 7.1. Các bài toán khi vận hành cửa hàng trực tuyến
+### 7.1. Xác thực và phân quyền
+
+Sobie sử dụng **Session Authentication (xác thực dựa trên phiên)** cho cả Storefront và Portal. Sau khi đăng nhập thành công, máy chủ tạo phiên và gửi mã phiên cho trình duyệt qua cookie. Trong các yêu cầu tiếp theo, máy chủ dùng mã này để xác định người dùng trước khi kiểm tra quyền truy cập.
+
+- **Xác thực tài khoản** - Khách hàng có thể đăng ký bằng email với mã OTP hoặc đăng nhập qua Google. Với tài khoản dùng mật khẩu, [module identity](app/modules/identity/repository/accounts.py) dùng `pgcrypto` của PostgreSQL để tạo và kiểm tra hash bcrypt với cost 10.
+- **Quản lý phiên** - Storefront và Portal dùng hai cookie riêng, `storefront_session` và `portal_session`. Với mỗi yêu cầu có cookie, [dịch vụ xác thực](app/modules/identity/services/sessions.py) kiểm tra phiên trên máy chủ và gia hạn nếu phiên còn hiệu lực.
+- **Phân quyền theo vai trò (RBAC)** - Các route khai báo vai trò được phép truy cập qua [`require_roles()`](app/security/session.py). Ví dụ, trên [Portal](app/modules/identity/routers/portal_accounts.py), chỉ Admin được tạo tài khoản và đổi vai trò. Nhân viên đã đăng nhập vẫn bị từ chối nếu truy cập trực tiếp các route này.
+
+### 7.2. Concurrency Control
 
 - **Pessimistic Locking** - Khi hai khách cùng đặt sản phẩm cuối cùng của một size, hệ thống khóa dữ liệu bằng `FOR UPDATE` trước khi kiểm tra tồn kho. Giao dịch thứ hai phải chờ giao dịch đầu tiên nhả khóa rồi mới kiểm tra số lượng còn lại.
-1/ Hệ thống khóa dữ liệu của giao dịch 2 bằng `FOR UPDATE` 
-2/ kiểm tra tồn từng, ghi nhận lượt ưu đãi, trừ kho và tạo đơn trong **cùng một transaction**. 
-3/ Nếu bất kỳ bước nào thất bại, toàn bộ thay đổi được hoàn tác. Khi khách [hủy đơn](app/modules/ordering/services/cancellation.py), hệ thống hoàn tồn trong giao dịch xử lý hủy.
+
+  Việc kiểm tra tồn, ghi nhận lượt ưu đãi, trừ kho và tạo đơn diễn ra trong **cùng một giao dịch**. Nếu một bước thất bại, hệ thống hoàn tác toàn bộ thay đổi. Khi khách [hủy đơn](app/modules/ordering/services/cancellation.py), hệ thống hoàn tồn trong giao dịch xử lý hủy.
 
   <details>
   <summary>Xem code Python rút gọn từ luồng đặt hàng</summary>
@@ -151,13 +211,27 @@ Khi đọc [sơ đồ dữ liệu](specs/entity-model/data_model_v2.md), có th�
 
 - **Order State Transition** - Khi [nhận kết quả giao hàng](app/modules/ordering/services/shipping_status.py), hệ thống khóa đơn và đối chiếu trạng thái hiện tại với trạng thái trước khi chuyển để tránh xử lý trùng. Nếu giao thất bại, hệ thống hoàn kho. Nếu giao thành công, hệ thống ghi nhận thanh toán COD và tạo tác vụ xuất hóa đơn trong cùng giao dịch cập nhật trạng thái. Hóa đơn được xử lý sau khi commit.
 
-- **Sales Data Aggregation** - Thay vì đối chiếu nhiều bảng Excel, nhân viên chọn kỳ báo cáo theo tháng, quý hoặc năm. [Module báo cáo](app/modules/reporting/services/statistics.py) chia khoảng thời gian đã chọn thành từng kỳ, lấy số liệu từ module đơn hàng và tổng hợp doanh thu, giá vốn, lợi nhuận. [Bảng xếp hạng sản phẩm bán chạy](app/modules/reporting/services/top_sellers.py) giúp cửa hàng xác định mặt hàng cần ưu tiên nhập thêm.
+### 7.3. Cache với Redis
 
-### 7.2. Xác thực, xử lý dữ liệu và tác vụ nền
+Storefront đọc bốn nhóm dữ liệu từ Redis. Sơ đồ thể hiện tên khóa, thời gian lưu tối đa (TTL) và nội dung của từng nhóm.
 
-- **Xác thực.** Tài khoản dùng mật khẩu lưu hash bcrypt. Tài khoản chỉ đăng nhập bằng Google có thể để trống trường hash.
-- **Tiền và thời gian.** Hệ thống tính tiền bằng số nguyên VND hoặc `Decimal`, làm tròn theo `ROUND_HALF_UP`. Thời gian được lưu theo UTC và hiển thị theo `Asia/Ho_Chi_Minh`.
-- **Vận chuyển và tác vụ nền.** Xem [trình giả lập vận chuyển](shipping_mock/) để thử các tình huống giao hàng và [sơ đồ trình tự](docs/sequence/) để theo dõi các bước xử lý tự động.
+```mermaid
+flowchart LR
+    R[("Redis")] --> P["catalog:products"]
+    R --> T["catalog:taxa"]
+    R --> V["catalog:home_vouchers"]
+    R --> S["reporting:top_sellers:week"]
+    P -->|60 phút| PD["Tên, ảnh, khoảng giá và mức giảm<br/>Các size và tình trạng còn hàng"]
+    T -->|60 phút| TD["Danh mục, bộ sưu tập, giới tính,<br/>kích cỡ và menu điều hướng"]
+    V -->|Tối đa 60 phút| VD["Mã voucher, phần trăm giảm<br/>và giá trị đơn tối thiểu"]
+    S -->|30 phút| SD["Top 15 sản phẩm trong 7 ngày gần nhất<br/>Mã sản phẩm và số lượng giao thành công"]
+```
+
+- **Dữ liệu Storefront** - Khi cache trống hoặc Redis không phản hồi, [module catalog](app/modules/catalog/cache.py) lấy dữ liệu từ PostgreSQL. Riêng [voucher trang chủ](app/modules/catalog/services/home.py), hệ thống rút ngắn TTL nếu có mốc thay đổi hiệu lực trong vòng 60 phút tới.
+- **Cập nhật sau khi đặt hàng** - [Checkout](app/modules/ordering/services/checkout.py) kiểm tra tồn và ưu đãi trực tiếp trong giao dịch. Sau khi commit, hệ thống xóa cache danh sách sản phẩm nếu một size hết hàng hoặc đơn dùng ngân sách chiến dịch. Cache voucher trang chủ được xóa khi voucher hết lượt hoặc chiến dịch hết ngân sách.
+- **Sản phẩm bán chạy** - Khi bật `TOP_SELLERS_JOB_ENABLED`, [tác vụ nền](app/modules/reporting/jobs.py) tính lại bảng xếp hạng, ghi vào Redis với thời hạn 30 phút rồi chờ 10 phút trước lần cập nhật tiếp theo. Nếu cache trống, sai định dạng hoặc Redis gặp lỗi, [dịch vụ báo cáo](app/modules/reporting/services/top_sellers.py) tính trực tiếp từ dữ liệu bán hàng.
+
+Ngoài bốn khóa cache trên, [module identity](app/modules/identity/repository/challenges.py) còn dùng Redis để lưu trạng thái đăng ký, giới hạn tần suất gửi OTP và đếm lượt đăng nhập bằng mật khẩu theo IP.
 
 <a id="structure"></a>
 ## 8. Cấu trúc thư mục
@@ -206,7 +280,7 @@ poetry run uvicorn app.main:app --reload
 
 Mở [Storefront](http://127.0.0.1:8000/) và thử [kịch bản demo](#showcase).
 
-<!-- TODO: Thêm đường dẫn đăng nhập Portal và hướng dẫn cấp tài khoản demo phù hợp với môi trường của bạn. -->
+Để thử luồng giao nhận, xem [hướng dẫn chạy Shipping Simulator](README.md#chạy-shipping-simulator-uc-36). Ứng dụng và trình giả lập dùng chung `SHIPPING_MOCK_TOKEN` trong `.env`.
 
 <a id="tests"></a>
 ## 10. Kiểm thử
@@ -221,7 +295,7 @@ poetry run pytest tests/ordering
 poetry run pytest
 ```
 
-<!-- TODO: Bổ sung điều kiện chạy kiểm thử trình duyệt và kết quả của lần chạy gần nhất. -->
+Nếu máy chưa có trình duyệt Chromium cho Playwright, chạy `poetry run playwright install chromium` trước khi chạy các bài kiểm thử giao diện.
 
 <a id="docs"></a>
 ## 11. Tài liệu
@@ -231,8 +305,7 @@ poetry run pytest
 | Yêu cầu kinh doanh | [Phạm vi giai đoạn 1](specs/business-requirements/BR-GIAIDOAN1.md) |
 | Luồng nghiệp vụ và tiêu chí chấp nhận | [Danh sách use case](specs/use-cases/README.md) |
 | Thực thể và quan hệ | [Entity diagram](specs/entity-model/entity_diagram_v2.md) |
-| Luồng xử lý từng endpoint | [Sequence diagrams](docs/sequence/) |
-| API khi chạy local | [Swagger UI](http://127.0.0.1:8000/docs) |
+| Mô hình và dữ liệu mẫu | [DBML](specs/entity-model/data_model_v2.dbml) · [Khởi tạo PostgreSQL](infra/postgres/init.sql) · [Dữ liệu mẫu](infra/postgres/seed.sql) |
 
 <a id="roadmap"></a>
 ## 12. Lộ trình
@@ -242,7 +315,7 @@ Phạm vi thanh toán theo [đặc tả](specs/use-cases/README.md) được chi
 - **Giai đoạn 1** — [Thanh toán khi nhận hàng (COD)](specs/use-cases/ordering/UC-19-place-order-cod.md).
 - **Giai đoạn 2** — [Thanh toán VietQR](specs/use-cases/ordering/UC-20-place-order-qr.md), [đối soát qua SePay](specs/use-cases/payment/UC-25-confirm-bank-transfer.md) và [tự hủy đơn quá hạn](specs/use-cases/ordering/UC-24-auto-cancel-overdue-qr-order.md).
 
-<!-- TODO: Ghi trạng thái triển khai thực tế và mốc phát hành nếu đã công bố. -->
+Theo [cấu hình mặc định](app/config/settings.py), `QR_PAYMENT_ENABLED=False`. Trang thanh toán hiển thị lựa chọn QR ở trạng thái vô hiệu hóa và chỉ cho đặt đơn COD.
 
 <a id="authors"></a>
 ## 13. Tác giả

@@ -1,7 +1,7 @@
 # Agent Rules
 
 ## 1. Nguyên tắc cốt lõi (Core Rules)
-- **Không tự ý git commit hoặc git push**: Tuyệt đối không tự ý push hay commit code trừ khi có yêu cầu rõ ràng từ developer.
+- **Không tự ý git commit hoặc git push**: Tuyệt đối không tự ý push hay commit code trừ khi có yêu cầu rõ ràng từ developer/user.
 - **Nguồn đặc tả duy nhất**: Chỉ tham khảo thư mục `specs/` trong mã nguồn. Đọc các đặc tả liên quan khi bắt đầu phiên làm việc. Tài liệu API trên Google Drive là bản cũ.
 - **Xử lý lệch thông tin**: Nếu phát hiện mâu thuẫn trong `specs/` hoặc quyết định hiện tại khác với đặc tả, hãy báo ngay cho developer để quyết định.
 - **Xử lý vấn đề mơ hồ**: Khi gặp vấn đề mơ hồ, không tự ý giả định mà hãy báo cho developer biết để chờ developer quyết định.

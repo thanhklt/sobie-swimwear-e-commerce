@@ -1,7 +1,13 @@
 # Sobie · Thương mại điện tử đồ bơi - V1
 
+<p align="center">
+  <a href="README.md">Tiếng Việt</a> | <a href="README.en.md">English</a> | <a href="README.jp.md">日本語</a>
+</p>
+
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688)
+![HTMX](https://img.shields.io/badge/HTMX-3366CC)
+![Jinja](https://img.shields.io/badge/Jinja-B41717)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1)
 ![Redis](https://img.shields.io/badge/Redis-DC382D)
 
@@ -316,10 +322,3 @@ Phạm vi thanh toán theo [đặc tả](specs/use-cases/README.md) được chi
 - **Giai đoạn 2** — [Thanh toán VietQR](specs/use-cases/ordering/UC-20-place-order-qr.md), [đối soát qua SePay](specs/use-cases/payment/UC-25-confirm-bank-transfer.md) và [tự hủy đơn quá hạn](specs/use-cases/ordering/UC-24-auto-cancel-overdue-qr-order.md).
 
 Theo [cấu hình mặc định](app/config/settings.py), `QR_PAYMENT_ENABLED=False`. Trang thanh toán hiển thị lựa chọn QR ở trạng thái vô hiệu hóa và chỉ cho đặt đơn COD.
-
-<a id="authors"></a>
-## 13. Tác giả
-
-| Thành viên | Phần phụ trách | Liên hệ |
-|---|---|---|
-| [Họ tên] | [Vai trò và đóng góp chính] | [GitHub hoặc email công khai] |
